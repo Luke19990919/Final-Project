@@ -23,7 +23,7 @@
 在「Demo 當天要用的那台電腦」上做，不是在別人的電腦上做。
 
 - [ ] **跑預檢**：`cd backend && PYTHONPATH=.. uv run python -m backend.app.demo_check --smoke`，要看到「全部通過」。`--smoke` 會真的呼叫 1 次目前供應商的最便宜模型，確認金鑰可用（只花 1 次請求，不要反覆跑）。它會檢查下面大部分項目。
-- [ ] **`.env` 有金鑰**：repo 根目錄 `.env` 有 `GEMINI_API_KEY=`（目前使用 Gemini 免費額度；只由 PM 向使用者取得、放這裡；**不要貼到對話或 commit**，`.gitignore` 已排除 `.env`）。另設（`demo_up.sh` 與 `demo_record` 在 `.env`／環境變數沒設時會自動用這些預設值）：`LLM_MAX_CONCURRENCY=2`、`IDEA2POC_TIMEOUT_SCALE=2`（Agent 逾時放大 2 倍）；`demo_up.sh` live 模式與 `demo_record` 還會預設 `LLM_USE_RESERVE=1`（Demo／錄製可動用保留額度；**一般測試一律不設**）。每分鐘／每日上限不再用 `LLM_RPM`，改由 `backend/agents/common/quota.py` 依模型管理。預檢會顯示「目前供應商」與金鑰有沒有設。
+- [ ] **`.env` 有金鑰**：repo 根目錄 `.env` 有 `GEMINI_API_KEY=`（目前使用 Gemini 免費額度；只由 PM 向使用者取得、放這裡；**不要貼到對話或 commit**，`.gitignore` 已排除 `.env`）。另設（`demo_up.sh` 與 `demo_record` 在 `.env`／環境變數沒設時會自動用這些預設值）：`LLM_MAX_CONCURRENCY=2`、`IDEA2POC_TIMEOUT_SCALE=2`（Agent 逾時放大 2 倍）；`demo_up.sh` live 模式會預設 `LLM_USE_RESERVE=1`（現場 Demo 可動用保留額度）；`demo_record` **預設不動用**保留額度，快錄完確定不夠時才加 `--use-reserve`；**一般測試一律不設**。每分鐘／每日上限不再用 `LLM_RPM`，改由 `backend/agents/common/quota.py` 依模型管理。預檢會顯示「目前供應商」與金鑰有沒有設。
 - [ ] **預算**：`.env` 設 `IDEA2POC_BUDGET_USD=3`（**每個專案**的上限，不是整場合計）。免費額度下真正的限制是「每分鐘／每日請求數」，不是金額（見第 3.6 節）。
 - [ ] **預錄檔是真 LLM 版，不是佔位檔**：預檢會逐個顯示「錄製方式」。必須全部是 `live`；顯示 `未知` 或 `mock` 就是佔位檔（寵物、咖啡兩題內容其實是教科書資料），要重錄：
   `cd backend && IDEA2POC_DB=/tmp/record.db PYTHONPATH=.. uv run python -m backend.app.demo_record --all`（題目之間會自動等待 60 秒（`--cooldown` 可調），被限速會自動等一下再續跑，不會整個重來；3 題之後再跑一次預檢。已錄好的真 LLM 版會自動略過，只補錄沒錄好的。

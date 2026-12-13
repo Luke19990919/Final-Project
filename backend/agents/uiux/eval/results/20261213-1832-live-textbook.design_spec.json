@@ -1,0 +1,598 @@
+{
+  "app_name": "校園書香",
+  "user_flow": "flowchart LR\n  A[首頁] --> B[找書]\n  A --> C[刊登書籍]\n  A --> D[以書換書配對]\n  B --> E[書籍詳情]\n  E --> F[預約面交]",
+  "nav": [
+    {
+      "label": "首頁",
+      "to": "/"
+    },
+    {
+      "label": "找書",
+      "to": "/books"
+    },
+    {
+      "label": "刊登書籍",
+      "to": "/publish"
+    },
+    {
+      "label": "以書換書",
+      "to": "/trade"
+    },
+    {
+      "label": "我的預約",
+      "to": "/appointments"
+    }
+  ],
+  "data_model": {
+    "books": {
+      "rows": [
+        {
+          "id": 1,
+          "title": "微積分學分上下冊",
+          "course": "微積分",
+          "price": 300,
+          "condition": "九成新",
+          "category": "理工科",
+          "image_field": "emoji:📚"
+        },
+        {
+          "id": 2,
+          "title": "普通物理學精要",
+          "course": "普通物理",
+          "price": 250,
+          "condition": "八成新",
+          "category": "理工科",
+          "image_field": "emoji:⚛️"
+        },
+        {
+          "id": 3,
+          "title": "經濟學原理（上）",
+          "course": "經濟學",
+          "price": 400,
+          "condition": "全新",
+          "category": "商管科",
+          "image_field": "emoji:📈"
+        },
+        {
+          "id": 4,
+          "title": "大一英文綜合教程",
+          "course": "大一英文",
+          "price": 150,
+          "condition": "七成新",
+          "category": "共同必修",
+          "image_field": "emoji:📖"
+        },
+        {
+          "id": 5,
+          "title": "會計學原理",
+          "course": "初級會計",
+          "price": 350,
+          "condition": "八成新",
+          "category": "商管科",
+          "image_field": "emoji:📊"
+        }
+      ]
+    },
+    "appointments": {
+      "rows": [
+        {
+          "id": 1,
+          "title": "預約：微積分學分上下冊／圖書館前",
+          "book_title": "微積分學分上下冊",
+          "location": "總圖書館大廳",
+          "time": "2027-06-01 14:00",
+          "status": "待確認"
+        },
+        {
+          "id": 2,
+          "title": "預約：普通物理學精要／系館",
+          "book_title": "普通物理學精要",
+          "location": "物理系館一樓",
+          "time": "2027-06-02 15:30",
+          "status": "已確認"
+        }
+      ]
+    },
+    "trades": {
+      "rows": [
+        {
+          "id": 1,
+          "title": "用 微積分 換 普通物理",
+          "my_book": "微積分",
+          "want_book": "普通物理",
+          "status": "尋求中",
+          "image_field": "emoji:🔄"
+        },
+        {
+          "id": 2,
+          "title": "用 經濟學 換 會計學",
+          "my_book": "經濟學",
+          "want_book": "會計學",
+          "status": "尋求中",
+          "image_field": "emoji:🔄"
+        }
+      ]
+    }
+  },
+  "pages": [
+    {
+      "name": "首頁",
+      "route": "/",
+      "purpose": "引導使用者快速進入找書、刊登或換書流程",
+      "maps_to_feature": "依課程／書名搜尋",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "hero",
+          "title": "大學生二手教科書交換平台",
+          "subtitle": "讓同校同學用最低成本買賣與交換用不到的好書",
+          "cta": {
+            "label": "開始找書",
+            "to": "/books"
+          },
+          "secondary_cta": {
+            "label": "我要刊登",
+            "to": "/publish"
+          }
+        },
+        {
+          "type": "section_title",
+          "text": "熱門推薦好書"
+        },
+        {
+          "type": "card_grid",
+          "collection": "books",
+          "title_field": "title",
+          "subtitle_field": "course",
+          "badge_field": "condition",
+          "meta": [
+            {
+              "field": "price",
+              "label": "價格 NT$",
+              "prefix": ""
+            }
+          ],
+          "image_field": "image_field",
+          "to": "/books/:id"
+        },
+        {
+          "type": "button",
+          "label": "查看以書換書配對",
+          "to": "/trade",
+          "variant": "secondary"
+        }
+      ],
+      "states": [
+        "空白：目前沒有熱門書籍",
+        "載入中：正在載入書籍列表...",
+        "錯誤：無法取得書籍資料，請稍後再試"
+      ],
+      "copy": {
+        "empty": "目前沒有熱門書籍",
+        "loading": "正在載入書籍列表...",
+        "error": "無法取得書籍資料，請稍後再試"
+      }
+    },
+    {
+      "name": "找書",
+      "route": "/books",
+      "purpose": "供學生依課程名稱或書名搜尋與篩選需要的教科書",
+      "maps_to_feature": "依課程／書名搜尋",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "search",
+          "placeholder": "輸入課程名稱或書名（例：微積分）"
+        },
+        {
+          "type": "filter",
+          "field": "category",
+          "label": "依類別篩選"
+        },
+        {
+          "type": "card_grid",
+          "collection": "books",
+          "title_field": "title",
+          "subtitle_field": "course",
+          "badge_field": "condition",
+          "meta": [
+            {
+              "field": "price",
+              "label": "價格 NT$",
+              "prefix": ""
+            },
+            {
+              "field": "category",
+              "label": "類別"
+            }
+          ],
+          "image_field": "image_field",
+          "to": "/books/:id"
+        }
+      ],
+      "states": [
+        "空白：找不到符合條件的教科書",
+        "載入中：正在搜尋書籍...",
+        "錯誤：搜尋發生錯誤，請重新整理"
+      ],
+      "copy": {
+        "empty": "找不到符合條件的教科書",
+        "loading": "正在搜尋書籍...",
+        "error": "搜尋發生錯誤，請重新整理"
+      }
+    },
+    {
+      "name": "書籍詳情",
+      "route": "/books/:id",
+      "purpose": "檢視教科書詳細資訊並發起預約面交",
+      "maps_to_feature": "預約面交",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "detail",
+          "collection": "books",
+          "title_field": "title",
+          "image_field": "image_field",
+          "fields": [
+            {
+              "field": "course",
+              "label": "對應課程"
+            },
+            {
+              "field": "price",
+              "label": "價格",
+              "prefix": "NT$ "
+            },
+            {
+              "field": "condition",
+              "label": "書況"
+            },
+            {
+              "field": "category",
+              "label": "類別"
+            }
+          ],
+          "actions": [
+            {
+              "label": "預約面交",
+              "to": "/book?ref=:id"
+            },
+            {
+              "label": "返回找書",
+              "to": "/books"
+            }
+          ]
+        }
+      ],
+      "states": [
+        "空白：找不到該書籍資料",
+        "載入中：正在讀取書籍詳情...",
+        "錯誤：無法讀取書籍內容"
+      ],
+      "copy": {
+        "empty": "找不到該書籍資料",
+        "loading": "正在讀取書籍詳情...",
+        "error": "無法讀取書籍內容"
+      }
+    },
+    {
+      "name": "預約面交",
+      "route": "/book",
+      "purpose": "填寫面交時間與地點以完成交易預約",
+      "maps_to_feature": "預約面交",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "form",
+          "collection": "appointments",
+          "submit_label": "確認預約面交",
+          "success_message": "預約成功！可在我的預約中查看",
+          "success_to": "/appointments",
+          "default_status": "待確認",
+          "ref_collection": "books",
+          "ref_label": "教科書",
+          "derive": {
+            "title": "預約：{ref_title}／{location}"
+          },
+          "fields": [
+            {
+              "name": "location",
+              "label": "面交地點",
+              "type": "text",
+              "required": true,
+              "placeholder": "例：總圖書館大廳"
+            },
+            {
+              "name": "time",
+              "label": "面交時間",
+              "type": "text",
+              "required": true,
+              "placeholder": "2027-06-01 14:00"
+            }
+          ]
+        }
+      ],
+      "states": [
+        "空白：請先從書籍詳情頁點選預約面交",
+        "載入中：表單準備中...",
+        "錯誤：必填欄位未填寫或格式有誤"
+      ],
+      "copy": {
+        "empty": "請先從書籍詳情頁點選預約面交",
+        "loading": "表單準備中...",
+        "error": "必填欄位未填寫或格式有誤"
+      }
+    },
+    {
+      "name": "刊登書籍",
+      "route": "/publish",
+      "purpose": "讓學生上架自己用不到的教科書",
+      "maps_to_feature": "刊登書籍",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "form",
+          "collection": "books",
+          "submit_label": "確認刊登",
+          "success_message": "書籍刊登成功！已顯示於列表",
+          "success_to": "/books",
+          "default_status": "上架中",
+          "fields": [
+            {
+              "name": "title",
+              "label": "書名",
+              "type": "text",
+              "required": true,
+              "placeholder": "例：微積分學分上下冊"
+            },
+            {
+              "name": "course",
+              "label": "對應課程",
+              "type": "text",
+              "required": true,
+              "placeholder": "例：微積分"
+            },
+            {
+              "name": "price",
+              "label": "價格",
+              "type": "number",
+              "required": true,
+              "placeholder": "例：300"
+            },
+            {
+              "name": "condition",
+              "label": "書況",
+              "type": "select",
+              "required": true,
+              "options": [
+                "全新",
+                "九成新",
+                "八成新",
+                "七成新"
+              ]
+            },
+            {
+              "name": "category",
+              "label": "類別",
+              "type": "select",
+              "required": true,
+              "options": [
+                "理工科",
+                "商管科",
+                "人文社科",
+                "共同必修"
+              ]
+            }
+          ]
+        }
+      ],
+      "states": [
+        "空白：表單載入失敗",
+        "載入中：正在準備表單...",
+        "錯誤：請完整填寫書名、價格與書況欄位"
+      ],
+      "copy": {
+        "empty": "表單載入失敗",
+        "loading": "正在準備表單...",
+        "error": "請完整填寫書名、價格與書況欄位"
+      }
+    },
+    {
+      "name": "以書換書配對",
+      "route": "/trade",
+      "purpose": "提供以書換書的配對資訊與需求清單",
+      "maps_to_feature": "以書換書配對",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "section_title",
+          "text": "校園以書換書配對牆"
+        },
+        {
+          "type": "card_grid",
+          "collection": "trades",
+          "title_field": "title",
+          "badge_field": "status",
+          "meta": [
+            {
+              "field": "my_book",
+              "label": "我有書"
+            },
+            {
+              "field": "want_book",
+              "label": "想換書"
+            }
+          ],
+          "image_field": "image_field"
+        },
+        {
+          "type": "button",
+          "label": "回首頁",
+          "to": "/",
+          "variant": "primary"
+        }
+      ],
+      "states": [
+        "空白：目前沒有換書需求",
+        "載入中：正在載入換書清單...",
+        "錯誤：無法載入換書資料"
+      ],
+      "copy": {
+        "empty": "目前沒有換書需求",
+        "loading": "正在載入換書清單...",
+        "error": "無法載入換書資料"
+      }
+    },
+    {
+      "name": "我的預約",
+      "route": "/appointments",
+      "purpose": "檢視已送出的面交預約記錄",
+      "maps_to_feature": "預約面交",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "section_title",
+          "text": "我的面交預約清單"
+        },
+        {
+          "type": "list",
+          "collection": "appointments",
+          "title_field": "title",
+          "subtitle_field": "time",
+          "meta": [
+            {
+              "field": "location",
+              "label": "地點"
+            },
+            {
+              "field": "status",
+              "label": "狀態"
+            }
+          ]
+        }
+      ],
+      "states": [
+        "空白：尚無預約記錄",
+        "載入中：載入預約中...",
+        "錯誤：無法載入預約記錄"
+      ],
+      "copy": {
+        "empty": "尚無預約記錄",
+        "loading": "載入預約中...",
+        "error": "無法載入預約記錄"
+      }
+    }
+  ],
+  "style_options": [
+    {
+      "id": "clean",
+      "name": "清爽專業",
+      "rationale": "冷靜可信但對大學生社群稍顯嚴肅",
+      "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+      "tokens": {
+        "primary": "#2563EB",
+        "primary_fg": "#FFFFFF",
+        "accent": "#0EA5E9",
+        "bg": "#F8FAFC",
+        "surface": "#FFFFFF",
+        "ink": "#0F172A",
+        "muted": "#64748B",
+        "line": "#E2E8F0",
+        "danger": "#DC2626",
+        "success": "#16A34A",
+        "radius": "8px",
+        "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "shadow": "0 1px 2px rgba(15,23,42,0.06)",
+        "density": "compact"
+      },
+      "recommended": false
+    },
+    {
+      "id": "young",
+      "name": "活潑年輕",
+      "rationale": "高彩度主色與活潑圓角，極適合大學生二手書交換與社群互動的情境",
+      "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者",
+      "tokens": {
+        "primary": "#7C3AED",
+        "primary_fg": "#FFFFFF",
+        "accent": "#FACC15",
+        "bg": "#FAF5FF",
+        "surface": "#FFFFFF",
+        "ink": "#1E1B4B",
+        "muted": "#6B7280",
+        "line": "#E9D5FF",
+        "danger": "#E11D48",
+        "success": "#10B981",
+        "radius": "16px",
+        "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "shadow": "0 4px 14px rgba(124,58,237,0.12)",
+        "density": "comfortable"
+      },
+      "recommended": true
+    },
+    {
+      "id": "warm",
+      "name": "溫暖生活",
+      "rationale": "溫暖生活風格適合在地社區，但對校園學生族群少了一點活力",
+      "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+      "tokens": {
+        "primary": "#C2410C",
+        "primary_fg": "#FFFFFF",
+        "accent": "#65A30D",
+        "bg": "#FFF7ED",
+        "surface": "#FFFDF9",
+        "ink": "#3F2A1D",
+        "muted": "#8A7060",
+        "line": "#F1DFCC",
+        "danger": "#B91C1C",
+        "success": "#4D7C0F",
+        "radius": "12px",
+        "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+        "shadow": "0 2px 8px rgba(63,42,29,0.08)",
+        "density": "comfortable"
+      },
+      "recommended": false
+    }
+  ],
+  "chosen_style": {
+    "id": "young",
+    "name": "活潑年輕",
+    "rationale": "高彩度主色與活潑圓角，極適合大學生二手書交換與社群互動的情境",
+    "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者",
+    "tokens": {
+      "primary": "#7C3AED",
+      "primary_fg": "#FFFFFF",
+      "accent": "#FACC15",
+      "bg": "#FAF5FF",
+      "surface": "#FFFFFF",
+      "ink": "#1E1B4B",
+      "muted": "#6B7280",
+      "line": "#E9D5FF",
+      "danger": "#E11D48",
+      "success": "#10B981",
+      "radius": "16px",
+      "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+      "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+      "shadow": "0 4px 14px rgba(124,58,237,0.12)",
+      "density": "comfortable"
+    },
+    "recommended": true
+  }
+}

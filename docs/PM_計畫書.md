@@ -388,4 +388,9 @@ Final Project/
 | 2026-12-13 | #2 17:56 重跑：textbook 連續 503（退避 5 次仍失敗）→ 12/14 早上離峰重跑；petsitting 95（H1、H8 修好，AC-1 日期篩選仍缺）→ 改程式檢查「選擇／篩選 X」須有對應 filter（0 誤判）。主 Demo 暫用 textbook 17:00 版備用 | PM |
 | 2026-12-13 | BRIEF 禁色碼／字型（prompt＋validate 規則＋測試）完成。LLM_RPM=8 只作用於未列表模型，保留。pytest 365s 是在根目錄執行未套用 not slow（非 sleep），backend 內 64 passed／63s；架構師加根目錄 pytest 設定，Dev B 縮短 fix_eval_mock 測試逾時（低優先） | PM |
 | 2026-12-13 | ✅ 根目錄 pytest.ini（not slow、testpaths 三處）；修正 backend/pyproject testpaths 原本漏收 agents 測試（只收 28）。根目錄與 backend 皆收 64／69（5 slow 排除），PM 實測一致 | PM |
+| 2026-12-13 | ✅ fix_attempts 連線錯誤標 connection_error；test_fix_eval_mock 從 100～250s 降到約 52s（mock 單步等待 700ms、離線只跑 1 輪＋第 2 輪改單元測試；live 不變）。預設 65 passed。已 commit 36f1779、README b087558 | PM |
+| 2026-12-13 | #2 18:25 重跑（使用者要求立即跑）：petsitting 94（AC-1 日期篩選 ✅，新 bug：一鍵預約重複新增）；textbook 89（預約清單頁 ✅、AC-3 仍不能選時間地點 ❌，不交 Dev B）。textbook 意外升級 Flash 1 次（遇 503 退避，帳本扣約 5 次）→ Flash 今日一般額度 0，今天禁用 Flash。改程式檢查（表單欄位、重複新增）；mock 證明不升級後再跑一輪 | PM |
+| 2026-12-13 | ✅ #2 18:32 重跑（先以 mock 測試證明設上限不升級）：textbook 94（AC-3 可選時間地點 ✅、預約清單頁 ✅、7 頁可達）→ 交 Dev B build，通過即為主 Demo 預錄版；petsitting 96（日期篩選 ✅、重複新增已修）。每題 2 次 lite、Flash 0（帳本確認 Flash 仍剩 5 保留） | PM |
+| 2026-12-13 | ✅ 主 Demo textbook 新版（18:32）Dev B build＋主流程全過（0 warning／0 console error）；petsitting 新版確認。V2（新書無圖示）不做。真模型評估階段結束 → 架構師排 3 題預錄重錄計畫（12/14 16:00 額度重置後，先不動用保留 Flash） | PM |
+| 2026-12-13 | 重錄計畫核准：提前到 12/14 17:00（額度重置後、美西離峰）開錄，12/21–27 改為第一次彩排＋重錄備用週；估 3 題 lite 約 105～135、Flash 0～6；不預設動用保留額度（--use-reserve）；textbook 退回用 AC-2:dev（展示設定，須誠實說明）；DB 用 backend/data/record.db；新 bundle 先放 _new/ 驗收後再換；第 1 題錄完先回報再續錄 | PM |
 | 2026-12-13 | ⚠️ `backend/demo_bundles/` 3 個檔是 LLM_MOCK 佔位（寵物、咖啡內容實為教科書），金鑰到位後須用真 LLM 重錄（預算 3 USD） | PM |

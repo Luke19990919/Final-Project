@@ -1,7 +1,7 @@
 # 後端 API v0.1（架構師）
 
 啟動：`./backend/run.sh`（後端 http://127.0.0.1:8000，互動文件 `/docs`；同時啟動 POC 預覽伺服器 :4173，已在跑就沿用，`NO_PREVIEW=1` 可略過）｜強制全假資料：`IDEA2POC_AGENTS=fake ./backend/run.sh`（假 #2 讀 `backend/agents/uiux/examples/demo_design_spec.json`）｜用真 Agent 但沒有 API 金鑰：加 `LLM_MOCK=1`，否則真節點會因缺金鑰失敗
-端到端範例：`./backend/demo.sh`｜測試（預設 64 個、不含 slow；在 repo 根目錄或 backend/ 跑結果一致）：`uv run --project backend python -m pytest`（根目錄）或 `cd backend && uv run python -m pytest`
+端到端範例：`./backend/demo.sh`｜測試（預設 69 個、不含 slow；在 repo 根目錄或 backend/ 跑結果一致）：`uv run --project backend python -m pytest`（根目錄）或 `cd backend && uv run python -m pytest`
 Base path `/api`；已開 CORS（`*`）。所有交接物欄位以 `shared/schemas/*.schema.json`（Pydantic：`shared/schemas/models.py`）為準。
 
 ## 1. 流程與狀態

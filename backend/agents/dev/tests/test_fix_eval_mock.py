@@ -21,7 +21,7 @@ class FixEvalMock(unittest.TestCase):
         os.environ["LLM_MOCK"] = "1"
         try:
             with tempfile.TemporaryDirectory() as out:
-                self.assertEqual(fix_eval.main(["--out-dir", out]), 0)          # 0 == control_ok
+                self.assertEqual(fix_eval.main(["--out-dir", out, "--max-rounds", "1"]), 0)          # 0 == control_ok
                 data = json.loads(next(Path(out).glob("*-mock.json")).read_text(encoding="utf-8"))
                 self.assertTrue(next(Path(out).glob("*-mock.md")).exists())
         finally:
@@ -35,6 +35,16 @@ class FixEvalMock(unittest.TestCase):
         self.assertEqual(llm_arm["patch_files"], ["src/generated/FIXLOG.md"])           # patched in place, nothing else touched
         self.assertEqual(llm_arm["diff"]["changed"], [])
         self.assertTrue(all(v for k, v in llm_arm["checks"].items() if k.startswith("R")))   # no regressions
+
+
+class NextRoundIssues(unittest.TestCase):
+    def test_only_still_failing_defects_come_back_with_their_check_names(self):
+        from backend.agents.dev.eval import fix_eval
+        checks = {"D1a x": True, "D1b y": True, "D2 z": False, "D3 w": False, "R1 r": True}
+        got = fix_eval.next_round_issues(checks)
+        self.assertEqual([i["criterion_id"] for i in got], ["AC-5", "AC-7"])
+        self.assertTrue(all("第 1 輪修正後重新驗收仍未通過" in i["note"] and i["owner"] == "dev" for i in got))
+        self.assertIn("D3 w", got[1]["note"])
 
 
 if __name__ == "__main__":

@@ -36,6 +36,7 @@ _RUNTIME_COLLECTIONS = {"cart"}  # 執行時產生，不寫進 data_model
 _MAX_CUSTOM = 2
 _COLLECTION_TYPES = {"card_grid", "list", "detail", "form"}
 _STATE_PREFIX = {"empty": "空白", "loading": "載入中", "error": "錯誤"}
+_FIELD_TYPES = {"text", "number", "date", "time", "email", "tel", "select", "textarea"}
 
 
 # ---------------------------------------------------------------- LLM 輸出模型（含自我檢查，失敗會把錯誤丟回給 LLM 重寫）
@@ -150,6 +151,42 @@ def _filter_ac_problems(d: "LLMDesign", ac_texts: list[str]) -> list[str]:
             if word in ac and not any(covers(f) for f in filters):
                 out.append(f"驗收條件「{ac[:40]}」要能依「{word}」篩選，但沒有對應的 filter："
                            f"在列表頁加 {{\"type\":\"filter\",\"field\":\"<{word}欄位>\",\"label\":\"{word}\"}}，資料每筆都要有該欄位")
+    return out
+
+
+# AC 用詞 → 表單欄位 label 或 name 可能含的字（label 中文、name 英文）
+_INPUT_WORDS = {"時間": ("時間", "time"), "地點": ("地點", "location", "place"), "日期": ("日期", "date"),
+                "書名": ("書名", "title"), "價格": ("價", "price"), "書況": ("書況", "condition"), "名字": ("名", "name"),
+                "注意事項": ("注意", "備註", "note"), "備註": ("備註", "note"), "電話": ("電話", "phone", "tel"),
+                "數量": ("數量", "qty", "quantity")}
+_INPUT_AC = re.compile(r"選擇|填寫|輸入")
+
+
+def _input_ac_problems(d: "LLMDesign", ac_texts: list[str]) -> list[str]:
+    """AC 說「可點『預約面交』並選擇時間地點」→ 要有 form 讓使用者填這些欄位（一鍵 create 不算）。"""
+    labels = [(str(f.get("label", "")) + " " + str(f.get("name", ""))).lower() for pg in d.pages for c in pg.components
+              if c.get("type") == "form" for f in c.get("fields") or []]
+    out = []
+    for ac in ac_texts:
+        if not _INPUT_AC.search(ac) or _FILTER_AC.search(ac):
+            continue
+        missing = [w for w, keys in _INPUT_WORDS.items() if w in ac and not any(k in lb for k in keys for lb in labels)]
+        if missing:
+            out.append(f"驗收條件「{ac[:40]}」要讓使用者填／選 {'、'.join(missing)}，但沒有任何 form 有這些欄位："
+                       f"用 form（可加 ref_collection 帶入是哪一筆）放這些欄位，詳情頁的按鈕改成 {{\"label\":\"…\",\"to\":\"/表單頁?ref=:id\"}}，不要用一鍵 create")
+    return out
+
+
+def _create_then_form_problems(d: "LLMDesign") -> list[str]:
+    """詳情頁動作 kind=create 又導到同一集合的表單 → 會多新增一筆（表單送出又一筆）。"""
+    forms = {pg.route: c.get("collection") for pg in d.pages for c in pg.components if c.get("type") == "form"}
+    out = []
+    for pg in d.pages:
+        for c in pg.components:
+            for a in c.get("actions") or []:
+                to = str(a.get("to") or "").split("?")[0]
+                if a.get("kind") == "create" and forms.get(to) and forms[to] == a.get("target"):
+                    out.append(f"頁面「{pg.name}」動作「{a.get('label')}」是 kind=create 又導到表單 {to}，會重複新增：拿掉 kind／target／status，只留 label 和 to")
     return out
 
 
@@ -290,6 +327,8 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
                 if to and not _route_exists(to, routes):
                     p.append(f"{where} 連結 {to!r} 指到不存在的 route")
     p += _filter_ac_problems(d, ac_texts or [])
+    p += _input_ac_problems(d, ac_texts or [])
+    p += _create_then_form_problems(d)
     unreachable = _unreachable(d)
     if unreachable:
         p.append(f"這些頁面從首頁只能靠導覽列到達：{unreachable}；請在主流程的頁面加按鈕（button）或卡片 to 連過去")
@@ -358,9 +397,25 @@ def _normalize_page(pg: dict) -> dict:
     comps = list(pg.get("components") or [])
     if not comps or comps[0].get("type") != "navbar":
         comps = [{"type": "navbar"}] + [c for c in comps if c.get("type") != "navbar"]
-    for c in comps:  # 卡片／列表點了回到同一頁＝沒反應：拿掉 to
-        if c.get("type") in ("card_grid", "list") and c.get("to") and c["to"].split("?")[0] == pg.get("route"):
+    for c in comps:  # 詞彙表外但意思明確的寫法 → 正規化（不重試、不花額度）
+        for f in c.get("fields") or [] if c.get("type") == "form" else []:
+            if f.get("type") in ("datetime-local", "datetime"):
+                f["type"] = "text"
+                f.setdefault("placeholder", "例：2027-06-15 14:00")
+            elif f.get("type") and f["type"] not in _FIELD_TYPES:
+                f["type"] = "text"
+        for a in c.get("actions") or []:
+            if a.get("kind") in ("navigate", "link"):
+                a.pop("kind")
+    for c in comps:
+        if c.get("type") not in ("card_grid", "list"):
+            continue
+        # 點卡片回首頁或回自己這一頁＝沒意義（Dev B V3）→ 拿掉 to；連到其他頁（例：精選 → 菜單）保留
+        if c.get("to") and c["to"].split("?")[0] in ("/", pg.get("route")):
             c.pop("to")
+        # badge 和副標題是同一欄位 → 畫面重複，拿掉副標題
+        if c.get("badge_field") and c.get("subtitle_field") == c.get("badge_field"):
+            c.pop("subtitle_field")
     pg["components"] = comps
     return pg
 
@@ -468,8 +523,11 @@ def _call(messages: list[dict], state: dict) -> LLMDesign:
     from backend.agents.common import llm
     model = type("LLMDesignChecked", (LLMDesign,), {"_features": prompts.features(state), "_ac_ids": [c.get("id") for c in (state.get("idea_brief") or {}).get("acceptance_criteria") or [] if isinstance(c, dict) and c.get("id")],
                                                    "_ac_texts": [c.get("description", "") for c in (state.get("idea_brief") or {}).get("acceptance_criteria") or [] if isinstance(c, dict)]})
-    retries = int(os.getenv("UIUX_LLM_RETRIES") or 2)  # 評估時可壓低呼叫次數（例：1 → 最多 2 次）
-    return llm.complete_json(messages, model, retries=retries, tier="default", agent=AGENT, state=state,
+    # 評估時可壓低呼叫次數：UIUX_LLM_RETRIES=1 → 最多 2 次，而且不升級（共用規則升級時至少重寫 2 次，會超過上限）
+    capped = os.getenv("UIUX_LLM_RETRIES")
+    retries = int(capped or 2)
+    escalate = not capped or os.getenv("UIUX_ESCALATE") == "1"
+    return llm.complete_json(messages, model, retries=retries, escalate=escalate, tier="default", agent=AGENT, state=state,
                              max_tokens=8000, mock_response=_mock(state))
 
 

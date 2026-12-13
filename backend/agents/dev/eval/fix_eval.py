@@ -264,12 +264,13 @@ def run_golden(store: VersionStore, srv: PreviewServer, tmp: Path) -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-dir", default=str(Path(__file__).resolve().parent / "results"))
+    ap.add_argument("--max-rounds", type=int, default=2, help="fix rounds for the llm arm (offline test uses 1 to save time)")
     args = ap.parse_args(argv)
     ensure_source()
     src_dir = bp.build()                                         # AI engineer's broken v1 (their cache, read only here)
     mode = "mock" if llm._mock() else ("live" if llm.real_available() else "no-llm")
     global STEP_TIMEOUT_MS
-    STEP_TIMEOUT_MS = 1500 if mode == "mock" else None
+    STEP_TIMEOUT_MS = 700 if mode == "mock" else None
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
         shutil.copytree(src_dir.parent, tmp / "versions" / bp.PID, ignore=shutil.ignore_patterns("node_modules"))
@@ -281,7 +282,7 @@ def main(argv=None) -> int:
         srv = PreviewServer(tmp / "versions", port=0).start()
         try:
             base_checks = run_checks(f"http://127.0.0.1:{srv.port}/preview/{bp.PID}/{bp.VER}/", store.get(bp.PID, bp.VER).path, tmp / "shots" / "base")
-            arms = [run_arm("llm", store, srv, tmp, no_llm=False, max_rounds=2), run_arm("regenerate", store, srv, tmp, no_llm=True)]
+            arms = [run_arm("llm", store, srv, tmp, no_llm=False, max_rounds=args.max_rounds), run_arm("regenerate", store, srv, tmp, no_llm=True)]
             golden = run_golden(store, srv, tmp)
         finally:
             srv.stop()
