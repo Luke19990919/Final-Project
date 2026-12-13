@@ -1,0 +1,436 @@
+{
+  "app_name": "鄰托萌寵",
+  "user_flow": "flowchart LR\n  A[\"首頁\"] --> B[\"找保母頁\"]\n  B --> C[\"保母個人頁\"]\n  C --> D[\"預約填寫頁\"]\n  D --> E[\"我的預約狀態頁\"]",
+  "nav": [
+    {
+      "label": "找保母",
+      "to": "/sitters"
+    },
+    {
+      "label": "我的預約",
+      "to": "/bookings"
+    }
+  ],
+  "data_model": {
+    "sitters": {
+      "rows": [
+        {
+          "id": 1,
+          "name": "王奶奶",
+          "community": "幸福A區",
+          "pet_type": "貓咪",
+          "price": 400,
+          "experience": "有10年養貓經驗，退休在家時間彈性",
+          "rating": "4.9分 (32則評價)",
+          "image_field": "emoji:🐱"
+        },
+        {
+          "id": 2,
+          "name": "小安",
+          "community": "幸福A區",
+          "pet_type": "小型犬",
+          "price": 500,
+          "experience": "動物系大學生，擅長陪伴活潑狗狗",
+          "rating": "4.8分 (18則評價)",
+          "image_field": "emoji:🐶"
+        },
+        {
+          "id": 3,
+          "name": "陳大哥",
+          "community": "綠野香波",
+          "pet_type": "貓咪",
+          "price": 350,
+          "experience": "愛貓人士，家中有設置防護網",
+          "rating": "4.7分 (15則評價)",
+          "image_field": "emoji:🐱"
+        },
+        {
+          "id": 4,
+          "name": "林太太",
+          "community": "幸福A區",
+          "pet_type": "兔子",
+          "price": 300,
+          "experience": "曾飼養多種小型寵物，細心有耐心",
+          "rating": "5.0分 (8則評價)",
+          "image_field": "emoji:🐰"
+        }
+      ]
+    },
+    "bookings": {
+      "rows": [
+        {
+          "id": 1,
+          "title": "預約：王奶奶／波波",
+          "pet_name": "波波",
+          "date": "2023-11-20",
+          "notes": "一天餵兩次乾乾，請不要開窗",
+          "status": "待保母確認"
+        },
+        {
+          "id": 2,
+          "title": "預約：小安／歐巴",
+          "pet_name": "歐巴",
+          "date": "2023-11-22",
+          "notes": "需要早晚帶去散步30分鐘",
+          "status": "已確認"
+        }
+      ]
+    }
+  },
+  "pages": [
+    {
+      "name": "首頁",
+      "route": "/",
+      "purpose": "引導使用者快速開始尋找社區保母",
+      "maps_to_feature": "依社區與日期找保母",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "hero",
+          "title": "社區寵物臨時托育媒合",
+          "subtitle": "讓同社區、評價好的鄰居幫忙照顧您的寶貝",
+          "cta": {
+            "label": "開始尋找保母",
+            "to": "/sitters"
+          }
+        },
+        {
+          "type": "section_title",
+          "text": "為什麼選擇我們"
+        },
+        {
+          "type": "text",
+          "text": "1. 就在同社區，隨時接送好安心\n2. 真實鄰居評價，安全有保障\n3. 價格實惠，免除高級旅館負擔"
+        }
+      ],
+      "states": [
+        "空白：載入預設介紹中…",
+        "載入中：正在讀取內容…",
+        "錯誤：無法顯示首頁內容"
+      ],
+      "copy": {
+        "empty": "目前沒有內容",
+        "loading": "載入中...",
+        "error": "系統發生錯誤，請重新整理"
+      }
+    },
+    {
+      "name": "找保母頁",
+      "route": "/sitters",
+      "purpose": "依社區與寵物種類過濾並挑選合適的保母",
+      "maps_to_feature": "依社區與日期找保母",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "section_title",
+          "text": "尋找社區保母"
+        },
+        {
+          "type": "search",
+          "placeholder": "輸入社區名稱（例如：幸福A區）"
+        },
+        {
+          "type": "filter",
+          "field": "pet_type",
+          "label": "寵物種類"
+        },
+        {
+          "type": "card_grid",
+          "collection": "sitters",
+          "title_field": "name",
+          "subtitle_field": "community",
+          "badge_field": "pet_type",
+          "meta": [
+            {
+              "field": "price",
+              "label": "時薪",
+              "prefix": "$"
+            },
+            {
+              "field": "rating",
+              "label": "評價"
+            }
+          ],
+          "image_field": "image_field",
+          "to": "/sitters/:id"
+        }
+      ],
+      "states": [
+        "空白：目前該社區沒有保母",
+        "載入中：正在尋找附近保母…",
+        "錯誤：搜尋功能暫時失效"
+      ],
+      "copy": {
+        "empty": "找不到符合條件的保母，請嘗試其他關鍵字",
+        "loading": "正在尋找附近保母...",
+        "error": "載入保母清單失敗"
+      }
+    },
+    {
+      "name": "保母個人頁",
+      "route": "/sitters/:id",
+      "purpose": "檢視保母的詳細經驗、可照顧寵物與評價，並發起預約",
+      "maps_to_feature": "保母個人頁（經驗、可照顧的寵物、評價）",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "detail",
+          "collection": "sitters",
+          "title_field": "name",
+          "fields": [
+            {
+              "field": "community",
+              "label": "所在社區"
+            },
+            {
+              "field": "pet_type",
+              "label": "可照顧寵物"
+            },
+            {
+              "field": "price",
+              "label": "每日價格",
+              "prefix": "$"
+            },
+            {
+              "field": "experience",
+              "label": "照顧經驗"
+            },
+            {
+              "field": "rating",
+              "label": "用戶評價"
+            }
+          ],
+          "image_field": "image_field",
+          "actions": [
+            {
+              "label": "預約這位保母",
+              "to": "/book?ref=:id"
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "label": "返回列表",
+          "to": "/sitters",
+          "variant": "secondary"
+        }
+      ],
+      "states": [
+        "空白：找不到此保母資訊",
+        "載入中：正在載入保母個人頁…",
+        "錯誤：無法讀取保母資料"
+      ],
+      "copy": {
+        "empty": "找不到此保母詳細資訊",
+        "loading": "正在載入保母個人頁...",
+        "error": "載入資料失敗，請返回重試"
+      }
+    },
+    {
+      "name": "預約填寫頁",
+      "route": "/book",
+      "purpose": "填寫寵物名字、日期與注意事項以送出托育預約",
+      "maps_to_feature": "送出托育預約",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "form",
+          "collection": "bookings",
+          "submit_label": "確認送出預約",
+          "success_message": "預約已成功送出！請至我的預約查看狀態。",
+          "success_to": "/bookings",
+          "default_status": "待保母確認",
+          "fields": [
+            {
+              "name": "pet_name",
+              "label": "寵物名字",
+              "type": "text",
+              "required": true,
+              "placeholder": "例如：波波"
+            },
+            {
+              "name": "date",
+              "label": "托育日期",
+              "type": "date",
+              "required": true,
+              "placeholder": ""
+            },
+            {
+              "name": "notes",
+              "label": "注意事項",
+              "type": "textarea",
+              "required": true,
+              "placeholder": "例如：一天餵兩次乾乾，請不要開窗"
+            }
+          ],
+          "ref_collection": "sitters",
+          "ref_label": "保母",
+          "derive": {
+            "title": "預約：{ref_title}／{pet_name}"
+          }
+        }
+      ],
+      "states": [
+        "空白：請先選擇保母",
+        "載入中：正在準備表單…",
+        "錯誤：必填欄位不可空白或格式錯誤"
+      ],
+      "copy": {
+        "empty": "請先從保母頁面點選預約",
+        "loading": "正在準備表單...",
+        "error": "請檢查必填欄位是否完整填寫"
+      }
+    },
+    {
+      "name": "我的預約狀態頁",
+      "route": "/bookings",
+      "purpose": "讓飼主查看所有已送出的托育預約與目前狀態",
+      "maps_to_feature": "我的預約狀態",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "section_title",
+          "text": "我的托育預約"
+        },
+        {
+          "type": "list",
+          "collection": "bookings",
+          "title_field": "title",
+          "subtitle_field": "status",
+          "meta": [
+            {
+              "field": "pet_name",
+              "label": "寵物"
+            },
+            {
+              "field": "date",
+              "label": "日期"
+            },
+            {
+              "field": "notes",
+              "label": "備忘"
+            }
+          ]
+        }
+      ],
+      "states": [
+        "空白：目前沒有任何預約記錄",
+        "載入中：正在讀取預約清單…",
+        "錯誤：無法載入預約記錄"
+      ],
+      "copy": {
+        "empty": "目前還沒有預約記錄，快去找保母吧！",
+        "loading": "正在讀取預約清單...",
+        "error": "無法讀取預約記錄，請稍後再試"
+      }
+    }
+  ],
+  "style_options": [
+    {
+      "id": "clean",
+      "name": "清爽專業",
+      "rationale": "冷靜專業，但對於鄰里間寵物托育這種人情味濃厚的場景會顯得過於冰冷，不夠親切。",
+      "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+      "tokens": {
+        "primary": "#2563EB",
+        "primary_fg": "#FFFFFF",
+        "accent": "#0EA5E9",
+        "bg": "#F8FAFC",
+        "surface": "#FFFFFF",
+        "ink": "#0F172A",
+        "muted": "#64748B",
+        "line": "#E2E8F0",
+        "danger": "#DC2626",
+        "success": "#16A34A",
+        "radius": "8px",
+        "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "shadow": "0 1px 2px rgba(15,23,42,0.06)",
+        "density": "compact"
+      },
+      "recommended": false
+    },
+    {
+      "id": "young",
+      "name": "活潑年輕",
+      "rationale": "活潑年輕，適合學生族群互動，但本產品多數為25-40歲上班族飼主，需要更多信任感與溫馨感。",
+      "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者",
+      "tokens": {
+        "primary": "#7C3AED",
+        "primary_fg": "#FFFFFF",
+        "accent": "#FACC15",
+        "bg": "#FAF5FF",
+        "surface": "#FFFFFF",
+        "ink": "#1E1B4B",
+        "muted": "#6B7280",
+        "line": "#E9D5FF",
+        "danger": "#E11D48",
+        "success": "#10B981",
+        "radius": "16px",
+        "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "shadow": "0 4px 14px rgba(124,58,237,0.12)",
+        "density": "comfortable"
+      },
+      "recommended": false
+    },
+    {
+      "id": "warm",
+      "name": "溫暖生活",
+      "rationale": "親切、有人情味且充滿生活感的大地色系，最適合社區鄰里互助與寵物照顧情境，能大幅降低上班族飼主對陌生人的戒心。",
+      "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+      "tokens": {
+        "primary": "#C2410C",
+        "primary_fg": "#FFFFFF",
+        "accent": "#65A30D",
+        "bg": "#FFF7ED",
+        "surface": "#FFFDF9",
+        "ink": "#3F2A1D",
+        "muted": "#8A7060",
+        "line": "#F1DFCC",
+        "danger": "#B91C1C",
+        "success": "#4D7C0F",
+        "radius": "12px",
+        "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+        "shadow": "0 2px 8px rgba(63,42,29,0.08)",
+        "density": "comfortable"
+      },
+      "recommended": true
+    }
+  ],
+  "chosen_style": {
+    "id": "warm",
+    "name": "溫暖生活",
+    "rationale": "親切、有人情味且充滿生活感的大地色系，最適合社區鄰里互助與寵物照顧情境，能大幅降低上班族飼主對陌生人的戒心。",
+    "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+    "tokens": {
+      "primary": "#C2410C",
+      "primary_fg": "#FFFFFF",
+      "accent": "#65A30D",
+      "bg": "#FFF7ED",
+      "surface": "#FFFDF9",
+      "ink": "#3F2A1D",
+      "muted": "#8A7060",
+      "line": "#F1DFCC",
+      "danger": "#B91C1C",
+      "success": "#4D7C0F",
+      "radius": "12px",
+      "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+      "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+      "shadow": "0 2px 8px rgba(63,42,29,0.08)",
+      "density": "comfortable"
+    },
+    "recommended": true
+  }
+}

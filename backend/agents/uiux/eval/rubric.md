@@ -18,7 +18,7 @@
 | E1 | 文案乾淨 | 沒有占位字（Lorem、TODO、按鈕1…）且沒有簡體字：0 處得滿分，每處扣 1 | 5 |
 | E2 | #3 照做無警告 | Dev B `codegen.generate()` 的 warnings 數＝0 得滿分，每個扣 1 | 5 |
 
-## 人工評分（40，每項 1～5 分 × 2）
+## 人工評分（40，8 項 × 每項 1～5 分）
 
 看 `examples` 或 Dev B 的預覽網址（`?state=empty|loading|error` 可看各狀態）後打分。
 
@@ -46,3 +46,10 @@ backend/.venv/bin/python -m backend.agents.uiux.eval.run_eval coffee petsitting
 ```
 
 結果寫到 `eval/results/<時間>-<mock|live>.md`（含自動分數＋空白的人工評分表）和每題的 DesignSpec JSON（可直接交給 Dev B build）。
+
+
+## 用量欄位（不計分，給 PM／架構師）
+
+- **升級 Flash**：#2 預設用 Flash Lite；自我檢查沒過才升級用 Flash（每日額度少）。依 usage 紀錄的 model（含 lite 與否）或 tag 含 escalat 判定。目標：3 題都「否」。
+- **單次延遲 p50／最壞**：每次 LLM 呼叫的 latency，給架構師定逾時（目前 300s，demo 600s）。
+- **429 重試**：限速重試次數合計。

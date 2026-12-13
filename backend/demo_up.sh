@@ -12,14 +12,14 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 export PYTHONPATH="$ROOT"
 # 免費額度下模型呼叫會被限速等待：Agent 逾時預設放大 2 倍（可用環境變數覆寫；PM 120→240s、研究／驗收 600→1200s）
-# 預設值（環境變數或 .env 已設定就尊重，不覆蓋）：LLM_RPM=8、LLM_MAX_CONCURRENCY=2（免費額度）、IDEA2POC_TIMEOUT_SCALE=2
+# 預設值（環境變數或 .env 已設定就尊重，不覆蓋）：LLM_MAX_CONCURRENCY=2（免費額度）、IDEA2POC_TIMEOUT_SCALE=2；live 模式再加 LLM_USE_RESERVE=1（Demo 可動用保留額度）。每分鐘／每日上限改由 common/quota.py 依模型管理
 default_env() {
   local name="$1" val="$2"
   if [ -z "${!name}" ] && ! grep -qsE "^[[:space:]]*${name}=[^[:space:]]" "$ROOT/.env"; then export "$name=$val"; fi
 }
-default_env LLM_RPM 8
 default_env LLM_MAX_CONCURRENCY 2
 default_env IDEA2POC_TIMEOUT_SCALE 2
+if [ "${MODE:-replay}" = "live" ]; then default_env LLM_USE_RESERVE 1; fi
 # Demo 專用資料庫（不和開發用的 backend/data/app.db 混在一起）
 export IDEA2POC_DB="${IDEA2POC_DB:-$ROOT/backend/data/demo.db}"
 MODE="${MODE:-replay}"
@@ -36,7 +36,7 @@ if [ -n "$REJECT_ONCE" ]; then
   export ACCEPTANCE_STUB="{\"default\":\"pass\",\"fail\":{\"$AC_ID\":{\"owner\":\"$AC_OWNER\",\"rounds\":[1]}}}"
   echo "!! 展示用設定：驗收第 1 輪 $AC_ID 會被判不通過（owner=$AC_OWNER）"
 fi
-echo "== Demo 模式：$MODE ==  （LLM_RPM=${LLM_RPM:-見.env} LLM_MAX_CONCURRENCY=${LLM_MAX_CONCURRENCY:-見.env} TIMEOUT_SCALE=${IDEA2POC_TIMEOUT_SCALE:-見.env}）"
+echo "== Demo 模式：$MODE ==  （LLM_USE_RESERVE=${LLM_USE_RESERVE:-未設} LLM_MAX_CONCURRENCY=${LLM_MAX_CONCURRENCY:-見.env} TIMEOUT_SCALE=${IDEA2POC_TIMEOUT_SCALE:-見.env}）"
 # 1) 預覽伺服器
 if port_open "$PREVIEW_PORT"; then echo "[1/4] 預覽伺服器已在 :${PREVIEW_PORT}（沿用）"
 else

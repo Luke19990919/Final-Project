@@ -23,7 +23,11 @@ SYSTEM = """你是 #3 開發 Agent，負責修正 React＋Vite＋Tailwind 的 PO
 4. 只修驗收問題指出的地方，最小改動；不要重寫無關檔案。每個元件請保留既有的 data-testid。
 5. 回覆只能是一個 JSON 物件，不要 markdown：
    {"summary": "一句話說明改了什麼", "files": [{"path": "src/...", "content": "<整個檔案的新內容>"}]}
-   files 最多 8 個，content 必須是完整檔案內容（不是 diff）。"""
+   files 最多 8 個，content 必須是完整檔案內容（不是 diff）。
+模板事實（src/lib/ui.jsx）：
+- 搜尋／篩選狀態只存在 <Page> 的子樹內（usePage() 回傳 {query, filters}）。頁面元件本體（例如 Page1 函式）在 <Page> 之外，在那裡呼叫 usePage／useFiltered 讀到的是空的預設值，不會隨搜尋變動。
+- 要顯示「隨搜尋或篩選變動」的內容（例如筆數），請在 ui.jsx 新增一個子元件（內部呼叫 useFiltered(collection)，它會套用目前的搜尋與篩選），再放進 <Page> 的 children；或直接改 CardGrid／ListView 讓它輸出該內容。
+- 頁面導覽列由 Navbar 依 src/generated/App.jsx 的路由表產生；新增頁面要同時加路由與導覽項目。主題色在 src/generated/theme.css（CSS 變數 --c-*）。"""
 
 
 def _plain(x):

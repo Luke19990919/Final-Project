@@ -1,7 +1,7 @@
 """End-to-end flow tests on the generalization fixtures: build, click through with the screenshot tool, and assert
 the TEXT ON SCREEN (not just that steps passed). Run: PYTHONPATH=. python3 -m unittest backend.agents.dev.tests.test_flows -v
 Uses its own preview server on a free port and a temp versions dir."""
-import json, re, sys, tempfile, unittest
+import json, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -79,6 +79,32 @@ class Flows(unittest.TestCase):
         self.assertIn("請填寫寵物名字", t["errors"]); self.assertNotIn("保母：", t["errors"])
 
     # ------------------------------------------------------------------ coffee
+    def test_option_surcharge_adds_to_unit_price_subtotal_and_total(self):
+        """Choice text "大杯 (+10元)" adds 10 to the unit price: cart line, subtotal and total all reflect it; merging keys on options."""
+        t = self.go("coffee", [
+            {"action": "wait", "value": "100"},
+            {"action": "goto", "value": "#/drink/2"},                       # 拿鐵 $75
+            {"action": "select", "selector": "select[name=size]", "value": "大杯 (+10元)"},
+            {"action": "click", "selector": "role=button[name=增加數量]"},   # qty 2
+            {"action": "click", "selector": "role=button[name=加入購物車]"},
+            {"action": "wait", "value": "100", "note": "large"},
+            {"action": "goto", "value": "#/drink/2"},                       # default 中杯: separate line, no surcharge
+            {"action": "click", "selector": "role=button[name=加入購物車]"},
+            {"action": "wait", "value": "100", "note": "both"},
+        ])
+        self.assertIn("大杯 (+10元)", t["large"]); self.assertIn("$170", t["large"])      # (75+10) x 2
+        self.assertIn("總計 $170", t["large"])
+        self.assertIn("$75", t["both"]); self.assertIn("總計 $245", t["both"])             # + one plain 中杯
+
+    def test_surcharge_parser_forms(self):
+        import re
+        ui = (Path(__file__).resolve().parents[4] / "poc-runtime/template/src/lib/ui.jsx").read_text(encoding="utf-8")
+        self.assertIn("export const surcharge", ui)
+        out = subprocess.run(["node", "-e", "const src=process.argv[1];const m=src.match(/export const surcharge = (.*)\\n/);const f=eval(m[1]);"
+                              "console.log(JSON.stringify([f('大杯 (+10元)'),f('加珍珠（+10）'),f('珍珠 (+ 5.5 元)'),f('正常冰'),f('買二送一(+0元)'),f(null),f('(+10元)(+5元)')]))", ui],
+                             capture_output=True, text=True, timeout=30)
+        self.assertEqual(json.loads(out.stdout), [10, 10, 5.5, 0, 0, 0, 15], out.stderr)
+
     def test_coffee_options_cart_checkout_and_points(self):
         t = self.go("coffee", [
             {"action": "wait", "value": "100", "note": "menu"},

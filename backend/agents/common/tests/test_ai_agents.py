@@ -1,3 +1,4 @@
+from pathlib import Path
 """AI engineer's nodes (#0, #1 research, #0 MVP, #1 acceptance) running inside the architect's orchestrator; offline (LLM_MOCK=1).
 
 Run: cd <repo> && PYTHONPATH=. uv run --project backend pytest backend/agents/common/tests -q
@@ -96,6 +97,12 @@ def _acc_state(**opts):
             "poc_build": {"version": 1, "preview_url": "http://x/", "source_path": "/nonexistent"}}
 
 
+def _cover(c):
+    """assert_text steps for every 「」 string in the AC (program pass needs the plan to cover what the AC asks for)."""
+    import re as _re
+    return [{"action": "assert_text", "value": q} for q in _re.findall(r"「([^「」]{1,40})」", c.description)]
+
+
 def _plans(monkeypatch, plan_for):
     from backend.agents.research import acceptance
     monkeypatch.setattr(acceptance, "plan_steps",
@@ -106,7 +113,7 @@ def _plans(monkeypatch, plan_for):
 def test_acceptance_program_pass_skips_vlm(monkeypatch):
     acc = _plans(monkeypatch, lambda c: {"criterion_id": c.id, "deterministic": True, "checks": ["V5"],
                                          "steps": [{"action": "goto", "value": "#/browse"}, {"action": "assert_text", "value": "找書"},
-                                                   {"action": "assert_url", "value": "#/browse"}]})
+                                                   *_cover(c), {"action": "assert_url", "value": "#/browse"}]})
     st = acc.run(_acc_state(), None, _fake_tool())
     assert st["acceptance_report"]["verdict"] == "pass"
     assert st["acceptance"]["stats"] == {"program": 8, "vlm": 0, "stub": 0}
@@ -189,7 +196,7 @@ def test_acceptance_placeholder_page_is_dev_fail(monkeypatch):
 
 def test_acceptance_vocabulary_gap_is_unknown_not_dev(monkeypatch, tmp_path):
     acc = _plans(monkeypatch, lambda c: {"criterion_id": c.id, "deterministic": True,
-                                         "steps": [{"action": "assert_text", "value": "找書"}]})
+                                         "steps": [{"action": "assert_text", "value": "找書"}, *_cover(c)]})
     st = _acc_state()
     st["design_spec"] = {"pages": [{"name": "找書", "maps_to_feature": "依課程／書名搜尋"}]}
     # 1) poc_meta.json vocabulary_gaps.acceptance_ids takes priority
@@ -259,6 +266,8 @@ def _real_mode(monkeypatch, llm, replies):
     monkeypatch.setenv("LLM_MODEL_DEFAULT", "gemini/test-flash")
     monkeypatch.setattr(llm, "_budget_provider", None)
     monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    import tempfile as _tf
+    monkeypatch.setenv("LLM_QUOTA_DB", str(Path(_tf.mkdtemp()) / "q.db"))
     calls, it = [], iter(replies)
 
     def fake(**kw):
@@ -327,21 +336,6 @@ def test_rate_limited_after_max_retries(monkeypatch):
         llm.complete([{"role": "user", "content": "hi"}], state={"project_id": "r"})
 
 
-def test_rpm_window(monkeypatch):
-    from backend.agents.common import llm
-    clock = [1000.0]
-    monkeypatch.setattr(llm.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(llm.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
-    monkeypatch.setenv("LLM_RPM", "2")
-    monkeypatch.delenv("LLM_MOCK", raising=False)                         # the limiter only applies to real calls
-    llm._call_times.clear()
-    notes = []
-    with llm.progress_handler("rpm", notes.append):
-        waits = [llm._wait_for_rpm_slot("rpm", "t") for _ in range(3)]
-    assert waits[:2] == [0.0, 0.0] and 59 < waits[2] < 61 and notes and "每分鐘最多 2 次" in notes[0]
-    llm._call_times.clear()
-
-
 def test_provider_selection(monkeypatch):
     import pytest as _pytest
     from backend.agents.common import llm
@@ -375,3 +369,277 @@ def test_mock_mode_never_waits_on_rpm(monkeypatch):
     monkeypatch.setattr(llm.time, "sleep", lambda s: (_ for _ in ()).throw(AssertionError("slept in mock")))
     for _ in range(3):
         llm.complete([{"role": "user", "content": "hi"}], state={"project_id": "m"}, mock_response="x")
+
+
+def test_is_configured(monkeypatch):
+    from backend.agents.common import llm
+    assert llm.is_configured()                                            # LLM_MOCK
+    monkeypatch.delenv("LLM_MOCK", raising=False)
+    for k in ("ANTHROPIC_API_KEY", "LLM_PROVIDER", "LLM_MODEL_CHEAP", "LLM_MODEL_DEFAULT"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    assert not llm.is_configured()                                        # key present but no model names
+    monkeypatch.setenv("LLM_MODEL_CHEAP", "gemini/a")
+    monkeypatch.setenv("LLM_MODEL_DEFAULT", "gemini/b")
+    assert llm.is_configured()
+    monkeypatch.delenv("GEMINI_API_KEY")
+    assert not llm.is_configured()
+
+
+_BAD: dict = {}
+
+
+def test_pm_escalates_to_strong_when_cheap_brief_fails_quality(monkeypatch):
+    from backend.agents.common import llm
+    from backend.agents.pm import agent as pm_agent, mock as pm_mock
+    import json as _json
+    bad = _json.loads(_json.dumps(pm_mock.BRIEF))
+    for ac in bad["acceptance_criteria"]:
+        ac["description"] = "畫面要好看、操作流暢"                                # vague → validate_brief issues
+    tiers, notes = [], []
+
+    def fake_cj(msgs, model_cls=None, *, tier, tag="", mock_response=None, **kw):
+        tiers.append((tier, tag))
+        return model_cls.model_validate(bad if tier == "cheap" else pm_mock.BRIEF)
+    _BAD["v"] = bad
+    monkeypatch.setattr(pm_agent, "complete_json", fake_cj)
+    monkeypatch.setattr(pm_agent, "notify", lambda pid, agent, msg: notes.append(msg))
+    monkeypatch.setattr(pm_agent, "PM_TIER", "cheap")
+    monkeypatch.setattr(pm_agent, "can_use", lambda tier: True)
+    st = {"project_id": "esc", "idea": "x", "pm": {"round": 4}}
+    pm_agent.run(st)
+    assert tiers == [("cheap", ""), ("cheap", ""), ("strong", "escalated_from=cheap")]   # 1st repair on lite, 2nd on strong
+    assert st["pm"]["escalations"] == 1 and notes == ["正在補強需求摘要"] and st["pm"]["brief_issues"] == []
+
+
+def test_pm_no_escalation_when_cheap_brief_ok(monkeypatch):
+    from backend.agents.pm import agent as pm_agent, mock as pm_mock
+    tiers = []
+
+    def fake_cj(msgs, model_cls=None, *, tier, tag="", mock_response=None, **kw):
+        tiers.append(tier)
+        return model_cls.model_validate(pm_mock.BRIEF) if model_cls else {"ready": True}
+    monkeypatch.setattr(pm_agent, "complete_json", fake_cj)
+    monkeypatch.setattr(pm_agent, "PM_TIER", "cheap")
+    st = {"project_id": "ok", "idea": "x", "pm": {"round": 1}}
+    pm_agent.run(st)
+    assert tiers == ["cheap", "cheap"] and "escalations" not in st["pm"]
+
+
+def test_extract_by_segment_ids_is_verbatim(monkeypatch):
+    from backend.agents.research import agent as ra
+    from backend.agents.research.sources.base import Document
+    from shared.schemas import IdeaBrief
+    from backend.agents.pm import mock as pm_mock
+    text = "期末才發現原文書要三千多。學長的舊版本又對不上頁碼！\n想在系上找人換書，但公告欄的資訊都過期了。"
+    segs = ra.segments(text)
+    assert all(s in text for s in segs) and len(segs) == 3
+    doc = Document(url="https://www.ptt.cc/x", title="t", text=text, platform="PTT", source_type="爬蟲")
+    captured = {}
+
+    def fake_cj(msgs, *a, **kw):
+        captured["body"] = msgs[-1]["content"]
+        return {"items": [{"seg": "0.0-0.1", "complaint": "原文書貴又版本不合"}, {"seg": "0.2", "complaint": "換書資訊過期"},
+                          {"seg": "0.9", "complaint": "幻覺"}, {"seg": "0.0-0.2x", "complaint": "壞格式"}]}
+    monkeypatch.setattr(ra, "complete_json", fake_cj)
+    ctx = ra._Ctx({"project_id": "seg"}, None)
+    kept = ra.extract_complaints([doc], IdeaBrief.model_validate(pm_mock.BRIEF), ctx)
+    assert "[0.2] 想在系上找人換書" in captured["body"]
+    assert [k["quote"] for k in kept] == [segs[0] + segs[1], segs[2]]
+    assert all(k["quote"] in text for k in kept)
+    assert ctx.rs["stats"]["complaints_dropped_unverified"] == 2
+
+
+def test_pm_keeps_lite_brief_with_warning_when_no_strong_quota(monkeypatch):
+    from backend.agents.pm import agent as pm_agent, mock as pm_mock
+    import json as _json
+    bad = _json.loads(_json.dumps(pm_mock.BRIEF))
+    for ac in bad["acceptance_criteria"]:
+        ac["description"] = "畫面要好看、操作流暢"
+    tiers, notes = [], []
+
+    def fake_cj(msgs, model_cls=None, *, tier, tag="", mock_response=None, **kw):
+        tiers.append(tier)
+        return model_cls.model_validate(bad)
+    monkeypatch.setattr(pm_agent, "complete_json", fake_cj)
+    monkeypatch.setattr(pm_agent, "notify", lambda pid, agent, msg: notes.append(msg))
+    monkeypatch.setattr(pm_agent, "PM_TIER", "cheap")
+    monkeypatch.setattr(pm_agent, "can_use", lambda tier: False)
+    st = {"project_id": "nq", "idea": "x", "pm": {"round": 4}}
+    pm_agent.run(st)
+    assert tiers == ["cheap", "cheap"] and st["idea_brief"] and st["pm"]["brief_issues"]
+    assert "額度已用完" in st["pm"]["quality_warning"] and "額度已用完" in notes[0]
+
+
+def _two_tiers(monkeypatch):
+    monkeypatch.setenv("LLM_MODEL_DEFAULT", "gemini/lite")
+    monkeypatch.setenv("LLM_MODEL_STRONG", "gemini/strong")
+
+
+def test_escalation_rule_second_rewrite_goes_strong(monkeypatch):
+    from backend.agents.common import llm
+    from pydantic import BaseModel
+
+    class M(BaseModel):
+        n: int
+    calls = _real_mode(monkeypatch, llm, [_resp('{"n": "x"}'), _resp('{"n": "y"}'), _resp('{"n": 3}')])
+    _two_tiers(monkeypatch)
+    st = {"project_id": "esc2"}
+    assert llm.complete_json([{"role": "user", "content": "q"}], M, retries=1, tier="default", state=st).n == 3
+    assert [c["model"] for c in calls] == ["gemini/lite", "gemini/lite", "gemini/strong"]
+    assert [u["tag"] for u in st["llm_usage"]] == ["", "", "escalated_from=default"]
+
+
+def test_truncation_retry_stays_on_lite(monkeypatch):
+    from backend.agents.common import llm
+    calls = _real_mode(monkeypatch, llm, [_resp('{"a": [1, 2', "length"), _resp('{"a": [1, 2]}')])
+    _two_tiers(monkeypatch)
+    assert llm.complete_json([{"role": "user", "content": "q"}], tier="default", state={"project_id": "t"}) == {"a": [1, 2]}
+    assert [c["model"] for c in calls] == ["gemini/lite", "gemini/lite"]
+
+
+def test_no_strong_quota_fails_without_strong_call(monkeypatch):
+    import pytest as _pytest
+    from backend.agents.common import llm
+    calls = _real_mode(monkeypatch, llm, [_resp("not json"), _resp("still not")])
+    _two_tiers(monkeypatch)
+    monkeypatch.setenv("LLM_RPD_STRONG", "1")
+    llm.quota.record("gemini/strong", 1)                                   # strong already used up today
+    notes = []
+    with llm.progress_handler("nsq", notes.append), _pytest.raises(llm.LLMError):
+        llm.complete_json([{"role": "user", "content": "q"}], tier="default", state={"project_id": "nsq"})
+    assert [c["model"] for c in calls] == ["gemini/lite", "gemini/lite"] and any("額度已用完" in n for n in notes)
+
+
+def test_quota_ledger_rpd_reserve_and_shared_counting(monkeypatch, tmp_path):
+    import pytest as _pytest
+    from backend.agents.common import quota
+    monkeypatch.setenv("LLM_QUOTA_DB", str(tmp_path / "q.db"))
+    monkeypatch.delenv("LLM_USE_RESERVE", raising=False)
+    m = "gemini/gemini-3.8-flash"                                          # built-in: rpm 4, rpd 20, reserve 5
+    assert quota.limits(m) == {"rpm": 4, "rpd": 20, "reserve": 5}
+    monkeypatch.setenv("LLM_RPM_GEMINI_3_8_FLASH", "0")                    # env override: no RPM wait in this test
+    quota.record(m, 14)
+    quota.acquire(m)                                                       # 15th: last general-use slot
+    assert quota.remaining(m) == 0 and quota.remaining(m, include_reserve=True) == 5
+    with _pytest.raises(quota.QuotaUnavailable, match="per day"):
+        quota.acquire(m)
+    monkeypatch.setenv("LLM_USE_RESERVE", "1")
+    quota.acquire(m)                                                       # the Demo can use the reserve
+    st = quota.status([m])["models"][m]
+    assert st["used_today"] == 16 and st["remaining"] == 4 and st["remaining_general"] == 0
+
+
+def test_quota_rpm_waits_across_connections(monkeypatch, tmp_path):
+    from backend.agents.common import quota
+    monkeypatch.setenv("LLM_QUOTA_DB", str(tmp_path / "q.db"))
+    monkeypatch.setenv("LLM_RPM_X", "2")
+    clock = [1_000_000.0]
+    monkeypatch.setattr(quota.time, "time", lambda: clock[0])
+    slept, notes = [], []
+
+    def fake_sleep(s):
+        slept.append(s)
+        clock[0] += s
+    assert quota.acquire("p/x", sleep=fake_sleep) == 0 and quota.acquire("p/x", sleep=fake_sleep) == 0
+    w = quota.acquire("p/x", sleep=fake_sleep, on_wait=notes.append)
+    assert 59 < w < 61 and notes and "每分鐘最多 2 次" in notes[0]
+
+
+def test_quota_reset_is_pacific_midnight(monkeypatch):
+    from backend.agents.common import quota
+    from datetime import datetime, timezone
+    monkeypatch.delenv("LLM_QUOTA_RESET_TZ", raising=False)
+    t = datetime(2026, 12, 13, 8, 30, tzinfo=timezone.utc).timestamp()     # Taiwan 16:30 = Pacific 00:30
+    assert quota.day_key(t) == "2026-12-13"
+    assert quota.day_key(t - 3600) == "2026-12-12"                         # Taiwan 15:30 is still the previous day
+    assert quota.reset_at(t).astimezone(timezone.utc) == datetime(2026, 12, 14, 8, 0, tzinfo=timezone.utc)
+
+
+def test_failed_targets_only_counts_routed_pages(tmp_path):
+    from backend.agents.research.acceptance import failed_targets
+    gen = tmp_path / "src" / "generated"
+    (gen / "pages").mkdir(parents=True)
+    (gen / "App.jsx").write_text('<Route path="/" element={<Page1 />} />\nconst nav=[{"label":"找書"}]', "utf-8")
+    (gen / "pages" / "Page1.jsx").write_text('<div data-testid="browse-card_grid-1">', "utf-8")
+    (gen / "pages" / "Page3.jsx").write_text('<h1>刊登書籍</h1>', "utf-8")              # not mounted on a Route
+    plan = {"steps": [{"action": "click", "selector": "text=刊登書籍"}, {"action": "click", "selector": "[data-testid=browse-card_grid-1] a"}]}
+    run = {"steps": [{"index": 0, "action": "click", "ok": False}, {"index": 1, "action": "click", "ok": False}]}
+    out = failed_targets(plan, run, {"source_path": str(tmp_path)})
+    assert "不存在" in out[0] and "「存在」" in out[1]
+
+
+def test_quality_requires_8_acs_and_concrete_strings():
+    import json as _json
+    from shared.schemas import IdeaBrief
+    from backend.agents.pm import mock as pm_mock
+    from backend.agents.pm.quality import validate_brief
+    assert validate_brief(IdeaBrief.model_validate(pm_mock.BRIEF)) == []
+    b = _json.loads(_json.dumps(pm_mock.BRIEF))
+    for a in b["acceptance_criteria"]:
+        if a["maps_to_feature"] == pm_mock.F_POST:
+            a["description"] = "在刊登頁填好資料後送出，畫面出現成功提示並回到列表"
+    b["acceptance_criteria"] = b["acceptance_criteria"][:7] if False else b["acceptance_criteria"]
+    issues = validate_brief(IdeaBrief.model_validate(b))
+    assert any("concrete test string" in i and pm_mock.F_POST in i for i in issues)
+    b["acceptance_criteria"] = [a for a in b["acceptance_criteria"] if a["type"] == "functional" or a["id"] != "AC-8"]
+    assert any("8-15" in i for i in validate_brief(IdeaBrief.model_validate(b)))
+
+
+def _unavail_error():
+    from backend.agents.common import llm
+    try:
+        return llm.litellm.ServiceUnavailableError(message='{"code": 503, "message": "The model is overloaded. high demand", "status": "UNAVAILABLE"}',
+                                                    llm_provider="gemini", model="gemini/test-flash")
+    except TypeError:
+        return Exception("503 UNAVAILABLE high demand")
+
+
+def test_503_retried_like_429_and_counted_in_ledger(monkeypatch):
+    from backend.agents.common import llm
+    _real_mode(monkeypatch, llm, [_unavail_error(), _unavail_error(), _resp("ok")])
+    seen = []
+    st = {"project_id": "u"}
+    with llm.progress_handler("u", seen.append):
+        assert llm.complete([{"role": "user", "content": "hi"}], state=st) == "ok"
+    assert st["llm_usage"][-1]["retries"] == 2
+    assert sum("負載過高" in m for m in seen) == 2
+    assert llm.quota.status(["gemini/test-flash"])["models"]["gemini/test-flash"]["used_today"] == 3   # every attempt counted
+
+
+def test_503_exhausted_gives_unavailable_kind(monkeypatch):
+    import pytest as _pytest
+    from backend.agents.common import llm
+    monkeypatch.setenv("LLM_MAX_RETRIES", "2")
+    _real_mode(monkeypatch, llm, [_unavail_error()] * 3)
+    st = {"project_id": "u2"}
+    with _pytest.raises(llm.ModelUnavailable) as ei:
+        llm.complete([{"role": "user", "content": "hi"}], state=st)
+    assert ei.value.error_kind == "unavailable" and st["llm_usage"][-1]["error_kind"] == "unavailable"
+
+
+def test_program_pass_requires_quoted_strings_covered():
+    from types import SimpleNamespace as NS
+    from backend.agents.research.acceptance import uncovered_strings
+    c = NS(description="找書頁搜尋結果上方顯示「共 N 筆」；在搜尋框輸入「微積分」後，顯示「共 1 筆」")
+    weak = {"steps": [{"action": "fill", "selector": "input", "value": "微積分"}, {"action": "assert_text", "value": "微積分"}]}
+    strong = {"steps": [{"action": "fill", "selector": "input", "value": "微積分"}, {"action": "assert_text", "value": "共 1 筆"}]}
+    assert uncovered_strings(c, weak) == ["共 1 筆"]                      # 「共 N 筆」 is a template, skipped
+    assert uncovered_strings(c, strong) == []
+
+
+def test_quality_rejects_colour_codes_and_fonts_in_visual_acs():
+    import json as _json
+    from shared.schemas import IdeaBrief
+    from backend.agents.pm import mock as pm_mock
+    from backend.agents.pm.quality import validate_brief
+    for bad_text in ("整體背景色為米白色（#F9F6F0），主按鈕為墨綠色（#2C4A3E）且文字為白色",
+                     "所有頁面標題字型為 Noto Sans TC，內文字體為思源黑體"):
+        b = _json.loads(_json.dumps(pm_mock.BRIEF))
+        v = next(a for a in b["acceptance_criteria"] if a["type"] == "visual")
+        v["description"] = bad_text
+        issues = validate_brief(IdeaBrief.model_validate(b))
+        assert any(v["id"] in i and "colour code or font" in i for i in issues), issues
+    b = _json.loads(_json.dumps(pm_mock.BRIEF))
+    next(a for a in b["acceptance_criteria"] if a["type"] == "visual")["description"] = "每一頁主要按鈕顏色和導覽列一致，按鈕文字清晰可見於按鈕上"
+    assert not [i for i in validate_brief(IdeaBrief.model_validate(b)) if "colour code" in i]

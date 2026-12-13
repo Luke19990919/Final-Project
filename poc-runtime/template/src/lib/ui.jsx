@@ -153,6 +153,9 @@ export function Picture({ value, title = '', className = '' }) {
   return <div role="img" aria-label={title} data-testid="picture" className={`${base} bg-line text-muted text-3xl`}>{title.slice(0, 1)}</div>
 }
 
+/** Choice text like "大杯 (+10元)" / "加珍珠（+10）" adds that amount to the unit price. */
+export const surcharge = (text) => [...String(text || '').matchAll(/[(（]\s*\+\s*(\d+(?:\.\d+)?)\s*元?\s*[)）]/g)].reduce((s, m) => s + Number(m[1]), 0)
+
 /** when: {field, equals: value | [values]} — shared by row_actions and detail options. */
 const matches = (when, row) => !when || (Array.isArray(when.equals) ? when.equals.includes(row[when.field]) : row[when.field] === when.equals)
 
@@ -269,7 +272,7 @@ export function Detail({ collection, titleField = 'title', fields = [], actions 
     if (a.kind === 'add_to_cart') {
       const target = a.target || a.cart || 'cart'
       const optionsText = shown.map(chosen).join('／')
-      const unit = Number(row[a.price_field || 'price'] ?? 0)
+      const unit = Number(row[a.price_field || 'price'] ?? 0) + shown.reduce((s, o) => s + surcharge(chosen(o)), 0)
       const same = list(target).find((r) => String(r.ref_id) === String(row.id) && (r.options_text || '') === optionsText)
       if (same) update(target, same.id, { qty: same.qty + qty, subtotal: (same.qty + qty) * unit })
       else add(target, { ref_id: row.id, title: row[titleField], options_text: optionsText, qty, unit_price: unit, subtotal: unit * qty }, { append: true })

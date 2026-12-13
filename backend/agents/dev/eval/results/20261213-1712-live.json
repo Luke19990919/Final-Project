@@ -1,0 +1,154 @@
+{
+  "mode": "live",
+  "control_ok": true,
+  "discriminating": true,
+  "golden_ok": true,
+  "golden": {
+    "arm": "golden",
+    "status": "success",
+    "version": "v4",
+    "diff": {
+      "changed": [
+        "generated/App.jsx",
+        "generated/theme.css",
+        "lib/ui.jsx"
+      ],
+      "added": [],
+      "removed": []
+    },
+    "checks": {
+      "D1a 導覽列每頁都有「刊登書籍」": true,
+      "D1b 刊登書籍流程可走完（含成功提示、出現在列表）": true,
+      "D3 找書頁卡片上方顯示「共 N 筆」且 N 隨搜尋變動（AC-7）": true,
+      "D2 主色符合 tokens（theme.css 與建置後 CSS）": true,
+      "R1 搜尋「微積分」只剩微積分、不含經濟學原理（AC-2）": true,
+      "R2 申請交換後「我的交換」看得到紀錄（AC-3）": true,
+      "R3 首頁有標語、開始找書、卡片（AC-6）": true,
+      "R4 全程沒有 console error（含 CSP）": true
+    }
+  },
+  "baseline_checks": {
+    "D1a 導覽列每頁都有「刊登書籍」": false,
+    "D1b 刊登書籍流程可走完（含成功提示、出現在列表）": false,
+    "D3 找書頁卡片上方顯示「共 N 筆」且 N 隨搜尋變動（AC-7）": false,
+    "D2 主色符合 tokens（theme.css 與建置後 CSS）": false,
+    "R1 搜尋「微積分」只剩微積分、不含經濟學原理（AC-2）": true,
+    "R2 申請交換後「我的交換」看得到紀錄（AC-3）": true,
+    "R3 首頁有標語、開始找書、卡片（AC-6）": true,
+    "R4 全程沒有 console error（含 CSP）": true
+  },
+  "arms": [
+    {
+      "arm": "llm",
+      "status": "success",
+      "version": "v2",
+      "seconds": 13.9,
+      "llm_calls": 1,
+      "tokens": 12057,
+      "cost_usd": 0.0128,
+      "notes": [
+        "依驗收問題（AC-1, AC-4, AC-5, AC-7）修改 4 個檔案（default）：修正導覽列加入刊登書籍、更新主色為 #0f766e、為 Page1 找書頁面加上共 N 筆結果數量顯示、並註冊 /post 路由與對應 Page3 頁面元件"
+      ],
+      "build_attempts": 1,
+      "patch_files": [
+        "src/generated/App.jsx",
+        "src/generated/theme.css",
+        "src/generated/pages/Page1.jsx",
+        "src/lib/ui.jsx"
+      ],
+      "llm_reply": "```json\n{\n  \"summary\": \"修正導覽列加入刊登書籍、更新主色為 #0f766e、為 Page1 找書頁面加上共 N 筆結果數量顯示、並註冊 /post 路由與對應 Page3 頁面元件\",\n  \"files\": [\n    {\n      \"path\": \"src/generated/App.jsx\",\n      \"content\": \"import React from 'react'\\nimport { Routes, Route, Navigate } from 'react-router-dom'\\nimport { Navbar } from '../lib/ui.jsx'\\nimport Page0 from './pages/Page0.jsx'\\nimport Page1 from './pages/Page1.jsx'\\nimport Page2 from './pages/Page2.jsx'\\nimport Page3 from './pages/Page3.jsx'\\nimport Page4 from './pages/Page4.jsx'\\n\\nexport const BRAND = \\\"書換書\\\"\\nexport const NAV = [{\\\"label\\\": \\\"首頁\\\", \\\"to\\\": \\\"/\\\"}, {\\\"label\\\": \\\"找書\\\", \\\"to\\\": \\\"/browse\\\"}, {\\\"label\\\": \\\"刊登書籍\\\", \\\"to\\\": \\\"/post\\\"}, {\\\"label\\\": \\\"我的交換\\\", \\\"to\\\": \\\"/my-exchanges\\\"}]\\n\\nexport default function App() {\\n  return (\\n    <>\\n      <Navbar brand={BRAND} links={NAV} />\\n      <Routes>\\n        <Route path=\\\"/\\\" element={<Page0 />} />\\n        <Route path=\\\"/browse\\\" element={<Page1 />} />\\n        <Route path=\\\"/book/:id\\\" element={<Page2 />} />\\n        <Route path=\\\"/post\\\" element={<Page3 />} />\\n        <Route path=\\\"/my-exchanges\\\" element={<Page4 />} />\\n        <Route path=\\\"*\\\" element={<Navigate to=\\\"/\\\" replace />} />\\n      </Routes>\\n    </>\\n  )\\n}\\n\"\n    },\n    {\n      \"path\": \"src/generated/theme.css\",\n      \"content\": \":root {\\n  --c-primary: #0f766e;\\n  --c-primary-fg: #ffffff;\\n  --c-accent: #f59e0b;\\n  --c-bg: #f8fafc;\\n  --c-surface: #ffffff;\\n  --c-ink: #0f172a;\\n  --c-muted: #64748b;\\n  --c-line: #e2e8f0;\\n  --radius: 12px;\\n  --font: system-ui, 'Noto Sans TC', 'PingFang TC', sans-serif;\\n}\\n\"\n    },\n    {\n      \"path\": \"src/generated/pages/Page1.jsx\",\n      \"content\": \"import React from 'react'\\nimport { Page, Hero, Text, SearchBar, FilterBar, CardGrid, ListView, Detail, FormView, Section, useFiltered } from '../../lib/ui.jsx'\\n\\nfunction ResultCount() {\\n  const rows = useFiltered('books')\\n  return <div className=\\\"text-sm text-muted\\\">共 {rows.length} 筆</div>\\n}\\n\\nexport default function Page1() {\\n  return (\\n    <Page title=\\\"找書\\\" purpose=\\\"依書名、科系快速搜尋想要的教科書\\\" feature=\\\"F1 瀏覽書籍／F2 搜尋篩選\\\">\\n      <div data-testid=\\\"browse-search-1\\\" data-component=\\\"search\\\"><SearchBar placeholder=\\\"搜尋書名、作者、科系\\\" /></div>\\n      <div data-testid=\\\"browse-filter-2\\\" data-component=\\\"filter\\\"><FilterBar field=\\\"department\\\" label=\\\"科系\\\" options={[\\\"數學系\\\", \\\"會計系\\\", \\\"物理系\\\", \\\"經濟系\\\", \\\"資工系\\\"]} /></div>\\n      <ResultCount />\\n      <div data-testid=\\\"browse-card_grid-3\\\" data-component=\\\"card_grid\\\"><CardGrid collection=\\\"books\\\" titleField=\\\"title\\\" subtitleField=\\\"author\\\" metaFields={[{\\\"field\\\": \\\"condition\\\", \\\"label\\\": \\\"書況\\\", \\\"prefix\\\": \\\"\\\"}, {\\\"field\\\": \\\"wants\\\", \\\"label\\\": \\\"想換\\\", \\\"prefix\\\": \\\"\\\"}]} to=\\\"/book/:id\\\" emptyText={\\\"找不到符合的書，試試其他關鍵字\\\"} badgeField=\\\"department\\\" /></div>\\n    </Page>\\n  )\\n}\\n\"\n    },\n    {\n      \"path\": \"src/lib/ui.jsx\",\n      \"content\": \"import React, { createContext, useContext, useState } from 'react'\\nimport { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'\\nimport { useStore } from './store.jsx'\\n\\n/* ---------- Page shell: supports ?state=empty|loading|error for state preview ---------- */\\nconst PageCtx = createContext({ query: '', setQuery() {}, filters: {}, setFilter() {}, forced: null })\\nexport const usePage = () => useContext(PageCtx)\\n\\nexport function Page({ title, purpose, feature, children }) {\\n  const [sp] = useSearchParams()\\n  const forced = sp.get('state')\\n  const [query, setQuery] = useState('')\\n  const [filters, setFilters] = useState({})\\n  const setFilter = (k, v) => setFilters((f) => ({ ...f, [k]: v }))\\n  return (\\n    <PageCtx.Provider value={{ query, setQuery, filters, setFilter, forced }}>\\n      <main className=\\\"max-w-5xl mx-auto px-4 py-6 space-y-6\\\" data-page={title} data-feature={feature || ''}>\\n        <header>\\n          <h1 className=\\\"text-2xl font-bold\\\">{title}</h1>\\n          {purpose && <p className=\\\"text-muted mt-1\\\">{purpose}</p>}\\n        </header>\\n        {forced === 'loading' ? <Skeleton /> : forced === 'error' ? <ErrorBox /> : children}\\n      </main>\\n    </PageCtx.Provider>\\n  )\\n}\\n\\nexport const Skeleton = () => (\\n  <div data-testid=\\\"state-loading\\\" className=\\\"space-y-3 animate-pulse\\\">\\n    {[0, 1, 2].map((i) => <div key={i} className=\\\"h-20 bg-line rounded-card\\\" />)}\\n  </div>\\n)\\nexport const ErrorBox = ({ text = '載入失敗，請稍後再試' }) => (\\n  <div data-testid=\\\"state-error\\\" className=\\\"border border-danger/40 bg-danger/10 text-danger rounded-card p-4\\\">\\n    {text}　<button className=\\\"underline\\\" onClick={() => location.reload()}>重試</button>\\n  </div>\\n)\\nexport const EmptyState = ({ text = '目前沒有資料' }) => (\\n  <div data-testid=\\\"state-empty\\\" className=\\\"text-center text-muted border border-dashed border-line rounded-card py-12\\\">{text}</div>\\n)\\n\\n/* ---------- Basic atoms ---------- */\\nexport const Button = ({ variant = 'primary', className = '', ...p }) => (\\n  <button\\n    {...p}\\n    className={`px-4 py-2 rounded-card font-medium transition ${\\n      variant === 'primary' ? 'bg-primary text-primary-fg hover:opacity-90'\\n      : 'bg-surface border border-line hover:bg-bg'\\n    } ${className}`}\\n  />\\n)\\nconst Card = ({ children, className = '' }) => (\\n  <div className={`bg-surface border border-line rounded-card p-4 ${className}`}>{children}</div>\\n)\\n\\n/* ---------- Components (referenced by generated pages) ---------- */\\nexport function Navbar({ brand, links = [] }) {\\n  return (\\n    <nav className=\\\"bg-surface border-b border-line sticky top-0 z-40\\\" data-testid=\\\"navbar\\\">\\n      <div className=\\\"max-w-5xl mx-auto px-4 h-14 flex items-center gap-6\\\">\\n        <Link to=\\\"/\\\" className=\\\"font-bold text-primary text-lg\\\">{brand}</Link>\\n        <div className=\\\"flex gap-4 text-sm overflow-x-auto\\\">\\n          {links.map((l) => (\\n            <NavLink key={l.to} to={l.to} end={l.to === '/'}\\n              className={({ isActive }) => (isActive ? 'text-primary font-semibold' : 'text-muted hover:text-ink')}>\\n              {l.label}\\n            </NavLink>\\n          ))}\\n        </div>\\n      </div>\\n    </nav>\\n  )\\n}\\n\\nexport function Hero({ title, subtitle, cta }) {\\n  return (\\n    <section className=\\\"rounded-card bg-primary text-primary-fg p-8 space-y-3\\\">\\n      <h2 className=\\\"text-3xl font-bold\\\">{title}</h2>\\n      {subtitle && <p className=\\\"opacity-90\\\">{subtitle}</p>}\\n      {cta && <Link to={cta.to} className=\\\"inline-block bg-white text-primary px-4 py-2 rounded-card font-semibold\\\">{cta.label}</Link>}\\n    </section>\\n  )\\n}\\n\\nexport function Text({ text }) { return <p className=\\\"text-ink leading-relaxed\\\">{text}</p> }\\n\\nexport function SearchBar({ placeholder = '搜尋…' }) {\\n  const { query, setQuery } = usePage()\\n  return (\\n    <input aria-label=\\\"搜尋\\\" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={placeholder}\\n      className=\\\"w-full border border-line bg-surface rounded-card px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40\\\" />\\n  )\\n}\\n\\nexport function FilterBar({ field, label, options = [] }) {\\n  const { filters, setFilter } = usePage()\\n  const cur = filters[field] || ''\\n  return (\\n    <div className=\\\"flex flex-wrap items-center gap-2\\\" data-filter={field}>\\n      {label && <span className=\\\"text-sm text-muted\\\">{label}</span>}\\n      {['', ...options].map((o) => (\\n        <button key={o || 'all'} onClick={() => setFilter(field, o)}\\n          className={`px-3 py-1 rounded-full text-sm border ${cur === o ? 'bg-primary text-primary-fg border-primary' : 'bg-surface border-line'}`}>\\n          {o || '全部'}\\n        </button>\\n      ))}\\n    </div>\\n  )\\n}\\n\\nexport function useFiltered(collection, searchFields) {\\n  const { list } = useStore()\\n  const { query, filters, forced } = usePage()\\n  if (forced === 'empty') return []\\n  const q = query.trim().toLowerCase()\\n  return list(collection).filter((r) => {\\n    for (const [k, v] of Object.entries(filters)) if (v && r[k] !== v) return false\\n    if (!q) return true\\n    return (searchFields || Object.keys(r)).some((k) => String(r[k] ?? '').toLowerCase().includes(q))\\n  })\\n}\\n\\nexport function CardGrid({ collection, titleField = 'title', subtitleField, metaFields = [], badgeField, to, emptyText, searchFields }) {\\n  const rows = useFiltered(collection, searchFields)\\n  if (!rows.length) return <EmptyState text={emptyText} />\\n  return (\\n    <div className=\\\"grid gap-4 sm:grid-cols-2 lg:grid-cols-3\\\" data-collection={collection}>\\n      {rows.map((r) => {\\n        const body = (\\n          <Card className=\\\"h-full hover:shadow-md transition\\\">\\n            {badgeField && r[badgeField] && <span className=\\\"text-xs bg-accent/20 text-ink px-2 py-0.5 rounded-full\\\">{r[badgeField]}</span>}\\n            <h3 className=\\\"font-semibold mt-2\\\">{r[titleField]}</h3>\\n            {subtitleField && <p className=\\\"text-sm text-muted\\\">{r[subtitleField]}</p>}\\n            <dl className=\\\"mt-2 text-sm space-y-0.5\\\">\\n              {metaFields.map((m) => r[m.field] != null && (\\n                <div key={m.field} className=\\\"flex gap-2\\\"><dt className=\\\"text-muted\\\">{m.label}</dt><dd>{m.prefix || ''}{r[m.field]}</dd></div>\\n              ))}\\n            </dl>\\n          </Card>\\n        )\\n        return to ? <Link key={r.id} to={to.replace(':id', r.id)} data-testid=\\\"card\\\">{body}</Link> : <div key={r.id} data-testid=\\\"card\\\">{body}</div>\\n      })}\\n    </div>\\n  )\\n}\\n\\nexport function ListView({ collection, titleField = 'title', subtitleField, metaFields = [], to, emptyText, searchFields }) {\\n  const rows = useFiltered(collection, searchFields)\\n  if (!rows.length) return <EmptyState text={emptyText} />\\n  return (\\n    <ul className=\\\"space-y-2\\\" data-collection={collection}>\\n      {rows.map((r) => {\\n        const inner = (\\n          <Card className=\\\"flex justify-between gap-4 items-center\\\">\\n            <div><div className=\\\"font-medium\\\">{r[titleField]}</div>{subtitleField && <div className=\\\"text-sm text-muted\\\">{r[subtitleField]}</div>}</div>\\n            <div className=\\\"text-sm text-muted text-right\\\">{metaFields.map((m) => r[m.field] != null && <div key={m.field}>{m.label} {m.prefix || ''}{r[m.field]}</div>)}</div>\\n          </Card>\\n        )\\n        return <li key={r.id} data-testid=\\\"row\\\">{to ? <Link to={to.replace(':id', r.id)}>{inner}</Link> : inner}</li>\\n      })}\\n    </ul>\\n  )\\n}\\n\\n/** Detail of one record; actions mutate mock state so the flow can be clicked end to end. */\\nexport function Detail({ collection, titleField = 'title', fields = [], actions = [] }) {\\n  const { id } = useParams()\\n  const { get, update, add, notify } = useStore()\\n  const nav = useNavigate()\\n  const { forced } = usePage()\\n  const row = forced === 'empty' ? null : get(collection, id)\\n  if (!row) return <EmptyState text=\\\"找不到這筆資料\\\" />\\n  const run = (a) => {\\n    if (a.kind === 'create' && a.target) {\\n      add(a.target, { ref_id: row.id, ref_title: row[titleField], status: a.status || '待回覆', title: `${a.label}：${row[titleField]}`, note: '剛剛' })\\n    }\\n    if (a.setField) update(collection, row.id, { [a.setField]: a.setValue })\\n    if (a.message) notify(a.message)\\n    if (a.to) nav(a.to)\\n  }\\n  return (\\n    <Card className=\\\"space-y-4\\\" >\\n      <h2 className=\\\"text-xl font-bold\\\" data-testid=\\\"detail-title\\\">{row[titleField]}</h2>\\n      <dl className=\\\"grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm\\\">\\n        {fields.map((f) => (\\n          <div key={f.field} className=\\\"flex gap-2\\\"><dt className=\\\"text-muted w-20 shrink-0\\\">{f.label}</dt><dd>{f.prefix || ''}{String(row[f.field] ?? '—')}</dd></div>\\n        ))}\\n      </dl>\\n      <div className=\\\"flex gap-2 flex-wrap\\\">\\n        {actions.map((a, i) => <Button key={i} variant={i ? 'secondary' : 'primary'} onClick={() => run(a)}>{a.label}</Button>)}\\n      </div>\\n    </Card>\\n  )\\n}\\n\\nexport function FormView({ collection, fields = [], submitLabel = '送出', successMessage = '已送出', successTo }) {\\n  const { add, notify } = useStore()\\n  const nav = useNavigate()\\n  const [v, setV] = useState({})\\n  const [err, setErr] = useState({})\\n  const { forced } = usePage()\\n  const submit = (e) => {\\n    e.preventDefault()\\n    const errors = {}\\n    fields.forEach((f) => { if (f.required && !String(v[f.name] ?? '').trim()) errors[f.name] = `請填寫${f.label}` })\\n    setErr(errors)\\n    if (Object.keys(errors).length) return\\n    const row = { ...v }\\n    fields.forEach((f) => { if (f.type === 'number' && row[f.name] !== undefined) row[f.name] = Number(row[f.name]) })\\n    add(collection, { status: '上架中', ...row })\\n    notify(successMessage)\\n    if (successTo) nav(successTo)\\n    else setV({})\\n  }\\n  if (forced === 'empty') return null\\n  return (\\n    <form onSubmit={submit} noValidate className=\\\"bg-surface border border-line rounded-card p-4 space-y-4\\\" data-form={collection}>\\n      {fields.map((f) => (\\n        <label key={f.name} className=\\\"block\\\">\\n          <span className=\\\"text-sm font-medium\\\">{f.label}{f.required && <span className=\\\"text-danger\\\"> *</span>}</span>\\n          {f.type === 'select' ? (\\n            <select name={f.name} value={v[f.name] ?? ''} onChange={(e) => setV({ ...v, [f.name]: e.target.value })}\\n              className=\\\"mt-1 w-full border border-line rounded-card px-3 py-2 bg-surface\\\">\\n              <option value=\\\"\\\">請選擇</option>\\n              {(f.options || []).map((o) => <option key={o}>{o}</option>)}\\n            </select>\\n          ) : f.type === 'textarea' ? (\\n            <textarea name={f.name} rows={3} value={v[f.name] ?? ''} onChange={(e) => setV({ ...v, [f.name]: e.target.value })}\\n              className=\\\"mt-1 w-full border border-line rounded-card px-3 py-2\\\" />\\n          ) : (\\n            <input name={f.name} type={f.type === 'number' ? 'number' : 'text'} placeholder={f.placeholder || ''} value={v[f.name] ?? ''}\\n              onChange={(e) => setV({ ...v, [f.name]: e.target.value })} className=\\\"mt-1 w-full border border-line rounded-card px-3 py-2\\\" />\\n          )}\\n          {err[f.name] && <span className=\\\"text-danger text-sm\\\" role=\\\"alert\\\">{err[f.name]}</span>}\\n        </label>\\n      ))}\\n      <Button type=\\\"submit\\\">{submitLabel}</Button>\\n    </form>\\n  )\\n}\\n\\nexport function Section({ title, children }) {\\n  return <section className=\\\"space-y-3\\\">{title && <h2 className=\\\"font-semibold text-lg\\\">{title}</h2>}{children}</section>\\n}\\n\"\n    }\n  ]\n}\n```",
+      "calls": [
+        {
+          "model": "gemini/gemini-3.5-flash-lite",
+          "latency_s": 13.2,
+          "prompt_tokens": 7367,
+          "completion_tokens": 4690,
+          "cost_usd": 0.01283,
+          "ok": true,
+          "error": "",
+          "maybe_truncated": false
+        }
+      ],
+      "attempts": [
+        {
+          "tier": "default",
+          "outcome": "ok",
+          "files": [
+            "src/generated/App.jsx",
+            "src/generated/theme.css",
+            "src/generated/pages/Page1.jsx",
+            "src/lib/ui.jsx"
+          ]
+        }
+      ],
+      "escalated": false,
+      "diff": {
+        "changed": [
+          "generated/App.jsx",
+          "generated/pages/Page1.jsx",
+          "generated/theme.css",
+          "lib/ui.jsx"
+        ],
+        "added": [],
+        "removed": []
+      },
+      "checks": {
+        "D1a 導覽列每頁都有「刊登書籍」": true,
+        "D1b 刊登書籍流程可走完（含成功提示、出現在列表）": true,
+        "D3 找書頁卡片上方顯示「共 N 筆」且 N 隨搜尋變動（AC-7）": true,
+        "D2 主色符合 tokens（theme.css 與建置後 CSS）": true,
+        "R1 搜尋「微積分」只剩微積分、不含經濟學原理（AC-2）": true,
+        "R2 申請交換後「我的交換」看得到紀錄（AC-3）": true,
+        "R3 首頁有標語、開始找書、卡片（AC-6）": true,
+        "R4 全程沒有 console error（含 CSP）": true
+      },
+      "round1_fixed": 4,
+      "rounds": 1
+    },
+    {
+      "arm": "regenerate",
+      "status": "success",
+      "version": "v3",
+      "seconds": 0.5,
+      "llm_calls": 0,
+      "tokens": 0,
+      "cost_usd": 0,
+      "notes": [
+        "有 owner=dev 的驗收問題但目前沒有可用的 LLM，改為依 DesignSpec 重新產碼並 build（與規格不符的手改不會保留，其他問題不會被處理）：[{\"criterion_id\": \"AC-1\", \"status\": \"fail\", \"owner\": \"dev\", \"evidence_screenshot\": null, \"note\": \"/post｜F4 刊登書籍｜頁面「刊登書籍」應實作「F4 刊登書籍」｜導覽列沒有「刊登書籍」，直接開 #/post 會回到首頁，無法刊登書籍\"}, {\"criterion_id\": \"AC-4\", \"status\": \"fail\", \"owner\": \"dev\", \"evidence_screenshot\": null, \"note\": \"每一頁頂部導覽列只有「首頁」「找書」「我的交換」3 個連結，缺"
+      ],
+      "build_attempts": 1,
+      "patch_files": [],
+      "llm_reply": "",
+      "calls": [],
+      "attempts": [],
+      "escalated": false,
+      "diff": {
+        "changed": [
+          "generated/App.jsx",
+          "generated/pages/Page0.jsx",
+          "generated/pages/Page1.jsx",
+          "generated/pages/Page2.jsx",
+          "generated/pages/Page3.jsx",
+          "generated/pages/Page4.jsx",
+          "generated/theme.css",
+          "lib/store.jsx",
+          "lib/ui.jsx"
+        ],
+        "added": [],
+        "removed": []
+      },
+      "checks": {
+        "D1a 導覽列每頁都有「刊登書籍」": true,
+        "D1b 刊登書籍流程可走完（含成功提示、出現在列表）": true,
+        "D3 找書頁卡片上方顯示「共 N 筆」且 N 隨搜尋變動（AC-7）": false,
+        "D2 主色符合 tokens（theme.css 與建置後 CSS）": true,
+        "R1 搜尋「微積分」只剩微積分、不含經濟學原理（AC-2）": true,
+        "R2 申請交換後「我的交換」看得到紀錄（AC-3）": true,
+        "R3 首頁有標語、開始找書、卡片（AC-6）": true,
+        "R4 全程沒有 console error（含 CSP）": true
+      },
+      "round1_fixed": 3,
+      "rounds": 1
+    }
+  ]
+}

@@ -29,12 +29,12 @@ class _LLMClock:
     def __init__(self, budget: float):
         self.deadline = time.monotonic() + budget
 
-    def ask(self, prompt: str, system: str, state):
+    def ask(self, prompt: str, system: str, state, tier: str = "default", tag: str = ""):
         remaining = self.deadline - time.monotonic()
         if remaining < 10:
             raise TimeoutError(f"LLM 時間預算已用完（上限 {LLM_TIME_BUDGET_SEC:.0f} 秒）")
         # the shared layer makes up to 3 attempts, so give each attempt a third of what is left (max 120 s)
-        return llm.complete(prompt, system=system, state=state, timeout=min(120.0, max(10.0, remaining / 3)))
+        return llm.complete(prompt, system=system, state=state, tier=tier, tag=tag, timeout=min(120.0, max(10.0, remaining / 3)))
 
 
 def _plain(x):
@@ -133,23 +133,42 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
         idx = info.path / "index.html"
         idx.write_text(idx.read_text(encoding="utf-8").replace("<title>POC</title>", f"<title>{spec.get('app_name', 'POC')}</title>"), encoding="utf-8")
 
-    undo, fix_summary, patch_files = None, None, []
+    patch_files, raw_reply, attempts, ok, res = [], None, [], False, None
     if issues and llm.available():
-        try:
-            out = clock.ask(fixer.build_prompt(info.path, spec, issues), fixer.SYSTEM, state)
-            patch = fixer.parse_patch(out)
-            undo = fixer.apply_patch(store, info, patch)
-            fix_summary = patch.get("summary", "")
-            patch_files = [f["path"] for f in patch["files"]]
-            notes.append(f"依驗收問題（{', '.join(str(i.get('criterion_id')) for i in issues)}）修改 {len(patch['files'])} 個檔案：{fix_summary}")
-        except Exception as e:                       # bad/unsafe LLM reply: ship the unpatched build, say so
-            notes.append(f"LLM 修正未套用（{type(e).__name__}: {str(e)[:200]}）")
-
-    ok, res = _build_loop(info, store, spec, files, log, notes, repair=undo is None, state=state, clock=clock)   # patched: no auto-repair, revert instead
-    if not ok and undo is not None:                  # patch broke the build -> revert it and rebuild once
-        fixer.undo_patch(info, undo)
-        patch_files = []                                # reverted: nothing of the patch is in this version
-        notes.append("LLM 修正導致 build 失敗，已還原該次修正（問題未解決）")
+        # Lite (default tier) gets MAX_FIX_ATTEMPTS tries, each told why the previous one failed (unparseable/unsafe
+        # reply, or the build log). Only after all of them fail may ONE strong call run, and only if quota is left.
+        feedback = None
+        for tier in ["default"] * MAX_FIX_ATTEMPTS + ["strong"]:
+            if tier == "strong" and not llm.strong_allowed():
+                attempts.append({"tier": "strong", "outcome": "skipped（Flash 沒有一般額度或未設定）"})
+                notes.append("lite 修正全部失敗，且沒有 strong 模型額度可升級，已還原")
+                break
+            undo = None
+            try:
+                prompt = fixer.build_prompt(info.path, spec, issues) + (f"\n\n上一次嘗試失敗，請修正這個問題後重新回覆完整 JSON：\n{feedback}" if feedback else "")
+                out = clock.ask(prompt, fixer.SYSTEM, state, tier=tier, tag="escalated_from=default" if tier == "strong" else "")
+                raw_reply = out                      # kept in poc_meta.json so a bad patch can be diagnosed afterwards
+                patch = fixer.parse_patch(out)
+                undo = fixer.apply_patch(store, info, patch)
+            except Exception as e:                   # bad/unsafe LLM reply (or LLM unavailable): nothing applied
+                feedback = f"回覆無法套用：{type(e).__name__}: {str(e)[:300]}"
+                conn = bool(re.search(r"APIConnection|ConnectionError|Connection (?:error|refused|reset)|Timeout", f"{type(e).__name__} {e}", re.I))
+                attempts.append({"tier": tier, "outcome": "connection_error" if conn else feedback[:200]})   # record only; still counts as an attempt
+                notes.append(f"LLM 修正未套用（{tier}：{feedback[:160]}）")
+                if isinstance(e, TimeoutError):
+                    break
+                continue
+            ok, res = _build_loop(info, store, spec, files, log, notes, repair=False, state=state, clock=clock)
+            if ok:
+                patch_files = [f["path"] for f in patch["files"]]
+                attempts.append({"tier": tier, "outcome": "ok", "files": patch_files})
+                notes.append(f"依驗收問題（{', '.join(str(i.get('criterion_id')) for i in issues)}）修改 {len(patch_files)} 個檔案（{tier}）：{patch.get('summary', '')}")
+                break
+            fixer.undo_patch(info, undo)             # patch broke the build -> revert it, tell the model why, try again
+            feedback = "套用後 build 失敗：\n" + res.log.strip()[-1500:]
+            attempts.append({"tier": tier, "outcome": "build 失敗，已還原"})
+            notes.append(f"LLM 修正（{tier}）導致 build 失敗，已還原該次修正")
+    if not ok:                                       # no patch (or none worked): build the unpatched source, with auto-repair
         ok, res = _build_loop(info, store, spec, files, log, notes, state=state, clock=clock)
 
     failed_step = None
@@ -168,7 +187,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
         "source_path": str(info.path), "features_implemented": features if ok else [],
         "known_limitations": limits, "build_log": "\n".join(log)[-8000:],
         "created_by": "dev", "failed_step": failed_step, "spec_sha": sha,
-        "vocabulary_gaps": gaps, "fix_patch_files": patch_files,
+        "vocabulary_gaps": gaps, "fix_patch_files": patch_files, "fix_attempts": attempts, "fix_escalated": any(x["tier"] == "strong" and x["outcome"] != "skipped（Flash 沒有一般額度或未設定）" for x in attempts), "fix_llm_reply": (raw_reply or "")[:30000],
     }
     store.write_meta(info, build)
     if ok and serve:

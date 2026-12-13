@@ -7,8 +7,11 @@ Environment variables (see .env.example):
   LLM_MODEL_CHEAP          simple tasks
   LLM_MODEL_DEFAULT        normal tasks
   LLM_MODEL_VISION         image reading (acceptance); defaults to LLM_MODEL_DEFAULT
+  LLM_MODEL_STRONG         strong model, used only to escalate when lite fails a step's check (can_use("strong") checks quota first)
                            Defaults by provider: see PROVIDER_DEFAULTS (Gemini names are only filled in after a real call confirms them)
-  LLM_RPM                  global calls-per-minute cap (0 = none). Gemini free tier: set it to that model's RPM
+  LLM_REASONING_EFFORT     thinking effort for every tier (low|medium|high); LLM_REASONING_<TIER> (e.g. LLM_REASONING_DEFAULT) per tier
+  Rate limits / daily quota: see quota.py (cross-process SQLite ledger; LLM_RPM_<MODEL> / LLM_RPD_<MODEL> / LLM_RPD_RESERVE_<MODEL>,
+                           LLM_USE_RESERVE, LLM_QUOTA_DB, LLM_QUOTA_RESET_TZ). quota_status() returns today's usage.
   LLM_MAX_CONCURRENCY      global concurrent calls; default 4
   LLM_MAX_RETRIES          max retries on 429 / transient errors; default 5 (exponential backoff, honours Retry-After / retryDelay)
   LLM_COST_MODE            equivalent (default: cost at the LiteLLM price list, keeps the budget meaningful even on the free tier) | zero
@@ -22,6 +25,7 @@ Error types (all subclass LLMError; error_kind lets the orchestrator classify th
   BudgetExceeded  error_kind="budget"      project budget used up
   QuotaExceeded   error_kind="quota"       provider daily quota used up (e.g. Gemini free tier per-day); not retried
   RateLimited     error_kind="rate_limit"  still rate limited after all retries
+  ModelUnavailable error_kind="unavailable" provider overloaded (503 / UNAVAILABLE), still failing after all retries (retried like 429)
   LLMError        error_kind="llm"         anything else
 """
 from __future__ import annotations
@@ -33,13 +37,14 @@ import random
 import re
 import threading
 import time
-from collections import deque
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterator, Optional, TypeVar
 
 from pydantic import BaseModel, ValidationError
+
+from . import quota
 
 try:  # load .env when present; missing dotenv is harmless
     from dotenv import find_dotenv, load_dotenv
@@ -82,6 +87,11 @@ class RateLimited(LLMError):
     error_kind = "rate_limit"
 
 
+class ModelUnavailable(LLMError):
+    """Provider temporarily overloaded (503 / UNAVAILABLE / "high demand") and still failing after all retries."""
+    error_kind = "unavailable"
+
+
 # ------------------------------------------------------------------ provider / model
 def provider() -> str:
     p = (os.getenv("LLM_PROVIDER") or "").strip().lower()
@@ -99,10 +109,28 @@ def has_api_key() -> bool:
     return any(os.getenv(k) for k in _KEY_ENV.values())
 
 
+def is_configured() -> bool:
+    """Can a model be called? True in LLM_MOCK, or when the current provider's key and the cheap/default model names are both set.
+    (For Dev B's dev/llm.py and the precheck; never makes a real call.)"""
+    if is_mock():
+        return True
+    if not os.getenv(_KEY_ENV[provider()]):
+        return False
+    try:
+        model_for("cheap")
+        model_for("default")
+        return True
+    except LLMError:
+        return False
+
+
 def model_for(tier: str) -> str:
-    """Tier -> model name. LLM_MODEL_* env vars win; otherwise the current provider's defaults."""
+    """Tier -> model name. LLM_MODEL_* env vars win; otherwise the current provider's defaults.
+    cheap / default / vision: everyday (lite-first on the free tier); strong: escalation only when lite fails a step's check (defaults to default)."""
     if tier == "vision":
         return os.getenv("LLM_MODEL_VISION") or model_for("default")
+    if tier == "strong":
+        return os.getenv("LLM_MODEL_STRONG") or model_for("default")
     env = os.getenv("LLM_MODEL_CHEAP" if tier == "cheap" else "LLM_MODEL_DEFAULT")
     if env:
         return env
@@ -142,6 +170,11 @@ def progress_handler(project_id: str, fn: Optional[Callable[[str], None]]) -> It
         _progress_handlers.pop(project_id, None)
 
 
+def notify(project_id: str, agent: str, msg: str) -> None:
+    """Push a progress message for an agent that has no on_progress (e.g. #0): per-project handler first, else the backend's global sink."""
+    _notify(project_id, agent, msg)
+
+
 def _notify(project_id: str, agent: str, msg: str) -> None:
     fn = _progress_handlers.get(project_id)
     try:
@@ -153,9 +186,7 @@ def _notify(project_id: str, agent: str, msg: str) -> None:
         pass
 
 
-# ------------------------------------------------------------------ rate limiting (global, shared by every thread in the process)
-_rl_lock = threading.Lock()
-_call_times: deque[float] = deque()
+# ------------------------------------------------------------------ rate limiting: RPM / RPD go through the cross-process ledger quota.py; concurrency is capped per process
 _sem_lock = threading.Lock()
 _sem: Optional[threading.BoundedSemaphore] = None
 _sem_size = 0
@@ -170,24 +201,41 @@ def _semaphore() -> threading.BoundedSemaphore:
         return _sem
 
 
-def _wait_for_rpm_slot(project_id: str, agent: str) -> float:
-    """Sliding-window RPM cap. Returns seconds waited. In mock mode it never waits (offline tests stay fast)."""
-    rpm = 0 if is_mock() else int(os.getenv("LLM_RPM") or 0)
-    waited = 0.0
-    while rpm > 0:
-        with _rl_lock:
-            now = time.monotonic()
-            while _call_times and now - _call_times[0] >= 60:
-                _call_times.popleft()
-            if len(_call_times) < rpm:
-                _call_times.append(now)
-                return waited
-            wait = 60 - (now - _call_times[0]) + 0.05
-        if wait >= 2:
-            _notify(project_id, agent, f"模型限速（每分鐘最多 {rpm} 次），等待 {math.ceil(wait)} 秒")
-        time.sleep(wait)
-        waited += wait
-    return waited
+def _acquire(model: str, project_id: str, agent: str) -> float:
+    """Every real attempt: wait for RPM, check RPD, record one attempt in the ledger. Mock mode skips it all."""
+    if is_mock():
+        return 0.0
+    try:
+        return quota.acquire(model, agent=agent, project_id=project_id, on_wait=lambda m: _notify(project_id, agent, m),
+                             sleep=time.sleep)
+    except quota.QuotaUnavailable as e:
+        raise QuotaExceeded(str(e)) from e
+
+
+def can_use(tier: str) -> bool:
+    """Can this tier be called now (today's quota for general work is not used up)? For escalation decisions; always True in mock."""
+    if is_mock():
+        return True
+    try:
+        left = quota.remaining(model_for(tier))
+    except Exception:
+        return False
+    return left is None or left > 0
+
+
+def quota_status() -> dict:
+    """Today's usage / remaining / reset time per model (for the architect's demo_check and the front end). Never makes a call.
+    {"day", "reset_at", "reset_at_utc", "use_reserve", "db",
+     "tiers": {tier: model}, "models": {model: {used_today, rpd, reserve, remaining, remaining_general, rpm, used_last_minute}}}"""
+    tiers = {}
+    for t in ("cheap", "default", "vision", "strong"):
+        try:
+            tiers[t] = model_for(t)
+        except LLMError:
+            pass
+    st = quota.status(list(dict.fromkeys(tiers.values())))
+    st["tiers"] = tiers
+    return st
 
 
 _RETRY_DELAY = re.compile(r"(?:retryDelay\"?\s*[:=]\s*\"?|retry in |try again in )(\d+(?:\.\d+)?)\s*s", re.I)
@@ -198,6 +246,9 @@ def _classify(e: Exception) -> str:
     msg = str(e)
     if isinstance(e, getattr(litellm, "RateLimitError", ())) or "429" in msg or "RESOURCE_EXHAUSTED" in msg:
         return "quota" if _DAILY.search(msg) else "rate"
+    if (isinstance(e, getattr(litellm, "ServiceUnavailableError", ())) or "503" in msg or "UNAVAILABLE" in msg
+            or "high demand" in msg.lower() or "overloaded" in msg.lower()):
+        return "unavailable"   # overloaded: retried like 429
     transient = tuple(t for t in (getattr(litellm, n, None) for n in
                                   ("APIConnectionError", "InternalServerError", "ServiceUnavailableError", "Timeout")) if t)
     if transient and isinstance(e, transient):
@@ -325,14 +376,19 @@ def complete(
     timeout: float = 120,
     json_mode: bool = False,
     meta: Optional[dict] = None,
+    tag: str = "",
 ) -> str:
     """Call the model and return its text. Every call (including its internal retries) writes one usage record.
-    meta: pass a dict to get back {"finish_reason": ...} (complete_json uses it to detect truncation)."""
+    meta: pass a dict to get back {"finish_reason": ...} (complete_json uses it to detect truncation).
+    tag: written into the usage record (e.g. "pm_escalate"), so evaluations can count it."""
     project_id = (state or {}).get("project_id", "") if state is not None else ""
     _guard_tests()
     _check_budget(state)
     model = model_for(tier)
     kwargs: dict[str, Any] = {"model": model, "messages": messages, "max_tokens": max_tokens, "timeout": timeout}
+    effort = os.getenv(f"LLM_REASONING_{tier.upper()}") or os.getenv("LLM_REASONING_EFFORT")
+    if effort and not is_mock():
+        kwargs["reasoning_effort"] = effort   # low|medium|high (LiteLLM maps it to Gemini thinking); unsupported models drop it
     if json_mode and model.startswith("gemini/"):
         kwargs["response_format"] = {"type": "json_object"}  # Gemini JSON mode (response_mime_type); other providers rely on extract_json
     if is_mock():
@@ -346,14 +402,14 @@ def complete(
         "prompt_tokens": 0, "completion_tokens": 0, "cost_usd": 0.0, "latency_ms": 0,
         "ok": True, "error": "", "error_kind": "", "retries": 0, "rate_limited_ms": 0,
         "cost_basis": "mock" if is_mock() else (os.getenv("LLM_COST_MODE") or "equivalent").lower(),
-        "mock": is_mock(), "created_at": datetime.now(timezone.utc).isoformat(),
+        "tag": tag, "mock": is_mock(), "created_at": datetime.now(timezone.utc).isoformat(),
     }
     max_retries = int(os.getenv("LLM_MAX_RETRIES") or 5)
     grew = False
     try:
         attempt = 0
         while True:
-            rec["rate_limited_ms"] += int(_wait_for_rpm_slot(project_id, agent) * 1000)
+            rec["rate_limited_ms"] += int(_acquire(model, project_id, agent) * 1000)   # every attempt (retries included) is counted
             try:
                 if is_mock():
                     resp = litellm.completion(num_retries=0, **kwargs)
@@ -365,7 +421,7 @@ def complete(
                 if kind == "quota":
                     _notify(project_id, agent, "模型今日免費額度已用完，請明天再試或改用其他金鑰")
                     raise QuotaExceeded(f"daily quota exhausted (per day / PerDay)｜每日額度用完：{str(e)[:300]}") from e
-                if kind in ("rate", "transient") and attempt < (max_retries if kind == "rate" else 2):
+                if kind in ("rate", "unavailable", "transient") and attempt < max_retries:   # network blips / 5xx also get the full backoff (a DNS blip took down a whole run)
                     attempt += 1
                     rec["retries"] = attempt
                     wait = _retry_after(e) or min(60.0, 2.0 * 2 ** (attempt - 1))
@@ -373,10 +429,16 @@ def complete(
                     if kind == "rate":
                         _notify(project_id, agent, f"模型限速，等待 {math.ceil(wait)} 秒後重試（第 {attempt} 次）")
                         rec["rate_limited_ms"] += int(wait * 1000)
+                    elif kind == "unavailable":
+                        _notify(project_id, agent, f"模型目前負載過高，等待 {math.ceil(wait)} 秒後重試（第 {attempt} 次）")
+                        rec["rate_limited_ms"] += int(wait * 1000)
                     time.sleep(wait)
                     continue
                 if kind == "rate":
                     raise RateLimited(f"重試 {attempt} 次仍被限速：{str(e)[:300]}") from e
+                if kind == "unavailable":
+                    _notify(project_id, agent, "雲端模型暫時過載，請稍後重試或改看預錄")
+                    raise ModelUnavailable(f"重試 {attempt} 次仍過載（503 UNAVAILABLE）：{str(e)[:300]}") from e
                 raise
             usage = getattr(resp, "usage", None)
             rec["prompt_tokens"] += int(getattr(usage, "prompt_tokens", 0) or 0)
@@ -456,19 +518,40 @@ def complete_json(
     *,
     retries: int = 1,
     mock_response: Any = None,
+    escalate: bool = True,
     **kw: Any,
 ) -> Any:
     """Ask for JSON output. With model_cls, validate it with Pydantic; on failure, send the error back to the model and retry.
-    Truncation (finish_reason=length or unclosed brackets / fence) is handled separately: one extra retry with a "keep it short" prompt and 1.5x max_tokens; it does not use up `retries`."""
+
+    Shared escalation rule (all agents): the 1st rewrite still uses the same tier; only the 2nd rewrite escalates to strong
+    (when strong is a different model and can_use("strong") says quota is left). With retries<2 one strong attempt is
+    added at the end so the rule still holds. Escalated calls are tagged escalated_from=<tier> in the usage log.
+    No strong quota → push a progress message and fail with the lite result's error (LLMError).
+    Truncation (finish_reason=length or unclosed brackets / fence): one extra retry on the SAME tier with a "keep it short" prompt and
+    1.5x max_tokens; it does not count toward `retries` and never escalates.
+    The error text sent back to the model is capped at LLM_JSON_ERROR_CHARS (default 1500)."""
     if mock_response is not None and not isinstance(mock_response, str):
         mock_response = json.dumps(mock_response, ensure_ascii=False)
+    base_tier = kw.pop("tier", "default")
+    can_escalate = escalate and retries >= 1 and base_tier != "strong" and _strong_differs(base_tier)
+    total_rewrites = max(retries, 2) if can_escalate else retries
+    err_chars = int(os.getenv("LLM_JSON_ERROR_CHARS") or 1500)
+    state, agent = kw.get("state"), kw.get("agent", "unknown")
+    pid = (state or {}).get("project_id", "") if state is not None else ""
     msgs = list(messages)
     last_err: Exception | None = None
     truncation_retry_used = False
+    tier, tag = base_tier, kw.pop("tag", "")
     attempt = 0
-    while attempt <= retries:
+    while attempt <= total_rewrites:
+        if attempt >= 2 and can_escalate and tier == base_tier:
+            if not can_use("strong"):
+                _notify(pid, agent, "強模型今日額度已用完，無法升級重試")
+                break
+            _notify(pid, agent, "輕量模型兩次都沒通過檢查，改用強模型重試")
+            tier, tag = "strong", f"escalated_from={base_tier}"
         meta: dict = {}
-        text = complete(msgs, mock_response=mock_response, json_mode=True, meta=meta, **kw)
+        text = complete(msgs, mock_response=mock_response, json_mode=True, meta=meta, tier=tier, tag=tag, **kw)
         try:
             data = extract_json(text)
             if meta.get("finish_reason") in ("length", "max_tokens"):
@@ -484,6 +567,13 @@ def complete_json(
             attempt += 1
             msgs = msgs + [
                 {"role": "assistant", "content": text},
-                {"role": "user", "content": f"Your output could not be parsed or failed validation: {str(e)[:1500]}\nReturn only a corrected JSON object, with no other text."},
+                {"role": "user", "content": f"Your output could not be parsed or failed validation: {str(e)[:err_chars]}\nReturn only a corrected JSON object, with no other text."},
             ]
-    raise LLMError(f"JSON output still invalid after {retries} retries: {last_err}")
+    raise LLMError(f"JSON output still invalid after {attempt} rewrites (tier {tier}): {last_err}")
+
+
+def _strong_differs(tier: str) -> bool:
+    try:
+        return model_for("strong") != model_for(tier)
+    except LLMError:
+        return False

@@ -1,7 +1,7 @@
 # 後端 API v0.1（架構師）
 
 啟動：`./backend/run.sh`（後端 http://127.0.0.1:8000，互動文件 `/docs`；同時啟動 POC 預覽伺服器 :4173，已在跑就沿用，`NO_PREVIEW=1` 可略過）｜強制全假資料：`IDEA2POC_AGENTS=fake ./backend/run.sh`（假 #2 讀 `backend/agents/uiux/examples/demo_design_spec.json`）｜用真 Agent 但沒有 API 金鑰：加 `LLM_MOCK=1`，否則真節點會因缺金鑰失敗
-端到端範例：`./backend/demo.sh`｜測試：`cd backend && uv run python -m pytest`
+端到端範例：`./backend/demo.sh`｜測試（預設 64 個、不含 slow；在 repo 根目錄或 backend/ 跑結果一致）：`uv run --project backend python -m pytest`（根目錄）或 `cd backend && uv run python -m pytest`
 Base path `/api`；已開 CORS（`*`）。所有交接物欄位以 `shared/schemas/*.schema.json`（Pydantic：`shared/schemas/models.py`）為準。
 
 ## 1. 流程與狀態
@@ -137,16 +137,16 @@ curl -s -X POST "$B/projects/$P/checkpoints/$CID/decision?wait=true" -H 'content
 ## 6. 可靠性
 - **產出驗證**：Agent 回傳後先過 `shared/schemas`，再過語意檢查（`backend/app/contracts.py`：提問 ≤3 題、驗收條件不可空、競品 ≥3 且痛點有來源、MVP/風格選項不可空、finalize 必須填 chosen_style、驗收須涵蓋所有條件／fail 要有 owner／verdict 與 results 一致／round 與 poc_version 正確）。**全部通過才存檔**；不合格 → 該 task `failed`（`tasks.error_kind=validation`）、專案 `status=failed`、`error` 列出所有問題、SSE `agent_failed`（含 `problems[]`）。修好後 `POST /retry`。
 - **逾時**：每個 Agent 有時限（預設 pm 120s／uiux 300s／research、verify 600s／dev 900s；`IDEA2POC_AGENT_TIMEOUT` 全域或 `IDEA2POC_TIMEOUT_<PM_CLARIFY|PM_MVP|RESEARCH|UIUX|DEV|VERIFY>` 覆寫）。逾時 → `error_kind=timeout`，可 retry。
-- **限速分類**：Agent 的錯誤若是 429／RateLimit／RESOURCE_EXHAUSTED／quota，`tasks.error_kind` 與 SSE `agent_failed.kind` 為 `rate_limit`（每分鐘限速，等一下重試即可），若是每日額度（訊息含 per day／PerDay，或 llm.py 的 `QuotaExceeded`）則為 `quota`（今天不會好，前端顯示「今日額度用完」並建議改開預錄）；`IDEA2POC_TIMEOUT_SCALE` 可一次放大所有 Agent 逾時（免費額度的退避重試很慢時用）。
+- **限速分類**：Agent 的錯誤若是 429／RateLimit／RESOURCE_EXHAUSTED／quota，`tasks.error_kind` 與 SSE `agent_failed.kind` 為 `rate_limit`（每分鐘限速，等一下重試即可），若是每日額度（訊息含 per day／PerDay，或 llm.py 的 `QuotaExceeded`）則為 `quota`（今天不會好，前端顯示「今日額度用完」並建議改開預錄）；服務端過載（Gemini 503，與額度無關，退避重試用完仍失敗）為 `unavailable`（前端顯示「雲端模型暫時過載，稍後重試或改開預錄」）；`IDEA2POC_TIMEOUT_SCALE` 可一次放大所有 Agent 逾時（免費額度的退避重試很慢時用）。
 - **失敗訊息**：Agent 拋的例外訊息（例如 Dev B 的 build log）原樣放進 `error` 與 `agent_failed.error`。
 - **預算**：`llm_usage` 加總 ≥ 上限就不再啟動新 Agent 任務（專案 `failed`、`error_kind=budget`、SSE `budget_exceeded {limit_usd,spent_usd,…}`）；達 80% 先推一次 `budget_warning`。上限：專案 `options.budget_usd` > 環境變數 `IDEA2POC_BUDGET_USD` > 預設 5。`GET /usage` 另回 `budget`。調高後 `POST /retry` 繼續。
 - **重啟**：後端啟動時，上次還在 `running` 的專案會被標成 `failed`（error＝「後端重啟，執行被中斷…」），可 `POST /retry` 從中斷步驟續跑。
 - 重複送出：訊息與把關決定都是原子 claim，重送不會重複推進流程。
 
 ## 7. 測試用開關與已知限制
-- `options.fake_fail`（POST /projects）：故障注入（`kind`：`exception｜validation｜timeout｜rate_limit｜quota`；後兩者產生與真實相同的 `error_kind`，quota 的訊息含 per day／PerDay），見 `backend/app/faults.py`；`options.fake_rejections`：假驗收前 N 輪退回（預設 1）；`options.budget_usd`：專案預算。
+- `options.fake_fail`（POST /projects）：故障注入（`kind`：`exception｜validation｜timeout｜rate_limit｜quota｜unavailable`；後兩者產生與真實相同的 `error_kind`，quota 的訊息含 per day／PerDay），見 `backend/app/faults.py`；`options.fake_rejections`：假驗收前 N 輪退回（預設 1）；`options.budget_usd`：專案預算。
 - **已知限制**：Agent 逾時只是「放棄等待」，Python 無法強殺執行緒，逾時的 Agent 可能在背景跑完（結果丟棄、可能仍耗用 LLM 費用）。期末 Demo 可接受。
-- 真 Agent 整合測試（slow，預設不跑）：`cd backend && uv run python -m pytest -m slow -q -s`（LLM_MOCK=1，真的 vite build＋Playwright 截圖；在子程序執行、環境隔離；內層測試 `backend/tests/real_agents_e2e.py`）。
+- 真 Agent 整合測試（slow，預設不跑）：`cd backend && uv run python -m pytest -m slow -q -s`（根目錄：`uv run --project backend python -m pytest -m slow -q -s`）（LLM_MOCK=1，真的 vite build＋Playwright 截圖；在子程序執行、環境隔離；內層測試 `backend/tests/real_agents_e2e.py`）。
 
 ## 8. Demo 保險：匯出／匯入與一鍵啟動
 - **專案包** `.i2p.zip`：`manifest.json`（format／schema_version／每檔 sha256）＋ `db/*.jsonl`（project、messages、artifacts、tasks、checkpoints、llm_usage、events）＋ `poc/<vN>/`（原始碼＋dist，無 node_modules）＋ `evidence/`（驗收截圖）＋ `graph/`（LangGraph 快照，匯入後可撤回／續跑；`--no-graph` 可不帶）。不含 .env／環境變數／金鑰；llm_usage 只留 token、耗時、成本；打包後掃描疑似金鑰（`sk-`、`AIza`、`ghp_`、私鑰…），命中就中止。

@@ -20,6 +20,6 @@ dependencies = [
 
 [tool.pytest.ini_options]
 pythonpath = [".."]
-testpaths = ["tests"]
+testpaths = ["tests", "agents/common/tests", "agents/dev/tests"]
 addopts = "-m 'not slow'"
 markers = ["slow: 真 Agent（LLM_MOCK）端到端，會真的 build／截圖；用 -m slow 執行"]

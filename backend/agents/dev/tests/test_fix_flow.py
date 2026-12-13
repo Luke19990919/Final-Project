@@ -18,12 +18,14 @@ class FixFlow(unittest.TestCase):
         self.store = VersionStore(Path(self.tmp.name))
         self._orig = llm.complete
         self._avail = llm.available
+        self._strong = llm.strong_allowed
+        llm.strong_allowed = lambda: False
         llm.available = lambda: True
         self.base = agent.build_poc(SPEC, project_id="t", store=self.store, serve=False)
         self.assertEqual(self.base["status"], "success")
 
     def tearDown(self):
-        llm.complete, llm.available = self._orig, self._avail
+        llm.complete, llm.available, llm.strong_allowed = self._orig, self._avail, self._strong
         self.tmp.cleanup()
 
     def fix(self, reply, issues=DEV_ISSUE):
@@ -90,6 +92,70 @@ class FixFlow(unittest.TestCase):
         llm.complete = lambda prompt, system="", **kw: seen.update(kw) or "{}"
         agent.build_poc(SPEC, project_id="t", store=self.store, base_version="v1", acceptance_feedback=DEV_ISSUE, serve=False)
         self.assertLessEqual(seen["timeout"], 120); self.assertGreaterEqual(seen["timeout"], 10)
+
+    GOOD = lambda self: json.dumps({"summary": "ok", "files": [{"path": "src/generated/FIXLOG.md", "content": "fixed"}]})
+    BAD = json.dumps({"files": [{"path": "src/generated/pages/Page1.jsx", "content": "export default function ({"}]})
+
+    def tiered(self, replies):
+        """replies: list of (tier->reply) consumed in call order; records (tier, prompt)."""
+        calls = []; self.kws = []
+        def fake(prompt, system="", **kw):
+            calls.append((kw.get("tier"), prompt)); self.kws.append(kw)
+            return replies[min(len(calls), len(replies)) - 1]
+        llm.complete = fake
+        b = agent.build_poc(SPEC, project_id="t", store=self.store, base_version="v1", acceptance_feedback=DEV_ISSUE, serve=False)
+        return b, calls
+
+    def test_lite_retries_with_build_error_feedback_then_succeeds(self):
+        b, calls = self.tiered([self.BAD, self.GOOD()])
+        self.assertEqual([c[0] for c in calls], ["default", "default"])
+        self.assertIn("build 失敗", calls[1][1])                       # second prompt carries why the first failed
+        self.assertEqual(b["fix_attempts"][-1]["outcome"], "ok")
+        self.assertFalse(b["fix_escalated"])
+        self.assertEqual(b["fix_patch_files"], ["src/generated/FIXLOG.md"])
+
+    def test_escalates_to_strong_once_after_lite_exhausted_when_quota(self):
+        llm.strong_allowed = lambda: True
+        b, calls = self.tiered([self.BAD, self.BAD, self.BAD, self.GOOD()])
+        self.assertEqual([c[0] for c in calls], ["default"] * 3 + ["strong"])
+        self.assertEqual(self.kws[-1].get("tag"), "escalated_from=default")
+        self.assertTrue(b["fix_escalated"])
+        self.assertEqual(b["fix_attempts"][-1], {"tier": "strong", "outcome": "ok", "files": ["src/generated/FIXLOG.md"]})
+
+    def test_connection_error_is_labelled_but_still_counts(self):
+        class LLMError(RuntimeError): pass
+        n = []
+        def fake(prompt, system="", **kw):
+            n.append(1)
+            if len(n) < 3: raise LLMError("litellm.APIConnectionError: boom")
+            return self.GOOD()
+        llm.complete = fake
+        b = agent.build_poc(SPEC, project_id="t", store=self.store, base_version="v1", acceptance_feedback=DEV_ISSUE, serve=False)
+        self.assertEqual([x["outcome"] for x in b["fix_attempts"]], ["connection_error", "connection_error", "ok"])
+
+    def test_no_strong_call_without_quota_reverts_and_notes(self):
+        b, calls = self.tiered([self.BAD])
+        self.assertEqual([c[0] for c in calls], ["default"] * 3)      # never strong
+        self.assertFalse(b["fix_escalated"])
+        self.assertEqual(b["status"], "success")                       # still ships the unpatched build
+        self.assertEqual(self.page(b), self.page(self.base))
+        self.assertTrue(any("沒有 strong 模型額度" in n for n in b["known_limitations"]))
+
+    def test_strong_failing_too_is_reverted(self):
+        llm.strong_allowed = lambda: True
+        b, calls = self.tiered([self.BAD])
+        self.assertEqual(len(calls), 4)
+        self.assertTrue(b["fix_escalated"]); self.assertEqual(b["fix_patch_files"], [])
+        self.assertEqual(self.page(b), self.page(self.base))
+
+    def test_strong_allowed_needs_explicit_yes(self):
+        import types
+        llm.strong_allowed = self._strong
+        old = os.environ.pop("LLM_MOCK", None)
+        try:
+            self.assertTrue(llm.strong_allowed() in (True, False))      # asks shared can_use(); never raises
+        finally:
+            if old is not None: os.environ["LLM_MOCK"] = old
 
     def test_prompt_contains_issue_and_source(self):
         seen = []

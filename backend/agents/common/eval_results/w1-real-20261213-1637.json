@@ -1,0 +1,436 @@
+[
+  {
+    "id": "textbook",
+    "title": "大學生二手教科書交換平台（主 Demo）",
+    "pm_turn_seconds": [
+      1.5,
+      98.1
+    ],
+    "questions_per_round": [
+      3
+    ],
+    "pm": {
+      "turns": 2,
+      "brief_ok": true,
+      "issues": [],
+      "must_have": [
+        "學校快速切換與選擇",
+        "拍照上架二手書",
+        "教科書搜尋與系所篩選",
+        "書籍詳情與書況檢視",
+        "站內即時面交聊天室"
+      ],
+      "ac_total": 9,
+      "ac_functional": 6,
+      "ac_visual": 3,
+      "seconds": 100.3,
+      "cost_usd": 0.0154
+    },
+    "research": {
+      "competitors": 4,
+      "competitors_sourced": 3,
+      "pain_points": 5,
+      "pain_sourced": 3,
+      "pain_sourced_ratio": 0.6,
+      "evidence": 3,
+      "mvp": 6,
+      "issues": [],
+      "stats": {
+        "complaints_raw": 9,
+        "complaints_verified": 5,
+        "complaints_dropped_unverified": 4,
+        "docs": 35,
+        "apps": 6,
+        "competitors": 4,
+        "pain_points": 5,
+        "issues": []
+      },
+      "seconds": 210.8,
+      "cost_usd": 0.0359
+    },
+    "report": {
+      "project_id": "w1-textbook",
+      "version": 1,
+      "created_by": "research",
+      "created_at": "2026-12-13T08:37:12.443457Z",
+      "keywords": [
+        "二手書",
+        "教科書買賣",
+        "大學原文書",
+        "校園二手市集"
+      ],
+      "pain_points": [
+        {
+          "summary": "二手教科書實體購買管道缺乏，想買二手省錢卻不知去哪找",
+          "frequency": 1,
+          "evidence": [
+            {
+              "url": "https://www.ptt.cc/bbs/NTU/M.1435399151.A.F45.html",
+              "quote": "暑假到了想說為下學期的課買些書\n但小弟以往都是去茉莉地下室那間買二手參考書\n自從它搬家後就變成純，影音館了。",
+              "source_type": "爬蟲"
+            }
+          ]
+        },
+        {
+          "summary": "舊教材處理門檻高，二手回收價格太低且只能堆在宿舍佔空間",
+          "frequency": 1,
+          "evidence": [
+            {
+              "url": "https://dudu2.tw/sell-book-taaze",
+              "quote": "而有一些書是教科書，通常畢業之後就不會再用到了，拿去二手書店賣覺得太便宜，當紙類回收更是一公斤只有2塊錢，形同廢紙",
+              "source_type": "爬蟲"
+            }
+          ]
+        },
+        {
+          "summary": "正規購書或租書開銷依然昂貴，學生學期支出負擔沉重",
+          "frequency": 1,
+          "evidence": [
+            {
+              "url": "https://www.dcard.tw/f/acg/p/224146823",
+              "quote": "久久租一次，以為租的費用還停留在很久很久以前七塊的時候，現在為什麼租漫畫這麼貴！",
+              "source_type": "搜尋"
+            }
+          ]
+        },
+        {
+          "summary": "無法確認二手書的版次與筆記劃記多寡，常買錯版本或書況不如預期",
+          "frequency": 0,
+          "evidence": [
+            {
+              "url": null,
+              "quote": "AI 推測：大學課程常指定特定版次原文書，且書況（筆記/習題作答）會直接影響使用體驗與價值，線上溝通易有落差。",
+              "source_type": "AI推測"
+            }
+          ]
+        },
+        {
+          "summary": "缺乏同校或系所的學長姐修課情報，常買錯老師實際沒在用的教科書",
+          "frequency": 0,
+          "evidence": [
+            {
+              "url": null,
+              "quote": "AI 推測：大學生買教科書常依賴修課經驗，若無系所脈絡容易花冤枉錢買了非必要教材。",
+              "source_type": "AI推測"
+            }
+          ]
+        }
+      ],
+      "competitors": [
+        {
+          "name": "旋轉拍賣 Carousell",
+          "url": "https://apps.apple.com/tw/app/%E6%97%8B%E8%BD%89%E6%8B%8D%E8%B3%A3-carousell/id548607187?uo=4",
+          "features": [
+            "拍照快速刊登二手物品",
+            "站內即時對話聊聊",
+            "支援面交與超商寄送設定"
+          ],
+          "pricing": "基本刊登免費，增值宣傳服務收費（推測）",
+          "strengths": [
+            "大眾知名度高且學生用戶基數龐大",
+            "上架流程快速且支援即時溝通",
+            "具備成熟的評價與信用機制"
+          ],
+          "weaknesses": [
+            "缺乏專屬校園系所與課程書目篩選分類",
+            "開放式大眾平台容易遭遇詐騙或陌生騷擾",
+            "跨區域買家多，難以保證同校即時面交"
+          ],
+          "user_complaints": [],
+          "sources": [
+            "https://apps.apple.com/tw/app/%E6%97%8B%E8%BD%89%E6%8B%8D%E8%B3%A3-carousell/id548607187?uo=4"
+          ],
+          "ai_inferred": false
+        },
+        {
+          "name": "Sparktake",
+          "url": "https://site-1083142-9480-7297.mystrikingly.com",
+          "features": [
+            "手機 App 快速上架書籍",
+            "感興趣書籍類別通知",
+            "二手書專屬交流社群"
+          ],
+          "pricing": "免費",
+          "strengths": [
+            "專注書籍買賣，垂直領域定位明確",
+            "承諾買賣雙方完全不收取手續費",
+            "操作介面專為書籍愛好者設計"
+          ],
+          "weaknesses": [
+            "主要偏向大眾讀物而非大學教科書",
+            "缺少校園認證與同校課程配對機制",
+            "用戶規模相對泛用型拍賣平台較小"
+          ],
+          "user_complaints": [],
+          "sources": [
+            "https://site-1083142-9480-7297.mystrikingly.com"
+          ],
+          "ai_inferred": false
+        },
+        {
+          "name": "政大二手書交流平台",
+          "url": "https://shbook.lib.nccu.edu.tw",
+          "features": [
+            "校內教科書資訊交流與刊登",
+            "倡導校園正版教科書流通",
+            "圖書館系統支援維護"
+          ],
+          "pricing": "免費",
+          "strengths": [
+            "校園官方背景，學生信任感高",
+            "書籍高度契合校內開課教材需求",
+            "交易地點集中在校園內部"
+          ],
+          "weaknesses": [
+            "傳統 Web 介面，缺少行動 App 便利性",
+            "無內建即時通訊，溝通多依賴 Email",
+            "僅限單一學校封閉使用，無擴展性"
+          ],
+          "user_complaints": [],
+          "sources": [
+            "https://shbook.lib.nccu.edu.tw"
+          ],
+          "ai_inferred": false
+        },
+        {
+          "name": "Facebook 校園二手書交流社團",
+          "url": null,
+          "features": [
+            "貼文刊登書本照片與授課教授名稱",
+            "貼文留言排隊或 Messenger 私訊約定",
+            "校園地標直接約定面交"
+          ],
+          "pricing": "免費（推測）",
+          "strengths": [
+            "無需下載額外 App，普及率極高",
+            "開學季貼文曝光率高、動態擴散快",
+            "社團成員多為在校生，身份相對容易查證"
+          ],
+          "weaknesses": [
+            "貼文容易洗版，缺乏書名與課號精準搜尋",
+            "無結構化資訊，難以追蹤書本是否已售出",
+            "私訊常被歸類為陌生訊息，容易棄單跑單"
+          ],
+          "user_complaints": [],
+          "sources": [],
+          "ai_inferred": true
+        }
+      ],
+      "opportunities": [
+        "大眾平台缺乏校園系所分類 → 主打同校系所與課程書目篩選，精準對應開課教材。",
+        "社團貼文零散且易洗版 → 提供結構化版次與劃記標籤，一眼看清書況避免買錯。",
+        "泛用拍賣跨區寄送成本高 → 聚焦同校面交生活圈，課間即可一手交錢一手交貨。",
+        "外部社群私訊易漏訊失聯 → 內建站內面交約定聊天室，加速溝通並降低棄單率。"
+      ],
+      "mvp_suggestions": [
+        {
+          "id": "mvp-1",
+          "title": "學校快速切換與選擇",
+          "rationale": "解決競品跨區交易與無校園分流痛點，鎖定同校生活圈以實現即時面交。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-2",
+          "title": "拍照上架二手書",
+          "rationale": "解決舊教材回收價低且堆積佔空間痛點，提供前端圖片預覽簡化出清門檻。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-3",
+          "title": "教科書搜尋與系所篩選",
+          "rationale": "針對FB社團洗版難尋與大眾平台無系所分類弱點，提供結構化精準找書。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-4",
+          "title": "書籍詳情與書況檢視",
+          "rationale": "回應買家常買錯版次或劃記不如預期的痛點，清晰呈現版次與書籍現況。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-5",
+          "title": "站內模擬即時面交聊天室",
+          "rationale": "改善校網無即時通訊與FB私訊易漏訊被放鳥問題，模擬約定面交地點時間。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-6",
+          "title": "修課情報與課程標籤提示",
+          "rationale": "解決學生常買錯老師實際沒在用教材的痛點，提供學長姐適用課程註記。",
+          "priority": "should"
+        }
+      ]
+    },
+    "calls": [
+      {
+        "agent": "pm",
+        "tier": "cheap",
+        "model": "gemini/gemini-flash-lite-latest",
+        "s": 1.5,
+        "in": 412,
+        "out": 289,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "pm-sim-user",
+        "tier": "cheap",
+        "model": "gemini/gemini-flash-lite-latest",
+        "s": 0.7,
+        "in": 396,
+        "out": 60,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "pm",
+        "tier": "default",
+        "model": "gemini/gemini-flash-latest",
+        "s": 52.0,
+        "in": 576,
+        "out": 637,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "pm",
+        "tier": "default",
+        "model": "gemini/gemini-flash-latest",
+        "s": 46.1,
+        "in": 778,
+        "out": 2890,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-flash-lite-latest",
+        "s": 1.3,
+        "in": 488,
+        "out": 314,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-flash-lite-latest",
+        "s": 0.8,
+        "in": 1070,
+        "out": 57,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-flash-lite-latest",
+        "s": 0.9,
+        "in": 3105,
+        "out": 102,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-flash-lite-latest",
+        "s": 1.0,
+        "in": 1832,
+        "out": 156,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-flash-lite-latest",
+        "s": 1.1,
+        "in": 6033,
+        "out": 202,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-flash-lite-latest",
+        "s": 0.7,
+        "in": 628,
+        "out": 83,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-flash-lite-latest",
+        "s": 0.8,
+        "in": 7265,
+        "out": 5,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-flash-lite-latest",
+        "s": 0.9,
+        "in": 7571,
+        "out": 100,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "default",
+        "model": "gemini/gemini-flash-latest",
+        "s": 92.6,
+        "in": 489,
+        "out": 1262,
+        "retries": 0,
+        "rl_ms": 41110,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "default",
+        "model": "gemini/gemini-flash-latest",
+        "s": 50.6,
+        "in": 5226,
+        "out": 2307,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "default",
+        "model": "gemini/gemini-flash-latest",
+        "s": 48.6,
+        "in": 1151,
+        "out": 1704,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      }
+    ],
+    "w1_pass": {
+      "pm": true,
+      "research": true
+    }
+  }
+]

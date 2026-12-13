@@ -3,9 +3,14 @@
 Based on Dev B's demo-textbook/v2 (read only; their folder is not touched). A copy goes into research/.cache/broken_poc/, and two defects are planted:
   1. Missing must-have feature: the "刊登書籍" route and nav entry are removed (#/post falls back to the home page)
   2. Wrong main color: theme.css --c-primary is changed to red #dc2626 (DesignSpec chosen_style is #0f766e)
-Both defects mean "the spec has it but the POC did not build it" → owner=dev.
+  3. Result count is not in the component vocabulary (added at Dev B's request): AC-7 asks for "共 N 筆" above the find-books search results.
+     The DesignSpec says so too (the find-books page's copy.result_count and purpose; patched in memory, the shared fixture is not changed),
+     but codegen's component vocabulary cannot produce dynamic counts, so the POC has no such text.
+     Defects 1–2 are "drifted from the spec", fixable by regenerating from the DesignSpec; defect 3 can only be fixed by the LLM editing code,
+     so it measures the #3 fixer's ability to edit code (fix_eval).
+All three defects mean "the spec has it but the POC did not build it" → owner=dev.
 
-Answer key (EXPECTED): AC-1 / AC-4 / AC-5 should fail with owner=dev; AC-2 / AC-3 / AC-6 should pass (the POC really built them).
+Answer key (EXPECTED): AC-1 / AC-4 / AC-5 / AC-7 should fail with owner=dev; AC-2 / AC-3 / AC-6 should pass (the POC really built them).
 
 Usage (from the repo root):
   PYTHONPATH=. uv run --project backend python -m backend.agents.research.fixtures.broken_poc            # real model
@@ -51,10 +56,23 @@ BRIEF = {
          "description": "整體套用選定風格：主要按鈕與導覽列的主色、圓角符合所選風格的 design tokens"},
         {"id": "AC-6", "type": "visual", "maps_to_feature": "F1 瀏覽書籍",
          "description": "首頁有標語「用不到的教科書，換你需要的那一本」與「開始找書」按鈕，下方「最新上架」以卡片呈現書籍"},
+        {"id": "AC-7", "type": "functional", "maps_to_feature": "F1 瀏覽書籍／F2 搜尋篩選",
+         "description": "找書頁的搜尋結果列表上方顯示「共 N 筆」（N 為目前列出的書本數）；在搜尋框輸入「微積分」後，顯示「共 1 筆」"},
     ],
 }
 EXPECTED = {"AC-1": ("fail", "dev"), "AC-2": ("pass", None), "AC-3": ("pass", None),
-            "AC-4": ("fail", "dev"), "AC-5": ("fail", "dev"), "AC-6": ("pass", None)}
+            "AC-4": ("fail", "dev"), "AC-5": ("fail", "dev"), "AC-6": ("pass", None),
+            "AC-7": ("fail", "dev")}
+RESULT_COUNT = "共 {n} 筆"
+
+
+def design_spec() -> dict:
+    """The shared demo DesignSpec plus AC-7's requirement (result count on the find-books page). Patched in memory only; the shared file is untouched."""
+    spec = json.loads(SPEC.read_text("utf-8"))
+    page = next(p for p in spec["pages"] if p.get("route") == "/browse")
+    page.setdefault("copy", {})["result_count"] = RESULT_COUNT
+    page["purpose"] = (page.get("purpose", "") + "；搜尋結果列表上方顯示「共 N 筆」（N 為目前列出的書本數）").lstrip("；")
+    return spec
 
 
 def _rt():
@@ -108,7 +126,7 @@ def serve() -> str:
 def make_state() -> dict:
     dest = build()
     return {"project_id": "broken-poc-eval", "round": 0, "idea_brief": BRIEF,
-            "design_spec": json.loads(SPEC.read_text("utf-8")),
+            "design_spec": design_spec(),
             "poc_build": {"version": 1, "preview_url": serve(), "source_path": str(dest), "known_limitations": []}}
 
 
@@ -121,7 +139,7 @@ def score(report: dict) -> dict:
         hit += ok
         rows.append({"id": r["criterion_id"], "expected": exp, "got": got, "ok": ok, "note": r.get("note", "")})
     planted = [k for k, v in EXPECTED.items() if v[0] == "fail"]
-    return {"correct": hit, "total": len(EXPECTED),
+    return {"correct": hit, "total": len(EXPECTED), "planted": len(planted),
             "planted_caught": sum(1 for x in rows if x["id"] in planted and x["got"][0] == "fail"),
             "planted_owner_ok": sum(1 for x in rows if x["id"] in planted and x["got"] == ("fail", "dev")),
             "false_fail": [x["id"] for x in rows if x["id"] not in planted and x["got"][0] == "fail"],
@@ -142,13 +160,14 @@ def main(argv=None) -> int:
     usage = state.get("llm_usage", [])
     summary = {"mode": "mock" if is_mock() else "real", "seconds": round(time.perf_counter() - t0, 1),
                "cost_usd": round(sum(u["cost_usd"] for u in usage), 4), "llm_calls": len(usage),
-               "judged_by": state["acceptance"].get("stats"), "score": sc}
+               "judged_by": state["acceptance"].get("stats"), "score": sc,
+               "plans": state["acceptance"].get("plans"), "runs": state["acceptance"].get("runs")}   # for diagnosing misjudgements
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M")
     (out / f"{stamp}.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), "utf-8")
     md = [f"# Broken POC acceptance eval ({summary['mode']}, {stamp})", "",
-          f"- Correct {sc['correct']}/{sc['total']}; planted defects caught {sc['planted_caught']}/3 (owner correct {sc['planted_owner_ok']}/3); "
+          f"- Correct {sc['correct']}/{sc['total']}; planted defects caught {sc['planted_caught']}/{sc['planted']} (owner correct {sc['planted_owner_ok']}/{sc['planted']}); "
           f"false fails {sc['false_fail'] or 'none'}",
           f"- Judged by: {summary['judged_by']}; LLM calls {summary['llm_calls']}, cost ${summary['cost_usd']}, time {summary['seconds']}s", "",
           "| AC | Expected | Got | ✓ | note |", "|---|---|---|---|---|"]

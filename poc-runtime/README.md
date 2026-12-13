@@ -109,12 +109,13 @@ res = run_steps(poc_build["preview_url"], steps, out_dir)
 
 ```bash
 LLM_MOCK=1 PYTHONPATH=. uv run --project backend python -m backend.agents.dev.eval.fix_eval   # 只驗流程與檢查（不代表品質）
-PYTHONPATH=. uv run --project backend python -m backend.agents.dev.eval.fix_eval              # 真實模型（需金鑰，走共用 LLM 層）
+PYTHONPATH=. uv run --project backend python -m backend.agents.dev.eval.fix_eval              # 真實模型（走共用 LLM 層；會消耗免費額度，請等 PM 通知再跑）
 ```
 - 輸入：AI 工程師的 `research/fixtures/broken_poc.py`（直接重用，不另做一份；缺「刊登書籍」路由與導覽、主色改紅）＋手寫的 AcceptanceReport 片段（AC-1／4／5 fail、owner=dev，措辭仿 #1）。
-- 流程：複製有缺陷的 v1 到暫存目錄 → 跑 fix → build 新版 → 用截圖工具與斷言檢查 **3 個缺陷**（D1a 導覽列、D1b 刊登流程走完、D2 主色）與 **4 個回歸**（R1 搜尋、R2 申請交換、R3 首頁、R4 無 console error）。
-- **正向對照**：同一批檢查先跑在有缺陷的 v1，D 類必須全失敗、R 類必須全通過，否則整份結果標示不可信。
-- 兩組：`llm`（正式路徑）與 `regenerate`（無 LLM、依 DesignSpec 重新產碼的基準）。**注意這個基準在此 fixture 上占便宜**：兩個缺陷都是「偏離規格」，重新產碼自然修好；真實的 dev 缺陷多半來自 codegen 本身，重新產碼修不了。所以 llm 組至少要追平基準，且不能改壞回歸項。
+- 流程：複製有缺陷的 v1 到暫存目錄 → 跑 fix → build 新版 → 用截圖工具與斷言檢查 **4 個缺陷**（D1a 導覽列、D1b 刊登流程走完、D2 主色、D3 找書頁卡片上方顯示「共 N 筆」且 N 隨搜尋變動）與 **4 個回歸**（R1 搜尋、R2 申請交換、R3 首頁、R4 無 console error）。
+- 三道有效性關卡（任一未過，整份結果標示不可信、腳本以非 0 結束）：**正向對照**（同一批檢查先跑在有缺陷的 v1，D 類必須全失敗、R 類必須全通過）、**可通過性**（`golden` 手寫參考解必須 4/4 修好且 0 回歸，證明每個檢查都能通過，不會把模型判死）、**鑑別力**（重新產碼基準必須在 D3 失敗，否則 D3 看不出 LLM 的價值）。
+- D3（AC-7）是詞彙表做不到的缺陷：規格要求「共 N 筆」但 codegen 不會產生，只能靠 LLM 改碼。N 由資料算出並用三個互異的值（全部、搜尋「微積分」、搜尋「學」）驗證，寫死數字會失敗；並用 `boxes` 驗證它在卡片上方。
+- 三組：`llm`（正式路徑）、`regenerate`（無 LLM、依 DesignSpec 重新產碼的基準，修得好 D1／D2 這類「偏離規格」的缺陷，修不好 D3）、`golden`（參考解）。合格標準：llm 組缺陷 4/4 修好、0 回歸。
 - 輸出 `backend/agents/dev/eval/results/<時間>-<mock|live>.md／.json`：修好幾個、有沒有改壞、patch 改幾個檔、LLM 呼叫／tokens／花費、耗時、build 嘗試次數。
 - LLM 呼叫一律走共用層 `backend/agents/common/llm.complete`（default tier），模型選擇、重試、用量記錄、預算都由它處理；`LLM_MOCK` 的罐頭 patch 由 dev agent 這端提供（只寫 `src/generated/FIXLOG.md`）。
 
@@ -146,3 +147,7 @@ PYTHONPATH=. python3 -m unittest backend.agents.dev.tests.test_fix_flow backend.
 `backend/agents/dev/agent.py: run(state)`：`task=build|fix`，讀 `design_spec`；`fix` 以最新版為底建新版。寫 `state["poc_build"]`（只有內容欄位）；build 失敗（修正 3 次後）**拋 RuntimeError**，讓調度器標記節點失敗。
 
 已知限制：`fix` 的真實 LLM 改碼品質尚未驗證（流程已用 stub／`LLM_MOCK` 測過，等 API key）。
+
+## 選項加價
+
+`detail.options` 的選項文字若含 `(+N元)`（半形或全形括號、`元` 可省略，例如「大杯 (+10元)」「加珍珠（+10）」），加入購物車時單價會加上 N；購物車的小計、總計與送出的訂單金額都反映加價。同品項但選項不同會分成不同列。

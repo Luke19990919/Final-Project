@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import re
 import warnings
 from pathlib import Path
@@ -65,13 +66,36 @@ class LLMDesign(BaseModel):
 
     _features: ClassVar[list[str]] = []
     _ac_ids: ClassVar[list[str]] = []
+    _ac_texts: ClassVar[list[str]] = []
 
     @model_validator(mode="after")
     def _check(self) -> "LLMDesign":
-        problems = design_problems(self, self._features, self._ac_ids)
+        problems = design_problems(self, self._features, self._ac_ids, self._ac_texts)
         if problems:
-            raise ValueError("DesignSpec 有問題，請修正：\n- " + "\n- ".join(problems))
+            raise ValueError(format_problems(problems, [pg.route for pg in self.pages]))
         return self
+
+
+_PRIORITY = ("route", "maps_to_feature", "功能「", "連結", "collection", "欄位", "data_model", "custom")
+_MAX_LINES, _MAX_CHARS = 14, 1150  # complete_json 只回傳錯誤訊息前 1500 字給模型；pydantic 外框約佔 200 字
+
+
+def format_problems(problems: list[str], routes: list[str]) -> str:
+    """把問題排序、截短成模型一次看得完的修正清單（小模型重寫一次就能修好，避免升級）。"""
+    def rank(x: str) -> int:
+        return next((i for i, k in enumerate(_PRIORITY) if k in x), len(_PRIORITY))
+    ordered = sorted(dict.fromkeys(problems), key=rank)
+    head = f"DesignSpec 有 {len(ordered)} 個問題。只修下列問題、其餘保持原樣，重新輸出完整 JSON：\n"
+    tail = f"\n（可用的 route：{', '.join(routes)}）" if any("不存在的 route" in x for x in ordered) else ""
+    lines, size = [], len(head) + len(tail)
+    for x in ordered:
+        if len(lines) >= _MAX_LINES or size + len(x) + 3 > _MAX_CHARS:
+            break
+        lines.append("- " + x)
+        size += len(x) + 3
+    if len(lines) < len(ordered):
+        lines.append(f"- …另有 {len(ordered) - len(lines)} 個同類問題，請一併檢查")
+    return head + "\n".join(lines) + tail
 
 
 def _route_re(route: str) -> re.Pattern:
@@ -83,7 +107,54 @@ def _route_exists(to: str, routes: list[str]) -> bool:
     return any(r == to or _route_re(r).match(to) for r in routes)
 
 
-def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: list[str] | None = None) -> list[str]:
+def _page_links(c: dict) -> list[str]:
+    out = [c.get("to"), (c.get("cta") or {}).get("to"), (c.get("secondary_cta") or {}).get("to"), c.get("success_to"),
+           (c.get("checkout") or {}).get("success_to")]
+    out += [a.get("to") for a in c.get("actions") or []]
+    out += [ra.get("to") for ra in c.get("row_actions") or [] if ra.get("kind") == "navigate"]
+    return [x for x in out if x]
+
+
+def _unreachable(d: "LLMDesign") -> list[str]:
+    """從首頁只靠頁面內連結（不含 nav）走不到的頁面名稱。"""
+    pages = {pg.route: pg for pg in d.pages}
+    seen, todo = {"/"}, ["/"]
+    while todo:
+        pg = pages.get(todo.pop())
+        for c in (pg.components if pg else []):
+            for to in _page_links(c):
+                for r in pages:
+                    if r not in seen and _route_exists(to, [r]):
+                        seen.add(r)
+                        todo.append(r)
+    return [pg.name for r, pg in pages.items() if r not in seen] if "/" in pages else []
+
+
+# AC 裡的篩選條件 → 資料欄位名可能含的英文、filter label 可能含的中文
+_FILTER_DIMS = {"日期": ("date", "日期"), "時間": ("time", "時間"), "種類": ("type", "種類"), "類別": ("category", "類"),
+                "分類": ("category", "分類"), "社區": ("community", "社區"), "地區": ("area", "地區"), "價格": ("price", "價")}
+_FILTER_AC = re.compile(r"篩選|過濾|只顯示|選擇.{0,12}後")
+
+
+def _filter_ac_problems(d: "LLMDesign", ac_texts: list[str]) -> list[str]:
+    """AC 說「選擇日期與寵物種類後，列表只顯示…」→ 每個條件都要有 filter（search 只算文字輸入，不算選擇）。"""
+    filters = [c for pg in d.pages for c in pg.components if c.get("type") == "filter"]
+    out = []
+    for ac in ac_texts:
+        if not _FILTER_AC.search(ac) or "輸入" in ac:
+            continue
+        for word, (en, zh) in _FILTER_DIMS.items():
+            def covers(f: dict) -> bool:
+                label = str(f.get("label", ""))
+                return en in str(f.get("field", "")).lower() or zh in label or bool(label and label + word in ac)  # 「寵物」＋種類
+            if word in ac and not any(covers(f) for f in filters):
+                out.append(f"驗收條件「{ac[:40]}」要能依「{word}」篩選，但沒有對應的 filter："
+                           f"在列表頁加 {{\"type\":\"filter\",\"field\":\"<{word}欄位>\",\"label\":\"{word}\"}}，資料每筆都要有該欄位")
+    return out
+
+
+def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: list[str] | None = None,
+                    ac_texts: list[str] | None = None) -> list[str]:
     """只檢查會讓 #3 做錯或 #1 驗不了的硬問題。features＝功能清單（給了才檢查 maps_to_feature）。"""
     p: list[str] = []
     if features:
@@ -125,11 +196,12 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
             p.append(f"{where} route 要以 / 開頭")
         if not pg.maps_to_feature:
             p.append(f"{where} 缺 maps_to_feature")
-        for key, zh in _STATE_PREFIX.items():
-            if not any(s.startswith(zh) for s in pg.states):
-                p.append(f"{where} states 缺「{zh}：…」")
-            if not pg.copy.get(key):
-                p.append(f"{where} copy 缺 {key}")
+        miss_s = [zh for zh in _STATE_PREFIX.values() if not any(s.startswith(zh) for s in pg.states)]
+        miss_c = [k for k in _STATE_PREFIX if not pg.copy.get(k)]
+        if miss_s:
+            p.append(f"{where} states 缺 {'／'.join(miss_s)}：補成 \"states\":[" + ",".join(f'"{z}：…"' for z in _STATE_PREFIX.values()) + "]")
+        if miss_c:
+            p.append(f"{where} copy 缺 {'、'.join(miss_c)}：在 copy 加 " + ",".join(f'"{k}":"…"' for k in miss_c))
         for i, c in enumerate(pg.components):
             t = c.get("type")
             if t not in COMPONENT_TYPES:
@@ -217,6 +289,14 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
             for to in links:
                 if to and not _route_exists(to, routes):
                     p.append(f"{where} 連結 {to!r} 指到不存在的 route")
+    p += _filter_ac_problems(d, ac_texts or [])
+    unreachable = _unreachable(d)
+    if unreachable:
+        p.append(f"這些頁面從首頁只能靠導覽列到達：{unreachable}；請在主流程的頁面加按鈕（button）或卡片 to 連過去")
+    for name, col in d.data_model.items():
+        bad = sorted({k for r in col.rows for k in r if k != k.strip() or not k})
+        if bad:
+            p.append(f"data_model.{name} 欄位名稱有空白：{bad}，請去掉空白")
     if n_custom > _MAX_CUSTOM:
         p.append(f"custom 元件最多 {_MAX_CUSTOM} 個（現在 {n_custom} 個）；請改用詞彙表元件")
     for n in d.nav:
@@ -226,6 +306,25 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
 
 
 # ---------------------------------------------------------------- 組裝 DesignSpec
+_NODE = re.compile(r'(\b[A-Za-z_][\w]*)\[([^\]"]*)\]')
+
+
+def fix_flow(flow: str, pages: list[dict]) -> str:
+    """模型常把節點寫成 A[/books]：Mermaid 會當成梯形語法而解析失敗。換成頁面名稱；對不到就加引號。"""
+    def label(m: re.Match) -> str:
+        node, text = m.group(1), m.group(2).strip()
+        if not text.startswith(("/", "\\")) and not re.search(r"[(){}<>|]", text):
+            return m.group(0)
+        if text.startswith("/"):
+            path = text.split("?")[0]
+            pg = next((p for p in pages if p["route"] == path or _route_re(p["route"]).match(path)), None)
+            if pg:
+                return f'{node}["{pg["name"]}"]'
+        return f'{node}["{text.replace(chr(34), "")}"]'
+    return _NODE.sub(label, flow or "")
+
+
+
 def _schema_has_recommended() -> bool:
     try:
         from shared.schemas.models import StyleOption
@@ -259,19 +358,33 @@ def _normalize_page(pg: dict) -> dict:
     comps = list(pg.get("components") or [])
     if not comps or comps[0].get("type") != "navbar":
         comps = [{"type": "navbar"}] + [c for c in comps if c.get("type") != "navbar"]
+    for c in comps:  # 卡片／列表點了回到同一頁＝沒反應：拿掉 to
+        if c.get("type") in ("card_grid", "list") and c.get("to") and c["to"].split("?")[0] == pg.get("route"):
+            c.pop("to")
     pg["components"] = comps
     return pg
+
+
+def drop_numeric_badges(pages: list[dict], data: dict) -> None:
+    """badge 是標籤（狀態／分類）；欄位值全是數字時會顯示成沒有單位的孤立數字，拿掉（數字請放 meta 加 label）。"""
+    for pg in pages:
+        for c in pg["components"]:
+            f, rows = c.get("badge_field"), (data.get(c.get("collection")) or {}).get("rows") or []
+            if f and rows and all(isinstance(r.get(f), (int, float)) for r in rows if f in r):
+                c.pop("badge_field")
 
 
 def _build_spec(d: LLMDesign, keep: dict | None = None) -> dict:
     keep = keep or {}
     pages = [_normalize_page(pg.model_dump()) for pg in d.pages]
+    data = {k: v.model_dump() for k, v in d.data_model.items()}
+    drop_numeric_badges(pages, data)
     nav = d.nav or [{"label": pg["name"], "to": pg["route"]} for pg in pages if ":" not in pg["route"]]
     return {
         "app_name": d.app_name,
-        "user_flow": d.user_flow,
+        "user_flow": fix_flow(d.user_flow, pages),
         "nav": nav,
-        "data_model": {k: v.model_dump() for k, v in d.data_model.items()},
+        "data_model": data,
         "pages": pages,
         "style_options": keep.get("style_options") or _style_options(d.style_notes, d.recommended_style),
         "chosen_style": keep.get("chosen_style"),
@@ -353,8 +466,10 @@ def _remap_features(pages: list[dict], feats: list[str]) -> None:
 
 def _call(messages: list[dict], state: dict) -> LLMDesign:
     from backend.agents.common import llm
-    model = type("LLMDesignChecked", (LLMDesign,), {"_features": prompts.features(state), "_ac_ids": [c.get("id") for c in (state.get("idea_brief") or {}).get("acceptance_criteria") or [] if isinstance(c, dict) and c.get("id")]})
-    return llm.complete_json(messages, model, retries=2, tier="default", agent=AGENT, state=state,
+    model = type("LLMDesignChecked", (LLMDesign,), {"_features": prompts.features(state), "_ac_ids": [c.get("id") for c in (state.get("idea_brief") or {}).get("acceptance_criteria") or [] if isinstance(c, dict) and c.get("id")],
+                                                   "_ac_texts": [c.get("description", "") for c in (state.get("idea_brief") or {}).get("acceptance_criteria") or [] if isinstance(c, dict)]})
+    retries = int(os.getenv("UIUX_LLM_RETRIES") or 2)  # 評估時可壓低呼叫次數（例：1 → 最多 2 次）
+    return llm.complete_json(messages, model, retries=retries, tier="default", agent=AGENT, state=state,
                              max_tokens=8000, mock_response=_mock(state))
 
 

@@ -10,6 +10,8 @@ With feedback: the LLM adjusts the candidate list based on it (add / change / re
 """
 from __future__ import annotations
 
+import os
+
 import json
 
 from ..common import complete_json
@@ -44,7 +46,8 @@ def run(state: dict) -> dict:
                            "must_have": (state.get("idea_brief") or {}).get("must_have", [])}, ensure_ascii=False)
         try:
             out = complete_json([{"role": "system", "content": REVISE_SYSTEM}, {"role": "user", "content": user}],
-                                tier="default", agent=AGENT, state=state, max_tokens=2000,
+                                tier="cheap" if os.getenv("PM_TIER", "cheap").strip().lower() == "cheap" else "default",  # live Q&A: follows PM_TIER
+                                agent=AGENT, state=state, max_tokens=2000,
                                 mock_response={"candidates": base, "reply": f"收到你的回饋：「{feedback}」，我已納入，請重新確認 MVP 範圍。"})
             cands = [{"id": str(c["id"]), "title": str(c["title"]), "description": str(c.get("description", "")),
                       "recommended": bool(c.get("recommended")),

@@ -28,6 +28,8 @@ class FixEvalMock(unittest.TestCase):
             if old is None: os.environ.pop("LLM_MOCK", None)
             else: os.environ["LLM_MOCK"] = old
         self.assertTrue(data["control_ok"])
+        self.assertTrue(data["golden_ok"])                                              # every check can pass
+        self.assertTrue(data["discriminating"])                                          # regenerate baseline must fail D3
         llm_arm = next(a for a in data["arms"] if a["arm"] == "llm")
         self.assertEqual(llm_arm["status"], "success")
         self.assertEqual(llm_arm["patch_files"], ["src/generated/FIXLOG.md"])           # patched in place, nothing else touched

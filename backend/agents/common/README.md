@@ -14,15 +14,31 @@
 cp backend/agents/common/.env.example .env   # repo root; fill in ANTHROPIC_API_KEY (do not commit)
 ```
 
-Model provider: defaults to **Google Gemini free tier** (`GEMINI_API_KEY`); with `ANTHROPIC_API_KEY`, Claude is used instead (force one with `LLM_PROVIDER`).
-Model tiers are set by `LLM_MODEL_CHEAP / DEFAULT / VISION`: `cheap` (keyword expansion, complaint extraction, first question round), `default` (brief, clustering, competitors, MVP, acceptance planning), `vision` (reading screenshots; defaults to `default`). Gemini model names are filled into `.env.example` only after a real call confirms them.
+Model provider: Google Gemini free tier (`GEMINI_API_KEY`); with `ANTHROPIC_API_KEY`, Claude is used instead (force one with `LLM_PROVIDER`).
 
-Free-tier rate limiting (llm.py, shared by every thread in the process):
-- `LLM_RPM` sliding-window calls-per-minute cap, `LLM_MAX_CONCURRENCY` concurrency cap
-- 429: retry up to `LLM_MAX_RETRIES` (default 5) times; wait time is Retry-After / Gemini `retryDelay` first, otherwise 2→4→8→16→32s (max 60s)
-- Every wait pushes agent_progress (e.g. 「模型限速，等待 20 秒後重試（第 1 次）」), so the front end can show why
-- Daily quota used up (message contains PerDay / per day) → `QuotaExceeded` (`error_kind="quota"`), not retried; still limited after all retries → `RateLimited` (`error_kind="rate_limit"`); budget → `BudgetExceeded` (`error_kind="budget"`)
-- JSON: Gemini uses JSON mode; parsing tolerates ```json fences, surrounding text, trailing commas; on truncation (finish_reason=length or unclosed brackets) it retries once with a "keep it short" prompt and 1.5x max_tokens
+**Tiers (lite-first; pinned model IDs, not -latest aliases)**
+| tier | model | used for |
+|---|---|---|
+| cheap / default / vision | `gemini/gemini-3.5-flash-lite` (RPM 15 / RPD 500) | everything day to day: #0, #1 research and acceptance reading, #2, #3 fix |
+| strong | `gemini/gemini-3.8-flash` (RPM 5 / **RPD 20**) | **escalation only**: lite fails a step's check |
+
+History: smoke on 2026-12-13 used the `-latest` aliases (actual versions 3.8-flash / 3.5-flash-lite). Quota is counted per underlying model, so IDs are now pinned; the 3.5-flash-lite ID and its image reading were confirmed with 1 call.
+
+**Shared escalation rule** (`complete_json`, used by every agent):
+- The 1st rewrite (sending the validation error back) still uses lite; **only the 2nd rewrite** escalates to strong (with retries=1, one strong attempt is added at the end)
+- Retries caused by truncation always stay on lite (the prompt already asks for shorter output)
+- Escalated calls get usage tag `escalated_from=<tier>` (the scoring sheet counts the substring `escalat`)
+- Before escalating, `can_use("strong")` is checked: if strong has no general-use quota left, do not escalate. Push 「強模型今日額度已用完…」; #0 keeps the lite brief and sets `pm.quality_warning`
+- #0: brief fails `validate_brief` → escalate straight to strong for one fix (pushes 「正在補強需求摘要」)
+
+**Cross-process rate limiting / daily quota ledger** (`quota.py`, SQLite `backend/data/llm_quota.db`)
+- Every attempt really sent to the provider (retries, failures, 429s included) is recorded first under BEGIN IMMEDIATE; all processes share one count
+- Per-model RPM (lite 12, flash 4) and RPD (lite 500, flash 20 of which **5 are reserved**). Ordinary work cannot use the reserve; the Demo sets `LLM_USE_RESERVE=1`
+- RPD used up → `QuotaExceeded` (`error_kind="quota"`, message contains "per day"); nothing is sent
+- Daily reset: midnight Pacific time (`LLM_QUOTA_RESET_TZ`, Taiwan 16:00 in winter)
+- `quota_status()`: per-model used today / remaining / general-use remaining / RPM / reset time; `python -m backend.agents.common.smoke --status` checks it without calling
+- **Every real call must go through `llm.complete`** (smoke too); nothing may call litellm directly. Under pytest, real calls are blocked and the ledger uses a temp file
+- 429: retry up to `LLM_MAX_RETRIES` times, Retry-After / `retryDelay` first, otherwise exponential backoff; every wait pushes agent_progress
 
 Usage: every call writes one record (tokens, latency_ms, cost_usd, retries, rate_limited_ms, error_kind, cost_basis) → `common/logs/llm_usage.jsonl` + `state["llm_usage"]` + the orchestrator's DB `llm_usage` table (via `set_usage_sink`).
 **Cost: records "equivalent cost"** (`LLM_COST_MODE=equivalent`, computed from the LiteLLM price list). The Gemini free tier really costs $0, but recording the equivalent cost keeps the budget meaningful as a "runaway loop" guard; the front end should label it "equivalent cost (free tier actually $0)". `LLM_COST_MODE=zero` records 0 (the budget then never triggers).

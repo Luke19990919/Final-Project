@@ -14,7 +14,7 @@ interface Props { p: Project; onOpen: (k: ArtifactKind) => void; onJumpCheckpoin
 
 export default function Timeline({ p, onOpen, onJumpCheckpoint }: Props) {
   return (
-    <ol className="tl" aria-label="進度">
+    <ol className="tl" data-testid="timeline" aria-label="進度">
       {p.stages.map((raw, i) => {
         // 等使用者回答 PM 時，階段 ① 以 waiting 呈現（mock 仍回 running）
         const s = p.awaiting_message && raw.id === 'clarify' && raw.status === 'running' ? { ...raw, status: 'waiting' as const } : raw

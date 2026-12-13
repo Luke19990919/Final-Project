@@ -108,15 +108,18 @@ def record(idea: str, out: str, title: str | None = None, say=print, resume: str
             tk = [t for t in c.get(f"/api/projects/{pid}/tasks").json() if t["status"] == "failed"]
             if tk and tk[-1].get("error_kind") == "quota":          # llm.py 的 QuotaExceeded＝每日額度
                 kind = "daily"
-            elif tk and tk[-1].get("error_kind") == "rate_limit" and kind != "daily":
+            elif tk and tk[-1].get("error_kind") in ("rate_limit", "unavailable") and kind != "daily":
                 kind = "transient"
+            overloaded = bool(tk) and tk[-1].get("error_kind") == "unavailable"
             if kind == "daily":
                 raise QuotaExhausted(f"每日額度用完（專案 {pid} 已保留，明天用 --resume {pid} 續錄）：{(s.get('error') or '')[:200]}")
             if kind == "fatal" or attempts >= max_retries:
                 raise RuntimeError(f"沒有交付（專案 {pid}）：status={s['status']} error={s['error']}")
             attempts += 1
             wait = min(backoff * attempts, 300)
-            say(f"  被限速／逾時，{wait:.0f} 秒後重試（第 {attempts}/{max_retries} 次）：{(s.get('error') or '')[:80]}")
+            if overloaded:                                # 503 過載通常持續 1～2 分鐘：至少等 2.5 分鐘（backoff 很小的測試不受影響）
+                wait = max(wait, min(150.0, backoff * 2.5))
+            say(f"  {'模型過載（503）' if overloaded else '被限速／逾時'}，{wait:.0f} 秒後重試（第 {attempts}/{max_retries} 次）：{(s.get('error') or '')[:80]}")
             time.sleep(wait)
             c.post(f"/api/projects/{pid}/retry")
         bundle.export_project(pid, out)
@@ -134,13 +137,13 @@ def _is_live_bundle(path: str) -> bool:
 
 
 def main(argv: list[str]) -> int:
-    # 免費額度預設（環境變數或 .env 已設定就尊重）：Agent 會因限速等待，逾時放大 2 倍；LLM_RPM=8、並行 2
+    # 免費額度預設（環境變數或 .env 已設定就尊重）：Agent 會因限速等待，逾時放大 2 倍；並行 2、可動用保留額度（錄預錄檔屬於必要用途）
     try:
         from dotenv import dotenv_values, find_dotenv
         dv = dotenv_values(find_dotenv(usecwd=True))
     except ImportError:
         dv = {}
-    for k, v in (("IDEA2POC_TIMEOUT_SCALE", "2"), ("LLM_RPM", "8"), ("LLM_MAX_CONCURRENCY", "2")):
+    for k, v in (("IDEA2POC_TIMEOUT_SCALE", "2"), ("LLM_USE_RESERVE", "1"), ("LLM_MAX_CONCURRENCY", "2")):
         if k not in os.environ and not dv.get(k):
             os.environ[k] = v
     ap = argparse.ArgumentParser(prog="python -m backend.app.demo_record")

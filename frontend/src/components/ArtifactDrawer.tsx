@@ -63,7 +63,7 @@ export default function ArtifactDrawer({ p, kind, onClose, onPick }: { p: Projec
       <aside className="drawer" role="dialog" aria-label="交接物">
         <header>
           <h3>{kind === 'list' ? '交接物' : ARTIFACT_LABEL[kind]}</h3>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>關閉 ✕</button>
+          <button className="btn btn-ghost btn-sm" data-testid="drawer-close" onClick={onClose}>關閉 ✕</button>
         </header>
         <div className="body">
           {kind === 'list' && (

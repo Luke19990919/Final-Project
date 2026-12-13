@@ -27,7 +27,7 @@ from typing import Any
 
 from shared.schemas import ChatQuestion, IdeaBrief
 
-from ..common import complete_json
+from ..common import can_use, complete_json, notify
 from . import mock, prompts
 from .quality import validate_brief
 
@@ -35,6 +35,17 @@ AGENT = "pm"
 MAX_QUESTIONS_PER_ROUND = 3
 MAX_QUESTION_ROUNDS = int(os.getenv("PM_MAX_QUESTION_ROUNDS", "4"))
 REPAIR_TIME_BUDGET_S = float(os.getenv("PM_REPAIR_TIME_BUDGET_S", "50"))
+# Model tier for #0's live Q&A. Default cheap (flash-lite, 1–3s per turn; the Demo is a live Q&A).
+# When the brief fails the quality check, escalate once to strong (Flash) to fix it; without strong quota, keep the lite result + quality_warning.
+# PM_TIER=default reverts to the old behaviour (cheap in round 1, default after).
+PM_TIER = os.getenv("PM_TIER", "cheap").strip().lower()
+ESCALATE_TAG = "escalated_from=cheap"
+
+
+def _tier(round_no: int = 99) -> str:
+    if PM_TIER == "cheap":
+        return "cheap"
+    return "cheap" if round_no == 1 else "default"
 
 
 def _pm(state: dict) -> dict:
@@ -80,6 +91,18 @@ def _absorb_answers(pm: dict) -> None:
         pm["answers"] = None
 
 
+def _escalate_note(state: dict) -> bool:
+    """Before escalating: when strong still has quota, push "正在補強需求摘要" and return True; otherwise mark a quality warning and return False."""
+    pm, pid = _pm(state), state.get("project_id", "")
+    if can_use("strong"):
+        pm["escalations"] = pm.get("escalations", 0) + 1
+        notify(pid, AGENT, "正在補強需求摘要")
+        return True
+    pm["quality_warning"] = "強模型今日額度已用完，使用輕量模型結果"
+    notify(pid, AGENT, "強模型今日額度已用完，使用輕量模型結果")
+    return False
+
+
 def _make_brief(state: dict, extra_user_msg: str | None = None) -> IdeaBrief:
     t0 = time.monotonic()
     msgs = [
@@ -88,16 +111,27 @@ def _make_brief(state: dict, extra_user_msg: str | None = None) -> IdeaBrief:
     ]
     if extra_user_msg:
         msgs.append({"role": "user", "content": extra_user_msg})
-    brief = complete_json(msgs, IdeaBrief, tier="default", agent=AGENT, state=state,
-                          max_tokens=6000, mock_response=mock.BRIEF)
-    issues = validate_brief(brief)
-    if issues and time.monotonic() - t0 < REPAIR_TIME_BUDGET_S:  # one repair attempt (only when there is time; orchestrator times pm out at 120s)
-        msgs += [
+    tier = _tier()
+    # complete_json itself escalates to strong once when JSON / validation fails (tag=escalate_json)
+    brief = complete_json(msgs, IdeaBrief, tier=tier, agent=AGENT, state=state, max_tokens=6000, mock_response=mock.BRIEF)
+    # Shared escalation rule: 1st repair stays on the same tier (lite), only the 2nd repair escalates to strong (Flash)
+    for fix_no in (1, 2):
+        issues = validate_brief(brief)
+        if not issues or time.monotonic() - t0 >= REPAIR_TIME_BUDGET_S:   # only when there is time (orchestrator times pm out)
+            break
+        fix_tier = tier
+        if fix_no == 2:
+            if tier != "cheap":
+                break                                       # PM_TIER=default: old behaviour, a single repair
+            if not _escalate_note(state):
+                break                                       # no strong quota: keep the lite result (quality_warning already set)
+            fix_tier = "strong"
+        msgs = msgs + [
             {"role": "assistant", "content": brief.model_dump_json(exclude={"project_id", "version", "created_by", "created_at"})},
             {"role": "user", "content": prompts.REPAIR_USER.format(issues="\n".join(f"- {x}" for x in issues))},
         ]
-        brief = complete_json(msgs, IdeaBrief, tier="default", agent=AGENT, state=state,
-                              max_tokens=6000, mock_response=mock.BRIEF)
+        brief = complete_json(msgs, IdeaBrief, tier=fix_tier, agent=AGENT, state=state,
+                              tag=ESCALATE_TAG if fix_tier == "strong" else "", max_tokens=6000, mock_response=mock.BRIEF)
     return brief
 
 
@@ -137,7 +171,7 @@ def run(state: dict) -> dict:
         sys = prompts.DECIDE_SYSTEM.format(max_q=MAX_QUESTIONS_PER_ROUND, max_rounds=MAX_QUESTION_ROUNDS, round=next_round)
         decision: dict[str, Any] = complete_json(
             [{"role": "system", "content": sys}, {"role": "user", "content": _transcript(state)}],
-            tier="cheap" if next_round == 1 else "default",
+            tier=_tier(next_round),
             agent=AGENT, state=state, max_tokens=1500,
             mock_response=mock.DECIDE_BY_ROUND.get(next_round, mock.DECIDE_BY_ROUND[3]),
         )

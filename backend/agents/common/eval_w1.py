@@ -53,7 +53,9 @@ def run_case(case: dict) -> dict:
     try:
         while True:
             turns += 1
+            tt = time.perf_counter()
             st = pm_run(st)
+            row.setdefault("pm_turn_seconds", []).append(round(time.perf_counter() - tt, 1))   # what the user waits for each turn (persona time excluded)
             if not st.get("awaiting_user"):
                 break
             qs = st["pm"]["pending_questions"]
@@ -90,6 +92,10 @@ def run_case(case: dict) -> dict:
     except Exception as e:
         row["research"] = {"error": f"{type(e).__name__}: {e}"[:300], "seconds": round(time.perf_counter() - t1, 1)}
 
+    # per-call latency (for latency strategy decisions): agent / tier / model / seconds / tokens
+    row["calls"] = [{"agent": u["agent"], "tier": u["tier"], "model": u["model"], "s": round(u["latency_ms"] / 1000, 1),
+                     "in": u["prompt_tokens"], "out": u["completion_tokens"], "retries": u.get("retries", 0),
+                     "rl_ms": u.get("rate_limited_ms", 0), "ok": u["ok"]} for u in st.get("llm_usage", [])]
     p, rr = row["pm"], row["research"]
     row["w1_pass"] = {
         "pm": bool(p.get("brief_ok")) and p.get("turns", 99) <= 5,

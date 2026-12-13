@@ -276,6 +276,21 @@
                   "茶飲"
                 ]
               }
+            },
+            {
+              "name": "size",
+              "label": "杯型",
+              "choices": [
+                "中杯",
+                "大杯 (+10元)"
+              ],
+              "when": {
+                "field": "category",
+                "equals": [
+                  "咖啡",
+                  "茶飲"
+                ]
+              }
             }
           ],
           "quantity": true

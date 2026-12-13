@@ -30,6 +30,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -87,7 +88,7 @@ class Rec:
     def find(self, candidates: list[str], timeout: int = 2500):
         """依序嘗試候選選擇器，回傳第一個可見的 Locator；都沒有回 None。"""
         for c in candidates:
-            loc = self.page.locator(c).first
+            loc = self.page.locator(c).locator("visible=true").first   # 只取可見的（手機版抽屜會有重複的 testid）
             try:
                 loc.wait_for(state="visible", timeout=timeout)
                 return loc
@@ -204,7 +205,18 @@ def main() -> int:
                 os.killpg(child.pid, signal.SIGTERM)
             except ProcessLookupError:
                 pass
-            child.wait(timeout=20)
+            try:
+                child.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                os.killpg(child.pid, signal.SIGKILL)
+            # demo_up.sh 的子行程（uvicorn／vite）可能沒跟著收掉：只清掉本腳本指定的 8020／5180 埠
+            for port in ("8020", "5180"):
+                out = subprocess.run(["lsof", "-t", f"-iTCP:{port}", "-sTCP:LISTEN"], capture_output=True, text=True).stdout.split()
+                for pid in out:
+                    try:
+                        os.kill(int(pid), signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
 
 
 def run(a, dwell: dict) -> int:
@@ -221,10 +233,17 @@ def run(a, dwell: dict) -> int:
     stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     out = Path(a.out) if a.out else ROOT / "recordings" / f"demo_replay_{pid}_{stamp}.webm"
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = ROOT / "recordings" / f".tmp_{stamp}"
-    tmp.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix="demo_video_"))     # 系統暫存目錄，不放在 repo 內；結束（含失敗／中斷）一律清掉
     print(f"專案：{pid}（{proj['title'][:30]}）  輸出：{out}")
 
+    try:
+        return _record(a, dwell, proj, pid, w, h, out, tmp, stamp)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _record(a, dwell, proj, pid, w, h, out, tmp, stamp) -> int:
+    from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=not a.headed)
         ctx = browser.new_context(viewport={"width": w, "height": h}, record_video_dir=str(tmp),
@@ -257,10 +276,11 @@ def run(a, dwell: dict) -> int:
         r.step("conversation", s_conv)
 
         # ---- 03～07 四個把關卡（已決定的卡片在對話中）
-        for name, kind, label in (("checkpoint-brief", "confirm_brief", "把關點 1/4"), ("checkpoint-mvp", "select_mvp", "把關點 2/4"),
-                                  ("checkpoint-style", "select_style", "把關點 3/4"), ("checkpoint-trial", "trial", "把關點 4/4")):
-            def s_cp(kind=kind, label=label, name=name):
-                loc = r.find([f"[data-testid=checkpoint-card-{kind}]", f"text={label}"], 3000)
+        # 已決定的把關卡在畫面上是 .decided 一列（依序 1～4）；有 testid 就優先用 testid
+        for idx, (name, kind) in enumerate((("checkpoint-brief", "confirm_brief"), ("checkpoint-mvp", "select_mvp"),
+                                            ("checkpoint-style", "select_style"), ("checkpoint-trial", "trial"))):
+            def s_cp(kind=kind, name=name, idx=idx):
+                loc = r.find([f"[data-testid=checkpoint-card-{kind}]", f".decided >> nth={idx}"], 3000)
                 if loc is None:
                     return False
                 r.scroll_into(loc)
@@ -362,7 +382,6 @@ def run(a, dwell: dict) -> int:
         ctx.close()                                         # 關閉才會把影片寫完
         browser.close()
     shutil.move(vpath, out)
-    shutil.rmtree(tmp, ignore_errors=True)
     if a.mp4:
         ff = shutil.which("ffmpeg")
         if ff:

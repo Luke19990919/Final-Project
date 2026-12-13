@@ -110,6 +110,13 @@ visual 條件的判定依據一律是 DesignSpec，不是「好不好看」：
 - 「程式檢查」區塊的結果（例如 theme.css 與 tokens 比對）是確定的事實，優先採用，不要用看圖推翻。
 - 主觀條件（例如「給人安心的感覺」）：先看是否套用了選定風格（V3），其餘看不出就判 unknown。
 
+判定範圍（很重要）：
+- 只判定「這一條」驗收條件描述本身要求的事。DesignSpec 裡有、但這條條件沒提到的其他要求（例如別的條件要的計數文字、其他頁面的元件），
+  不可作為這條 fail 的理由；看到不一致只寫進 design_mismatch。
+- 步驟執行失敗（ok=false，例如點擊或填寫的選擇器找不到）時，看「程式檢查」裡該步驟的目標是否存在於 POC 原始碼：
+  · 目標元素在原始碼裡根本不存在（例如導覽列沒有那個連結、沒有那個路由）→ 是 POC 的問題，可判 fail；
+  · 原始碼裡有該元素（只是選擇器寫錯、點錯位置）→ 是驗收步驟設計失誤，判 unknown，不要判 fail。
+
 fail 時判斷問題歸屬 owner：
 - spec 有寫，但 POC 沒做到或做錯（功能壞掉、元件少了、文案不同、theme.css 色碼不等於 tokens）→ "dev"
 - POC 照 spec 做了，但 spec 本身漏了（少頁、少元件、少狀態文案、條件要求的東西 spec 沒有）→ "uiux"
@@ -221,13 +228,62 @@ def judge(crit: dict, plan: dict, run: dict, spec: Optional[dict], state: dict, 
             f"## 執行步驟\n{json.dumps(plan.get('steps', []), ensure_ascii=False)}\n\n## 執行結果\n{steps_txt}\n"
             f"console errors：{run.get('console_errors', [])[:5]}\n\n## 最後畫面的文字（前 2000 字）\n{last_text}\n\n"
             f"## 檢查項\n{plan.get('checks') or ('F' if crit.get('type') == 'functional' else '未指定')}\n\n"
-            f"## 程式檢查（確定的事實）\n{_theme_txt(theme) if crit.get('type') == 'visual' else ''}\n{_local_txt(url_checks)}\n\n"
+            f"## 程式檢查（確定的事實）\n{_theme_txt(theme) if crit.get('type') == 'visual' else ''}\n{_local_txt(url_checks)}\n"
+            f"{chr(10).join(failed_targets(plan, run, state.get('poc_build') or {}))}\n\n"
             f"## DesignSpec（相關頁面在前）\n{_spec_context(spec, crit.get('maps_to_feature'), 6000)}\n\n（附圖依序是最後幾步的截圖）")
     content: list[dict] = [{"type": "text", "text": text}]
     content += [i for i in (_img(p) for p in _pick_shots(run)) if i]
     mock = {"status": "unknown", "owner": None, "note": "（離線模式，未實際判讀）", "design_mismatch": ""}
     return complete_json([{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": content}],
                          tier="vision", agent=AGENT, state=state, max_tokens=800, mock_response=mock)
+
+
+_TESTID = re.compile(r"""data-testid\s*[=~*^$|]*\s*["']?([\w\-]+)""")
+_TEXTSEL = re.compile(r"""(?:text\s*=\s*["']?|has-text\(\s*["']|text\(\s*["'])([^"')\]]+)""")
+
+
+def _source_blob(build: dict) -> str:
+    """Only code the user can actually reach: App.jsx + pages mounted on a Route (an unmounted page file does not count) + mock data + component library."""
+    src = Path(build.get("source_path") or "")
+    gen = src / "src" / "generated"
+    app = gen / "App.jsx"
+    routed = set(re.findall(r"element=\{<(\w+)", app.read_text("utf-8", errors="ignore"))) if app.exists() else set()
+    pages = [p for p in sorted((gen / "pages").glob("*.jsx")) if p.stem in routed]
+    parts = []
+    for p in [app, *pages, gen / "mock.json", src / "src" / "lib" / "ui.jsx"]:
+        if p.exists():
+            parts.append(p.read_text("utf-8", errors="ignore"))
+    return "\n".join(parts)
+
+
+def failed_targets(plan: dict, run: dict, build: dict) -> list[str]:
+    """Program check: for each failed click / fill / select step, does its target exist in the POC source?
+    Lets the judge tell "the POC really lacks it" (fail) from "the step's selector was wrong" (unknown)."""
+    blob = None
+    out = []
+    plan_steps = [s for s in plan.get("steps", []) if isinstance(s, dict) and s.get("action") not in LOCAL_ACTIONS]
+    for s in run.get("steps", []):
+        if s.get("ok") or s.get("action") not in ("click", "fill", "select"):
+            continue
+        i = s.get("index")
+        sel = ""
+        if isinstance(i, int):
+            # the tool may prepend a goto: try both alignments
+            for cand in (plan_steps[i] if i < len(plan_steps) else None, plan_steps[i - 1] if 0 < i <= len(plan_steps) else None):
+                if cand and cand.get("action") == s.get("action"):
+                    sel = str(cand.get("selector") or "")
+                    break
+        if not sel:
+            continue
+        blob = blob if blob is not None else _source_blob(build)
+        keys = _TESTID.findall(sel) + [t.strip() for t in _TEXTSEL.findall(sel) if t.strip()]
+        if not keys or not blob:
+            out.append(f"步驟 {i} {s.get('action')} {sel} → 無法判斷是否存在")
+            continue
+        found = [k for k in keys if k in blob or (k.rsplit("-", 1)[0] in blob and k.rsplit("-", 1)[-1].isdigit())]
+        out.append(f"步驟 {i} {s.get('action')} {sel} → 目標" + ("「存在」於 POC 原始碼（多半是選擇器寫錯 → unknown）" if found
+                                                              else "「不存在」於 POC 原始碼（POC 真的沒有 → 可判 fail）"))
+    return out
 
 
 # ------------------------------------------------------------------ program checks (decided without the VLM)
@@ -309,12 +365,41 @@ def deterministic_verdict(c, plan: dict, res: dict, url_checks: list[dict], them
         return {"status": "fail", "owner": "dev", "note": f"{route}｜V3｜chosen_style.tokens｜theme.css 不一致：" + "；".join(theme["diffs"][:3])}
     asserts = [s for s in rs if s.get("action") in ("assert_text", "assert_visible", "assert_count")]
     if plan.get("deterministic") and (asserts or url_checks) and rs and all(s.get("ok") for s in rs) \
-            and all(u["ok"] for u in url_checks):
+            and all(u["ok"] for u in url_checks) and not uncovered_strings(c, plan):
         what = [str(s.get("note") or "") for s in asserts]
         n = len(asserts) + len(url_checks)
         return {"status": "pass", "owner": None,
                 "note": f"{route}｜{'/'.join(checks) or ('F' if c.type == 'functional' else 'V')}｜{n} 項斷言｜全部成立（程式判定）"}
     return None
+
+
+_QUOTED = re.compile(r"「([^「」]{1,40})」")
+_PLACEHOLDER = re.compile(r"(?<![A-Za-z])[NnXx](?![A-Za-z])|\{[^}]*\}")
+
+
+def uncovered_strings(c, plan: dict) -> list[str]:
+    """The concrete strings in 「」 in the AC description that the plan neither used (typed / selected / clicked) nor asserted.
+    If any is missing, the plan's assertions do not cover what the AC asks for (e.g. it asserted "微積分" but not "共 1 筆"),
+    so the program must not call it a pass; hand it to the VLM. Templates such as 「共 N 筆」 are not literal and are skipped."""
+    used, asserted = [], []
+    for st in plan.get("steps", []):
+        if not isinstance(st, dict):
+            continue
+        val = str(st.get("value") or "")
+        if st.get("action") in ("fill", "select"):
+            used.append(val)
+        elif st.get("action") == "click":
+            used.append(str(st.get("selector") or ""))
+        elif st.get("action") in ("assert_text", "assert_visible", "assert_count", "assert_order"):
+            asserted.append(val + " " + str(st.get("selector") or ""))
+    out = []
+    for q in _QUOTED.findall(getattr(c, "description", "") or ""):
+        if _PLACEHOLDER.search(q):
+            continue
+        if any(q in u for u in used) or any(q in a for a in asserted):
+            continue
+        out.append(q)
+    return out
 
 
 _DEGRADED = re.compile(r"占位頁[^「]*頁面「([^」]+)」[^）)]*功能降級")

@@ -17,6 +17,7 @@ COMPONENT_VOCAB = """\
 - {"type":"card_grid","collection":"<集合>","section":"區塊標題(選填)","title_field":"…","subtitle_field":"…","badge_field":"…",
    "meta":[{"field":"…","label":"…","prefix":"$(選填)"}],"to":"/detail/:id(點卡片去哪)"}
 - {"type":"list", …同 card_grid 但沒有 badge_field}
+  badge_field 只放短文字標籤（狀態、分類，例：上架中、咖啡）；數字（點數、價格）放 meta 並加 label，不要當 badge。
 - {"type":"detail","collection":"…","title_field":"…","fields":[{"field":"…","label":"…","prefix":"選填"}],"image_field":"選填",
    "record_id":1(選填：route 沒有 :id 時固定顯示這一筆),
    "actions":[{"label":"…","kind":"create","target":"<集合>","status":"新資料初始狀態","message":"成功提示","to":"/route"} 或 {"label":"…","to":"/route"}]}
@@ -35,7 +36,8 @@ COMPONENT_VOCAB = """\
   動作 {"label":"加入購物車","kind":"add_to_cart","target":"cart","price_field":"price","to":"/cart"}；
   購物車頁 {"type":"cart","collection":"cart","pickup":{"label":"取餐時間","options":["10 分鐘後","20 分鐘後"]},
    "checkout":{"collection":"orders","submit_label":"送出訂單","success_message":"…","success_to":"/orders","default_status":"製作中"}}。
-  cart 不要寫進 data_model（執行時產生）；orders 要寫進 data_model 2～3 筆歷史訂單，欄位 title, items_text, total, pickup, status。
+  cart 不要寫進 data_model（執行時產生）；orders 要寫進 data_model 2～3 筆歷史訂單，欄位 title, items_text, total, pickup, status，
+  格式要和實際下單產生的一致：title＝"手作拿鐵×1"（多品項用「、」接），items_text＝"手作拿鐵（少冰／半糖）×1"。
   nav 項目可加 "badge_collection":"cart" 顯示件數。只適用部分品項的選項用 when 控制：
   {"name":"ice","label":"冰量","choices":[…],"when":{"field":"category","equals":["咖啡","茶飲"]}}（equals 可為字串或陣列；
   field 必須是該集合的欄位，例如可頌的 category＝輕食就不會出現冰量）。沒寫 when 就所有品項都顯示。quantity 對所有品項顯示，數量上限 20。
@@ -55,16 +57,21 @@ SYSTEM = f"""你是 #2 UIUX Agent，資深 UI/UX 設計師。你把需求（Idea
 
 設計原則：
 1. 只做 MVP 範圍與 must_have 內的功能；主流程要能從首頁一路點到完成（例：找到 → 看詳情 → 送出 → 看到結果）。
+   表單送出的資料一定要有一頁看得到（例：預約送出後 success_to 導到「我的預約」list），不要只導回首頁。
 2. 頁面 3～6 頁。第一頁 route 必須是 "/"，route 都以 / 開頭且不重複；詳情頁用 /xxx/:id。
 3. 每頁 maps_to_feature 必須「原文照抄」下面「功能清單」裡的「恰好一項」（該頁最主要的功能；不可合併、不可改字），方便驗收回查。
    每一項功能至少要有一頁對應到。
 4. 每頁 states 必須寫三種狀態，格式「空白：…」「載入中：…」「錯誤：…」；表單頁的錯誤要寫必填／格式錯誤時怎麼提示。
    copy 至少要有 "empty"、"loading"、"error" 三個 key（給使用者看的實際文案），其他按鈕／標題文案也放 copy。
 5. 文案用繁體中文、口吻符合目標客群；不要用「Lorem ipsum」「按鈕1」這種占位字。
-6. data_model 是 POC 的假資料：每個集合 5～8 筆、有 id、內容要真實可信（貼近題目情境）；元件引用的 field 一定要存在於 rows。
+6. 驗收條件提到的篩選條件（日期、種類…）要在資料裡有對應欄位並放 filter；日期一律用 2027 年以後。
+   data_model 是 POC 的假資料：主要瀏覽的集合 4～6 筆（其他 2～3 筆）、有 id、內容要真實可信（貼近題目情境）；元件引用的 field 一定要存在於 rows。
 7. 每個 "to" 連結都要指到存在的 route（:id 會自動帶入）。
-8. user_flow 用 Mermaid（flowchart LR），節點名稱＝頁面名稱，箭頭上可寫動作。
-9. 驗收條件（acceptance_criteria）裡每一條都要在畫面上找得到對應的元件／文案。
+8. user_flow 用 Mermaid（flowchart LR），節點文字＝頁面名稱（例 A[首頁] --> B[找書]），不要寫 route（A[/books] 會讓 Mermaid 解析失敗），箭頭上可寫動作。
+9. 驗收條件（acceptance_criteria）裡每一條都要在畫面上找得到對應的元件／文案。逐條對照：
+   - AC 說「選擇／填寫 X」（例：選擇時間地點、填寫寵物名字）→ 一定要用 form 讓使用者輸入 X（用 ref 脈絡傳遞帶入是哪一筆），不能用一鍵 create 取代。
+   - AC 說「選擇／依 X 篩選」（例：選擇日期與寵物種類）→ 資料要有 X 欄位，而且頁面要放 {{"type":"filter","field":"X"}}，每個條件各一個 filter。
+   - 每一頁都要能從首頁靠頁面內的連結（cta、按鈕、卡片 to、表單 success_to、動作 to）點到，不能只靠導覽列；按鈕不要連回自己這一頁。
 10. POC 不能加任何套件：不要設計圖表、地圖、動畫、輪播、上傳檔案、即時聊天等需要額外套件或後端的元件；用下列元件就能表達的才做。
 11. POC 不能連外：不要用外部圖片網址、外部連結或 http(s):// 開頭的任何內容。
 
@@ -73,7 +80,7 @@ SYSTEM = f"""你是 #2 UIUX Agent，資深 UI/UX 設計師。你把需求（Idea
 風格預設（色碼由系統套用，你只負責針對「這個客群」寫推薦理由並選一個最推薦的）：
 {presets_for_prompt()}
 
-只輸出一個 JSON 物件，不要其他文字。格式：
+只輸出一個 JSON 物件，不要其他文字；不要縮排換行（精簡輸出，避免超過長度上限），文字欄位簡潔。格式：
 {{
   "app_name": "產品名（2～6 字，好記）",
   "summary": "給使用者看的一段話（2～3 句）：你設計了哪幾頁、主流程、推薦哪個風格",

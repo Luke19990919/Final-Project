@@ -29,7 +29,7 @@ export default function ProjectPage({ id }: { id: string }) {
     <div className="page">
       <AppBar crumb={p.idea}>
         <Usage p={p} />
-        <button className="btn btn-ghost btn-sm" onClick={() => setDrawer('list')}>交接物</button>
+        <button className="btn btn-ghost btn-sm" data-testid="open-artifacts" onClick={() => setDrawer('list')}>交接物</button>
       </AppBar>
       <Banners p={p} online={online} replay={replay} actionError={actionError} onDismiss={() => setActionError('')} />
       <button className="pbar" aria-label="展開進度" onClick={() => setProgressOpen(true)}>

@@ -284,7 +284,7 @@ def test_fake_rejection_only_before_first_trial(monkeypatch):
 
 def test_fake_fail_rate_limit_and_quota_kinds():
     with TestClient(app) as c:
-        for kind in ("rate_limit", "quota"):
+        for kind in ("rate_limit", "quota", "unavailable"):
             s = c.post("/api/projects?wait=true", json={"idea": "x", "options": {
                 "fake_fail": {"stage": "clarify", "times": 1, "kind": kind}}}).json()
             assert s["status"] == "failed" and "[fake_fail]" in s["error"]

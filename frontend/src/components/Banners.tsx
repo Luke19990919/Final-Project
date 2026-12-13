@@ -36,8 +36,10 @@ export default function Banners({ p, online, actionError, onDismiss, replay }: P
           <span>
             {p.error_kind === 'rate_limit' ? '模型呼叫太頻繁，已自動重試仍失敗，稍後按重試。'
               : p.error_kind === 'quota' ? '今日免費額度已用完，請改用預錄專案或明天再試。'
+              : p.error_kind === 'unavailable' ? '雲端模型暫時過載，請稍後按重試；現場可改開預錄專案。'
               : `Agent 執行失敗：${p.error}`}
           </span><span className="spacer" />
+          {p.error_kind === 'unavailable' && <a className="btn btn-ghost btn-sm" href="#/">改看預錄專案</a>}
           {p.error_kind === 'quota'
             ? <a className="btn btn-secondary btn-sm" href="#/">改看預錄專案</a>
             : <button className="btn btn-secondary btn-sm" onClick={() => api.retry(p.id).catch(() => {})}>重試</button>}

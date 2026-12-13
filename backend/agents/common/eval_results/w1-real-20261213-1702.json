@@ -1,0 +1,1431 @@
+[
+  {
+    "id": "coffee",
+    "title": "小型咖啡店線上點餐＋集點",
+    "pm_turn_seconds": [
+      1.6,
+      0.9,
+      3.1
+    ],
+    "questions_per_round": [
+      3,
+      1
+    ],
+    "pm": {
+      "turns": 3,
+      "brief_ok": true,
+      "issues": [],
+      "must_have": [
+        "手機點餐選單",
+        "甜度冰塊客製化選項",
+        "取餐碼與預估時間顯示",
+        "數位集點卡"
+      ],
+      "ac_total": 6,
+      "ac_functional": 4,
+      "ac_visual": 2,
+      "seconds": 6.6,
+      "cost_usd": 0.0048
+    },
+    "research": {
+      "competitors": 3,
+      "competitors_sourced": 3,
+      "pain_points": 6,
+      "pain_sourced": 4,
+      "pain_sourced_ratio": 0.67,
+      "evidence": 8,
+      "mvp": 7,
+      "issues": [],
+      "stats": {
+        "complaints_raw": 11,
+        "complaints_verified": 11,
+        "complaints_dropped_unverified": 0,
+        "docs": 25,
+        "apps": 6,
+        "competitors": 3,
+        "pain_points": 6,
+        "issues": []
+      },
+      "seconds": 63.4,
+      "cost_usd": 0.0185
+    },
+    "report": {
+      "project_id": "w1-coffee",
+      "version": 1,
+      "created_by": "research",
+      "created_at": "2026-12-13T08:59:22.222254Z",
+      "keywords": [
+        "咖啡 預點 APP",
+        "上班族 買咖啡 排隊 抱怨",
+        "行動點餐 漏單",
+        "紙本集點卡 遺失"
+      ],
+      "pain_points": [
+        {
+          "summary": "現場人潮眾多排隊時間過久，趕上班常擔心遲到",
+          "frequency": 4,
+          "evidence": [
+            {
+              "url": "https://www.dcard.tw/f/food/p/235989441",
+              "quote": "☝️店內位子多，但是！開店不到30分鐘就客滿了，建議提早來排隊，非常有風格的一間店👍",
+              "source_type": "搜尋"
+            },
+            {
+              "url": "https://www.dcard.tw/f/food/p/256438491",
+              "quote": "建議一開門時就去排隊，要不然越晚會越等越久，內部總共有四層樓，三樓是販賣餅乾禮盒的地方，店員會親切提供給客人流心焦糖蛋黃+東方美人茶品嚐，整體而言是個殺底片的好所在 （7）巴倫司康",
+              "source_type": "搜尋"
+            },
+            {
+              "url": "https://www.dcard.tw/f/food/p/257973919",
+              "quote": "聚會皆宜，大推戚風蛋糕，非常好吃😋，推薦吧台位看街景超愜意 🍩可麗露要有排隊半小時到一小時的心理準備，吃到後會覺得排隊是值得的(\\¯︶¯\\) ———————————————————",
+              "source_type": "搜尋"
+            }
+          ]
+        },
+        {
+          "summary": "點餐系統強制登入或當機，操作流程繁瑣沒記憶功能",
+          "frequency": 2,
+          "evidence": [
+            {
+              "url": "https://www.ptt.cc/bbs/Gossiping/M.1781511090.A.0E8.html",
+              "quote": "我已經刷新10分鐘了",
+              "source_type": "爬蟲"
+            },
+            {
+              "url": "https://apps.apple.com/tw/app/%E5%BE%AE%E7%A2%A7%E6%84%9B%E9%BB%9E%E9%A4%90-%E7%BE%8E%E9%A3%9F%E5%A4%96%E5%B8%B6%E5%A4%96%E9%80%81%E8%88%87%E7%B7%9A%E4%B8%8A%E9%BB%9E%E9%A4%90/id1295607154?uo=4",
+              "quote": "[4★] 載具可以記憶功能嗎？下次更新記得改善：每次都要複製載具才會有很麻煩",
+              "source_type": "爬蟲"
+            }
+          ]
+        },
+        {
+          "summary": "點數無法順利使用與兌換，紙本集點卡不便攜帶",
+          "frequency": 2,
+          "evidence": [
+            {
+              "url": "https://www.ptt.cc/bbs/Gossiping/M.1787034453.A.34C.html",
+              "quote": "要翻頁才能集滿的就不想集",
+              "source_type": "爬蟲"
+            },
+            {
+              "url": "https://apps.apple.com/tw/app/%E5%BE%AE%E7%A2%A7%E6%84%9B%E9%BB%9E%E9%A4%90-%E7%BE%8E%E9%A3%9F%E5%A4%96%E5%B8%B6%E5%A4%96%E9%80%81%E8%88%87%E7%B7%9A%E4%B8%8A%E9%BB%9E%E9%A4%90/id1295607154?uo=4",
+              "quote": "[1★] 不能兌換點數：不能使用點數 結帳時無法使用",
+              "source_type": "爬蟲"
+            }
+          ]
+        },
+        {
+          "summary": "訂單頁面未顯示分店名稱，容易跑錯分店",
+          "frequency": 1,
+          "evidence": [
+            {
+              "url": "https://apps.apple.com/tw/app/%E5%BE%AE%E7%A2%A7%E6%84%9B%E9%BB%9E%E9%A4%90-%E7%BE%8E%E9%A3%9F%E5%A4%96%E5%B8%B6%E5%A4%96%E9%80%81%E8%88%87%E7%B7%9A%E4%B8%8A%E9%BB%9E%E9%A4%90/id1295607154?uo=4",
+              "quote": "[3★] 訂單頁面希望能有店名：外帶取餐的人不見得是下訂的人，訂單頁面如果能有店名，就不會發生跑錯同一條街上的不同兩家早餐店的問題。",
+              "source_type": "爬蟲"
+            }
+          ]
+        },
+        {
+          "summary": "預點後到現場取餐仍需排隊，失去快速取餐的意義",
+          "frequency": 0,
+          "evidence": [
+            {
+              "url": null,
+              "quote": "AI 推測：趕時間的熟客使用手機預點最怕到現場還要排長隊才能拿到咖啡",
+              "source_type": "AI推測"
+            }
+          ]
+        },
+        {
+          "summary": "客製化咖啡需求（如去冰、半糖）透過系統傳遞有誤或無法勾選",
+          "frequency": 0,
+          "evidence": [
+            {
+              "url": null,
+              "quote": "AI 推測：熟客常有特殊的咖啡口味或客製化要求，若系統無法滿足或漏單會降低使用意願",
+              "source_type": "AI推測"
+            }
+          ]
+        }
+      ],
+      "competitors": [
+        {
+          "name": "微碧愛點餐",
+          "url": "https://apps.apple.com/tw/app/%E5%BE%AE%E7%A2%A7%E6%84%9B%E9%BB%9E%E9%A4%90-%E7%BE%8E%E9%A3%9F%E5%A4%96%E5%B8%B6%E5%A4%96%E9%80%81%E8%88%87%E7%B7%9A%E4%B8%8A%E9%BB%9E%E9%A4%90/id1295607154?uo=4",
+          "features": [
+            "24小時線上點餐與外帶預訂",
+            "支援信用卡、LINE Pay、Apple Pay等行動支付",
+            "自動記憶常點品項以快速回購"
+          ],
+          "pricing": "抽成／月費制（推測）",
+          "strengths": [
+            "集結全台多樣人氣連鎖品牌與在地早餐咖啡店",
+            "可提前預約外帶自取以避開排隊人潮",
+            "資訊透明且操作介面針對忙碌族群設計"
+          ],
+          "weaknesses": [
+            "強制登入缺乏訪客瀏覽模式",
+            "結帳時無法順暢使用與兌換點數",
+            "載具與訂單細節記憶功能不夠完善"
+          ],
+          "user_complaints": [
+            "結帳時無法使用點數，也沒有地方可以兌換點數",
+            "每次點餐都要重新複製載具，沒有記憶功能很麻煩",
+            "點餐系統強制登入，缺乏訪客瀏覽或點餐的模式",
+            "訂單頁面沒有顯示店名，容易讓人跑錯同條街的其他分店"
+          ],
+          "sources": [
+            "https://apps.apple.com/tw/app/%E5%BE%AE%E7%A2%A7%E6%84%9B%E9%BB%9E%E9%A4%90-%E7%BE%8E%E9%A3%9F%E5%A4%96%E5%B8%B6%E5%A4%96%E9%80%81%E8%88%87%E7%B7%9A%E4%B8%8A%E9%BB%9E%E9%A4%90/id1295607154?uo=4"
+          ],
+          "ai_inferred": false
+        },
+        {
+          "name": "全支付",
+          "url": "https://apps.apple.com/tw/app/%E5%85%A8%E6%94%AF%E4%BB%98/id1605910655?uo=4",
+          "features": [
+            "結帳、累點、存發票一次完成",
+            "消費累積全點且折抵無上限",
+            "綁定合作店家會員卡自動累扣點"
+          ],
+          "pricing": "免費（通路交易抽成）",
+          "strengths": [
+            "整合多方會員與支付生態，線上下線串連方便",
+            "點數折抵直覺，1點折抵1元",
+            "付款碼單一介面操作快速"
+          ],
+          "weaknesses": [
+            "App 整體評分偏低，穩定度有待加強",
+            "僅適合大型連鎖或深度合作通路，小型獨立咖啡廳導入不易"
+          ],
+          "user_complaints": [],
+          "sources": [
+            "https://apps.apple.com/tw/app/%E5%85%A8%E6%94%AF%E4%BB%98/id1605910655?uo=4"
+          ],
+          "ai_inferred": false
+        },
+        {
+          "name": "Ocard 數位會員系統",
+          "url": "https://web.hotelonline.ai/guide/travel-app",
+          "features": [
+            "手機數位集點與會員卡整合",
+            "CRM 客戶關係管理與行銷",
+            "LINE 整合集點功能"
+          ],
+          "pricing": "付費訂閱制（推測）",
+          "strengths": [
+            "不需攜帶實體集點卡，顧客直接用手機累積",
+            "有效協助店家減少補卡與維護成本",
+            "提升熟客回訪率與黏著度"
+          ],
+          "weaknesses": [
+            "需額外導入第三方 CRM 系統，對單店 POC 成本較高",
+            "使用者需另外註冊或透過特定管道登入"
+          ],
+          "user_complaints": [],
+          "sources": [
+            "https://web.hotelonline.ai/guide/travel-app"
+          ],
+          "ai_inferred": false
+        }
+      ],
+      "opportunities": [
+        "競品強制登入且缺乏訪客模式 → 我們提供免登入即點的網頁原型，解決趕上班族群的繁瑣操作痛點。",
+        "競品集點與結帳流程分離且不便 → 我們將數位集點與點餐結合，滿足熟客便利集點回訪的需求。",
+        "競品訂單常漏掉客製化選項 → 我們提供直覺的甜度冰塊與客製化勾選介面，減少溝通誤會。"
+      ],
+      "mvp_suggestions": [
+        {
+          "id": "mvp-1",
+          "title": "手機點餐選單",
+          "rationale": "對應 must_have 需求，且解決競品強制登入與流程繁瑣的痛點。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-2",
+          "title": "甜度冰塊客製化選項",
+          "rationale": "對應 must_have 需求，解決客製化需求無法勾選或傳遞有誤的痛點。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-3",
+          "title": "取餐碼與預估時間顯示",
+          "rationale": "對應 must_have 需求，解決現場排隊過久擔心遲到的痛點。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-4",
+          "title": "數位集點卡",
+          "rationale": "對應 must_have 需求，解決紙本集點卡不便攜帶與點數無法順利使用的痛點。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-5",
+          "title": "當日限定甜點與今日特選",
+          "rationale": "對應 nice_to_have，增加前端豐富度以吸引熟客點購。",
+          "priority": "should"
+        },
+        {
+          "id": "mvp-6",
+          "title": "模擬線上信用卡付款",
+          "rationale": "對應 nice_to_have，利用假資料直接導向完成畫面，展示流暢結帳體驗。",
+          "priority": "should"
+        },
+        {
+          "id": "mvp-7",
+          "title": "推播通知取餐",
+          "rationale": "對應 nice_to_have，透過前端畫面模擬取餐提醒以減少現場等待焦慮。",
+          "priority": "could"
+        }
+      ]
+    },
+    "calls": [
+      {
+        "agent": "pm",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.6,
+        "in": 416,
+        "out": 322,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "pm-sim-user",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 0.5,
+        "in": 430,
+        "out": 58,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "pm",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 0.9,
+        "in": 622,
+        "out": 168,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "pm-sim-user",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 0.5,
+        "in": 295,
+        "out": 19,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "pm",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 0.7,
+        "in": 689,
+        "out": 82,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "pm",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 2.5,
+        "in": 891,
+        "out": 871,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.4,
+        "in": 401,
+        "out": 355,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 0.8,
+        "in": 1935,
+        "out": 79,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.0,
+        "in": 10938,
+        "out": 5,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 36.5,
+        "in": 6327,
+        "out": 185,
+        "retries": 0,
+        "rl_ms": 35362,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 38.9,
+        "in": 8582,
+        "out": 5,
+        "retries": 0,
+        "rl_ms": 38183,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 40.2,
+        "in": 6016,
+        "out": 172,
+        "retries": 0,
+        "rl_ms": 39067,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "default",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.2,
+        "in": 564,
+        "out": 325,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "default",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 3.4,
+        "in": 4950,
+        "out": 784,
+        "retries": 0,
+        "rl_ms": 70,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "default",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 2.5,
+        "in": 980,
+        "out": 614,
+        "retries": 0,
+        "rl_ms": 655,
+        "ok": true
+      }
+    ],
+    "w1_pass": {
+      "pm": true,
+      "research": true
+    }
+  },
+  {
+    "id": "petsitting",
+    "title": "社區寵物臨時托育媒合",
+    "pm_turn_seconds": [
+      6.1,
+      45.5
+    ],
+    "questions_per_round": [
+      3
+    ],
+    "pm": {
+      "turns": 2,
+      "brief_ok": true,
+      "issues": [],
+      "must_have": [
+        "鄰居保姆列表",
+        "鄰居詳細檔案與真實評價",
+        "線上預約與價格試算",
+        "照顧過程即時回報",
+        "模擬登入切換身分"
+      ],
+      "ac_total": 8,
+      "ac_functional": 6,
+      "ac_visual": 2,
+      "seconds": 55.4,
+      "cost_usd": 0.0047
+    },
+    "research": {
+      "competitors": 3,
+      "competitors_sourced": 2,
+      "pain_points": 8,
+      "pain_sourced": 7,
+      "pain_sourced_ratio": 0.88,
+      "evidence": 17,
+      "mvp": 7,
+      "issues": [],
+      "stats": {
+        "complaints_raw": 25,
+        "complaints_verified": 24,
+        "complaints_dropped_unverified": 1,
+        "docs": 36,
+        "apps": 6,
+        "competitors": 3,
+        "pain_points": 8,
+        "issues": []
+      },
+      "seconds": 81.0,
+      "cost_usd": 0.0266
+    },
+    "report": {
+      "project_id": "w1-petsitting",
+      "version": 1,
+      "created_by": "research",
+      "created_at": "2026-12-13T09:01:38.608521Z",
+      "keywords": [
+        "寵物寄宿",
+        "貓狗托育",
+        "社區保姆",
+        "寵物旅館 推薦"
+      ],
+      "pain_points": [
+        {
+          "summary": "寵物對陌生旅館環境敏感，常出現拒食、生病等壓力反應",
+          "frequency": 4,
+          "evidence": [
+            {
+              "url": "https://www.ptt.cc/bbs/cat/M.1766222758.A.9B7.html",
+              "quote": "家裡的主子算是那種玻璃心型的，換個房間就能不吃不喝。最近因為工作比較忙，只好先試住附近的貓旅館兩天看看。結果回家後馬上掉毛、狂舔毛、還得了貓癬，整隻像被嚇到一樣，",
+              "source_type": "爬蟲"
+            },
+            {
+              "url": "https://www.ptt.cc/bbs/cat/M.1763696964.A.687.html",
+              "quote": "我家主子本來就比較敏感，之前只是換環境就會不吃不喝，所以看到有人分享住旅館後掉毛、憋尿、暴瘦，我就有點猶豫。",
+              "source_type": "爬蟲"
+            },
+            {
+              "url": "https://abmom.tw/house-call-petsitter-vs-pet-hotel",
+              "quote": "貓咪普遍對環境變動敏感，可能出現壓力反應（如躲藏、拒食）",
+              "source_type": "爬蟲"
+            }
+          ]
+        },
+        {
+          "summary": "連假或出國旺季時，寵物寄宿一位難求且極易客滿",
+          "frequency": 4,
+          "evidence": [
+            {
+              "url": "https://www.ptt.cc/bbs/pet/M.1193755221.A.FFB.html",
+              "quote": "而且我常遇到他那裡客滿，我家住北屯，我都帶狗跑去那裡看診",
+              "source_type": "爬蟲"
+            },
+            {
+              "url": "https://www.ptt.cc/bbs/pet/M.1172327728.A.76F.html",
+              "quote": "過年期間有開的寵物醫院不多~終於找到的一間位於平鎮市的游動物醫院",
+              "source_type": "爬蟲"
+            },
+            {
+              "url": "https://www.fluv.com/tw/zh-tw/blog/pet-hotel-price-recommend",
+              "quote": "預約難度高：熱門的優質保姆因為名額有限（通常一次只接一組客人），連假期間非常容易爆滿，需要提早搶訂。",
+              "source_type": "爬蟲"
+            }
+          ]
+        },
+        {
+          "summary": "擔心寵物在旅館整天被關籠或缺乏足夠的活動與照顧",
+          "frequency": 3,
+          "evidence": [
+            {
+              "url": "https://www.ptt.cc/bbs/pet/M.1406394170.A.3B7.html",
+              "quote": "當然最好希望是不要關籠子拉....   麻煩大家了(鞠躬",
+              "source_type": "爬蟲"
+            },
+            {
+              "url": "https://www.ptt.cc/bbs/pet/M.1172327728.A.76F.html",
+              "quote": "因為只要想到我家bobby要被關在籠子這麼多天就很心疼~",
+              "source_type": "爬蟲"
+            },
+            {
+              "url": "https://www.dcard.tw/f/pet/p/260336297",
+              "quote": "到府or 家庭式的寵物保姆3.機場附近的寵物旅館但我最擔心的一點就是： 狗狗會不會一整天被關籠？",
+              "source_type": "搜尋"
+            }
+          ]
+        },
+        {
+          "summary": "出差或突發狀況時，很難臨時找到值得信賴的寄宿對象",
+          "frequency": 3,
+          "evidence": [
+            {
+              "url": "https://www.ptt.cc/bbs/pet/M.1512266681.A.38D.html",
+              "quote": "代養中途突然無法繼續協助提供寄養，下禮拜前有人想認養可愛胖虎斑跟小橘嗎？或者有人可以提供代養嗎？",
+              "source_type": "爬蟲"
+            },
+            {
+              "url": "https://www.ptt.cc/bbs/pet/M.1375806104.A.91E.html",
+              "quote": "代養期程：9/11~9/18",
+              "source_type": "爬蟲"
+            },
+            {
+              "url": "https://www.ptt.cc/bbs/pet/M.1366260738.A.A1A.html",
+              "quote": "附註:主人很愛貓可是因為她是孤兒 要去澳洲打工賺錢一年半沒辦法把他們帶出境 所以衷心的希望有善心人士願意代養",
+              "source_type": "爬蟲"
+            }
+          ]
+        },
+        {
+          "summary": "傳統寵物旅館費用高昂且夜間無人駐守，令人不放心",
+          "frequency": 2,
+          "evidence": [
+            {
+              "url": "https://www.ptt.cc/bbs/cat/M.1767511282.A.16D.html",
+              "quote": "過幾天要出國出差兩週，請看看有沒有人知道哪裡可以提供病貓住宿，費用一天800內，",
+              "source_type": "爬蟲"
+            },
+            {
+              "url": "https://www.meowbox.tw/life/article-cat-boarding-options",
+              "quote": "很多旅館夜間沒有人力駐守，預訂前直接問清楚：幾點到幾點有人在？",
+              "source_type": "爬蟲"
+            }
+          ]
+        },
+        {
+          "summary": "擔心陌生保姆品質參差不齊或有安全疑慮",
+          "frequency": 2,
+          "evidence": [
+            {
+              "url": "https://www.ptt.cc/bbs/cat/M.1766222758.A.9B7.html",
+              "quote": "也有看到有人怕陌生人進家裡或保姆品質參差不齊。",
+              "source_type": "爬蟲"
+            },
+            {
+              "url": "https://www.threads.com/@yan_bin_feng/post/DFTkbdkT9Rw",
+              "quote": "會，之前出國讓狗狗住寵物旅館，前幾天吃飯和搭大眾運輸時，會一直很焦慮的拿手機出來看監視器，但後面幾天頻率就減少了，因為看她過得很安逸，還跟保姆玩",
+              "source_type": "搜尋"
+            }
+          ]
+        },
+        {
+          "summary": "平台系統訊息漏接或客服回應不及時，影響緊急聯繫",
+          "frequency": 1,
+          "evidence": [
+            {
+              "url": "https://www.ptt.cc/bbs/pet/M.1172327728.A.76F.html",
+              "quote": "電話:03-4226466",
+              "source_type": "爬蟲"
+            }
+          ]
+        },
+        {
+          "summary": "擔心鄰居保姆飼養經驗不足，無法應付寵物突發疾病",
+          "frequency": 0,
+          "evidence": [
+            {
+              "url": null,
+              "quote": "AI 推測：社區鄰居素質不一，缺乏專業獸醫背景，飼主可能會擔心寵物突發急病時鄰居無法妥善處理。",
+              "source_type": "AI推測"
+            }
+          ]
+        }
+      ],
+      "competitors": [
+        {
+          "name": "Fluv 毛小愛 - 值得信任的寵物保姆平台",
+          "url": "https://apps.apple.com/tw/app/fluv-%E6%AF%9B%E5%B0%8F%E6%84%9B-%E5%80%BC%E5%BE%97%E4%BF%A1%E4%BB%BB%E7%9A%84%E5%AF%B5%E7%89%A9%E4%BF%9D%E5%A7%86%E5%B9%B3%E5%8F%B0/id1478414083?uo=4",
+          "features": [
+            "全台數千名實名認證保姆",
+            "提供24小時不關籠家庭式寄宿",
+            "全程APP攝影回報與國泰寵物險"
+          ],
+          "pricing": "平台抽成與預約付費",
+          "strengths": [
+            "品牌知名度高且保姆人數多",
+            "提供保險保障提升信任感",
+            "服務流程完整（攝影回報）"
+          ],
+          "weaknesses": [
+            "平台抽成費用較高",
+            "部分地區保姆供給可能不均"
+          ],
+          "user_complaints": [],
+          "sources": [
+            "https://apps.apple.com/tw/app/fluv-%E6%AF%9B%E5%B0%8F%E6%84%9B-%E5%80%BC%E5%BE%97%E4%BF%A1%E4%BB%BB%E7%9A%84%E5%AF%B5%E7%89%A9%E4%BF%9D%E5%A7%86%E5%B9%B3%E5%8F%B0/id1478414083?uo=4"
+          ],
+          "ai_inferred": false
+        },
+        {
+          "name": "PetBacker: 狗貓在家寄養，寵物保姆",
+          "url": "https://apps.apple.com/tw/app/petbacker-%E7%8B%97%E8%B2%93%E5%9C%A8%E5%AE%B6%E5%AF%84%E9%A4%8A-%E5%AF%B5%E7%89%A9%E4%BF%9D%E5%A7%86/id1168037472?uo=4",
+          "features": [
+            "快速媒合鄰近地區保姆與寵物旅館",
+            "支援保姆背景及證件驗證",
+            "提供多樣化服務（寄宿、日托、散步）"
+          ],
+          "pricing": "平台抽成與報價競標制（推測）",
+          "strengths": [
+            "國際化平台，媒合速度快",
+            "評價系統透明且具備信任點數"
+          ],
+          "weaknesses": [
+            "客服反應時間可能較慢",
+            "介面資訊繁雜"
+          ],
+          "user_complaints": [],
+          "sources": [
+            "https://apps.apple.com/tw/app/petbacker-%E7%8B%97%E8%B2%93%E5%9C%A8%E5%AE%B6%E5%AF%84%E9%A4%8A-%E5%AF%B5%E7%89%A9%E4%BF%9D%E5%A7%86/id1168037472?uo=4"
+          ],
+          "ai_inferred": false
+        },
+        {
+          "name": "Facebook 寵物寄養與在地社群",
+          "url": null,
+          "features": [
+            "透過社團貼文直接私訊洽談",
+            "無平台中介，價格彈性高",
+            "以同好或鄰居互助為主"
+          ],
+          "pricing": "免費（私下交易）",
+          "strengths": [
+            "完全免費且溝通直接",
+            "容易找到同社區或附近的居民"
+          ],
+          "weaknesses": [
+            "缺乏官方審核與安全保障",
+            "若發生消費糾紛難以申訴"
+          ],
+          "user_complaints": [],
+          "sources": [],
+          "ai_inferred": true
+        }
+      ],
+      "opportunities": [
+        "現有平台抽成高且資訊繁雜 → 我們主打同社區鄰里媒合，降低成本並提供直覺的介面。",
+        "臉書社群尋找寄宿缺乏安全保障與真實評價 → 我們提供鄰居詳細檔案與真實評價系統，提升信任感。",
+        "傳統旅館夜間無人駐守且寵物易焦慮 → 我們主打家庭式同社區寄宿，並提供照顧過程即時回報。"
+      ],
+      "mvp_suggestions": [
+        {
+          "id": "mvp-1",
+          "title": "模擬登入切換身分",
+          "rationale": "為滿足前端快速切換飼主與鄰居視角的需求，透過按鈕快速切換身分以展示不同介面。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-2",
+          "title": "鄰居保姆列表",
+          "rationale": "解決臉書社群尋找保姆資訊凌亂的痛點，提供同社區鄰里保姆的清楚列表供快速瀏覽。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-3",
+          "title": "鄰居詳細檔案與真實評價",
+          "rationale": "針對保姆品質參差不齊的疑慮，展示詳細檔案與真實評價來建立信任感。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-4",
+          "title": "線上預約與價格試算",
+          "rationale": "解決傳統寵物旅館費用高昂且資訊不透明的問題，提供透明的價格試算與預約功能。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-5",
+          "title": "照顧過程即時回報",
+          "rationale": "緩解飼主擔心寵物被關籠或照顧不周的焦慮，隨時掌握寵物狀況。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-6",
+          "title": "線上金流直接付款",
+          "rationale": "提升交易便利性，但基於POC限制先以模擬成功畫面替代。",
+          "priority": "could"
+        },
+        {
+          "id": "mvp-7",
+          "title": "推播通知提醒",
+          "rationale": "改善訊息漏接與緊急聯繫不及時的痛點，即時通知預約與回報狀態。",
+          "priority": "should"
+        }
+      ]
+    },
+    "calls": [
+      {
+        "agent": "pm",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 6.1,
+        "in": 418,
+        "out": 304,
+        "retries": 0,
+        "rl_ms": 4517,
+        "ok": true
+      },
+      {
+        "agent": "pm-sim-user",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 3.8,
+        "in": 416,
+        "out": 68,
+        "retries": 0,
+        "rl_ms": 3231,
+        "ok": true
+      },
+      {
+        "agent": "pm",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 4.9,
+        "in": 613,
+        "out": 89,
+        "retries": 0,
+        "rl_ms": 4044,
+        "ok": true
+      },
+      {
+        "agent": "pm",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 40.6,
+        "in": 815,
+        "out": 1158,
+        "retries": 0,
+        "rl_ms": 36893,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.5,
+        "in": 451,
+        "out": 346,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 0.8,
+        "in": 788,
+        "out": 61,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 0.9,
+        "in": 2509,
+        "out": 168,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.3,
+        "in": 2984,
+        "out": 194,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.4,
+        "in": 5789,
+        "out": 177,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 0.8,
+        "in": 15382,
+        "out": 5,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.4,
+        "in": 16805,
+        "out": 172,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.5,
+        "in": 8311,
+        "out": 199,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.2,
+        "in": 1717,
+        "out": 166,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "default",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.4,
+        "in": 956,
+        "out": 328,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "default",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 39.1,
+        "in": 4984,
+        "out": 819,
+        "retries": 1,
+        "rl_ms": 33263,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "default",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 20.4,
+        "in": 915,
+        "out": 614,
+        "retries": 1,
+        "rl_ms": 15837,
+        "ok": true
+      }
+    ],
+    "w1_pass": {
+      "pm": true,
+      "research": true
+    }
+  },
+  {
+    "id": "textbook",
+    "title": "大學生二手教科書交換平台（主 Demo）",
+    "pm_turn_seconds": [
+      1.2,
+      1.2,
+      22.1
+    ],
+    "questions_per_round": [
+      2,
+      2
+    ],
+    "pm": {
+      "turns": 3,
+      "brief_ok": true,
+      "issues": [],
+      "must_have": [
+        "掃描ISBN條碼自動帶入",
+        "依學校系所分類篩選",
+        "刊登與瀏覽書籍",
+        "站內即時聊天議價"
+      ],
+      "ac_total": 7,
+      "ac_functional": 5,
+      "ac_visual": 2,
+      "seconds": 28.2,
+      "cost_usd": 0.0123
+    },
+    "research": {
+      "competitors": 3,
+      "competitors_sourced": 2,
+      "pain_points": 6,
+      "pain_sourced": 4,
+      "pain_sourced_ratio": 0.67,
+      "evidence": 6,
+      "mvp": 7,
+      "issues": [],
+      "stats": {
+        "complaints_raw": 13,
+        "complaints_verified": 13,
+        "complaints_dropped_unverified": 0,
+        "docs": 36,
+        "apps": 6,
+        "competitors": 3,
+        "pain_points": 6,
+        "issues": []
+      },
+      "seconds": 43.1,
+      "cost_usd": 0.0249
+    },
+    "report": {
+      "project_id": "w1-textbook",
+      "version": 1,
+      "created_by": "research",
+      "created_at": "2026-12-13T09:02:49.901863Z",
+      "keywords": [
+        "二手教科書",
+        "大學二手書",
+        "校園書局",
+        "二手書買賣"
+      ],
+      "pain_points": [
+        {
+          "summary": "臉書與實體書店的書籍資訊雜亂，很難精準找到指定用書",
+          "frequency": 2,
+          "evidence": [
+            {
+              "url": "https://www.ptt.cc/bbs/NTU/M.1541831569.A.192.html",
+              "quote": "喜韓兒看不懂社團標題比出清台大上放限動廣告的人還____",
+              "source_type": "爬蟲"
+            },
+            {
+              "url": "https://www.ptt.cc/bbs/NTU/M.1435411225.A.1DB.html",
+              "quote": "特色：書籍價格公道（四折～五折），也賣二手教科書，只是書籍推放雜亂，尋找較為困難。",
+              "source_type": "爬蟲"
+            }
+          ]
+        },
+        {
+          "summary": "大學教科書價格昂貴且二手售價被砍太低，造成經濟負擔",
+          "frequency": 2,
+          "evidence": [
+            {
+              "url": "https://www.ptt.cc/bbs/NTU/M.1547729116.A.5C6.html",
+              "quote": "售價往往要殺50%才賣得出去.",
+              "source_type": "爬蟲"
+            },
+            {
+              "url": "https://www.hk01.com/%E8%B2%A1%E7%B6%93%E5%BF%AB%E8%A8%8A/25884/%E6%95%99%E7%A7%91%E6%9B%B8%E5%A4%AA%E8%B2%B4-%E5%90%8D%E6%A0%A1%E5%95%86%E5%AD%B8%E9%99%A2%E5%B8%AB%E7%94%9F%E8%88%87%E6%9B%B8%E5%95%86%E9%AC%A5%E6%B3%95-%E5%81%9A%E6%B3%95%E4%BC%BC%E7%8E%8B%E7%B6%AD%E5%9F%BA",
+              "quote": "教科書的價格隨着升班而「增長」，到了大學，一本教科書動輒要千多元，實在是家長與學生的大負擔。",
+              "source_type": "爬蟲"
+            }
+          ]
+        },
+        {
+          "summary": "二手書上架過程冗長耗時，手動拍照打字非常麻煩",
+          "frequency": 1,
+          "evidence": [
+            {
+              "url": "https://www.ptt.cc/bbs/NTU/M.1547729116.A.5C6.html",
+              "quote": "如果拿去賣, 撇開上架的冗長時間不說,",
+              "source_type": "爬蟲"
+            }
+          ]
+        },
+        {
+          "summary": "舊教科書堆積佔空間且賣不掉，丟掉又覺得浪費或麻煩",
+          "frequency": 1,
+          "evidence": [
+            {
+              "url": "https://www.ptt.cc/bbs/NTU/M.1547729116.A.5C6.html",
+              "quote": "少數覺得好的會留這著。其它我連賣都不想賣就丟了",
+              "source_type": "爬蟲"
+            }
+          ]
+        },
+        {
+          "summary": "私訊詢問價格與書況容易被洗版或漏看",
+          "frequency": 0,
+          "evidence": [
+            {
+              "url": null,
+              "quote": "AI 推測：大學生透過社群或私訊買賣時，常因訊息過多導致溝通效率低落",
+              "source_type": "AI推測"
+            }
+          ]
+        },
+        {
+          "summary": "擔心平台交易安全，害怕遇到詐騙或買到與描述不符的書況",
+          "frequency": 0,
+          "evidence": [
+            {
+              "url": null,
+              "quote": "AI 推測：校園二手交易常見私下匯款或面交風險，缺乏第三方保障容易引發不信任",
+              "source_type": "AI推測"
+            }
+          ]
+        }
+      ],
+      "competitors": [
+        {
+          "name": "旋轉拍賣 Carousell",
+          "url": "https://apps.apple.com/tw/app/%E6%97%8B%E8%BD%89%E6%8B%8D%E8%B3%A3-carousell/id548607187?uo=4",
+          "features": [
+            "30秒快速拍照上架",
+            "AI自動填寫標題與價格",
+            "支援站內私訊與議價"
+          ],
+          "pricing": "免費（部分進階功能或曝光收費）",
+          "strengths": [
+            "使用者基數龐大，曝光率高",
+            "介面直覺，買賣流程簡單",
+            "支援面交省去運費"
+          ],
+          "weaknesses": [
+            "商品種類雜亂，教科書不易精準搜尋",
+            "平台上有較多商業賣家與廣告"
+          ],
+          "user_complaints": [],
+          "sources": [
+            "https://apps.apple.com/tw/app/%E6%97%8B%E8%BD%89%E6%8B%8D%E8%B3%A3-carousell/id548607187?uo=4"
+          ],
+          "ai_inferred": false
+        },
+        {
+          "name": "胡思二手書店",
+          "url": "https://apps.apple.com/tw/app/%E8%83%A1%E6%80%9D%E4%BA%8C%E6%89%8B%E6%9B%B8%E5%BA%97/id1519744952?uo=4",
+          "features": [
+            "專業二手書線上商城",
+            "提供多元付款與超商取貨",
+            "分類完善的文學與學術書庫"
+          ],
+          "pricing": "依商品定價販售（推測）",
+          "strengths": [
+            "有實體書店背景，品質有信賴感",
+            "購書流程安全且有信用卡加密"
+          ],
+          "weaknesses": [
+            "主要是企業收購再轉售，非學生互通有無的好選擇",
+            "回收價格通常較低"
+          ],
+          "user_complaints": [],
+          "sources": [
+            "https://apps.apple.com/tw/app/%E8%83%A1%E6%80%9D%E4%BA%8C%E6%89%8B%E6%9B%B8%E5%BA%97/id1519744952?uo=4"
+          ],
+          "ai_inferred": false
+        },
+        {
+          "name": "露天市集",
+          "url": null,
+          "features": [
+            "支援二手、現貨與預購商品",
+            "成熟的拍賣與問答機制",
+            "完善的金流與物流整合"
+          ],
+          "pricing": "交易手續費／刊登費（推測）",
+          "strengths": [
+            "老牌拍賣平台，機能健全",
+            "適合找尋絕版或特定舊書"
+          ],
+          "weaknesses": [
+            "介面相對繁複，不夠輕量",
+            "年輕族群使用黏著度逐漸轉移"
+          ],
+          "user_complaints": [],
+          "sources": [],
+          "ai_inferred": true
+        }
+      ],
+      "opportunities": [
+        "競品商品雜亂不易找教科書 → 專注校園系所分類，精準對應學生需求。",
+        "上架手動拍照打字繁瑣 → 提供掃描 ISBN 條碼自動帶入，大幅縮減刊登時間。",
+        "私訊容易被漏看與洗版 → 內建模擬即時聊天議價，集中溝通不漏訊。"
+      ],
+      "mvp_suggestions": [
+        {
+          "id": "mvp-1",
+          "title": "掃描ISBN條碼自動帶入",
+          "rationale": "解決上架繁瑣的痛點，透過前端相機模擬點擊快速帶入書本資料。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-2",
+          "title": "依學校系所分類篩選",
+          "rationale": "針對競品資訊雜亂的弱點，讓學生能精準找到指定用書。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-3",
+          "title": "刊登與瀏覽書籍",
+          "rationale": "滿足買賣雙方的核心需求，改善舊書堆積佔空間與尋書不易的問題。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-4",
+          "title": "站內即時聊天議價",
+          "rationale": "避免私訊被洗版漏看的痛點，提供前端模擬對話記錄提升議價效率。",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-5",
+          "title": "一鍵切換模擬身分",
+          "rationale": "因應 POC 階段無真實帳號系統的假設，快速展示買賣雙方互動。",
+          "priority": "should"
+        },
+        {
+          "id": "mvp-6",
+          "title": "面交地點推薦功能",
+          "rationale": "回應使用者對交易安全的隱憂，提供校園熱門面交點減少顧慮。",
+          "priority": "could"
+        },
+        {
+          "id": "mvp-7",
+          "title": "使用者真實評價系統",
+          "rationale": "建立買賣雙方信賴感，降低買到與描述不符書況的風險。",
+          "priority": "could"
+        }
+      ]
+    },
+    "calls": [
+      {
+        "agent": "pm",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.2,
+        "in": 412,
+        "out": 243,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "pm-sim-user",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 3.3,
+        "in": 367,
+        "out": 41,
+        "retries": 1,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "pm",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.2,
+        "in": 564,
+        "out": 222,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "pm-sim-user",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 0.4,
+        "in": 335,
+        "out": 33,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "pm",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 0.8,
+        "in": 676,
+        "out": 94,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "pm",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 2.8,
+        "in": 878,
+        "out": 830,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "pm",
+        "tier": "strong",
+        "model": "gemini/gemini-3.8-flash",
+        "s": 18.6,
+        "in": 1540,
+        "out": 1738,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.4,
+        "in": 421,
+        "out": 338,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.0,
+        "in": 7421,
+        "out": 5,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.0,
+        "in": 2748,
+        "out": 160,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.3,
+        "in": 4564,
+        "out": 207,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 11.7,
+        "in": 15012,
+        "out": 5,
+        "retries": 0,
+        "rl_ms": 10768,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 13.3,
+        "in": 4623,
+        "out": 61,
+        "retries": 0,
+        "rl_ms": 12508,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 14.7,
+        "in": 9116,
+        "out": 37,
+        "retries": 0,
+        "rl_ms": 13969,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 18.8,
+        "in": 10647,
+        "out": 123,
+        "retries": 0,
+        "rl_ms": 17565,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "cheap",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 6.3,
+        "in": 1155,
+        "out": 5,
+        "retries": 0,
+        "rl_ms": 5583,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "default",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 1.8,
+        "in": 643,
+        "out": 316,
+        "retries": 0,
+        "rl_ms": 520,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "default",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 4.2,
+        "in": 3799,
+        "out": 819,
+        "retries": 0,
+        "rl_ms": 911,
+        "ok": true
+      },
+      {
+        "agent": "research",
+        "tier": "default",
+        "model": "gemini/gemini-3.5-flash-lite",
+        "s": 2.0,
+        "in": 841,
+        "out": 578,
+        "retries": 0,
+        "rl_ms": 0,
+        "ok": true
+      }
+    ],
+    "w1_pass": {
+      "pm": true,
+      "research": true
+    }
+  }
+]

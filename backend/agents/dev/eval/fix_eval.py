@@ -27,11 +27,29 @@ sys.path.insert(0, str(ROOT / "poc-runtime"))
 from backend.agents.dev import agent, llm                      # noqa: E402
 from backend.agents.research.fixtures import broken_poc as bp  # noqa: E402  (AI engineer's fixture)
 from pocrt import PreviewServer, VersionStore                  # noqa: E402
-from pocrt.screenshot import run_steps                         # noqa: E402
+from pocrt.screenshot import run_steps as _run_steps           # noqa: E402
 
-SPEC = json.loads(bp.SPEC.read_text(encoding="utf-8"))
+STEP_TIMEOUT_MS = None        # mock/offline runs shorten how long a failing selector waits; live keeps the tool default
+
+
+def run_steps(*a, **k):
+    return _run_steps(*a, step_timeout_ms=STEP_TIMEOUT_MS, **k)
+
+SOURCE_SPEC = json.loads(bp.SPEC.read_text(encoding="utf-8"))   # what the broken POC's source was originally built from
+SPEC = bp.design_spec()                                          # + AC-7's requirement (in memory only; codegen cannot produce it)
+BOOKS = SPEC["data_model"]["books"]["rows"]
 RIGHT_PRIMARY = SPEC["chosen_style"]["tokens"]["primary"]
 ROUTES = ["#/", "#/browse", "#/book/1", "#/post", "#/my-exchanges"]
+
+def n_for(query: str) -> int:
+    """Expected "共 N 筆" for a search query — same matching as the template (any field contains the text)."""
+    q = query.strip().lower()
+    return len([r for r in BOOKS if not q or any(q in str(v).lower() for v in r.values())])
+
+
+QUERIES = ["", "微積分", "學"]
+COUNTS = [n_for(q) for q in QUERIES]
+assert len(set(COUNTS)) == len(COUNTS), f"count check must use distinct N so a hard-coded number cannot pass: {COUNTS}"
 
 # What #1 would report for the planted defects (style follows research/acceptance.py notes). AC-2/3/6 passed, so they
 # are not part of feedback_for.issues.
@@ -42,6 +60,8 @@ ISSUES = [
      "note": "每一頁頂部導覽列只有「首頁」「找書」「我的交換」3 個連結，缺少「刊登書籍」"},
     {"criterion_id": "AC-5", "status": "fail", "owner": "dev", "evidence_screenshot": None,
      "note": f"主色與選定風格不一致：--c-primary={bp.WRONG_PRIMARY}，tokens.primary={RIGHT_PRIMARY}"},
+    {"criterion_id": "AC-7", "status": "fail", "owner": "dev", "evidence_screenshot": None,
+     "note": "/browse｜F1 瀏覽書籍／F2 搜尋篩選｜頁面「找書」應實作「搜尋結果列表上方顯示『共 N 筆』」｜找書頁列表上方沒有顯示筆數，輸入「微積分」後也沒有「共 1 筆」"},
 ]
 
 
@@ -49,7 +69,7 @@ def ensure_source() -> None:
     """broken_poc copies demo-textbook/v2; build it when this machine does not have it yet."""
     store = VersionStore()
     while "v2" not in store.list_versions("demo-textbook"):
-        agent.build_poc(SPEC, project_id="demo-textbook", store=store, serve=False)
+        agent.build_poc(SOURCE_SPEC, project_id="demo-textbook", store=store, serve=False)
 
 
 # ---------------------------------------------------------------- checks (run on broken v1 AND on the fixed version)
@@ -80,6 +100,18 @@ def run_checks(base_url: str, workdir: Path, shots: Path) -> dict:
         {"action": "assert_text", "value": title, "note": "listed"},
     ], shots / "post")
     out["D1b 刊登書籍流程可走完（含成功提示、出現在列表）"] = _ok(res, {"form", "toast", "listed"})
+    errs += res["console_errors"]
+
+    steps = [{"action": "goto", "value": "#/browse"},
+             {"action": "assert_visible", "selector": f"text=共 {COUNTS[0]} 筆", "note": "c0"},
+             {"action": "assert_visible", "selector": "[data-testid=card]", "note": "card"}]
+    for q, n in zip(QUERIES[1:], COUNTS[1:]):
+        steps += [{"action": "fill", "selector": "role=textbox[name=搜尋]", "value": q},
+                  {"action": "assert_visible", "selector": f"text=共 {n} 筆", "note": f"c:{q}"}]
+    res = run_steps(base_url, steps, shots / "count")
+    by = {s_["note"]: s_ for s_ in res["steps"] if s_["note"]}
+    above = bool(by["c0"].get("boxes") and by["card"].get("boxes")) and by["c0"]["boxes"][0]["y"] < by["card"]["boxes"][0]["y"]
+    out["D3 找書頁卡片上方顯示「共 N 筆」且 N 隨搜尋變動（AC-7）"] = _ok(res, {"c0", "card"} | {f"c:{q}" for q in QUERIES[1:]}) and above
     errs += res["console_errors"]
 
     css = "".join(p.read_text(encoding="utf-8", errors="ignore") for p in (workdir / "dist" / "assets").glob("*.css"))
@@ -118,7 +150,7 @@ def run_checks(base_url: str, workdir: Path, shots: Path) -> dict:
     return out
 
 
-DEFECTS = [k for k in ("D1a", "D1b", "D2")]
+MAX_TOKENS = 16384        # dev/llm.complete default; completion_tokens at the cap means the reply was probably cut off
 
 
 def split(checks: dict):
@@ -140,14 +172,14 @@ def src_diff(a: Path, b: Path) -> dict:
 
 
 # ---------------------------------------------------------------- one arm
-def run_arm(name: str, store: VersionStore, srv: PreviewServer, tmp: Path, no_llm: bool) -> dict:
+def _round(name: str, store: VersionStore, srv: PreviewServer, tmp: Path, no_llm: bool, issues: list, base_ver: str) -> dict:
     state = {"project_id": "fix-eval", "task": "fix"}
     old = os.environ.get("DEV_AGENT_NO_LLM")
     if no_llm:
         os.environ["DEV_AGENT_NO_LLM"] = "1"
     t0 = time.perf_counter()
     try:
-        b = agent.build_poc(SPEC, project_id=bp.PID, store=store, base_version=bp.VER, acceptance_feedback=ISSUES, serve=False, state=state)
+        b = agent.build_poc(SPEC, project_id=bp.PID, store=store, base_version=base_ver, acceptance_feedback=issues, serve=False, state=state)
     finally:
         os.environ.pop("DEV_AGENT_NO_LLM", None)
         if old is not None:
@@ -158,12 +190,75 @@ def run_arm(name: str, store: VersionStore, srv: PreviewServer, tmp: Path, no_ll
            "llm_calls": len(usage), "tokens": sum(u["prompt_tokens"] + u["completion_tokens"] for u in usage),
            "cost_usd": round(sum(u["cost_usd"] for u in usage), 4), "notes": [n for n in b["known_limitations"][2:]],
            "build_attempts": b["build_log"].count("--- build attempt"),
-           "patch_files": json.loads((store.get(bp.PID, b["version"]).path / "poc_meta.json").read_text(encoding="utf-8")).get("fix_patch_files", [])}
+           "patch_files": [], "llm_reply": "",
+           "calls": [{"model": u["model"], "latency_s": round(u["latency_ms"] / 1000, 1), "prompt_tokens": u["prompt_tokens"],
+                      "completion_tokens": u["completion_tokens"], "cost_usd": round(u["cost_usd"], 5), "ok": u["ok"], "error": u["error"][:200],
+                      "maybe_truncated": u["completion_tokens"] >= MAX_TOKENS - 8} for u in usage]}
+    meta = json.loads((store.get(bp.PID, b["version"]).path / "poc_meta.json").read_text(encoding="utf-8"))
+    res["patch_files"], res["llm_reply"] = meta.get("fix_patch_files", []), meta.get("fix_llm_reply", "")
+    res["attempts"], res["escalated"] = meta.get("fix_attempts", []), bool(meta.get("fix_escalated"))
     if b["status"] == "success":
-        base = store.get(bp.PID, bp.VER); new = store.get(bp.PID, b["version"])
+        base = store.get(bp.PID, bp.VER); new = store.get(bp.PID, b["version"])   # diff is always vs the original broken v1
         res["diff"] = src_diff(base.path, new.path)
         res["checks"] = run_checks(f"http://127.0.0.1:{srv.port}/preview/{bp.PID}/{b['version']}/", new.path, tmp / "shots" / name)
     return res
+
+
+CHECK_TO_CRITERIA = {"D1a": ("AC-1", "AC-4"), "D1b": ("AC-1", "AC-4"), "D2": ("AC-5",), "D3": ("AC-7",)}
+
+
+def next_round_issues(checks: dict) -> list:
+    """Simulate #1's re-verification: every defect check still failing becomes an owner=dev note for round 2."""
+    failed = [k for k, v in checks.items() if k[0] == "D" and not v]
+    ids = {c for k in failed for c in CHECK_TO_CRITERIA.get(k.split(" ")[0], ())}
+    names = "；".join(failed)
+    return [dict(i, note=i["note"] + f"｜第 1 輪修正後重新驗收仍未通過：{names}") for i in ISSUES if i["criterion_id"] in ids]
+
+
+def run_arm(name: str, store: VersionStore, srv: PreviewServer, tmp: Path, no_llm: bool, max_rounds: int = 1) -> dict:
+    """llm arm: up to max_rounds fix rounds (round 2 gets the still-failing checks as acceptance notes, like the real loop)."""
+    r1 = _round(name, store, srv, tmp, no_llm, ISSUES, bp.VER)
+    r1["round1_fixed"] = sum(1 for k, v in r1.get("checks", {}).items() if k[0] == "D" and v)
+    if max_rounds < 2 or r1["status"] != "success" or all(v for k, v in r1["checks"].items() if k[0] == "D"):
+        r1["rounds"] = 1
+        return r1
+    r2 = _round(name, store, srv, tmp, no_llm, next_round_issues(r1["checks"]), r1["version"])
+    for k in ("llm_calls", "tokens", "seconds"):
+        r2[k] += r1[k]
+    r2["cost_usd"] = round(r2["cost_usd"] + r1["cost_usd"], 4)
+    r2["calls"] = r1["calls"] + r2["calls"]
+    r2["attempts"] = [dict(a, round=1) for a in r1["attempts"]] + [dict(a, round=2) for a in r2["attempts"]]
+    r2["escalated"] = r1["escalated"] or r2["escalated"]
+    r2.update(rounds=2, round1_fixed=r1["round1_fixed"], round1_checks=r1["checks"], round1_version=r1["version"])
+    return r2
+
+
+GOLDEN_COUNT = '''    <>
+      <p data-testid="result-count" className="text-sm text-muted">共 {rows.length} 筆</p>
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-collection={collection}>'''
+
+
+def run_golden(store: VersionStore, srv: PreviewServer, tmp: Path) -> dict:
+    """Hand-written reference fix (restore App.jsx + theme.css from the unplanted source, add the count line).
+    Proves every check CAN pass, so a model failing them is really failing, not hitting an unsatisfiable check."""
+    base = store.get(bp.PID, bp.VER)
+    info = store.create(bp.PID, copy_from=bp.VER)
+    for rel in ("src/generated/App.jsx", "src/generated/theme.css"):
+        shutil.copyfile(bp.SRC / rel, info.path / rel)
+    ui = info.path / "src/lib/ui.jsx"
+    t = ui.read_text(encoding="utf-8")
+    head = '  return (\n    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-collection={collection}>'
+    assert head in t, "template CardGrid changed shape; update the golden patch"
+    t = t.replace(head, "  return (\n" + GOLDEN_COUNT, 1)
+    tail = "      })}\n    </div>\n  )\n}\n\nexport function ListView"
+    assert tail in t, "template CardGrid changed shape; update the golden patch"
+    ui.write_text(t.replace(tail, "      })}\n    </div>\n    </>\n  )\n}\n\nexport function ListView", 1), encoding="utf-8")
+    from pocrt import build_workspace
+    res = build_workspace(info)
+    out = {"arm": "golden", "status": "success" if res.ok else "failed", "version": info.version, "diff": src_diff(base.path, info.path)}
+    if res.ok:
+        out["checks"] = run_checks(f"http://127.0.0.1:{srv.port}/preview/{bp.PID}/{info.version}/", info.path, tmp / "shots" / "golden")
+    return out
 
 
 def main(argv=None) -> int:
@@ -173,6 +268,8 @@ def main(argv=None) -> int:
     ensure_source()
     src_dir = bp.build()                                         # AI engineer's broken v1 (their cache, read only here)
     mode = "mock" if llm._mock() else ("live" if llm.real_available() else "no-llm")
+    global STEP_TIMEOUT_MS
+    STEP_TIMEOUT_MS = 1500 if mode == "mock" else None
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
         shutil.copytree(src_dir.parent, tmp / "versions" / bp.PID, ignore=shutil.ignore_patterns("node_modules"))
@@ -184,23 +281,31 @@ def main(argv=None) -> int:
         srv = PreviewServer(tmp / "versions", port=0).start()
         try:
             base_checks = run_checks(f"http://127.0.0.1:{srv.port}/preview/{bp.PID}/{bp.VER}/", store.get(bp.PID, bp.VER).path, tmp / "shots" / "base")
-            arms = [run_arm("llm", store, srv, tmp, no_llm=False), run_arm("regenerate", store, srv, tmp, no_llm=True)]
+            arms = [run_arm("llm", store, srv, tmp, no_llm=False, max_rounds=2), run_arm("regenerate", store, srv, tmp, no_llm=True)]
+            golden = run_golden(store, srv, tmp)
         finally:
             srv.stop()
 
     bd, br = split(base_checks)
     control_ok = (not any(bd.values())) and all(br.values())
-    out = {"mode": mode, "control_ok": control_ok, "baseline_checks": base_checks, "arms": arms}
+    regen = next(a for a in arms if a["arm"] == "regenerate")
+    d3 = next(k for k in base_checks if k.startswith("D3"))
+    discriminating = bool(regen.get("checks")) and not regen["checks"][d3]      # codegen cannot make the count -> baseline must fail D3
+    golden_ok = bool(golden.get("checks")) and all(golden["checks"].values())
+    out = {"mode": mode, "control_ok": control_ok, "discriminating": discriminating, "golden_ok": golden_ok, "golden": golden, "baseline_checks": base_checks, "arms": arms}
     stamp = datetime.now().strftime("%Y%m%d-%H%M")
     od = Path(args.out_dir); od.mkdir(parents=True, exist_ok=True)
     (od / f"{stamp}-{mode}.json").write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
 
     def mark(v): return "✅" if v else "❌"
-    keys = list(base_checks)
+    keys = sorted(base_checks)
     md = [f"# task=fix 評估（{mode}，{stamp}）", ""]
     if mode != "live":
         md += [f"> ⚠️ 模式 **{mode}**：{'LLM_MOCK 只回罐頭 patch（只寫 FIXLOG.md），這份結果只能證明流程與檢查可用，**不代表改碼品質**' if mode == 'mock' else '沒有 LLM 可用，llm 欄＝重新產碼'}。", ""]
-    md += [f"- 缺陷：{len(bd)} 個（D1a/D1b＝刊登書籍路由與導覽、D2＝主色）；原本正常、不可改壞：{len(br)} 項（R1–R4）",
+    md += [f"- 缺陷：{len(bd)} 個（D1a/D1b＝刊登書籍路由與導覽、D2＝主色、D3＝詞彙表做不到的「共 N 筆」）；原本正常、不可改壞：{len(br)} 項（R1–R4）",
+           f"- **鑑別力**：重新產碼基準在 D3 {'失敗（符合預期，D3 只能靠 LLM 改碼修好）' if discriminating else '竟然通過 → D3 沒有鑑別力，需檢查 fixture'}",
+           f"- **可通過性**：手寫參考解（golden）{'4/4 修好且 0 回歸 → 每個檢查都能通過' if golden_ok else '沒有全部通過 → 有檢查本身無法通過或參考解有誤，下面結果不可信'}：" + "、".join(f"{k.split(' ')[0]}{mark(v)}" for k, v in golden.get("checks", {}).items()),
+           "- 合格標準：llm 組 2 輪內缺陷修好 4/4 且改壞 0/4",
            f"- **檢查有效性（正向對照）**：在有缺陷的 v1 上，D 類應全失敗、R 類應全通過 → **{'通過' if control_ok else '未通過！檢查本身有問題，下面結果不可信'}**",
            "", "| 檢查 | 有缺陷的 v1 | " + " | ".join(f"{a['arm']}（{a['version']}）" for a in arms) + " |", "|---|:-:|" + ":-:|" * len(arms)]
     for k in keys:
@@ -218,13 +323,28 @@ def main(argv=None) -> int:
     for label, f in rows:
         md.append(f"| {label} | " + " | ".join(f(a) for a in arms) + " |")
     for a in arms:
+        if a.get("calls"):
+            md += ["", f"**{a['arm']} 每次 LLM 呼叫**（上限 max_tokens={MAX_TOKENS}；completion 貼近上限＝可能被截斷）", "",
+                   "| # | 模型 | 耗時(秒) | prompt tokens | completion tokens | 等值花費 USD | 截斷？ | 成功 |", "|---|---|---|---|---|---|---|---|"]
+            md += [f"| {i} | {c['model']} | {c['latency_s']} | {c['prompt_tokens']} | {c['completion_tokens']} | {c['cost_usd']} | {'⚠️ 可能' if c['maybe_truncated'] else '否'} | {'✅' if c['ok'] else '❌ ' + c['error']} |" for i, c in enumerate(a["calls"], 1)]
+    for a in arms:
+        if a["arm"] == "llm":
+            fixed = sum(1 for k, v in a.get("checks", {}).items() if k[0] == "D" and v)
+            ntot = sum(1 for k in a.get("checks", {}) if k[0] == "D")
+            md += ["", "**lite／strong 分開看（llm 組）**", "",
+                   f"- 嘗試紀錄：{json.dumps(a.get('attempts', []), ensure_ascii=False)}",
+                   f"- 是否升級 strong：{'是' if a.get('escalated') else '否'}",
+                   f"- 第 1 輪修好：{a.get('round1_fixed', fixed)}/{ntot}；2 輪內修好：{fixed}/{ntot}（共 {a.get('rounds', 1)} 輪；第 2 輪只在第 1 輪後仍有缺陷時進行，並把失敗的檢查當成 #1 重驗的 note）",
+                   (f"- 升級後缺陷修好：{fixed}/{ntot}（lite 本身沒有產出可用的 patch）" if a.get("escalated")
+                    else f"- lite 單獨修好缺陷：{fixed}/{ntot}")]
+    for a in arms:
         d = a.get("diff") or {}
         md += ["", f"**{a['arm']}**（{a['version']}）改動：changed {d.get('changed', [])}；added {d.get('added', [])}；removed {d.get('removed', [])}",
                f"備註：{a['notes'] or '無'}"]
     (od / f"{stamp}-{mode}.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     print("\n".join(md))
     print(f"\nWrote {od / (stamp + '-' + mode + '.md')}")
-    return 0 if control_ok else 1
+    return 0 if (control_ok and golden_ok) else 1
 
 
 if __name__ == "__main__":

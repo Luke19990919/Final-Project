@@ -364,4 +364,28 @@ Final Project/
 | 2026-12-13 | 第 4 隻 Agent 確認為 #3 開發 Agent（A1 成立） | 使用者 |
 | 2026-12-13 | 資料庫維持 SQLite 到 Demo，不搬 Supabase；Dev A 以真實注入驗證 rate_limit／quota 畫面 | PM |
 | 2026-12-13 | Dev B：dev/llm.py 改走共用 llm.complete、fix_eval 就緒（含正向對照）。broken_poc 加第 3 個「詞彙表做不到」的缺陷以鑑別 LLM 改碼能力；合格＝3/3＋新缺陷修好＋0 回歸 | PM |
+| 2026-12-13 | Gemini smoke 通過（3 次呼叫、無 429）：default＝gemini-flash-latest（實為 3.8-flash，thinking，約 23s）、cheap＝flash-lite-latest（3.5-flash-lite，約 1s）、vision 正確。⚠️ 延遲風險：#0 現場問答可能 >30s，eval_w1 textbook 一併量測並提對策 | PM |
+| 2026-12-13 | 備用影片工具 `scripts/record_demo_video.py`：--strict 12/12 通過（佔位預錄），暫存改用系統 tempfile；recordings/ 不進 git | PM |
+| 2026-12-13 | 第一個 commit `3004b22`（使用者）；誤含 11.8 MB 暫存影片，未推送，建議 amend 移除 | PM |
+| 2026-12-13 | eval_w1 textbook（真模型）W1 通過：#0 2 輪、brief 合格、AC 9（6F/3V）；#1 競品 4（3 有出處）、痛點 60% 有證據；等值花費 $0.05。延遲：flash 單次 35～90s，lite 1～3s | PM |
+| 2026-12-13 | #0 改用 lite（PM_TIER=cheap 預設），brief 品質不合格才升級 flash；#1 維持 flash，競品與 MVP 並行、限速器依模型分開計數；調 prompt 提高引述保留率；比較 default 候選延遲（≤3 次呼叫） | PM |
+| 2026-12-13 | **配額（使用者查證）**：Gemini 3.5 Flash Lite RPM 15／TPM 250k／RPD 500；Gemini 3.8 Flash RPM 5／TPM 250k／**RPD 20**。暫停所有 Flash 呼叫 | 使用者 |
+| 2026-12-13 | 因應：固定模型 ID（gemini-3.5-flash-lite、gemini-3.8-flash，不用 -latest 別名）；所有 Agent 預設 lite，新增 strong tier（Flash）只在驗證失敗時升級；跨程序共用配額帳本（RPM lite 12／Flash 4、RPD 500／20、Flash 保留量供 Demo、重試也計入）；Flash 不足時保留 lite 結果並警示 | PM |
+| 2026-12-13 | 今日 Flash 已用 9／20（一般可用 6、保留 5），lite 19／500；重置＝台灣 16:00（太平洋午夜）。所有真呼叫須經配額帳本（含 smoke） | PM |
+| 2026-12-13 | 全體升級規則：lite 帶錯誤重寫 1 次仍不過才於第 2 次重試升級 strong；截斷重試維持 lite；升級呼叫 tag 含 "escalat"；#3 fix 只在修正全失敗且 Flash 有一般額度時最後升級一次 | PM |
+| 2026-12-13 | 配額帳本上線（common/quota.py、backend/data/llm_quota.db；cheap／default／vision＝gemini-3.5-flash-lite、strong＝gemini-3.8-flash；保留額度需 LLM_USE_RESERVE=1，只給 Demo 錄影／現場）。PM 驗證 --status 與 pytest 61 passed 後帳本不變。開跑：AI 工程師 ③ 三題＋④ broken_poc、Dev B fix_eval、UIUX #2 三題（皆 lite） | PM |
+| 2026-12-13 | 真模型評估（lite）：#0／#1 三題 W1 全過（#1 43～81s、痛點證據 67～88%）；#2 三題 90／96／92，無升級無截斷；#3 fix 單輪 3/4、0 回歸（D3「共 N 筆」因 hook 放在 Provider 外而失敗） | PM |
+| 2026-12-13 | #3 fix：prompt 加模板事實（usePage／useFiltered 只在 <Page> 子樹）；不做 #3 自我驗證（與 #1 重驗重複），fix_eval 改模擬 2 輪；合格＝2 輪內 4/4＋0 回歸；再跑 1 次（lite） | PM |
+| 2026-12-13 | #2 重跑 textbook（補「我的交易」類頁面）＋petsitting（日期欄位）驗證新規則；新 textbook spec 供主 Demo 預錄 | PM |
+| 2026-12-13 | broken_poc（lite 判讀）：第 1 次缺陷 4/4、owner 4/4、誤判 2（套用他條 AC 規格；選擇器失敗誤判 fail）→ 修 JUDGE prompt＋failed_targets 程式檢查；第 2 次 7/7（但未實際觸發新規則）。再跑 3 次量穩定度＋離線重放選擇器錯誤情境 | PM |
+| 2026-12-13 | BRIEF prompt 補強（每個 must_have ≥1 條功能 AC、附具體測試字串、視覺 AC ≥2），只跑 #0 三題驗證，目標 AC ≥8 且不升級。錄影／預錄時其他 session 不得同時跑評估（避免 lite 排隊） | PM |
+| 2026-12-13 | #2 重跑（17:05）：textbook 90→91.3（補預約清單頁，但 AC-3 退步：不能選時間地點）、petsitting 96→95（有日期欄位但無篩選）。17:07 第 2 輪遇 Gemini 503。textbook 17:05 版不得用於預錄；17:00 版為備用；約 17:45 再試一輪，仍 503 則明早離峰再跑；不手動修改模型輸出 | PM |
+| 2026-12-13 | 503（服務過載）視同 429 退避重試，用盡給 error_kind=unavailable；Runbook 加「超過 2 分鐘未恢復切預錄」；codegen 支援選項「(+N元)」加價（V1 選 a） | PM |
+| 2026-12-13 | #3 fix_eval 第 2 次（加模板事實後）：第 1 輪即 4/4、回歸 0、lite 1 次 13s、未升級，勝過重新產碼基準（3/4）。樣本 1 次 → 記為「可通過」非「穩定通過」；V1 完成後再跑 2 次，合格＝4 次中 ≥3 次 2 輪內 4/4 且全部 0 回歸 | PM |
+| 2026-12-13 | ✅ #3 fix 穩定通過：新 prompt 3/3 次第 1 輪 4/4、0 回歸、未升級（限同一 fixture，不外推）。V1「(+N元)」加價完成。連線錯誤仍計入 fix 嘗試次數（不改邏輯），attempts 標 connection_error 以利診斷 | PM |
+| 2026-12-13 | ✅ #0 BRIEF 補強：3 題 AC 8～10 條、0 升級；✅ broken_poc 穩定度：修正後 2/2 次 7/7（新增 uncovered_strings 防漏抓），重放驗證 failed_targets 兩方向正確；✅ 503／網路錯誤退避重試＋error_kind=unavailable（前後端＋Runbook 已接）。今日 lite 已用一半，其餘真模型評估暫停，只留 UIUX 重跑 2 題 | PM |
+| 2026-12-13 | 追加：BRIEF 禁寫色碼；確認 .env 的 LLM_RPM=8 是否仍生效；預設 pytest 變 365s 待修回 ~60s | PM |
+| 2026-12-13 | #2 17:56 重跑：textbook 連續 503（退避 5 次仍失敗）→ 12/14 早上離峰重跑；petsitting 95（H1、H8 修好，AC-1 日期篩選仍缺）→ 改程式檢查「選擇／篩選 X」須有對應 filter（0 誤判）。主 Demo 暫用 textbook 17:00 版備用 | PM |
+| 2026-12-13 | BRIEF 禁色碼／字型（prompt＋validate 規則＋測試）完成。LLM_RPM=8 只作用於未列表模型，保留。pytest 365s 是在根目錄執行未套用 not slow（非 sleep），backend 內 64 passed／63s；架構師加根目錄 pytest 設定，Dev B 縮短 fix_eval_mock 測試逾時（低優先） | PM |
+| 2026-12-13 | ✅ 根目錄 pytest.ini（not slow、testpaths 三處）；修正 backend/pyproject testpaths 原本漏收 agents 測試（只收 28）。根目錄與 backend 皆收 64／69（5 slow 排除），PM 實測一致 | PM |
 | 2026-12-13 | ⚠️ `backend/demo_bundles/` 3 個檔是 LLM_MOCK 佔位（寵物、咖啡內容實為教科書），金鑰到位後須用真 LLM 重錄（預算 3 USD） | PM |

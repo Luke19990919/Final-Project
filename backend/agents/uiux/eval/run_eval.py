@@ -44,10 +44,13 @@ def _is_mock() -> bool:
 def _links(c: dict) -> list[str]:
     out = [c.get("to"), (c.get("cta") or {}).get("to"), (c.get("secondary_cta") or {}).get("to"), c.get("success_to")]
     out += [a.get("to") for a in c.get("actions") or []]
+    out += [ra.get("to") for ra in c.get("row_actions") or [] if ra.get("kind") == "navigate"]
+    out.append((c.get("checkout") or {}).get("success_to"))  # cart 送出後導向
     return [x for x in out if x]
 
 
 def _match(route: str, to: str) -> bool:
+    to = to.split("?")[0]  # /book?ref=:id → /book
     return route == to or bool(re.fullmatch(re.sub(r":\w+", r"[^/]+", route), to))
 
 
@@ -130,6 +133,13 @@ def run_case(path: Path) -> dict:
     state.update(task="finalize", chosen_style=rec)
     final = agent.run(state)["design_spec"]
     r = score(final, case["state"], len(usage))
+    models = [str(u.get("model") or "") for u in usage]
+    lat = sorted((u.get("latency_ms") or 0) / 1000 for u in usage)
+    upgraded = [m for m in models if "lite" not in m.lower()] if any("lite" in m.lower() for m in models) else []
+    upgraded += [m for u, m in zip(usage, models) if "escalat" in str(u.get("tag") or "") and m not in upgraded]
+    r.update(models=sorted(set(models)), upgraded=("是（" + ", ".join(sorted(set(upgraded))) + "）") if upgraded else "否",
+             lat_p50=round(lat[len(lat) // 2], 1) if lat else 0, lat_max=round(lat[-1], 1) if lat else 0,
+             retries=sum(int(u.get("retries") or 0) for u in usage))
     r.update(id=cid, title=case["title"], seconds=round(secs, 1), calls=len(usage),
              cost=round(sum(u.get("cost_usd", 0) for u in usage), 4), recommended=rec["name"], spec=final)
     return r
@@ -139,16 +149,17 @@ def report(results: list[dict], mode: str) -> str:
     keys = ["A1", "A2", "B1", "B2", "C1", "D1", "E1", "E2"]
     lines = [f"# #2 UIUX 評估報告（{mode}）", "", f"時間：{datetime.now():%Y-%m-%d %H:%M}", "",
              "## 自動評分（滿分 60）", "",
-             "| 題目 | 總分 | " + " | ".join(keys) + " | 頁數 | LLM 次數 | 秒 | 成本 USD | 推薦風格 |",
-             "|" + "---|" * (len(keys) + 7)]
+             "| 題目 | 總分 | " + " | ".join(keys) + " | 頁數 | LLM 次數 | 升級 Flash | 單次延遲 p50／最壞 秒 | 429 重試 | 總秒 | 成本 USD | 推薦風格 |",
+             "|" + "---|" * (len(keys) + 10)]
     for r in results:
         if "skipped" in r or "error" in r:
             lines.append(f"| {r['title']} | {'略過' if 'skipped' in r else '0（失敗）'} | " + " | ".join("—" for _ in keys)
-                         + f" | — | — | — | — | {r.get('skipped') or r.get('error')} |")
+                         + f" | — | — | — | — | — | — | — | {' '.join(str(r.get('skipped') or r.get('error')).split())[:300]} |")
             continue
         s = r["scores"]
         lines.append(f"| {r['title']} | **{r['total']}** | " + " | ".join(str(s[k]) for k in keys)
-                     + f" | {r['pages']} | {r['calls']} | {r['seconds']} | {r['cost']} | {r['recommended']} |")
+                     + f" | {r['pages']} | {r['calls']} | {r['upgraded']} | {r['lat_p50']}／{r['lat_max']} | {r['retries']}"
+                     + f" | {r['seconds']} | {r['cost']} | {r['recommended']} |")
     lines += ["", "## 自動檢查細節", ""]
     for r in results:
         if "scores" not in r:
@@ -158,7 +169,7 @@ def report(results: list[dict], mode: str) -> str:
         lines.append(f"- codegen warnings：{r['warnings'] or '無'}")
         lines.append(f"- 首頁可到達頁數：{r['reachable']}/{r['pages']}；占位字／簡體字：{r['dirty']} 處")
         lines.append("")
-    lines += ["## 人工評分（每項 1～5，總分 ×2，滿分 40）", "",
+    lines += ["## 人工評分（8 項 × 每項 1～5，滿分 40）", "",
               "| 題目 | H1 流程 | H2 文案 | H3 假資料 | H4 風格理由 | H5 AC 可找 | H6 範圍 | H7 資訊架構 | H8 可交 #3 | 人工分 | 總分 |",
               "|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in results:

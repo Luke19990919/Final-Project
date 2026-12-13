@@ -20,17 +20,25 @@ def _mock_response(prompt: str) -> str:
                        "files": [{"path": "src/generated/FIXLOG.md", "content": "# mock fix\n" + prompt[:500]}]}, ensure_ascii=False)
 
 
-# Fallback only: the shared layer owns provider choice (Gemini / Claude / ...). Prefer shared.is_configured() when it exists.
-_FALLBACK_KEYS = ("GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "LITELLM_API_KEY")
-
-
 def _configured() -> bool:
+    """Provider choice (Gemini / Claude / ...) belongs to the shared layer; ask it. It makes no network call."""
     try:
         from backend.agents.common import llm as shared      # imports litellm; missing -> no real model
     except ImportError:
         return False
-    fn = getattr(shared, "is_configured", None)
-    return bool(fn()) if callable(fn) else any(os.environ.get(k) for k in _FALLBACK_KEYS)
+    return bool(shared.is_configured())
+
+
+def strong_allowed() -> bool:
+    """May we spend ONE call of the scarce strong tier? Asks the shared quota ledger (can_use; no model call).
+    Anything missing/failing -> no (never spend by guessing). Mock: the shared layer answers True."""
+    if os.environ.get("DEV_NO_STRONG") == "1":        # e.g. an eval that must spend lite only
+        return False
+    try:
+        from backend.agents.common import llm as shared
+        return bool(shared.can_use("strong"))
+    except Exception:
+        return False
 
 
 def available() -> bool:
@@ -45,8 +53,10 @@ def real_available() -> bool:
 
 
 def complete(prompt: str, system: str = "", *, state=None, tier: str = "default", mock_response: str | None = None,
-             max_tokens: int = 8192, timeout: float = 120, **_ignored) -> str | None:
-    """One completion via the shared layer. `state` (with project_id) makes the usage record land in state["llm_usage"]."""
+             max_tokens: int = 16384, timeout: float = 120, tag: str = "", **_ignored) -> str | None:
+    """One completion via the shared layer. max_tokens is generous because 'thinking' models (e.g. Gemini flash) spend
+    output tokens on reasoning before the patch JSON; a truncated patch is simply not applied (parse_patch rejects it).
+     `state` (with project_id) makes the usage record land in state["llm_usage"]."""
     if not available():
         return None
     msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
@@ -57,4 +67,4 @@ def complete(prompt: str, system: str = "", *, state=None, tier: str = "default"
         if _mock():
             return mock
         raise
-    return shared.complete(msgs, tier=tier, agent="dev", state=state, max_tokens=max_tokens, mock_response=mock, timeout=timeout)
+    return shared.complete(msgs, tier=tier, agent="dev", state=state, max_tokens=max_tokens, mock_response=mock, timeout=timeout, tag=tag)

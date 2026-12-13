@@ -1,0 +1,533 @@
+{
+  "app_name": "巷弄咖啡",
+  "user_flow": "flowchart LR\n  A[\"首頁\"] --> B[\"菜單頁\"]\n  B --> C[\"購物車與結帳\"]\n  C --> D[\"訂單狀態頁\"]\n  D --> E[\"集點卡與兌換\"]",
+  "nav": [
+    {
+      "label": "首頁",
+      "to": "/"
+    },
+    {
+      "label": "美味菜單",
+      "to": "/menu"
+    },
+    {
+      "label": "購物車",
+      "to": "/cart",
+      "badge_collection": "cart"
+    },
+    {
+      "label": "訂單狀態",
+      "to": "/orders"
+    },
+    {
+      "label": "會員集點",
+      "to": "/points"
+    }
+  ],
+  "data_model": {
+    "menu": {
+      "rows": [
+        {
+          "id": 1,
+          "name": "經典美式咖啡",
+          "category": "咖啡",
+          "price": 80,
+          "description": "香醇濃郁、喚醒早晨的第一杯",
+          "image_field": "emoji:☕"
+        },
+        {
+          "id": 2,
+          "name": "手作拿鐵",
+          "category": "咖啡",
+          "price": 110,
+          "description": "綿密奶泡與濃縮咖啡的完美融合",
+          "image_field": "emoji:🥛"
+        },
+        {
+          "id": 3,
+          "name": "黑糖珍珠鮮奶",
+          "category": "茶飲",
+          "price": 95,
+          "description": "香甜黑糖珍珠搭配小農鮮乳",
+          "image_field": "emoji:🧋"
+        },
+        {
+          "id": 4,
+          "name": "法式可頌",
+          "category": "輕食",
+          "price": 65,
+          "description": "外酥內軟、奶油香氣四溢",
+          "image_field": "emoji:🥐"
+        }
+      ]
+    },
+    "orders": {
+      "rows": [
+        {
+          "id": 101,
+          "title": "手作拿鐵×1",
+          "items_text": "手作拿鐵（正常冰／半糖）×1",
+          "total": 110,
+          "pickup": "10 分鐘後",
+          "status": "製作中"
+        },
+        {
+          "id": 102,
+          "title": "經典美式咖啡×2",
+          "items_text": "經典美式咖啡（去冰／無糖）×2",
+          "total": 160,
+          "pickup": "20 分鐘後",
+          "status": "已完成"
+        }
+      ]
+    },
+    "rewards": {
+      "rows": [
+        {
+          "id": 1,
+          "name": "免費美式咖啡",
+          "points_required": 10,
+          "description": "集滿 10 點即可兌換一杯香醇美式"
+        },
+        {
+          "id": 2,
+          "name": "手作拿鐵折抵 50 元",
+          "points_required": 15,
+          "description": "集滿 15 點即可折抵拿鐵 50 元"
+        }
+      ]
+    }
+  },
+  "pages": [
+    {
+      "name": "首頁",
+      "route": "/",
+      "purpose": "引導使用者快速進入點餐或查看集點",
+      "maps_to_feature": "瀏覽菜單與客製化（冰量、甜度、加料）",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "hero",
+          "title": "巷弄咖啡，溫暖你的每一天",
+          "subtitle": "免排隊、先點先付，輕鬆享受香濃咖啡與點心",
+          "cta": {
+            "label": "立即點餐",
+            "to": "/menu"
+          },
+          "secondary_cta": {
+            "label": "查看集點卡",
+            "to": "/points"
+          }
+        },
+        {
+          "type": "section_title",
+          "text": "精選推薦"
+        },
+        {
+          "type": "card_grid",
+          "collection": "menu",
+          "title_field": "name",
+          "subtitle_field": "description",
+          "badge_field": "category",
+          "meta": [
+            {
+              "field": "price",
+              "label": "價格",
+              "prefix": "$"
+            }
+          ],
+          "to": "/menu"
+        }
+      ],
+      "states": [
+        "空白：目前沒有精選品項",
+        "載入中：正在載入精選品項...",
+        "錯誤：無法取得精選品項，請重新整理"
+      ],
+      "copy": {
+        "empty": "目前沒有精選品項",
+        "loading": "正在載入精選品項...",
+        "error": "無法取得精選品項，請重新整理"
+      }
+    },
+    {
+      "name": "菜單頁",
+      "route": "/menu",
+      "purpose": "瀏覽所有品項並進行客製化與加入購物車",
+      "maps_to_feature": "瀏覽菜單與客製化（冰量、甜度、加料）",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "section_title",
+          "text": "人氣菜單"
+        },
+        {
+          "type": "search",
+          "placeholder": "搜尋想喝的飲品或餐點..."
+        },
+        {
+          "type": "filter",
+          "field": "category",
+          "label": "分類篩選"
+        },
+        {
+          "type": "card_grid",
+          "collection": "menu",
+          "title_field": "name",
+          "subtitle_field": "description",
+          "badge_field": "category",
+          "meta": [
+            {
+              "field": "price",
+              "label": "價格",
+              "prefix": "$"
+            }
+          ],
+          "image_field": "image_field",
+          "to": "/menu/:id"
+        }
+      ],
+      "states": [
+        "空白：找不到符合的餐點",
+        "載入中：正在讀取菜單...",
+        "錯誤：無法讀取菜單，請檢查網路連線"
+      ],
+      "copy": {
+        "empty": "找不到符合的餐點",
+        "loading": "正在讀取菜單...",
+        "error": "無法讀取菜單，請檢查網路連線"
+      }
+    },
+    {
+      "name": "品項詳情頁",
+      "route": "/menu/:id",
+      "purpose": "查看品項詳細說明並選擇客製化選項加入購物車",
+      "maps_to_feature": "瀏覽菜單與客製化（冰量、甜度、加料）",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "detail",
+          "collection": "menu",
+          "title_field": "name",
+          "image_field": "image_field",
+          "fields": [
+            {
+              "field": "category",
+              "label": "分類"
+            },
+            {
+              "field": "price",
+              "label": "價格",
+              "prefix": "$"
+            },
+            {
+              "field": "description",
+              "label": "介紹"
+            }
+          ],
+          "options": [
+            {
+              "name": "ice",
+              "label": "冰量",
+              "choices": [
+                "正常冰",
+                "少冰",
+                "去冰"
+              ],
+              "when": {
+                "field": "category",
+                "equals": [
+                  "咖啡",
+                  "茶飲"
+                ]
+              }
+            },
+            {
+              "name": "sweet",
+              "label": "甜度",
+              "choices": [
+                "正常糖",
+                "半糖",
+                "無糖"
+              ],
+              "when": {
+                "field": "category",
+                "equals": [
+                  "咖啡",
+                  "茶飲"
+                ]
+              }
+            },
+            {
+              "name": "topping",
+              "label": "加料",
+              "choices": [
+                "不加料",
+                "珍珠 (+10元)",
+                "椰果 (+10元)"
+              ],
+              "when": {
+                "field": "category",
+                "equals": [
+                  "茶飲"
+                ]
+              }
+            }
+          ],
+          "quantity": true,
+          "actions": [
+            {
+              "label": "加入購物車",
+              "kind": "add_to_cart",
+              "target": "cart",
+              "price_field": "price",
+              "to": "/cart"
+            }
+          ]
+        }
+      ],
+      "states": [
+        "空白：找不到此品項資訊",
+        "載入中：正在載入品項內容...",
+        "錯誤：無法載入品項，請返回重試"
+      ],
+      "copy": {
+        "empty": "找不到此品項資訊",
+        "loading": "正在載入品項內容...",
+        "error": "無法載入品項，請返回重試"
+      }
+    },
+    {
+      "name": "購物車與結帳",
+      "route": "/cart",
+      "purpose": "確認購物車品項、選擇取餐時間並送出訂單",
+      "maps_to_feature": "購物車與預約取餐時間",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "section_title",
+          "text": "您的購物車"
+        },
+        {
+          "type": "cart",
+          "collection": "cart",
+          "pickup": {
+            "label": "預約取餐時間",
+            "options": [
+              "10 分鐘後",
+              "20 分鐘後",
+              "30 分鐘後"
+            ]
+          },
+          "checkout": {
+            "collection": "orders",
+            "submit_label": "確認送出訂單",
+            "success_message": "訂單已成功送出！請依預約時間到店取餐",
+            "success_to": "/orders",
+            "default_status": "製作中"
+          }
+        }
+      ],
+      "states": [
+        "空白：購物車目前是空的，快去挑選喜愛的咖啡吧",
+        "載入中：正在計算購物車金額...",
+        "錯誤：無法讀取購物車內容"
+      ],
+      "copy": {
+        "empty": "購物車目前是空的，快去挑選喜愛的咖啡吧",
+        "loading": "正在計算購物車金額...",
+        "error": "無法讀取購物車內容"
+      }
+    },
+    {
+      "name": "訂單狀態頁",
+      "route": "/orders",
+      "purpose": "即時查看目前訂單的製作與可取餐狀態",
+      "maps_to_feature": "訂單狀態",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "section_title",
+          "text": "我的訂單紀錄"
+        },
+        {
+          "type": "card_grid",
+          "collection": "orders",
+          "title_field": "title",
+          "subtitle_field": "items_text",
+          "badge_field": "status",
+          "meta": [
+            {
+              "field": "total",
+              "label": "總金額",
+              "prefix": "$"
+            },
+            {
+              "field": "pickup",
+              "label": "取餐時間"
+            }
+          ]
+        }
+      ],
+      "states": [
+        "空白：目前沒有進行中的訂單",
+        "載入中：正在讀取訂單狀態...",
+        "錯誤：無法取得訂單狀態"
+      ],
+      "copy": {
+        "empty": "目前沒有進行中的訂單",
+        "loading": "正在讀取訂單狀態...",
+        "error": "無法取得訂單狀態"
+      }
+    },
+    {
+      "name": "集點卡與兌換",
+      "route": "/points",
+      "purpose": "查看目前會員點數與可兌換的飲品優惠",
+      "maps_to_feature": "集點卡與兌換",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "text",
+          "text": "目前累積點數：8 點（再累積 2 點即可免費換美式！）"
+        },
+        {
+          "type": "section_title",
+          "text": "可用點數兌換的品項"
+        },
+        {
+          "type": "card_grid",
+          "collection": "rewards",
+          "title_field": "name",
+          "subtitle_field": "description",
+          "meta": [
+            {
+              "field": "points_required",
+              "label": "所需點數"
+            }
+          ]
+        }
+      ],
+      "states": [
+        "空白：目前沒有可兌換的品項",
+        "載入中：正在載入集點資訊...",
+        "錯誤：無法載入集點卡資料"
+      ],
+      "copy": {
+        "empty": "目前沒有可兌換的品項",
+        "loading": "正在載入集點資訊...",
+        "error": "無法載入集點卡資料"
+      }
+    }
+  ],
+  "style_options": [
+    {
+      "id": "clean",
+      "name": "清爽專業",
+      "rationale": "冷靜可信但對於主打溫馨人情味的小型咖啡店來說，會顯得過於生硬冷淡。",
+      "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+      "tokens": {
+        "primary": "#2563EB",
+        "primary_fg": "#FFFFFF",
+        "accent": "#0EA5E9",
+        "bg": "#F8FAFC",
+        "surface": "#FFFFFF",
+        "ink": "#0F172A",
+        "muted": "#64748B",
+        "line": "#E2E8F0",
+        "danger": "#DC2626",
+        "success": "#16A34A",
+        "radius": "8px",
+        "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "shadow": "0 1px 2px rgba(15,23,42,0.06)",
+        "density": "compact"
+      },
+      "recommended": false
+    },
+    {
+      "id": "young",
+      "name": "活潑年輕",
+      "rationale": "活潑年輕適合學生常客，但對於附近上班族通勤族群而言可能不夠沈穩。",
+      "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者",
+      "tokens": {
+        "primary": "#7C3AED",
+        "primary_fg": "#FFFFFF",
+        "accent": "#FACC15",
+        "bg": "#FAF5FF",
+        "surface": "#FFFFFF",
+        "ink": "#1E1B4B",
+        "muted": "#6B7280",
+        "line": "#E9D5FF",
+        "danger": "#E11D48",
+        "success": "#10B981",
+        "radius": "16px",
+        "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "shadow": "0 4px 14px rgba(124,58,237,0.12)",
+        "density": "comfortable"
+      },
+      "recommended": false
+    },
+    {
+      "id": "warm",
+      "name": "溫暖生活",
+      "rationale": "大地色系與柔和背景完美呼應小型咖啡店的溫馨人情味與在地連結，最適合通勤上班族與學生常客。",
+      "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+      "tokens": {
+        "primary": "#C2410C",
+        "primary_fg": "#FFFFFF",
+        "accent": "#65A30D",
+        "bg": "#FFF7ED",
+        "surface": "#FFFDF9",
+        "ink": "#3F2A1D",
+        "muted": "#8A7060",
+        "line": "#F1DFCC",
+        "danger": "#B91C1C",
+        "success": "#4D7C0F",
+        "radius": "12px",
+        "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+        "shadow": "0 2px 8px rgba(63,42,29,0.08)",
+        "density": "comfortable"
+      },
+      "recommended": true
+    }
+  ],
+  "chosen_style": {
+    "id": "warm",
+    "name": "溫暖生活",
+    "rationale": "大地色系與柔和背景完美呼應小型咖啡店的溫馨人情味與在地連結，最適合通勤上班族與學生常客。",
+    "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+    "tokens": {
+      "primary": "#C2410C",
+      "primary_fg": "#FFFFFF",
+      "accent": "#65A30D",
+      "bg": "#FFF7ED",
+      "surface": "#FFFDF9",
+      "ink": "#3F2A1D",
+      "muted": "#8A7060",
+      "line": "#F1DFCC",
+      "danger": "#B91C1C",
+      "success": "#4D7C0F",
+      "radius": "12px",
+      "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+      "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+      "shadow": "0 2px 8px rgba(63,42,29,0.08)",
+      "density": "comfortable"
+    },
+    "recommended": true
+  }
+}

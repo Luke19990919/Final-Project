@@ -50,7 +50,7 @@ export default function PocPage({ id }: { id: string }) {
           </div>
           <div className="stage-box">
             {build
-              ? <iframe key={`${build.version}-${nonce}`} title="POC 預覽" src={build.preview_url} sandbox="allow-scripts allow-forms" style={{ width: device === 'mobile' ? 375 : '100%', maxWidth: 1280 }} />
+              ? <iframe data-testid="poc-frame" key={`${build.version}-${nonce}`} title="POC 預覽" src={build.preview_url} sandbox="allow-scripts allow-forms" style={{ width: device === 'mobile' ? 375 : '100%', maxWidth: 1280 }} />
               : <p className="muted">POC 還在開發中，完成後會出現在這裡。</p>}
           </div>
         </div>
@@ -60,7 +60,7 @@ export default function PocPage({ id }: { id: string }) {
             {build && <p className="cap" style={{ marginTop: 12 }}>已實作：{build.features_implemented.join('、')}；限制：{build.known_limitations.join('、')}</p>}
           </div>
           {cp?.kind === 'trial' && <div className="trial"><CheckpointCard cp={cp} disabled={replay} design={p.artifacts.design_spec} onAnswer={(ids, t) => api.answerCheckpoint(id, cp.id, ids, t).catch((e: Error) => setActionError(e.message))} /></div>}
-          {p.delivered && <div className="trial"><div className="card banner-ok" style={{ margin: 0 }}>🎉 已交付。</div></div>}
+          {p.delivered && <div className="trial"><div className="card banner-ok" data-testid="delivered-banner" style={{ margin: 0 }}>🎉 已交付。</div></div>}
         </aside>
       </div>
     </div>

@@ -30,6 +30,38 @@ from .sources.base import Document, norm
 
 AGENT = "research"
 EXTRACT_BATCH = 5
+SEG_MAX = 90           # segment length cap (chars); a quote is 1–3 consecutive segments
+_SEG_SPLIT = __import__("re").compile(r"(?<=[。！？!?；;])|\n+")
+
+
+def segments(text: str) -> list[str]:
+    """Split source text into numbered segments by sentence; merge fragments that are too short, cut ones that are too long. Segments are verbatim substrings of the source."""
+    out: list[str] = []
+    for part in _SEG_SPLIT.split(text):
+        part = (part or "").strip()
+        while len(part) > SEG_MAX:
+            out.append(part[:SEG_MAX])
+            part = part[SEG_MAX:]
+        if not part:
+            continue
+        if out and len(out[-1]) < 12 and len(out[-1]) + len(part) <= SEG_MAX and (out[-1] + part) in text:
+            out[-1] += part
+        else:
+            out.append(part)
+    return out
+
+
+def _resolve_seg(ref: str, segs: dict[int, list[str]]) -> tuple[int, str] | None:
+    """"3.12" or "3.12-3.14" → (doc index, verbatim quote). Out of range / not contiguous / more than 3 segments → None."""
+    try:
+        a, _, b = str(ref).strip().partition("-")
+        d1, s1 = (int(x) for x in a.split("."))
+        d2, s2 = (int(x) for x in b.split(".")) if b else (d1, s1)
+    except ValueError:
+        return None
+    if d1 != d2 or d1 not in segs or not (0 <= s1 <= s2 < len(segs[d1])) or s2 - s1 > 2:
+        return None
+    return d1, "".join(segs[d1][s1:s2 + 1])
 MAX_EVIDENCE_PER_PAIN = 3
 
 
@@ -157,8 +189,11 @@ def extract_complaints(docs: list[Document], brief: IdeaBrief, ctx: _Ctx) -> lis
     sys = prompts.EXTRACT_SYSTEM.format(product=_product(brief))
     batches = [list(enumerate(docs))[i:i + EXTRACT_BATCH] for i in range(0, len(docs), EXTRACT_BATCH)]
 
+    segs = {i: segments(d.text[:3000]) for i, d in enumerate(docs)}
+
     def one(batch: list[tuple[int, Document]]) -> list[dict]:
-        body = "\n\n".join(f"### 資料 {i}（{d.platform}）{d.title}\n{d.text[:3000]}" for i, d in batch)
+        body = "\n\n".join(f"### 資料 {i}（{d.platform}）{d.title}\n" + "\n".join(f"[{i}.{j}] {t}" for j, t in enumerate(segs[i]))
+                           for i, d in batch)
         try:
             out = complete_json([{"role": "system", "content": sys}, {"role": "user", "content": body}],
                                 tier="cheap", agent=AGENT, state=ctx.state, max_tokens=2500,
@@ -177,7 +212,19 @@ def extract_complaints(docs: list[Document], brief: IdeaBrief, ctx: _Ctx) -> lis
 
     kept, dropped = [], 0
     for x in raw:
-        try:
+        if x.get("seg") is not None:          # segment-number form: the quote is the source segment itself (verbatim by construction)
+            hit = _resolve_seg(x["seg"], segs)
+            if hit is None:
+                dropped += 1
+                continue
+            d, q = docs[hit[0]], hit[1].strip()
+            if len(norm(q)) < 6:
+                dropped += 1
+                continue
+            kept.append({"n": len(kept) + 1, "complaint": str(x.get("complaint", "")).strip(), "quote": q[:200],
+                         "url": d.url, "source_type": d.source_type, "platform": d.platform})
+            continue
+        try:                                   # old form (doc + quote): still accepted, verified verbatim
             d = docs[int(x["doc"])]
         except (KeyError, ValueError, IndexError, TypeError):
             dropped += 1
@@ -293,10 +340,12 @@ def _run(state: dict, on_progress: Callable[[str], None] | None) -> dict:
 
     pain_docs, apps, comp_docs = collect(plan, ctx)
     complaints = extract_complaints(pain_docs, brief, ctx) if pain_docs else []
-    ctx.log("痛點去重分群中")
-    pains = cluster(complaints, brief, ctx)
-    ctx.log("整理競品比較表中")
-    comps = competitors(apps, comp_docs, complaints, brief, ctx)
+    # clustering and competitors do not depend on each other (MVP synthesis needs both), so run them in parallel: saves one flash round trip (~50s)
+    ctx.log("痛點去重分群、整理競品比較表中")
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        f_pains = ex.submit(cluster, complaints, brief, ctx)
+        f_comps = ex.submit(competitors, apps, comp_docs, complaints, brief, ctx)
+        pains, comps = f_pains.result(), f_comps.result()
     ctx.log("整理機會點與 MVP 建議中")
     opps, mvps = synthesize(brief, pains, comps, ctx)
 
