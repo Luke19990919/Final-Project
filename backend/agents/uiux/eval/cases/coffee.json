@@ -1,0 +1,47 @@
+{
+  "id": "coffee",
+  "title": "小型咖啡店線上點餐＋集點",
+  "note": "① 輸入為手寫（模擬 #0 與 #1 的產出），研究資料為 AI 推測，僅供 #2 評估用",
+  "state": {
+    "project_id": "eval-coffee",
+    "idea": "幫巷口的小咖啡店做一個手機點餐頁面，客人先點好再來拿，還可以集點換免費飲料",
+    "task": "design",
+    "idea_brief": {
+      "title": "小型咖啡店線上點餐＋集點",
+      "one_liner": "讓熟客用手機先點先付、到店取餐，並累積點數換飲料。",
+      "target_users": ["附近上班族（通勤、午休時段）", "常客學生"],
+      "pain_points": ["尖峰時段排隊太久", "紙本集點卡容易弄丟", "小店付不起大平台抽成"],
+      "must_have": ["瀏覽菜單與客製化（冰量、甜度、加料）", "購物車與預約取餐時間", "訂單狀態", "集點卡與兌換"],
+      "nice_to_have": ["常點品項一鍵再點", "會員生日優惠"],
+      "constraints": ["POC 僅前端＋假資料", "不做登入與金流（結帳以「送出訂單」代替）"],
+      "acceptance_criteria": [
+        {"id": "AC-1", "description": "可從菜單選一杯飲料、選冰量與甜度後加入購物車", "type": "functional", "maps_to_feature": "瀏覽菜單與客製化（冰量、甜度、加料）"},
+        {"id": "AC-2", "description": "購物車可選取餐時間並送出訂單，看到成功提示", "type": "functional", "maps_to_feature": "購物車與預約取餐時間"},
+        {"id": "AC-3", "description": "訂單狀態頁顯示剛送出的訂單（製作中／可取餐）", "type": "functional", "maps_to_feature": "訂單狀態"},
+        {"id": "AC-4", "description": "集點卡頁顯示目前點數與可兌換品項", "type": "functional", "maps_to_feature": "集點卡與兌換"},
+        {"id": "AC-5", "description": "菜單頁以圖片卡片呈現品項，價格清楚可見", "type": "visual"}
+      ],
+      "open_questions": []
+    },
+    "research_report": {
+      "keywords": ["咖啡 線上點餐", "集點", "小店 外帶"],
+      "pain_points": [
+        {"summary": "早上與午休排隊時間長", "frequency": 15, "evidence": [{"url": null, "quote": "排隊排到快遲到", "source_type": "AI推測"}]},
+        {"summary": "集點卡常忘記帶或弄丟", "frequency": 8, "evidence": [{"url": null, "quote": "又忘記帶集點卡", "source_type": "AI推測"}]}
+      ],
+      "competitors": [
+        {"name": "Uber Eats", "features": ["外送", "點餐"], "pricing": "抽成 30%", "strengths": ["流量大"], "weaknesses": ["抽成高"], "user_complaints": ["外送費貴"]},
+        {"name": "連鎖咖啡 App", "features": ["點餐", "集點", "會員"], "pricing": "自有", "strengths": ["體驗完整"], "weaknesses": ["小店做不起"], "user_complaints": []},
+        {"name": "LINE 官方帳號點餐", "features": ["訊息點餐"], "pricing": "月費", "strengths": ["熟客多"], "weaknesses": ["點餐流程不直覺"], "user_complaints": ["要一直打字"]}
+      ],
+      "opportunities": ["零抽成的小店點餐頁", "電子集點取代紙本"],
+      "mvp_suggestions": []
+    },
+    "selected_mvp": [
+      {"id": "mvp-1", "title": "瀏覽菜單與客製化（冰量、甜度、加料）", "description": "點餐起點"},
+      {"id": "mvp-2", "title": "購物車與預約取餐時間", "description": "完成點餐"},
+      {"id": "mvp-3", "title": "訂單狀態", "description": "取餐不用排隊"},
+      {"id": "mvp-4", "title": "集點卡與兌換", "description": "回頭客誘因"}
+    ]
+  }
+}

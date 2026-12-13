@@ -1,0 +1,20 @@
+flowchart LR
+  I1[/"Idea Brief＋MVP 範圍"/] --> A1
+  I2[/"Research Report<br/>競品介面參考"/] --> A1
+  subgraph S3["③ 設計"]
+    A1["使用者旅程<br/>User Flow"] --> A2["頁面清單・資訊架構"] --> A3["低擬真線框"] --> A4["2～3 套視覺風格<br/>（design tokens）"] --> H1{{"使用者：選定風格"}}
+    H1 --> A5["UI 規格<br/>每頁元件・狀態・文案"]
+  end
+  I3[/"#1 驗收問題（介面類）"/] --> A6
+  subgraph S5["⑤ 退回修正"]
+    A6["依問題修改規格"]
+  end
+  A5 --> O1[["Design Spec → 給 #3"]]
+  A6 --> O1
+  T1["風格預設庫・Mermaid 流程圖・HTML 線框"] -.- A3
+  classDef agent fill:#FDEBD7,stroke:#F08A26,color:#333
+  classDef human fill:#EEEEEE,stroke:#888888,color:#333
+  classDef tool fill:#FFFFFF,stroke:#999999,stroke-dasharray:4 3,color:#555
+  class A1,A2,A3,A4,A5,A6 agent
+  class H1 human
+  class T1 tool

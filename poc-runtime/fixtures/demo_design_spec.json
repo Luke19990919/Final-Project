@@ -1,0 +1,384 @@
+{
+  "project_id": "demo-textbook",
+  "version": 1,
+  "created_by": "uiux",
+  "created_at": "2026-12-13T00:00:00Z",
+  "app_name": "書換書",
+  "user_flow": "flowchart LR\n  A[首頁] --> B[找書]\n  B --> C[書籍詳情]\n  C -->|申請交換| D[我的交換]\n  A --> E[刊登書籍]\n  E --> B",
+  "style_options": [
+    {
+      "id": "clean",
+      "name": "清爽專業",
+      "rationale": "大學生重效率，資訊密度高、色彩克制"
+    },
+    {
+      "id": "young",
+      "name": "活潑年輕",
+      "rationale": "貼近校園社群氛圍"
+    }
+  ],
+  "chosen_style": {
+    "id": "clean",
+    "name": "清爽專業",
+    "tokens": {
+      "primary": "#0f766e",
+      "primary_fg": "#ffffff",
+      "accent": "#f59e0b",
+      "bg": "#f8fafc",
+      "surface": "#ffffff",
+      "ink": "#0f172a",
+      "muted": "#64748b",
+      "line": "#e2e8f0",
+      "radius": "12px",
+      "font": "system-ui, 'Noto Sans TC', 'PingFang TC', sans-serif"
+    }
+  },
+  "data_model": {
+    "books": {
+      "rows": [
+        {
+          "id": 1,
+          "title": "微積分（第八版）",
+          "author": "Stewart",
+          "department": "數學系",
+          "condition": "九成新",
+          "price": 350,
+          "wants": "線性代數",
+          "seller": "小明",
+          "status": "上架中"
+        },
+        {
+          "id": 2,
+          "title": "經濟學原理",
+          "author": "Mankiw",
+          "department": "經濟系",
+          "condition": "八成新",
+          "price": 400,
+          "wants": "個體經濟學",
+          "seller": "小華",
+          "status": "上架中"
+        },
+        {
+          "id": 3,
+          "title": "資料結構",
+          "author": "Weiss",
+          "department": "資工系",
+          "condition": "全新",
+          "price": 500,
+          "wants": "演算法",
+          "seller": "阿傑",
+          "status": "上架中"
+        },
+        {
+          "id": 4,
+          "title": "普通物理學",
+          "author": "Halliday",
+          "department": "物理系",
+          "condition": "七成新",
+          "price": 300,
+          "wants": "任何理工書",
+          "seller": "小美",
+          "status": "上架中"
+        },
+        {
+          "id": 5,
+          "title": "會計學",
+          "author": "Kieso",
+          "department": "會計系",
+          "condition": "九成新",
+          "price": 380,
+          "wants": "成本會計",
+          "seller": "大雄",
+          "status": "上架中"
+        }
+      ]
+    },
+    "exchanges": {
+      "rows": [
+        {
+          "id": 101,
+          "title": "申請交換：資料結構",
+          "ref_title": "資料結構",
+          "status": "已成交",
+          "note": "昨天"
+        }
+      ]
+    }
+  },
+  "pages": [
+    {
+      "name": "首頁",
+      "route": "/",
+      "purpose": "讓學生一眼看懂平台，並快速進入找書或刊登",
+      "maps_to_feature": "F1 瀏覽書籍",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "hero",
+          "title": "用不到的教科書，換你需要的那一本",
+          "subtitle": "校內同學直接交換，省錢又環保",
+          "cta": {
+            "label": "開始找書",
+            "to": "/browse"
+          }
+        },
+        {
+          "type": "card_grid",
+          "section": "最新上架",
+          "collection": "books",
+          "title_field": "title",
+          "subtitle_field": "author",
+          "badge_field": "department",
+          "meta": [
+            {
+              "field": "condition",
+              "label": "書況"
+            },
+            {
+              "field": "price",
+              "label": "參考價",
+              "prefix": "$"
+            }
+          ],
+          "to": "/book/:id"
+        }
+      ],
+      "states": [
+        "空白：尚無書籍上架",
+        "載入中",
+        "錯誤"
+      ],
+      "copy": {
+        "empty": "還沒有人上架，成為第一個吧！"
+      }
+    },
+    {
+      "name": "找書",
+      "route": "/browse",
+      "purpose": "依書名、科系快速搜尋想要的教科書",
+      "maps_to_feature": "F1 瀏覽書籍／F2 搜尋篩選",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "search",
+          "placeholder": "搜尋書名、作者、科系"
+        },
+        {
+          "type": "filter",
+          "field": "department",
+          "label": "科系"
+        },
+        {
+          "type": "card_grid",
+          "collection": "books",
+          "title_field": "title",
+          "subtitle_field": "author",
+          "badge_field": "department",
+          "meta": [
+            {
+              "field": "condition",
+              "label": "書況"
+            },
+            {
+              "field": "wants",
+              "label": "想換"
+            }
+          ],
+          "to": "/book/:id"
+        }
+      ],
+      "states": [
+        "空白：沒有符合的書",
+        "載入中",
+        "錯誤"
+      ],
+      "copy": {
+        "empty": "找不到符合的書，試試其他關鍵字"
+      }
+    },
+    {
+      "name": "書籍詳情",
+      "route": "/book/:id",
+      "purpose": "查看書況與賣家想換的書，送出交換申請",
+      "maps_to_feature": "F3 申請交換",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "detail",
+          "collection": "books",
+          "title_field": "title",
+          "fields": [
+            {
+              "field": "author",
+              "label": "作者"
+            },
+            {
+              "field": "department",
+              "label": "科系"
+            },
+            {
+              "field": "condition",
+              "label": "書況"
+            },
+            {
+              "field": "price",
+              "label": "參考價",
+              "prefix": "$"
+            },
+            {
+              "field": "wants",
+              "label": "想換"
+            },
+            {
+              "field": "seller",
+              "label": "賣家"
+            }
+          ],
+          "actions": [
+            {
+              "label": "申請交換",
+              "kind": "create",
+              "target": "exchanges",
+              "message": "已送出交換申請",
+              "to": "/my-exchanges",
+              "status": "待回覆"
+            },
+            {
+              "label": "回到列表",
+              "to": "/browse"
+            }
+          ]
+        }
+      ],
+      "states": [
+        "空白：找不到這本書",
+        "載入中",
+        "錯誤"
+      ],
+      "copy": {}
+    },
+    {
+      "name": "刊登書籍",
+      "route": "/post",
+      "purpose": "四個欄位內完成刊登，降低上架門檻",
+      "maps_to_feature": "F4 刊登書籍",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "form",
+          "collection": "books",
+          "submit_label": "刊登",
+          "success_message": "刊登成功！",
+          "success_to": "/browse",
+          "fields": [
+            {
+              "name": "title",
+              "label": "書名",
+              "type": "text",
+              "required": true,
+              "placeholder": "例：微積分"
+            },
+            {
+              "name": "department",
+              "label": "科系",
+              "type": "select",
+              "required": true,
+              "options": [
+                "數學系",
+                "經濟系",
+                "資工系",
+                "物理系",
+                "會計系"
+              ]
+            },
+            {
+              "name": "condition",
+              "label": "書況",
+              "type": "select",
+              "required": true,
+              "options": [
+                "全新",
+                "九成新",
+                "八成新",
+                "七成新"
+              ]
+            },
+            {
+              "name": "wants",
+              "label": "想換的書",
+              "type": "text",
+              "placeholder": "選填"
+            }
+          ],
+          "default_status": "上架中"
+        }
+      ],
+      "states": [
+        "錯誤：必填未填顯示提示",
+        "載入中"
+      ],
+      "copy": {}
+    },
+    {
+      "name": "我的交換",
+      "route": "/my-exchanges",
+      "purpose": "追蹤送出的交換申請進度",
+      "maps_to_feature": "F3 申請交換",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "list",
+          "collection": "exchanges",
+          "title_field": "title",
+          "subtitle_field": "ref_title",
+          "meta": [
+            {
+              "field": "status",
+              "label": "狀態"
+            },
+            {
+              "field": "note",
+              "label": ""
+            }
+          ]
+        }
+      ],
+      "states": [
+        "空白：還沒有交換紀錄",
+        "載入中",
+        "錯誤"
+      ],
+      "copy": {
+        "empty": "還沒有交換紀錄，去找書看看吧"
+      }
+    }
+  ],
+  "nav": [
+    {
+      "label": "首頁",
+      "to": "/"
+    },
+    {
+      "label": "找書",
+      "to": "/browse"
+    },
+    {
+      "label": "刊登書籍",
+      "to": "/post"
+    },
+    {
+      "label": "我的交換",
+      "to": "/my-exchanges"
+    }
+  ]
+}

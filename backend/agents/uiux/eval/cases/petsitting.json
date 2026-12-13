@@ -1,0 +1,48 @@
+{
+  "id": "petsitting",
+  "title": "社區寵物臨時托育媒合",
+  "note": "① 輸入為手寫（模擬 #0 與 #1 的產出），研究資料為 AI 推測，僅供 #2 評估用",
+  "state": {
+    "project_id": "eval-petsitting",
+    "idea": "主人臨時出差或加班時，可以找同社區的鄰居幫忙照顧貓狗，比寵物旅館便宜也比較安心",
+    "task": "design",
+    "idea_brief": {
+      "title": "社區寵物臨時托育媒合",
+      "one_liner": "讓飼主臨時需要時，快速找到同社區、評價好的鄰居幫忙照顧寵物。",
+      "target_users": ["住在公寓社區的上班族飼主（25–40 歲）", "喜歡動物、想賺點零用錢的鄰居（學生、退休族）"],
+      "pain_points": ["寵物旅館貴又要提前預約", "臨時託朋友不好意思、找不到人", "不認識的保母不放心"],
+      "must_have": ["依社區與日期找保母", "保母個人頁（經驗、可照顧的寵物、評價）", "送出托育預約", "我的預約狀態"],
+      "nice_to_have": ["托育期間照片回報", "站內聊天", "保母身分驗證"],
+      "constraints": ["POC 僅前端＋假資料", "不做登入與金流"],
+      "acceptance_criteria": [
+        {"id": "AC-1", "description": "在找保母頁選擇日期與寵物種類後，列表只顯示符合條件的保母", "type": "functional", "maps_to_feature": "依社區與日期找保母"},
+        {"id": "AC-2", "description": "保母個人頁顯示可照顧的寵物種類、每日價格與評價", "type": "functional", "maps_to_feature": "保母個人頁（經驗、可照顧的寵物、評價）"},
+        {"id": "AC-3", "description": "可從保母個人頁送出預約（日期、寵物名字、注意事項），看到成功提示", "type": "functional", "maps_to_feature": "送出托育預約"},
+        {"id": "AC-4", "description": "我的預約頁可看到剛送出的預約與狀態", "type": "functional", "maps_to_feature": "我的預約狀態"},
+        {"id": "AC-5", "description": "整體視覺給人安心、友善的感覺，主要按鈕使用選定風格主色", "type": "visual"}
+      ],
+      "open_questions": ["是否限定同一社區？"]
+    },
+    "research_report": {
+      "keywords": ["寵物保母", "臨時托育", "社區媒合"],
+      "pain_points": [
+        {"summary": "寵物旅館假日一位難求、價格高", "frequency": 12, "evidence": [{"url": null, "quote": "連假前兩週就訂滿", "source_type": "AI推測"}]},
+        {"summary": "不信任陌生保母，想看評價與照片", "frequency": 9, "evidence": [{"url": null, "quote": "怕保母沒照顧好", "source_type": "AI推測"}]},
+        {"summary": "臨時加班找不到人餵貓", "frequency": 7, "evidence": [{"url": null, "quote": "臨時加班只能拜託同事", "source_type": "AI推測"}]}
+      ],
+      "competitors": [
+        {"name": "寵物旅館", "features": ["住宿", "美容"], "pricing": "每晚 800–1500", "strengths": ["專業"], "weaknesses": ["貴", "需提前預約"], "user_complaints": ["環境吵、寵物緊張"]},
+        {"name": "Rover", "features": ["保母媒合", "評價"], "pricing": "抽成", "strengths": ["評價系統完整"], "weaknesses": ["台灣保母少"], "user_complaints": []},
+        {"name": "臉書社區社團", "features": ["發文求助"], "pricing": "免費", "strengths": ["鄰居近"], "weaknesses": ["資訊雜亂、無評價"], "user_complaints": ["回覆慢"]}
+      ],
+      "opportunities": ["社區鄰近性＝快速、安心", "評價＋照片建立信任"],
+      "mvp_suggestions": []
+    },
+    "selected_mvp": [
+      {"id": "mvp-1", "title": "依社區與日期找保母", "description": "核心找人流程"},
+      {"id": "mvp-2", "title": "保母個人頁（經驗、可照顧的寵物、評價）", "description": "建立信任"},
+      {"id": "mvp-3", "title": "送出托育預約", "description": "完成媒合"},
+      {"id": "mvp-4", "title": "我的預約狀態", "description": "追蹤結果"}
+    ]
+  }
+}

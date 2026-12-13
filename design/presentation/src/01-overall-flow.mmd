@@ -1,0 +1,31 @@
+flowchart LR
+  U(["使用者<br/>丟出想法"]) --> P0
+  subgraph S1["① 釐清需求"]
+    P0["#0 PM<br/>一問一答"] --> H1{{"確認需求"}}
+  end
+  H1 --> R1
+  subgraph S2["② 研究"]
+    R1["#1 研究<br/>痛點・競品"] --> H2{{"選定 MVP"}}
+  end
+  H2 --> D1
+  subgraph S3["③ 設計"]
+    D1["#2 UIUX<br/>流程・3 套風格"] --> H3{{"選定風格"}}
+  end
+  H3 --> E1
+  subgraph S4["④ 開發"]
+    E1["#3 開發<br/>可點 POC"]
+  end
+  E1 --> V1
+  subgraph S5["⑤ 驗收"]
+    V1["#1 驗收<br/>逐條比對"] --> H4{{"試用 POC"}}
+  end
+  H4 -->|符合| D(["交付<br/>POC＋需求書＋研究報告"])
+  V1 -.->|介面不符・退回| D1
+  V1 -.->|功能不符・退回| E1
+  H4 -.->|要調整| R1
+  classDef agent
+  classDef human
+  classDef io fill:#FFFFFF,stroke:#1C1B19,stroke-width:2px,color:#1C1B19
+  class P0,R1,D1,E1,V1 agent
+  class H1,H2,H3,H4 human
+  class U,D io

@@ -1,0 +1,61 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "default": "",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "created_by": {
+      "default": "",
+      "title": "Created By",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "preview_url": {
+      "title": "Preview Url",
+      "type": "string"
+    },
+    "source_path": {
+      "default": "",
+      "title": "Source Path",
+      "type": "string"
+    },
+    "features_implemented": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Features Implemented",
+      "type": "array"
+    },
+    "known_limitations": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Known Limitations",
+      "type": "array"
+    },
+    "build_log": {
+      "default": "",
+      "title": "Build Log",
+      "type": "string"
+    }
+  },
+  "required": [
+    "preview_url"
+  ],
+  "title": "POCBuild",
+  "type": "object",
+  "x-schema-version": "0.1.0"
+}

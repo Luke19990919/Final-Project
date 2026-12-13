@@ -1,0 +1,87 @@
+/* Idea→POC Design System v0.2 — 由 design/tokens.json 對應而來（兩邊有衝突以 tokens.json 為準） */
+:root {
+  /* Brand / semantic */
+  --color-bg-canvas: #F8F8F7;
+  --color-bg-surface: #FFFFFF;
+  --color-bg-subtle: #F1F0EE;
+  --color-bg-inverse: #1C1B19;
+  --color-text-primary: #1C1B19;
+  --color-text-secondary: #66625D;
+  --color-text-tertiary: #86827C;
+  --color-text-inverse: #FFFFFF;
+  --color-text-link: #B35A14;
+  --color-border: #E4E2DF;
+  --color-border-strong: #CFCCC8;
+  --color-border-focus: #F08A26;
+  --color-brand: #F08A26;
+  --color-brand-hover: #D9721A;
+  --color-brand-pressed: #B35A14;
+  --color-brand-subtle: #FDEBD7;
+  --color-brand-subtle-text: #8A4511;
+  --color-brand-50: #FFF6EC;
+  --color-brand-300: #F8B672;
+
+  /* Agent（橘）vs 使用者把關（灰）— 與流程圖圖例一致 */
+  --color-agent-bg: #FDEBD7;
+  --color-agent-border: #F08A26;
+  --color-agent-text: #5E2F0C;
+  --color-human-bg: #F1F0EE;
+  --color-human-border: #86827C;
+  --color-human-strong: #4A4743;
+  --color-human-text: #2F2D2A;
+
+  --color-agent-pm: #F08A26;
+  --color-agent-research: #B35A14;
+  --color-agent-uiux: #F49E45;
+  --color-agent-dev: #5E2F0C;
+
+  /* Status */
+  --color-success: #2E9E5B; --color-success-bg: #ECF8F1; --color-success-text: #1F7341;
+  --color-error:   #D64545; --color-error-bg:   #FDEEEE; --color-error-text:   #A32F2F;
+  --color-warning: #D89B00; --color-warning-bg: #FFF8E5; --color-warning-text: #9A6E00;
+  --color-info:    #3577D4; --color-info-bg:    #EDF4FD; --color-info-text:    #24569E;
+
+  /* Stage（時間軸）：pending / running / waiting / done / failed */
+  --stage-pending: #A9A6A1;
+  --stage-running: #F08A26;
+  --stage-waiting: #4A4743;
+  --stage-done: #2E9E5B;
+  --stage-failed: #D64545;
+  --stage-stale: #86827C;          /* 已過期：虛線框＋灰字，見 tokens.json stage.stale */
+  --stage-stale-border: #A9A6A1;
+
+  /* Typography */
+  --font-sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+  --text-display: 700 32px/44px var(--font-sans);
+  --text-h1: 700 24px/34px var(--font-sans);
+  --text-h2: 600 20px/30px var(--font-sans);
+  --text-h3: 600 16px/24px var(--font-sans);
+  --text-body: 400 15px/24px var(--font-sans);
+  --text-body-sm: 400 14px/22px var(--font-sans);
+  --text-caption: 400 12px/18px var(--font-sans);
+  --text-code: 400 13px/20px var(--font-mono);
+
+  /* Space (4px base) */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
+  --space-6: 24px; --space-7: 32px; --space-8: 40px; --space-9: 48px; --space-10: 64px;
+
+  /* Radius */
+  --radius-sm: 6px; --radius-md: 10px; --radius-lg: 14px; --radius-xl: 20px; --radius-full: 9999px;
+
+  /* Shadow */
+  --shadow-sm: 0 1px 2px rgba(28,27,25,0.06);
+  --shadow-md: 0 2px 8px rgba(28,27,25,0.08);
+  --shadow-lg: 0 8px 24px rgba(28,27,25,0.12);
+  --shadow-focus: 0 0 0 3px rgba(240,138,38,0.35);
+
+  /* Motion */
+  --duration-fast: 120ms; --duration-base: 200ms; --duration-slow: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Layout */
+  --header-height: 56px;
+  --sidebar-width: 280px;
+  --max-chat: 760px;
+  --max-content: 1120px;
+}

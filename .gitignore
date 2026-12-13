@@ -1,0 +1,33 @@
+# secrets / env
+.env
+.env.*
+!.env.example
+
+# data / db
+*.db
+*.db-shm
+*.db-wal
+*.langgraph
+*.langgraph-shm
+*.langgraph-wal
+backend/data/
+backend/agents/**/logs/
+
+# deps / build
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+poc-runtime/.deps/
+poc-runtime/versions/
+poc-runtime/screenshot/node_modules/
+
+# os / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Demo 備用影片（大檔，用 scripts/record_demo_video.py 重新產生）
+recordings/

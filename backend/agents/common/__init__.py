@@ -1,0 +1,20 @@
+"""Shared utilities for the AI engineer's agents (#0 PM, #1 research): LiteLLM wrapper and usage logging."""
+from .llm import (  # noqa: F401
+    BudgetExceeded,
+    LLMError,
+    QuotaExceeded,
+    RateLimited,
+    has_api_key,
+    progress_handler,
+    provider,
+    set_progress_sink,
+    complete,
+    complete_json,
+    extract_json,
+    is_mock,
+    model_for,
+    project_cost,
+    set_budget_provider,
+    set_usage_sink,
+    budget_status,
+)

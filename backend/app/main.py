@@ -1,0 +1,388 @@
+"""FastAPI 入口。啟動：backend/run.sh（或 uvicorn backend.app.main:app）。"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+from contextlib import asynccontextmanager
+from typing import Any, Optional
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, Response, StreamingResponse
+from pydantic import BaseModel
+
+from shared.schemas import ARTIFACT_TYPES, SCHEMA_VERSION, Stage
+
+from . import budget, bundle, db, faults, files, usage
+from .orchestrator import Orchestrator
+
+STAGES = [("clarify", "釐清需求"), ("research", "研究"), ("design", "設計"), ("develop", "開發"), ("verify", "驗收")]
+WAIT_TIMEOUT = 30.0
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:                                   # repo 根目錄 .env（金鑰、IDEA2POC_BUDGET_USD…）；不覆蓋已設的環境變數
+        from dotenv import find_dotenv, load_dotenv
+        load_dotenv(find_dotenv(usecwd=True))
+    except ImportError:
+        pass
+    db.init_db()
+    usage.try_register_sink()
+    app.state.orch = Orchestrator()
+    for p in db.list_projects():           # 後端重啟前正在執行的專案：標成失敗，使用者可按「重試」從中斷處續跑
+        if p["status"] == "running":
+            msg = "後端重啟，執行被中斷；按「重試」會從中斷的步驟繼續"
+            db.update_project(p["id"], status="failed", error=msg, waiting_for=None)
+            db.add_event(p["id"], "error", {"error": msg, "retryable": True})
+    yield
+
+
+app = FastAPI(title="Idea→POC Backend", version=SCHEMA_VERSION, lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+# ---------------------------------------------------------------- 請求模型
+class CreateProject(BaseModel):
+    idea: str
+    title: Optional[str] = None
+    options: dict = {}            # 例 {"fake_rejections": 1}（假驗收前幾輪退回；預設 1）
+
+
+class PostMessage(BaseModel):
+    content: str
+    answers: Optional[dict[str, str]] = None   # 可選：{question_id: 回答}
+
+
+class PostDecision(BaseModel):
+    option_ids: list[str] = []
+    text: str = ""
+
+
+# ---------------------------------------------------------------- 輔助
+def _need(pid: str) -> dict:
+    p = db.get_project(pid)
+    if not p:
+        raise HTTPException(404, f"project {pid} not found")
+    return p
+
+
+def snapshot(pid: str) -> dict:
+    p = _need(pid)
+    cur = p["stage"] or "clarify"
+    idx = [k for k, _ in STAGES].index(cur)
+    delivered = p["status"] == "delivered"
+    stages = []
+    for i, (k, label) in enumerate(STAGES):
+        if delivered or i < idx:
+            st = "done"
+        elif i == idx:
+            st = {"waiting": "waiting", "failed": "failed"}.get(p["status"], "running")
+        else:
+            st = "pending"
+        stages.append({"key": k, "label": label, "status": st})
+    waiting = p["waiting_for"]
+    cp = db.get_checkpoint(waiting["checkpoint_id"]) if waiting and waiting.get("checkpoint_id") else None
+    rows = db.list_artifact_rows(pid)
+    latest: dict[str, dict] = {}
+    for r in rows:
+        latest[r["type"]] = r
+    stale = [t for t, r in latest.items() if r["stale"]]
+    return {"id": p["id"], "title": p["title"], "idea": p["idea"], "status": p["status"], "stage": cur,
+            "stale_artifacts": stale,
+            "round": p["round"], "stages": stages, "waiting_for": waiting, "pending_checkpoint": cp,
+            "error": p["error"], "created_at": p["created_at"], "updated_at": p["updated_at"]}
+
+
+async def _maybe_wait(fut, wait: bool) -> None:
+    if wait:
+        try:
+            await asyncio.wait_for(asyncio.wrap_future(fut), WAIT_TIMEOUT)
+        except asyncio.TimeoutError:
+            pass
+
+
+# ---------------------------------------------------------------- 路由
+def mode() -> str:
+    """live｜replay。replay＝回放預錄 Demo：不呼叫 LLM，所有會推進流程的寫入端點一律 403。"""
+    return "replay" if os.environ.get("IDEA2POC_MODE", "live").lower() == "replay" else "live"
+
+
+REPLAY_MSG = "回放模式：這是預先錄好的 Demo，不會呼叫模型，也無法新建或修改專案"
+
+
+def _require_live() -> None:
+    if mode() == "replay":
+        raise HTTPException(403, detail={"code": "replay_mode", "message": REPLAY_MSG})
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True, "schema_version": SCHEMA_VERSION, "mode": mode()}
+
+
+@app.post("/api/projects", status_code=201)
+async def create_project(body: CreateProject, request: Request, wait: bool = False):
+    _require_live()
+    opts = {"fake_rejections": 1, **body.options}
+    try:
+        faults.normalize(opts)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    p = db.create_project(body.idea, body.title or body.idea[:30], opts)
+    db.add_message(p["id"], "user", body.idea)
+    fut = request.app.state.orch.start(p["id"])
+    await _maybe_wait(fut, wait)
+    return snapshot(p["id"])
+
+
+@app.get("/api/projects")
+def list_projects():
+    return [snapshot(p["id"]) for p in db.list_projects()]
+
+
+@app.get("/api/projects/{pid}/export")
+def export_project(pid: str):
+    """下載專案包（.i2p.zip）：資料庫紀錄＋交接物＋POC 版本＋驗收截圖＋流程快照。不含任何金鑰。"""
+    _need(pid)
+    try:
+        data = bundle.export_project(pid)
+    except bundle.BundleError as e:
+        raise HTTPException(409, str(e))
+    return Response(data, media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{pid}.i2p.zip"'})
+
+
+@app.post("/api/projects/import", status_code=201)
+async def import_project(request: Request, force: bool = False, new_id: bool = False):
+    """匯入專案包：body 直接放 zip 位元組（Content-Type: application/zip）。壞包／不安全的包整包拒收（422）。"""
+    n = int(request.headers.get("content-length") or 0)
+    if n > bundle.MAX_UNPACKED_BYTES:
+        raise HTTPException(413, "檔案太大")
+    body = await request.body()
+    try:
+        return await asyncio.to_thread(bundle.import_bundle, body, force, new_id)
+    except bundle.BundleError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.get("/api/projects/{pid}")
+def get_project(pid: str):
+    return snapshot(pid)
+
+
+@app.get("/api/projects/{pid}/messages")
+def get_messages(pid: str):
+    _need(pid)
+    return db.list_messages(pid)
+
+
+@app.post("/api/projects/{pid}/messages", status_code=202)
+async def post_message(pid: str, body: PostMessage, request: Request, wait: bool = False):
+    _require_live()
+    p = _need(pid)
+    if not db.claim_waiting(pid, "message"):       # 原子：重複送出只有第一次算數
+        raise HTTPException(409, f"project is not waiting for a message (status={p['status']}, "
+                                 f"waiting_for={p['waiting_for']})")
+    db.add_message(pid, "user", body.content)
+    fut = request.app.state.orch.resume(pid, {"content": body.content, "answers": body.answers})
+    await _maybe_wait(fut, wait)
+    return snapshot(pid)
+
+
+@app.get("/api/projects/{pid}/checkpoints")
+def get_checkpoints(pid: str):
+    _need(pid)
+    return db.list_checkpoints(pid)
+
+
+@app.post("/api/projects/{pid}/checkpoints/{cid}/decision", status_code=202)
+async def post_decision(pid: str, cid: str, body: PostDecision, request: Request, wait: bool = False):
+    _require_live()
+    p = _need(pid)
+    cp = db.get_checkpoint(cid)
+    if not cp or cp["project_id"] != pid:
+        raise HTTPException(404, "checkpoint not found")
+    mine = body.model_dump()
+    if cp["status"] == "decided":
+        # 冪等：同樣的決定重送 → 200 回目前快照；不同 → 409
+        same = cp["user_decision"] == {"option_ids": mine["option_ids"], "text": mine["text"]}
+        if same:
+            return snapshot(pid)
+        raise HTTPException(409, "checkpoint already decided with a different decision")
+    if not (p["status"] == "waiting" and (p["waiting_for"] or {}).get("checkpoint_id") == cid):
+        raise HTTPException(409, f"project not waiting on this checkpoint yet (status={p['status']})")
+    valid = {o["id"] for o in cp["options"]}
+    if not body.option_ids or any(i not in valid for i in body.option_ids):
+        raise HTTPException(422, f"option_ids must be non-empty subset of {sorted(valid)}")
+    if not cp["multi_select"] and len(body.option_ids) != 1:
+        raise HTTPException(422, "this checkpoint is single-select")
+    if cp["kind"] in ("confirm_brief", "trial") and body.option_ids == ["revise"] and not body.text.strip():
+        raise HTTPException(422, "revise requires text feedback")
+    if not db.claim_checkpoint(cid, mine):          # 原子 claim：並發重送只有一個贏
+        return snapshot(pid)
+    db.update_project(pid, status="running", waiting_for=None)
+    if body.text.strip():
+        db.add_message(pid, "user", body.text, meta={"checkpoint_id": cid})
+    from . import events
+    events.emit(pid, "checkpoint_decided", db.get_checkpoint(cid))
+    fut = request.app.state.orch.resume(pid, body.model_dump())
+    await _maybe_wait(fut, wait)
+    return snapshot(pid)
+
+
+STAGE_LABEL = dict(STAGES)
+REOPEN_OK = ("waiting", "delivered", "failed")
+
+
+def _reopen_plan(pid: str, cid: str) -> tuple[dict, dict, dict]:
+    p = _need(pid)
+    cp = db.get_checkpoint(cid)
+    if not cp or cp["project_id"] != pid:
+        raise HTTPException(404, "checkpoint not found")
+    if cp["status"] != "decided" or cp["superseded"]:
+        raise HTTPException(409, "只能撤回「已決定且未被作廢」的把關點")
+    b = budget.status(pid, p["options"])
+    blocked = None
+    if mode() == "replay":
+        blocked = REPLAY_MSG + "；要示範撤回請用 MODE=live"
+    elif p["status"] not in REOPEN_OK:
+        blocked = f"專案正在執行（status={p['status']}），請等它暫停或失敗後再撤回"
+    elif b["exceeded"]:
+        blocked = (f"預算已用完（已花 ${b['spent_usd']} / 上限 ${b['limit_usd']}）；撤回會產生新的 LLM 費用，"
+                   "請先調高 IDEA2POC_BUDGET_USD 或專案 options.budget_usd")
+    if not cp.get("lg_checkpoint_id") and not db.get_checkpoint(cid):
+        raise HTTPException(409, "此把關點沒有可回溯的快照")
+    costs = db.downstream_costs(pid, cp["created_at"])
+    order = [k for k, _ in STAGES]
+    rerun = sorted(({"stage": c["stage"], "label": STAGE_LABEL.get(c["stage"], c["stage"]),
+                     "tasks": c["tasks"], "past_cost_usd": round(c["cost"], 6)} for c in costs),
+                   key=lambda x: order.index(x["stage"]))
+    stale = sorted({r["type"] for r in db.list_artifact_rows(pid) if r["created_at"] > cp["created_at"]})
+    plan = {"checkpoint_id": cid, "kind": cp["kind"], "stage": cp["stage"], "rerun_stages": rerun,
+            "estimated_cost_usd": round(sum(r["past_cost_usd"] for r in rerun), 6),
+            "will_mark_stale": stale, "budget": b, "blocked_reason": blocked,
+            "note": ("重新決定後，只有在你做出會改變下游的選擇時才會重跑下列階段；"
+                     "預估＝這些階段上一次的實際花費。" if cp["kind"] == "trial" else
+                     "決定後會重跑下列階段；預估＝這些階段上一次的實際花費。")}
+    return p, cp, plan
+
+
+@app.get("/api/projects/{pid}/checkpoints/{cid}/reopen-preview")
+def reopen_preview(pid: str, cid: str):
+    """撤回前的提示：會重跑哪些階段、預估花費、哪些交接物會標成過期、是否被預算擋住。"""
+    return _reopen_plan(pid, cid)[2]
+
+
+class ReopenBody(BaseModel):
+    reason: str = ""
+    acknowledge_cost: bool = False      # 前端提示並經使用者確認後才送 true
+
+
+@app.post("/api/projects/{pid}/checkpoints/{cid}/reopen", status_code=202)
+async def reopen(pid: str, cid: str, body: ReopenBody, request: Request, wait: bool = False):
+    _require_live()
+    p, cp, plan = _reopen_plan(pid, cid)
+    if plan["blocked_reason"]:
+        raise HTTPException(409, plan["blocked_reason"])
+    if not body.acknowledge_cost:
+        raise HTTPException(422, "acknowledge_cost 必須為 true（先用 reopen-preview 提示使用者並取得確認）")
+    orch = request.app.state.orch
+    lg = db.get_checkpoint_lg_id(cid)
+    if not lg or not orch.has_snapshot(pid, lg):
+        raise HTTPException(409, "此把關點沒有可回溯的快照（可能是舊版資料）")
+    casc = db.reopen_cascade(pid, cp["created_at"], cid)
+    db.update_project(pid, status="running", waiting_for=None, error=None)
+    from . import events
+    events.emit(pid, "checkpoint_reopened", {"checkpoint_id": cid, "kind": cp["kind"], "reason": body.reason,
+                                             "superseded_checkpoints": casc["superseded_checkpoints"]})
+    for a in casc["stale_artifacts"]:
+        events.emit(pid, "artifact_stale", a)
+    if body.reason.strip():
+        db.add_message(pid, "user", f"（撤回決策）{body.reason}", meta={"checkpoint_id": cid, "reopen": True})
+    fut = orch.reopen(pid, lg, cid)
+    await _maybe_wait(fut, wait)
+    return snapshot(pid)
+
+
+@app.post("/api/projects/{pid}/retry", status_code=202)
+async def retry(pid: str, request: Request, wait: bool = False):
+    _require_live()
+    p = _need(pid)
+    if p["status"] != "failed":
+        raise HTTPException(409, "only failed projects can be retried")
+    fut = request.app.state.orch.retry(pid)
+    await _maybe_wait(fut, wait)
+    return snapshot(pid)
+
+
+@app.get("/api/projects/{pid}/artifacts")
+def list_artifacts(pid: str):
+    _need(pid)
+    return [{**r, "stale": bool(r["stale"])} for r in db.list_artifact_rows(pid)]
+
+
+@app.get("/api/projects/{pid}/artifacts/{type_}")
+def get_artifact(pid: str, type_: str, version: Optional[int] = None):
+    _need(pid)
+    if type_ not in ARTIFACT_TYPES:
+        raise HTTPException(404, f"unknown artifact type; one of {ARTIFACT_TYPES}")
+    a = db.get_artifact(pid, type_, version)
+    if not a:
+        raise HTTPException(404, "artifact not produced yet")
+    return a
+
+
+@app.get("/api/projects/{pid}/full")
+def full(pid: str):
+    """一次拿快照＋對話＋把關點＋各交接物最新版（前端組合 Project 用）。"""
+    snap = snapshot(pid)
+    arts = {t: db.get_artifact(pid, t) for t in ARTIFACT_TYPES}
+    return {**snap, "messages": db.list_messages(pid), "checkpoints": db.list_checkpoints(pid),
+            "artifacts": {k: v for k, v in arts.items() if v}}
+
+
+@app.get("/api/projects/{pid}/evidence/{rel:path}")
+def evidence(pid: str, rel: str):
+    """驗收截圖（acceptance_report.results[].evidence_screenshot 就是這個路徑）。"""
+    _need(pid)
+    f = files.resolve(pid, rel)
+    if not f:
+        raise HTTPException(404, "evidence not found")
+    return FileResponse(f)
+
+
+@app.get("/api/projects/{pid}/tasks")
+def get_tasks(pid: str):
+    _need(pid)
+    return db.list_tasks(pid)
+
+
+@app.get("/api/projects/{pid}/usage")
+def get_usage(pid: str):
+    p = _need(pid)
+    return {**db.usage_summary(pid), "budget": budget.status(pid, p["options"])}
+
+
+@app.get("/api/projects/{pid}/events")
+async def sse(pid: str, request: Request, last_event_id: Optional[str] = Query(None, alias="last_event_id")):
+    _need(pid)
+    start = int(request.headers.get("last-event-id") or last_event_id or 0)
+
+    async def gen():
+        last = start
+        idle = 0
+        yield "retry: 2000\n\n"
+        while not await request.is_disconnected():
+            evs = await asyncio.to_thread(db.events_after, pid, last)
+            for e in evs:
+                last = e["id"]
+                yield f"id: {e['id']}\nevent: {e['type']}\ndata: {json.dumps(e['data'], ensure_ascii=False)}\n\n"
+            idle = 0 if evs else idle + 1
+            if idle and idle % 15 == 0:
+                yield ": keepalive\n\n"
+            await asyncio.sleep(0.5)
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

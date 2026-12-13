@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Idea→POC｜修改已做的決定（撤回決策）線框 v0.2</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="wf.css">
+<style>
+  /* ===== 本頁新增：已過期（stale）與確認對話框 ===== */
+  .b-stale { background: var(--color-bg-subtle); color: var(--color-text-secondary); border: 1px dashed var(--stage-stale-border); }
+  .b-orig { background: #fff; color: var(--color-text-secondary); border: 1px solid var(--color-border-strong); }
+  .tl li.stale .node { border: 2px dashed var(--stage-stale-border); color: var(--stage-stale); background: var(--color-bg-canvas); }
+  .tl li.stale .t { color: var(--stage-stale); }
+  .tl li.stale::before { background: repeating-linear-gradient(to bottom, var(--stage-stale-border) 0 4px, transparent 4px 8px); }
+  .tl .sub li.old a { color: var(--color-text-tertiary); text-decoration: line-through; }
+  .card.stale { opacity: .62; border-style: dashed; }
+  .card.stale:hover { opacity: 1; }
+  .decided { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: var(--radius-md); background: var(--color-bg-subtle); font: var(--text-body-sm); margin: 12px 0; }
+  .decided .ok { color: var(--stage-done); font-weight: 700; }
+  .decided .edit { margin-left: auto; }
+  .modal-wrap { position: relative; background: rgba(28,27,25,.45); padding: 48px 24px; display: flex; justify-content: center; }
+  .modal { width: 520px; max-width: 100%; background: #fff; border-radius: var(--radius-xl); box-shadow: var(--shadow-lg); padding: 24px; }
+  .modal h3 { font: var(--text-h2); margin: 0 0 4px; }
+  .impact { border: 1px solid var(--color-border); border-radius: var(--radius-md); margin: 16px 0; }
+  .impact > div { padding: 12px 14px; border-bottom: 1px solid var(--color-border); font: var(--text-body-sm); }
+  .impact > div:last-child { border-bottom: 0; }
+  .impact h5 { margin: 0 0 6px; font: 600 12px/18px var(--font-sans); color: var(--color-text-tertiary); letter-spacing: .04em; }
+  .chain { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .chain span { padding: 2px 8px; border-radius: 999px; background: var(--color-agent-bg); color: var(--color-agent-text); font: 600 12px/20px var(--font-sans); }
+  .chain i { color: var(--color-text-tertiary); font-style: normal; }
+  .warn { padding: 10px 12px; border-radius: var(--radius-md); background: var(--color-warning-bg); color: var(--color-warning-text); border: 1px solid var(--color-warning); font: var(--text-body-sm); margin-bottom: 12px; }
+  .banner-stale { display: flex; gap: 10px; align-items: center; padding: 10px 16px; background: var(--color-bg-subtle); border-bottom: 1px dashed var(--stage-stale-border); font: var(--text-body-sm); color: var(--color-text-secondary); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 24px; }
+  .step-label { font: 700 12px/1 var(--font-sans); color: #fff; background: var(--color-bg-inverse); border-radius: 999px; padding: 6px 10px; display: inline-block; margin-bottom: 8px; }
+  table.matrix { width: 100%; border-collapse: collapse; font: var(--text-body-sm); background: #fff; }
+  table.matrix th, table.matrix td { border: 1px solid var(--color-border); padding: 10px; text-align: left; vertical-align: top; }
+  table.matrix th { background: var(--color-bg-subtle); }
+  .flow-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font: var(--text-body-sm); }
+  .flow-row .box { background: #fff; border: 1px solid var(--color-border-strong); border-radius: 10px; padding: 8px 12px; }
+  .flow-row .box.h { background: var(--color-human-bg); border-color: var(--color-human-strong); }
+  .flow-row .arrow { color: var(--color-text-tertiary); }
+</style>
+</head>
+<body>
+<div class="doc">
+  <header>
+    <h1>修改已做的決定（撤回決策）線框 v0.2</h1>
+    <p>W3。使用者在 4 個把關點做過的決定，事後可以按「修改」。改了上游的決定，下游的交接物會<b>標成已過期（不刪除）</b>，相關階段重做。</p>
+    <p>黃色便利貼是設計說明。新增 token：<code>stage.stale</code>／<code>badge.stale</code>（tokens v0.2，虛線框＋灰字）。</p>
+    <p><b>v0.2</b>：對齊 docs/API.md「撤回決策（reopen）」——確認框改用 <code>reopen-preview</code>（逐階段過去花費＋預估總額）、新增「不能撤回」3 種狀態、拿掉「取消修改」與「中止 Agent」（API 不支援）、④ 試用也可撤回、加上 <code>superseded</code>（已作廢）。</p>
+  </header>
+  <nav class="toc">
+    <a href="#flow">0. 流程總覽</a><a href="#a">A. 入口</a><a href="#b">B. 影響確認</a><a href="#b2">B2. 不能撤回</a><a href="#c">C. 修改中</a><a href="#d">D. 重做中</a><a href="#e">E. 舊版交接物</a><a href="#m">影響矩陣</a><a href="#api">需要的 API</a>
+  </nav>
+
+  <!-- ===================== 0. 流程 ===================== -->
+  <section class="screen" id="flow">
+    <h2>0. 流程總覽</h2>
+    <p class="desc">原則：<b>改得到、先看懂代價才送出</b>。每次修改都先呼叫 <code>GET …/reopen-preview</code>，確認框照它的內容呈現；使用者勾選了解花費後，才送出 <code>POST …/reopen {acknowledge_cost:true}</code>。</p>
+    <div class="card" style="display:flex; flex-direction:column; gap:14px;">
+      <div class="flow-row"><span class="box">已決定的把關卡<br><span class="cap">（收合成一行摘要）</span></span><span class="arrow">→ 按「修改」→</span>
+        <span class="box">GET reopen-preview</span><span class="arrow">→</span><span class="box">blocked_reason 有值？</span>
+        <span class="arrow">是 →</span><span class="box" style="border-style:dashed">B2. 不能撤回<br><span class="cap">說明原因＋可以怎麼做</span></span></div>
+      <div class="flow-row" style="padding-left: 470px"><span class="arrow">否 ↓</span></div>
+      <div class="flow-row" style="padding-left: 300px"><span class="box">B. 影響確認<br><span class="cap">重跑哪些階段・各階段上次花費・預估總額・哪些會過期</span></span>
+        <span class="arrow">勾選「我了解」＋送出 →</span><span class="box h">C. 停在新的同類把關點<br><span class="cap">下游標「已過期」、之後的把關點標「已作廢」</span></span></div>
+      <div class="flow-row" style="padding-left: 700px"><span class="arrow">做出新決定 →</span><span class="box">D. 下游依序重做，版本號續編</span></div>
+    </div>
+  </section>
+
+  <!-- ===================== A. 入口 ===================== -->
+  <section class="screen" id="a">
+    <h2>A. 入口：已決定的把關卡上的「修改」</h2>
+    <p class="desc">對話流裡，已決定的把關點收合成一行摘要。專案進行中都可以修改；已交付後不能改，改成「以此為基礎開新版本」（W4 再做）。</p>
+    <div class="row">
+      <div class="frame">
+        <div class="chrome"><i></i><i></i><i></i><span>對話頁（中間欄）</span></div>
+        <div style="padding: 24px; max-width: 680px; margin: 0 auto;">
+          <div class="decided"><span class="ok">✓</span><span>① 需求確認：<b>確認，開始研究</b></span><span class="cap" style="margin-left:auto">14:02</span><button class="btn btn-ghost btn-sm" style="margin-left:4px">修改</button></div>
+          <div class="msg agent"><span class="avatar av-research">研究</span><div style="flex:1"><div class="who">#1 研究 Agent</div>
+            <div class="card artifact" style="padding:14px"><div style="display:flex; gap:8px; align-items:center"><span class="badge b-agent">交接物</span><b>Research Report</b><span class="cap" style="margin-left:auto">v1</span></div></div></div></div>
+          <div class="decided"><span class="ok">✓</span><span>② MVP 範圍：<b>刊登書籍、依課程／書名搜尋、預約面交</b></span><span class="cap" style="margin-left:auto">14:09</span><button class="btn btn-ghost btn-sm" style="margin-left:4px; background: var(--color-bg-surface); box-shadow: var(--shadow-focus);">修改</button></div>
+          <div style="margin:-6px 0 12px auto; width: 300px; background: var(--color-bg-inverse); color:#fff; border-radius: 8px; padding: 8px 10px; font: var(--text-caption);">修改後，③ 設計、④ 開發、⑤ 驗收會重做（目前有 3 份產出會過期）</div>
+          <div class="decided"><span class="ok">✓</span><span>③ 介面風格：<b>活潑年輕</b></span><span class="cap" style="margin-left:auto">14:15</span><button class="btn btn-ghost btn-sm" style="margin-left:4px">修改</button></div>
+          <div class="sysline">#3 開發 Agent：製作 POC 中…</div>
+        </div>
+      </div>
+      <aside class="notes">
+        <h4>設計說明</h4>
+        <ul>
+          <li>「修改」用 ghost 小按鈕，平常不搶眼。hover／focus 時出現 tooltip，<b>先講代價</b>：「修改後 ③④⑤ 會重做（n 份產出會過期）」。</li>
+          <li>時間軸子項目「你選了 MVP：4 項 ✓」旁邊也放一個「修改」，點了捲到對話中的同一張卡。</li>
+          <li>4 個把關點都可以修改，包括 ④ 試用 POC（例：原本按了「符合，交付」，後來想改成「要調整」）。</li>
+          <li>tooltip 的代價數字來自 reopen-preview；hover 時才去拿，拿不到就只寫「修改後下游會重做」。</li>
+          <li><b>已知不能改時，按鈕先停用</b>：Agent 執行中（專案 status＝running）、回放模式（MODE=replay）→ 按鈕 disabled，tooltip 寫原因（文案見 B2）。預算用完要等 preview 回來才知道，所以點了之後才在 B2 顯示。</li>
+          <li>專案有一個把關點正在等使用者決定時，其他「修改」也 disabled：「請先完成目前的決定」。</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================== B. 影響確認 ===================== -->
+  <section class="screen" id="b">
+    <h2>B. 影響確認（reopen-preview）</h2>
+    <p class="desc">每次撤回都要先看到這個確認框（API 規定 <code>acknowledge_cost:true</code>）。內容全部來自 <code>GET …/reopen-preview</code>，前端不自己推算。</p>
+    <div class="row">
+      <div class="frame">
+        <div class="chrome"><i></i><i></i><i></i><span>Modal（對話頁上方，遮罩 45%）</span></div>
+        <div class="modal-wrap">
+          <div class="modal" role="dialog" aria-labelledby="mt">
+            <span class="badge b-human">修改決定</span>
+            <h3 id="mt" style="margin-top:10px">修改「② MVP 範圍」？</h3>
+            <p class="muted" style="margin:0; font: var(--text-body-sm)">目前的選擇：刊登書籍、依課程／書名搜尋、預約面交</p>
+
+            <div class="impact">
+              <div><h5>會重跑這些階段（rerun_stages）</h5>
+                <table style="width:100%; border-collapse:collapse; font: var(--text-body-sm)">
+                  <tr><td style="padding:4px 0">③ 設計</td><td class="cap">#2 UIUX：設計＋套用風格</td><td style="text-align:right">上次 US$0.08</td></tr>
+                  <tr><td style="padding:4px 0">④ 開發</td><td class="cap">#3 開發：產生 POC</td><td style="text-align:right">上次 US$0.21</td></tr>
+                  <tr><td style="padding:4px 0">⑤ 驗收</td><td class="cap">#1 驗收</td><td style="text-align:right">上次 US$0.14</td></tr>
+                  <tr><td colspan="2" style="padding-top:8px; border-top:1px solid var(--color-border)"><b>預估總額</b> <span class="cap">（依上次實際花費估算）</span></td><td style="text-align:right; padding-top:8px; border-top:1px solid var(--color-border)"><b>約 US$0.43</b></td></tr>
+                </table>
+                <div class="cap" style="margin-top:6px">預算：已用 US$0.80／上限 US$5.00，修改後約剩 US$3.77</div>
+              </div>
+              <div><h5>會標成「已過期」（will_mark_stale，舊版保留可比對）</h5>
+                <div style="display:flex; gap:6px; flex-wrap:wrap">
+                  <span class="badge b-stale">Design Spec</span><span class="badge b-stale">POC</span><span class="badge b-stale">Acceptance Report</span>
+                </div>
+                <div class="cap" style="margin-top:6px">之後已做的決定（③ 介面風格）會標「已作廢」，重跑後要再選一次。</div></div>
+              <div><h5>修改原因（選填，會記在對話紀錄裡）</h5>
+                <textarea rows="2" style="width:100%; border:1px solid var(--color-border-strong); border-radius:10px; padding:8px 10px; font: var(--text-body-sm)" placeholder="例：想先做以書換書，面交之後再說"></textarea></div>
+            </div>
+            <div style="padding:10px 12px; border-radius:10px; background:var(--color-bg-subtle); font: var(--text-body-sm); margin-bottom:12px">ⓘ {note}（preview 的 note 有值才顯示，例：「實際花費依模型輸出長度而定」）</div>
+            <label style="display:flex; gap:8px; align-items:flex-start; font: var(--text-body-sm); margin-bottom:16px"><input type="checkbox" checked style="margin-top:3px; accent-color: var(--color-brand)"> 我了解會重跑上面 3 個階段，預估花費約 US$0.43，而且送出後無法復原（可以再選回原本的選項，但下游仍會重跑）。</label>
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+              <button class="btn btn-secondary">先不要</button>
+              <button class="btn btn-primary">修改並重跑</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <aside class="notes">
+        <h4>設計說明</h4>
+        <ul>
+          <li>欄位對應：<code>rerun_stages[]</code> 逐列顯示 label＋tasks＋<code>past_cost_usd</code>；合計列＝<code>estimated_cost_usd</code>；預算列來自 <code>budget</code>；過期清單＝<code>will_mark_stale[]</code>（type 轉成中文名）；<code>note</code> 有值才顯示。</li>
+          <li><b>主按鈕要先勾「我了解…」才能按</b>，送出時帶 <code>acknowledge_cost:true</code>；勾選文字裡直接重複預估金額，避免沒看就按。</li>
+          <li>修改原因 → <code>reason</code>，會出現在 SSE <code>checkpoint_reopened</code> 與對話分隔線上。</li>
+          <li>主按鈕寫「修改並重跑」，不用 danger 紅色（舊版會保留，不是刪除）。</li>
+          <li>Esc／點遮罩＝「先不要」；focus 預設在「先不要」。</li>
+          <li><b>載入中</b>：preview 還沒回來時，3 段都顯示骨架，勾選框與主按鈕 disabled。<b>失敗</b>：「無法計算影響，請再試一次」＋重試。</li>
+          <li><b>送出後 409</b>（例如這段時間專案開始執行了）：對話框內改顯示 B2 的對應文案，不關閉對話框。</li>
+          <li><code>past_cost_usd</code> 為 0（例如 mock 模式）：顯示「—」，合計寫「預估花費很低」。</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================== B2. 不能撤回 ===================== -->
+  <section class="screen" id="b2">
+    <h2>B2. 不能撤回時</h2>
+    <p class="desc">3 種原因。已知的（Agent 執行中、回放模式）在入口就把按鈕停用；預算用完由 preview 的 <code>blocked_reason</code> 告知，顯示在確認框內。都要說清楚<b>為什麼</b>和<b>可以怎麼做</b>。</p>
+    <div class="row">
+      <div class="frame">
+        <div class="chrome"><i></i><i></i><i></i><span>三種狀態</span></div>
+        <div style="padding:24px; display:grid; grid-template-columns: repeat(3, 1fr); gap:16px; background: var(--color-bg-canvas)">
+          <div class="card" style="padding:16px">
+            <div class="cap" style="margin-bottom:8px">① 預算用完（確認框內）</div>
+            <span class="badge b-human">修改決定</span>
+            <h3 style="font: var(--text-h3); margin:10px 0 8px">修改「② MVP 範圍」？</h3>
+            <div style="padding:10px 12px; border-radius:10px; background:var(--color-error-bg); border:1px solid var(--color-error); color:var(--color-error-text); font: var(--text-body-sm)"><b>預算不足，暫時不能修改</b><br>這次修改約需 US$0.43，本專案預算只剩 US$0.12（上限 US$5.00）。</div>
+            <p class="cap" style="margin:8px 0">調高專案預算上限後就能修改。</p>
+            <div style="display:flex; gap:8px; justify-content:flex-end"><button class="btn btn-secondary btn-sm">關閉</button><button class="btn btn-primary btn-sm" disabled>修改並重跑</button></div>
+          </div>
+          <div class="card" style="padding:16px">
+            <div class="cap" style="margin-bottom:8px">② Agent 執行中（入口停用）</div>
+            <div class="decided" style="margin:0"><span class="ok">✓</span><span>② MVP 範圍：<b>刊登書籍…</b></span><button class="btn btn-ghost btn-sm edit" disabled>修改</button></div>
+            <div style="margin:8px 0 0 auto; width: 92%; background: var(--color-bg-inverse); color:#fff; border-radius: 8px; padding: 8px 10px; font: var(--text-caption);">#3 開發 Agent 正在製作 POC，完成後才能修改。</div>
+            <p class="cap" style="margin-top:10px">Agent 完成、停在下一個把關點時，按鈕自動恢復可按。</p>
+          </div>
+          <div class="card" style="padding:16px">
+            <div class="cap" style="margin-bottom:8px">③ 回放模式（入口停用＋頁首提示）</div>
+            <div style="padding:8px 10px; border-radius:8px; background:var(--color-info-bg); color:var(--color-info-text); font: var(--text-caption); margin-bottom:8px">▶ 回放模式：這是預先錄好的 Demo，只能瀏覽。</div>
+            <div class="decided" style="margin:0"><span class="ok">✓</span><span>② MVP 範圍：<b>刊登書籍…</b></span><button class="btn btn-ghost btn-sm edit" disabled>修改</button></div>
+            <div style="margin:8px 0 0 auto; width: 92%; background: var(--color-bg-inverse); color:#fff; border-radius: 8px; padding: 8px 10px; font: var(--text-caption);">回放模式不能修改決定。</div>
+          </div>
+        </div>
+      </div>
+      <aside class="notes">
+        <h4>設計說明</h4>
+        <ul>
+          <li>預算用完：紅色 status.error 提示框，寫出「需要多少、剩多少、上限多少」（來自 <code>estimated_cost_usd</code>、<code>budget</code>）＋下一步「調高預算上限」。主按鈕 disabled，勾選框隱藏。</li>
+          <li>Agent 執行中：按鈕 disabled＋tooltip「#N ○○ Agent 正在…，完成後才能修改」（用目前 running 的 Agent 名稱）。後端也會用 409 擋下。</li>
+          <li>回放模式：所有「修改」都停用；頁首藍色 info 橫幅說明「只能瀏覽」，避免 Demo 時有人點了沒反應。</li>
+          <li>disabled 的按鈕仍要能 focus（<code>aria-disabled</code>＋tooltip），鍵盤使用者才看得到原因。</li>
+          <li>blocked_reason 如果是未知的字串：原文顯示在提示框內，不要吞掉。</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================== C. 修改中 ===================== -->
+  <section class="screen" id="c">
+    <h2>C. 撤回後：新的把關點＋已作廢＋已過期</h2>
+    <p class="desc">流程停在新的同類把關點，預選原本的選項。舊把關點與之後的把關點標「已作廢」，下游交接物卡變淡、改虛線框，時間軸的 ③④⑤ 標「已過期」。</p>
+    <div class="row">
+      <div class="frame">
+        <div class="chrome"><i></i><i></i><i></i><span>idea2poc.app/projects/p_001（修改中）</span></div>
+        <div style="display:grid; grid-template-columns: 1fr 280px; height: 820px;">
+          <div style="display:flex; flex-direction:column; min-width:0;">
+            <div style="flex:1; overflow:hidden; padding: 24px;">
+              <div style="max-width: 640px; margin: 0 auto;">
+                <div class="sysline">↺ 你修改了「② MVP 範圍」・原因：想先做以書換書・14:31</div>
+                <div class="decided" style="opacity:.6"><span>② MVP 範圍：<b>刊登書籍、依課程／書名搜尋、預約面交</b></span><span class="badge b-stale" style="margin-left:auto">已作廢</span></div>
+                <div class="card checkpoint">
+                  <div style="display:flex; align-items:center; gap:8px;"><span class="badge b-human">需要你決定</span><span class="cap">② 研究・把關點 2/4・第 2 次（修改）</span></div>
+                  <h3 style="font: var(--text-h2); margin: 12px 0 4px;">這次 POC 要做哪些功能？</h3>
+                  <p class="muted" style="margin:0 0 12px; font: var(--text-body-sm)">可複選。<span class="badge b-orig">原本</span> 標的是你上次的選擇。</p>
+                  <div class="opt sel"><span class="radio" style="border-radius:4px"></span>刊登書籍<span class="badge b-orig" style="margin-left:auto">原本</span></div>
+                  <div class="opt sel"><span class="radio" style="border-radius:4px"></span>依課程／書名搜尋<span class="badge b-orig" style="margin-left:auto">原本</span></div>
+                  <div class="opt"><span class="radio" style="border-radius:4px"></span>預約面交<span class="badge b-orig" style="margin-left:auto">原本</span></div>
+                  <div class="opt sel"><span class="radio" style="border-radius:4px"></span>以書換書配對<span class="badge rec" style="margin-left:auto">新增</span></div>
+                  <div style="margin-top:8px; padding:10px 12px; border-radius:10px; background:var(--color-bg-subtle); font: var(--text-body-sm)">變更：<b>＋ 以書換書配對</b>　<b>－ 預約面交</b></div>
+                  <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px;">
+                    <button class="btn btn-primary">確定 →</button>
+                  </div>
+                </div>
+                <div style="height:16px"></div>
+                <div class="msg agent"><span class="avatar av-uiux">UIUX</span><div style="flex:1"><div class="who">#2 UIUX Agent</div>
+                  <div class="card artifact stale" style="padding:14px"><div style="display:flex; gap:8px; align-items:center"><span class="badge b-stale">已過期</span><b>Design Spec</b><span class="cap" style="margin-left:auto">v1</span></div>
+                  <p class="cap" style="margin:6px 0 0">依據舊的 MVP 範圍產生</p></div></div></div>
+                <div class="msg agent"><span class="avatar av-dev">開發</span><div style="flex:1"><div class="who">#3 開發 Agent</div>
+                  <div class="card artifact stale" style="padding:14px"><div style="display:flex; gap:8px; align-items:center"><span class="badge b-stale">已過期</span><b>POC</b><span class="cap" style="margin-left:auto">v2</span></div></div></div></div>
+                <div class="decided" style="opacity:.6"><span>③ 介面風格：<b>活潑年輕</b></span><span class="badge b-stale" style="margin-left:auto">已作廢</span></div>
+              </div>
+            </div>
+            <div style="padding: 12px 24px 20px; border-top: 1px solid var(--color-border); background: var(--color-bg-canvas);">
+              <div class="composer" style="max-width:640px; margin:0 auto; opacity:.6"><textarea style="min-height:24px" rows="1" disabled placeholder="請先完成上方的修改"></textarea><button class="btn btn-primary btn-sm" disabled>送出</button></div>
+            </div>
+          </div>
+          <aside style="border-left:1px solid var(--color-border); background:#fff; padding:20px;">
+            <div style="font: var(--text-h3); margin-bottom:16px">進度</div>
+            <ol class="tl">
+              <li class="done"><span class="node">✓</span><div class="t">① 釐清需求</div><ul class="sub"><li><a href="#">Idea Brief v1</a></li></ul></li>
+              <li class="waiting"><span class="node">2</span><div class="t">② 研究</div><div class="s"><span class="badge b-human">需要你決定</span></div><ul class="sub"><li><a href="#">Research Report v1</a></li><li>MVP 範圍：重新選擇中（第 2 次）</li></ul></li>
+              <li class="stale"><span class="node">3</span><div class="t">③ 設計</div><div class="s"><span class="badge b-stale">已過期</span></div><ul class="sub"><li class="old"><a href="#">Design Spec v1</a></li></ul></li>
+              <li class="stale"><span class="node">4</span><div class="t">④ 開發</div><div class="s"><span class="badge b-stale">已過期</span></div><ul class="sub"><li class="old"><a href="#">POC v2</a></li></ul></li>
+              <li class="stale"><span class="node">5</span><div class="t">⑤ 驗收</div><div class="s"><span class="badge b-stale">已過期</span></div><ul class="sub"><li class="old"><a href="#">Acceptance r1</a></li></ul></li>
+            </ol>
+          </aside>
+        </div>
+      </div>
+      <aside class="notes">
+        <h4>設計說明</h4>
+        <ul>
+          <li>API 會建立一張<b>新的同類把關點</b>（<code>reopened_from</code> 指向舊的），插在對話流最下方；舊的那張和之後的把關點（<code>superseded=true</code>）原地變淡並標「已作廢」。</li>
+          <li>新卡片 cap 寫「第 2 次（修改）」（<code>seq</code>），上方的分隔線記下修改原因（<code>reason</code>）。</li>
+          <li>預選原本的選擇，每個選項都標 <code>原本</code>；跟原本不同的地方在下方彙整成「變更：＋…－…」，讓使用者確認自己改了什麼。</li>
+          <li>新選擇跟原本完全一樣時，不擋，但提示「跟原本一樣，下游仍會重跑一次」。</li>
+          <li><b>沒有「取消修改」</b>（API 不支援）：反悔就再選回「原本」的選項，下游仍會重跑一次。這點已寫在 B 的勾選文字裡。</li>
+          <li>已過期的交接物卡：<code>opacity .62</code>＋虛線框＋<code>b-stale</code>，hover 時恢復正常亮度，仍然可以點開查看。</li>
+          <li>時間軸：階段的 stale 樣式由前端推導——該階段的交接物出現在快照 <code>stale_artifacts[]</code> 就畫成 stale（虛線節點、虛線連接線、灰字），舊交接物連結加刪除線。</li>
+          <li>底部輸入框和 checkpoint pending 時一樣 disabled。</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================== D. 重做中 ===================== -->
+  <section class="screen" id="d">
+    <h2>D. 送出後：下游依序重做、產生新版本</h2>
+    <p class="desc">卡片收合，摘要記下「改了什麼」。被影響的階段從 stale 依序變成 running → done，新的交接物版本號 +1，舊版留在時間軸裡。</p>
+    <div class="row">
+      <div class="frame">
+        <div class="chrome"><i></i><i></i><i></i><span>對話＋時間軸（重做中）</span></div>
+        <div class="grid2">
+          <div>
+            <div class="decided"><span class="ok">✓</span><span>② MVP 範圍（已修改）：<b>刊登書籍、依課程／書名搜尋、以書換書配對</b></span><button class="btn btn-ghost btn-sm edit" disabled title="重做中，完成後才能再修改">修改</button></div>
+            <div class="cap" style="margin:-6px 0 12px 14px">原本：刊登書籍、依課程／書名搜尋、預約面交・14:31 修改</div>
+            <div class="sysline">↺ 依新的 MVP 範圍重做 ③ 設計</div>
+            <div class="msg agent"><span class="avatar av-uiux">UIUX</span><div><div class="who">#2 UIUX Agent</div><span class="typing"><i></i><i></i><i></i></span></div></div>
+          </div>
+          <div class="card">
+            <b style="font: var(--text-h3)">進度</b>
+            <ol class="tl" style="margin-top:16px">
+              <li class="done"><span class="node">✓</span><div class="t">① 釐清需求</div></li>
+              <li class="done"><span class="node">✓</span><div class="t">② 研究</div><ul class="sub"><li>MVP 範圍：已修改 ↺</li></ul></li>
+              <li class="running"><span class="node">3</span><div class="t">③ 設計</div><div class="s">#2 UIUX 重做中…（第 2 版）</div><ul class="sub"><li class="old"><a href="#">Design Spec v1</a> <span class="badge b-stale">已過期</span></li></ul></li>
+              <li class="stale"><span class="node">4</span><div class="t">④ 開發</div><div class="s">等 ③ 完成後重做</div><ul class="sub"><li class="old"><a href="#">POC v2</a></li></ul></li>
+              <li class="stale"><span class="node">5</span><div class="t">⑤ 驗收</div><div class="s">等 ④ 完成後重做</div><ul class="sub"><li class="old"><a href="#">Acceptance r1</a></li></ul></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+      <aside class="notes">
+        <h4>設計說明</h4>
+        <ul>
+          <li>收合摘要多一行灰字「原本：…・時間 修改」，保留決策紀錄（Demo 時也講得清楚「使用者中途改主意」）。</li>
+          <li>重做期間，所有「修改」按鈕 disabled，tooltip「重做中，完成後才能再修改」。</li>
+          <li>stale 的階段副標寫「等 ③ 完成後重做」，讓使用者知道它還會被處理，不是壞掉。</li>
+          <li>重做完成後，舊版連結仍留在子項目（刪除線＋已過期），新版排在上面。</li>
+          <li>重做後一樣會走到下一個把關點（例如 ③ 選風格），預選上次的風格並標「原本」，使用者按一下就能沿用。</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================== E. 舊版交接物 ===================== -->
+  <section class="screen" id="e">
+    <h2>E. 查看已過期的交接物／POC</h2>
+    <p class="desc">已過期的內容仍然看得到，但頂部一定有橫幅說明「這是依據舊決定產生的」，並能跳到最新版。</p>
+    <div class="row">
+      <div class="frame">
+        <div class="chrome"><i></i><i></i><i></i><span>POC 頁（選到舊版本）</span></div>
+        <div class="appbar"><div class="logo"><b></b>Idea→POC</div><span class="crumb">／ 二手教科書交換平台 ／ POC</span><div class="spacer"></div>
+          <select style="height:32px; border-radius:8px; border:1px solid var(--color-border-strong); padding:0 8px; font: var(--text-body-sm)"><option>v2（已過期）</option><option>v3（最新）</option></select></div>
+        <div class="banner-stale"><span class="badge b-stale">已過期</span>這一版依據<b>修改前的 MVP 範圍</b>產生，只供參考。<a href="#" style="margin-left:auto; color: var(--color-text-link)">看最新版 v3 →</a></div>
+        <div style="display:grid; grid-template-columns: 1fr 300px; height: 300px;">
+          <div style="background:var(--color-bg-subtle); display:flex; align-items:center; justify-content:center; filter: grayscale(.6); opacity:.8"><span class="cap">（iframe：POC v2）</span></div>
+          <aside style="border-left:1px solid var(--color-border); background:#fff; padding:16px;">
+            <b>驗收報告</b> <span class="badge b-stale">已過期</span>
+            <p class="cap">第 1 輪的結果對應 POC v2，已不代表目前狀態。</p>
+            <div class="cap" style="margin-top:24px">（把關點 ④ 不會出現在舊版本上）</div>
+          </aside>
+        </div>
+        <div style="padding:16px 24px; border-top:1px solid var(--color-border);">
+          <div class="cap" style="margin-bottom:8px">交接物抽屜：版本清單</div>
+          <div class="card" style="padding:0">
+            <div style="display:flex; gap:8px; align-items:center; padding:10px 14px; border-bottom:1px solid var(--color-border)"><b>Design Spec v2</b><span class="badge b-pass">最新</span><span class="cap" style="margin-left:auto">14:36</span></div>
+            <div style="display:flex; gap:8px; align-items:center; padding:10px 14px; color: var(--color-text-tertiary)"><span style="text-decoration: line-through">Design Spec v1</span><span class="badge b-stale">已過期</span><span class="cap" style="margin-left:auto">原因：② MVP 範圍已修改</span></div>
+          </div>
+        </div>
+      </div>
+      <aside class="notes">
+        <h4>設計說明</h4>
+        <ul>
+          <li>版本下拉選單裡，舊版加註「（已過期）」，預設永遠選最新版。</li>
+          <li>舊版 iframe 套 <code>grayscale(.6)</code>，一眼看得出不是現行版本，但仍然可以操作。</li>
+          <li>交接物抽屜依版本排列，已過期的那一版寫明原因（<code>stale_reason</code>）。</li>
+          <li>把關點 ④ 只掛在最新版的 POC 上。</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================== 影響矩陣 ===================== -->
+  <section class="screen" id="m">
+    <h2>影響矩陣：改哪個決定，會影響哪些產出</h2>
+    <p class="desc">實際重跑範圍以 reopen-preview 為準，這張表是 UX 預期，方便對照。<b>③ 選風格是特例</b>：頁面規格不用重做，只要重新 finalize 加上後面兩段，成本最低（是否這樣優化由架構師決定）。</p>
+    <table class="matrix">
+      <tr><th>修改的把關點</th><th>重做（依序）</th><th>標成已過期</th><th>保留不動</th><th>重開後預選</th></tr>
+      <tr><td>① 確認需求（改了需求內容）</td><td>#0 重產 IdeaBrief → ② 研究 → ③ 設計 → ④ 開發 → ⑤ 驗收</td><td>IdeaBrief、ResearchReport、DesignSpec、POC、AcceptanceReport</td><td>對話紀錄</td><td>使用者的修改文字</td></tr>
+      <tr><td>② 選 MVP 範圍</td><td>③ 設計（design）→ 選風格 → ④ → ⑤</td><td>DesignSpec、POC、AcceptanceReport</td><td>IdeaBrief、ResearchReport</td><td>原本勾選的功能</td></tr>
+      <tr><td>③ 選介面風格</td><td>③ finalize（只換 chosen_style）→ ④ → ⑤</td><td>POC、AcceptanceReport（DesignSpec 產生新版，但頁面不變）</td><td>IdeaBrief、ResearchReport、頁面規格</td><td>原本的風格</td></tr>
+      <tr><td>④ 試用 POC（例：交付前改主意）</td><td>依新選擇：「要調整」→ 回到 MVP 確認；「退回 UIUX／開發」→ 對應階段</td><td>依新選擇決定（由後端 preview 給出）</td><td>前面的全部</td><td>原本的選擇</td></tr>
+    </table>
+  </section>
+
+  <!-- ===================== API ===================== -->
+  <section class="screen" id="api">
+    <h2>API 對照（docs/API.md「撤回決策」）</h2>
+    <div class="notes" style="background:#fff; border-color: var(--color-border); color: var(--color-text-primary)">
+      <ul>
+        <li>B 確認框 ← <code>GET /projects/{id}/checkpoints/{cid}/reopen-preview</code>：<code>rerun_stages[{stage,label,tasks,past_cost_usd}]</code>、<code>estimated_cost_usd</code>、<code>will_mark_stale[]</code>、<code>budget</code>、<code>blocked_reason</code>、<code>note</code>。</li>
+        <li>送出 → <code>POST …/reopen {acknowledge_cost:true, reason}</code> → 202；409 時依 <code>detail</code> 顯示 B2 文案。</li>
+        <li>C 的「已作廢」← checkpoint <code>superseded=true</code>；新卡片 ← <code>reopened_from</code>。</li>
+        <li>已過期 ← 交接物 <code>stale</code>、快照 <code>stale_artifacts[]</code>；SSE <code>checkpoint_reopened</code>、<code>artifact_stale</code>。</li>
+        <li>B2 ← <code>blocked_reason</code>（預算）、專案 status＝running（Agent 執行中）、MODE=replay（回放）。</li>
+      </ul>
+      <p style="margin:12px 0 0"><b>給架構師的提議（非必要，W4 再看）</b>：① reopen-preview 加上目前 running 的 Agent 名稱，讓 B2 文案更具體；② 若之後想支援「取消修改」，在新把關點加一個「沿用原本決定且不重跑」的選項，可省下一次重跑的費用。</p>
+    </div>
+  </section>
+</div>
+</body>
+</html>

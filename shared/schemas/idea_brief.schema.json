@@ -1,0 +1,138 @@
+{
+  "$defs": {
+    "AcceptanceCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "functional",
+            "visual"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "maps_to_feature": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Maps To Feature"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "type"
+      ],
+      "title": "AcceptanceCriterion",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "default": "",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "created_by": {
+      "default": "",
+      "title": "Created By",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "one_liner": {
+      "title": "One Liner",
+      "type": "string"
+    },
+    "target_users": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Target Users",
+      "type": "array"
+    },
+    "pain_points": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Pain Points",
+      "type": "array"
+    },
+    "must_have": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Must Have",
+      "type": "array"
+    },
+    "nice_to_have": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Nice To Have",
+      "type": "array"
+    },
+    "constraints": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Constraints",
+      "type": "array"
+    },
+    "acceptance_criteria": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/AcceptanceCriterion"
+      },
+      "title": "Acceptance Criteria",
+      "type": "array"
+    },
+    "open_questions": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Open Questions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "title",
+    "one_liner"
+  ],
+  "title": "IdeaBrief",
+  "type": "object",
+  "x-schema-version": "0.1.0"
+}

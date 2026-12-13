@@ -1,0 +1,18 @@
+flowchart LR
+  I1[/"Idea Brief・關鍵字"/] --> A1
+  subgraph S2["② 研究"]
+    A1["關鍵字展開"] --> A2["爬蟲・搜尋<br/>社群抱怨・App 評論"] --> A3["去重・分群<br/>成痛點清單"] --> A4["競品清單＋比較表"] --> A5["機會點・差異化<br/>MVP 功能建議"]
+  end
+  A5 --> O1[["Research Report → 給 #0、#2"]]
+  I2[/"POC 預覽網址＋版本"/] --> B1
+  I3[/"驗收條件・Design Spec"/] --> B1
+  subgraph S5["⑤ 驗收"]
+    B1["自動操作 POC<br/>走完每條流程＋截圖"] --> B2["逐條比對驗收條件"] --> B3["比對截圖 vs 設計規格"] --> B4["判定＋問題歸屬<br/>（#2 介面／#3 功能）"]
+  end
+  B4 --> O2[["Acceptance Report<br/>通過／未通過／無法判定"]]
+  T1["websearch API・爬蟲<br/>（PTT／Dcard／App Store 評論）"] -.- A2
+  T2["Playwright・VLM 看圖判讀"] -.- B1
+  classDef agent fill:#FDEBD7,stroke:#F08A26,color:#333
+  classDef tool fill:#FFFFFF,stroke:#999999,stroke-dasharray:4 3,color:#555
+  class A1,A2,A3,A4,A5,B1,B2,B3,B4 agent
+  class T1,T2 tool

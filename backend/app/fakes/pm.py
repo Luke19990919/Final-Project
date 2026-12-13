@@ -1,0 +1,56 @@
+"""#0 假資料（Demo：大學生二手教科書交換平台）。"""
+from __future__ import annotations
+
+
+def clarify(state: dict) -> dict:
+    pm = state.setdefault("pm", {})
+    rnd = pm.get("round", 0) + 1
+    pm["round"] = rnd
+    if rnd == 1:
+        pm["pending_questions"] = [
+            {"id": "q1", "text": "主要使用者是哪一群人？", "options": ["同校大學生", "跨校大學生", "不限身分"], "allow_free_text": True},
+            {"id": "q2", "text": "書本要怎麼交換？", "options": ["以書換書", "二手買賣", "兩者都要"], "allow_free_text": True},
+        ]
+        state["awaiting_user"] = True
+    elif rnd == 2:
+        pm["pending_questions"] = [
+            {"id": "q3", "text": "交易方式偏好？", "options": ["校內面交", "宅配", "兩者都要"], "allow_free_text": True}]
+        state["awaiting_user"] = True
+    else:
+        pm["pending_questions"] = []
+        state["awaiting_user"] = False
+        state["idea_brief"] = {
+            "title": "大學生二手教科書交換平台",
+            "one_liner": "讓同校大學生用最低成本交換、買賣用不到的教科書。",
+            "target_users": ["同校大學生（大一～大四）", "即將畢業想出清書的學生"],
+            "pain_points": ["新書太貴、一學期只用一次", "社團／臉書社團找書雜亂、難比價", "面交時間地點難約"],
+            "must_have": ["刊登書籍（ISBN／書名／價格／書況）", "依課程或書名搜尋", "站內訊息與預約面交", "以書換書配對"],
+            "nice_to_have": ["校內信箱驗證", "書況照片", "評價系統"],
+            "constraints": ["POC 僅前端＋假資料", "不做登入與金流"],
+            "acceptance_criteria": [
+                {"id": "AC-1", "description": "可以從首頁進入『刊登書籍』並填寫書名、價格、書況後送出，看到成功提示", "type": "functional", "maps_to_feature": "刊登書籍"},
+                {"id": "AC-2", "description": "在搜尋框輸入課程名稱，列表只顯示相關書籍", "type": "functional", "maps_to_feature": "搜尋"},
+                {"id": "AC-3", "description": "書籍詳情頁可點『預約面交』並選擇時間地點", "type": "functional", "maps_to_feature": "預約面交"},
+                {"id": "AC-4", "description": "所有主要按鈕與標題風格一致，符合選定風格的主色與圓角", "type": "visual"},
+            ],
+            "open_questions": ["是否需要限制只有本校學生可使用？"],
+        }
+        state.setdefault("messages", []).append(
+            {"role": "assistant", "agent": "pm", "content": "資訊夠了，我整理出需求摘要與驗收條件，請確認。"})
+    return state
+
+
+def mvp_options(state: dict) -> dict:
+    rpt = state.get("research_report", {})
+    state["mvp_candidates"] = [
+        {"id": s["id"], "title": s["title"], "description": s.get("rationale", ""),
+         "recommended": s.get("priority") == "must",
+         "recommend_reason": "核心痛點，建議納入" if s.get("priority") == "must" else None}
+        for s in rpt.get("mvp_suggestions", [])]
+    fb = state.get("user_feedback")
+    msg = "研究完成，我整理了 MVP 功能建議，請勾選這次 POC 要做的範圍。"
+    if fb:
+        msg = f"收到你的回饋：「{fb}」。我已納入，請重新確認 MVP 範圍。"
+    state.setdefault("messages", []).append({"role": "assistant", "agent": "pm", "content": msg})
+    state["user_feedback"] = ""
+    return state

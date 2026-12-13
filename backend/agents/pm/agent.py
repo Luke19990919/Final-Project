@@ -1,0 +1,159 @@
+"""#0 PM Agent: clarify the idea through a question-and-answer dialogue, then produce an IdeaBrief.
+
+Interface: run(state) -> state (the same dict, updated in place and returned).
+
+State used:
+  state["project_id"]            str
+  state["idea"]                  the user's original idea
+  state["pm"]                    #0's own working area:
+      round                      question rounds already asked
+      history                    [{round, questions:[ChatQuestion], answers:{qid: answer}}]
+      pending_questions          questions waiting for the user to answer (ChatQuestion dicts)
+      answers                    the user's answers to pending_questions {qid: str}; set by the orchestrator / front end
+      feedback                   user feedback at the "confirm brief" checkpoint (to revise the brief); optional
+      brief_issues               issues still left after the quality check (an empty list means qualified)
+  state["awaiting_user"]         True = waiting for the user to answer questions (the orchestrator should interrupt)
+  state["idea_brief"]            output, IdeaBrief.model_dump(mode="json")
+
+Call order: run → (awaiting_user) → orchestrator fills pm.answers → run → … → idea_brief is produced.
+At most MAX_QUESTION_ROUNDS question rounds; the next call must produce the brief (5 turns in total).
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from typing import Any
+
+from shared.schemas import ChatQuestion, IdeaBrief
+
+from ..common import complete_json
+from . import mock, prompts
+from .quality import validate_brief
+
+AGENT = "pm"
+MAX_QUESTIONS_PER_ROUND = 3
+MAX_QUESTION_ROUNDS = int(os.getenv("PM_MAX_QUESTION_ROUNDS", "4"))
+REPAIR_TIME_BUDGET_S = float(os.getenv("PM_REPAIR_TIME_BUDGET_S", "50"))
+
+
+def _pm(state: dict) -> dict:
+    pm = state.setdefault("pm", {})
+    pm.setdefault("round", 0)
+    pm.setdefault("history", [])
+    pm.setdefault("pending_questions", [])
+    pm.setdefault("answers", None)
+    return pm
+
+
+def _transcript(state: dict) -> str:
+    pm = _pm(state)
+    lines = [f"使用者的想法：{state.get('idea', '').strip()}"]
+    for h in pm["history"]:
+        lines.append(f"\n— 第 {h['round']} 輪 —")
+        for q in h["questions"]:
+            ans = (h.get("answers") or {}).get(q["id"], "（未回答）")
+            lines.append(f"Q：{q['text']}（選項：{' / '.join(q['options'])}）\nA：{ans}")
+        qids = {q["id"] for q in h["questions"]}
+        for k, v in (h.get("answers") or {}).items():  # free text (e.g. free_text from the orchestrator)
+            if k not in qids and str(v).strip():
+                lines.append(f"使用者補充：{v}")
+    return "\n".join(lines)
+
+
+def _sanitize_questions(raw: list[dict], round_no: int) -> list[dict]:
+    out = []
+    for i, q in enumerate(raw[:MAX_QUESTIONS_PER_ROUND], start=1):
+        text = str(q.get("text", "")).strip()
+        options = [str(o).strip() for o in q.get("options", []) if str(o).strip()][:4]
+        if not text or len(options) < 2:
+            continue
+        out.append(ChatQuestion(id=f"r{round_no}q{i}", text=text, options=options, allow_free_text=True).model_dump())
+    return out
+
+
+def _absorb_answers(pm: dict) -> None:
+    """Move answered pending questions into history."""
+    if pm["pending_questions"] and pm.get("answers") is not None:
+        pm["history"].append({"round": pm["round"], "questions": pm["pending_questions"], "answers": dict(pm["answers"])})
+        pm["pending_questions"] = []
+        pm["answers"] = None
+
+
+def _make_brief(state: dict, extra_user_msg: str | None = None) -> IdeaBrief:
+    t0 = time.monotonic()
+    msgs = [
+        {"role": "system", "content": prompts.BRIEF_SYSTEM},
+        {"role": "user", "content": _transcript(state)},
+    ]
+    if extra_user_msg:
+        msgs.append({"role": "user", "content": extra_user_msg})
+    brief = complete_json(msgs, IdeaBrief, tier="default", agent=AGENT, state=state,
+                          max_tokens=6000, mock_response=mock.BRIEF)
+    issues = validate_brief(brief)
+    if issues and time.monotonic() - t0 < REPAIR_TIME_BUDGET_S:  # one repair attempt (only when there is time; orchestrator times pm out at 120s)
+        msgs += [
+            {"role": "assistant", "content": brief.model_dump_json(exclude={"project_id", "version", "created_by", "created_at"})},
+            {"role": "user", "content": prompts.REPAIR_USER.format(issues="\n".join(f"- {x}" for x in issues))},
+        ]
+        brief = complete_json(msgs, IdeaBrief, tier="default", agent=AGENT, state=state,
+                              max_tokens=6000, mock_response=mock.BRIEF)
+    return brief
+
+
+def _finish(state: dict, brief: IdeaBrief) -> dict:
+    pm = _pm(state)
+    brief.project_id = state.get("project_id", "")
+    brief.created_by = AGENT
+    pm["brief_issues"] = validate_brief(brief)
+    state["idea_brief"] = brief.model_dump(mode="json")
+    state["awaiting_user"] = False
+    return state
+
+
+def run(state: dict) -> dict:
+    pm = _pm(state)
+
+    # A: revise an existing brief based on "confirm brief" checkpoint feedback
+    #    (the orchestrator puts feedback in pm.answers.feedback / user_feedback; pm.feedback is also accepted)
+    feedback = pm.get("feedback") or (pm.get("answers") or {}).get("feedback") or state.get("user_feedback")
+    if state.get("idea_brief") and not pm["pending_questions"] and feedback:
+        current = json.dumps(state["idea_brief"], ensure_ascii=False)
+        brief = _make_brief(state, prompts.REVISE_USER.format(feedback=feedback, brief=current))
+        pm["history"].append({"round": pm["round"], "questions": [], "answers": {"feedback_on_brief": feedback}})
+        pm["feedback"], pm["answers"], state["user_feedback"] = None, None, ""
+        _say(state, "我依你的回饋修改了需求摘要，請再確認一次。")
+        return _finish(state, brief)
+
+    _absorb_answers(pm)
+    if pm["pending_questions"]:  # still waiting for the user
+        state["awaiting_user"] = True
+        return state
+
+    # B: decide whether to keep asking
+    force = pm["round"] >= MAX_QUESTION_ROUNDS
+    if not force:
+        next_round = pm["round"] + 1
+        sys = prompts.DECIDE_SYSTEM.format(max_q=MAX_QUESTIONS_PER_ROUND, max_rounds=MAX_QUESTION_ROUNDS, round=next_round)
+        decision: dict[str, Any] = complete_json(
+            [{"role": "system", "content": sys}, {"role": "user", "content": _transcript(state)}],
+            tier="cheap" if next_round == 1 else "default",
+            agent=AGENT, state=state, max_tokens=1500,
+            mock_response=mock.DECIDE_BY_ROUND.get(next_round, mock.DECIDE_BY_ROUND[3]),
+        )
+        questions = [] if decision.get("ready") else _sanitize_questions(decision.get("questions") or [], next_round)
+        if questions:
+            pm["round"] = next_round
+            pm["pending_questions"] = questions
+            pm["last_known"] = decision.get("known", "")
+            state["awaiting_user"] = True
+            return state
+
+    # C: produce the brief
+    state = _finish(state, _make_brief(state))
+    _say(state, "資訊夠了，我整理出需求摘要與驗收條件，請確認。")
+    return state
+
+
+def _say(state: dict, text: str) -> None:
+    state.setdefault("messages", []).append({"role": "assistant", "agent": AGENT, "content": text})

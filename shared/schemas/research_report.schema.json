@@ -1,0 +1,243 @@
+{
+  "$defs": {
+    "Competitor": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "features": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Features",
+          "type": "array"
+        },
+        "pricing": {
+          "default": "",
+          "title": "Pricing",
+          "type": "string"
+        },
+        "strengths": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Strengths",
+          "type": "array"
+        },
+        "weaknesses": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Weaknesses",
+          "type": "array"
+        },
+        "user_complaints": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "User Complaints",
+          "type": "array"
+        },
+        "sources": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "ai_inferred": {
+          "default": false,
+          "title": "Ai Inferred",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Competitor",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "quote": {
+          "title": "Quote",
+          "type": "string"
+        },
+        "source_type": {
+          "enum": [
+            "爬蟲",
+            "搜尋",
+            "AI推測"
+          ],
+          "title": "Source Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "quote",
+        "source_type"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "MvpSuggestion": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "rationale": {
+          "default": "",
+          "title": "Rationale",
+          "type": "string"
+        },
+        "priority": {
+          "default": "should",
+          "enum": [
+            "must",
+            "should",
+            "could"
+          ],
+          "title": "Priority",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "title": "MvpSuggestion",
+      "type": "object"
+    },
+    "PainPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "frequency": {
+          "default": 1,
+          "title": "Frequency",
+          "type": "integer"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "title": "PainPoint",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "default": "",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "created_by": {
+      "default": "",
+      "title": "Created By",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "keywords": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Keywords",
+      "type": "array"
+    },
+    "pain_points": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PainPoint"
+      },
+      "title": "Pain Points",
+      "type": "array"
+    },
+    "competitors": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Competitor"
+      },
+      "title": "Competitors",
+      "type": "array"
+    },
+    "opportunities": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Opportunities",
+      "type": "array"
+    },
+    "mvp_suggestions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/MvpSuggestion"
+      },
+      "title": "Mvp Suggestions",
+      "type": "array"
+    }
+  },
+  "title": "ResearchReport",
+  "type": "object",
+  "x-schema-version": "0.1.0"
+}

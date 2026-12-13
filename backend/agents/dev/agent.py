@@ -1,0 +1,203 @@
+"""#3 Dev Agent: DesignSpec -> versioned, built, previewable POC.
+
+    run(state) -> state          # architect's agent interface
+    build_poc(design_spec, ...)  # direct call, returns POCBuild dict
+
+state in : design_spec (DesignSpec dict/obj), project_id, [idea_brief], [acceptance_feedback]
+state out: poc_build (POCBuild dict: version, preview_url, source_path, features_implemented,
+           known_limitations, build_log) ; on failure also state["error"] for #0.
+"""
+from __future__ import annotations
+import hashlib, json, os, re, sys, time
+from pathlib import Path
+
+_RT = Path(__file__).resolve().parents[3] / "poc-runtime"
+if str(_RT) not in sys.path:
+    sys.path.insert(0, str(_RT))
+
+from pocrt import VersionStore, build_workspace, ensure_preview_server   # noqa: E402
+from pocrt.preview import preview_url                                       # noqa: E402
+from . import codegen, fixer, llm                                                  # noqa: E402
+
+MAX_FIX_ATTEMPTS = 3
+# Wall-clock budget for ALL LLM calls of one build/fix (the shared layer retries each call up to 3x on failure, so
+# without this a bad provider day could blow past the node timeout). Builds themselves take ~1 s.
+LLM_TIME_BUDGET_SEC = float(os.environ.get("DEV_LLM_BUDGET_SEC", "420"))
+
+
+class _LLMClock:
+    def __init__(self, budget: float):
+        self.deadline = time.monotonic() + budget
+
+    def ask(self, prompt: str, system: str, state):
+        remaining = self.deadline - time.monotonic()
+        if remaining < 10:
+            raise TimeoutError(f"LLM 時間預算已用完（上限 {LLM_TIME_BUDGET_SEC:.0f} 秒）")
+        # the shared layer makes up to 3 attempts, so give each attempt a third of what is left (max 120 s)
+        return llm.complete(prompt, system=system, state=state, timeout=min(120.0, max(10.0, remaining / 3)))
+
+
+def _plain(x):
+    """Accept dict / pydantic v1/v2 object / dataclass-like."""
+    if x is None or isinstance(x, (dict, list, str, int, float, bool)):
+        return x
+    for m in ("model_dump", "dict"):
+        if hasattr(x, m):
+            return getattr(x, m)()
+    return vars(x)
+
+
+def _get(state, key, default=None):
+    if isinstance(state, dict):
+        return state.get(key, default)
+    return getattr(state, key, default)
+
+
+def _set(state, key, value):
+    if isinstance(state, dict):
+        state[key] = value
+    else:
+        setattr(state, key, value)
+
+
+# ---------------------------------------------------------------- fix loop
+_FILE_RE = re.compile(r"(src/generated/pages/Page(\d+)\.jsx)")
+
+
+def _fix(info, store, spec, build_log, files, attempt, notes, state=None, clock=None) -> bool:
+    """Try to repair a failed build. Returns True if something was changed."""
+    # 1) LLM repair (optional)
+    if llm.real_available():
+        m = _FILE_RE.search(build_log)
+        target = m.group(1) if m else "src/generated/App.jsx"
+        prompt = (f"Vite build failed:\n{build_log[-3000:]}\n\nFile {target}:\n{(info.path / target).read_text(encoding='utf-8')}\n\n"
+                  "Return ONLY the full corrected file content, no markdown fences.")
+        try:
+            out = (clock or _LLMClock(LLM_TIME_BUDGET_SEC)).ask(prompt, "You fix React/JSX build errors with minimal changes.", state)
+        except Exception as e:                       # budget cap / provider error: fall through to the deterministic fallback
+            out = None
+            notes.append(f"第 {attempt} 次修正：LLM 無法使用（{type(e).__name__}: {str(e)[:120]}）")
+        if out:
+            out = re.sub(r"^```\w*\n|\n```$", "", out.strip())
+            store.write_file(info, target, out)
+            notes.append(f"第 {attempt} 次修正：LLM 修改 {target}")
+            return True
+    # 2) deterministic fallback: swap the offending page for a safe stub so the flow still builds
+    m = _FILE_RE.search(build_log)
+    if m:
+        idx = int(m.group(2))
+        page = spec["pages"][idx]
+        store.write_file(info, m.group(1), codegen.gen_stub_page(idx, page))
+        notes.append(f"第 {attempt} 次修正：{m.group(1)} 無法 build，改用占位頁（頁面「{page.get('name')}」功能降級）")
+        return True
+    return False
+
+
+# ---------------------------------------------------------------- main
+def _spec_sha(spec: dict) -> str:
+    return hashlib.sha256(json.dumps(spec, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def _build_loop(info, store, spec, files, log, notes, repair=True, state=None, clock=None):
+    """build -> on failure auto-repair (<= MAX_FIX_ATTEMPTS). Returns (ok, last BuildResult)."""
+    res = None
+    for attempt in range(MAX_FIX_ATTEMPTS + 1):
+        res = build_workspace(info)
+        log.append(f"--- build attempt {attempt + 1}: {'OK' if res.ok else 'FAILED'} ({res.seconds:.1f}s) ---\n{res.log.strip()}")
+        if res.ok:
+            return True, res
+        if res.fatal or not repair or attempt == MAX_FIX_ATTEMPTS or not _fix(info, store, spec, res.log, files, attempt + 1, notes, state, clock):
+            break
+    return False, res
+
+
+def build_poc(spec, project_id: str | None = None, store: VersionStore | None = None,
+              base_version: str | None = None, acceptance_feedback=None, serve: bool = True, state=None) -> dict:
+    spec = _plain(spec)
+    project_id = project_id or spec.get("project_id") or "poc"
+    store = store or VersionStore()
+    sha = _spec_sha(spec)
+    clock = _LLMClock(LLM_TIME_BUDGET_SEC)
+    issues = fixer.dev_issues(acceptance_feedback) if acceptance_feedback else []
+    log, notes = [], []
+
+    # Same spec as the base version -> keep its source (incl. earlier fixes) and patch it.
+    # Spec changed (e.g. UIUX revised) or no base -> regenerate from the spec.
+    base_meta = store.read_meta(store.get(project_id, base_version)) if base_version else {}
+    keep_base = bool(base_version and base_meta.get("spec_sha") == sha and issues and llm.available())
+    info = store.create(project_id, copy_from=base_version if keep_base else None)
+    files, features, warnings, gaps = codegen.generate_full(spec)
+    if not keep_base:
+        for rel, src in files.items():
+            store.write_file(info, rel, src)
+        idx = info.path / "index.html"
+        idx.write_text(idx.read_text(encoding="utf-8").replace("<title>POC</title>", f"<title>{spec.get('app_name', 'POC')}</title>"), encoding="utf-8")
+
+    undo, fix_summary, patch_files = None, None, []
+    if issues and llm.available():
+        try:
+            out = clock.ask(fixer.build_prompt(info.path, spec, issues), fixer.SYSTEM, state)
+            patch = fixer.parse_patch(out)
+            undo = fixer.apply_patch(store, info, patch)
+            fix_summary = patch.get("summary", "")
+            patch_files = [f["path"] for f in patch["files"]]
+            notes.append(f"依驗收問題（{', '.join(str(i.get('criterion_id')) for i in issues)}）修改 {len(patch['files'])} 個檔案：{fix_summary}")
+        except Exception as e:                       # bad/unsafe LLM reply: ship the unpatched build, say so
+            notes.append(f"LLM 修正未套用（{type(e).__name__}: {str(e)[:200]}）")
+
+    ok, res = _build_loop(info, store, spec, files, log, notes, repair=undo is None, state=state, clock=clock)   # patched: no auto-repair, revert instead
+    if not ok and undo is not None:                  # patch broke the build -> revert it and rebuild once
+        fixer.undo_patch(info, undo)
+        patch_files = []                                # reverted: nothing of the patch is in this version
+        notes.append("LLM 修正導致 build 失敗，已還原該次修正（問題未解決）")
+        ok, res = _build_loop(info, store, spec, files, log, notes, state=state, clock=clock)
+
+    failed_step = None
+    if not ok:
+        failed_step = ("依賴檢查未通過（不得新增 npm 套件，不會重試）" if res.fatal
+                       else f"vite build 失敗，已自動修正 {len(notes)} 次仍無法通過" if notes else "vite build 失敗，且無法自動修正")
+    limits = ["POC 為前端＋假資料：資料存在瀏覽器記憶體，重新整理會重置", "無登入／無真實後端"] + notes + warnings
+    if acceptance_feedback and not issues:
+        limits.append("收到的驗收回饋中沒有 owner=dev 的問題，未改動程式碼")
+    elif issues and not llm.available():
+        limits.append("有 owner=dev 的驗收問題但目前沒有可用的 LLM，改為依 DesignSpec 重新產碼並 build（與規格不符的手改不會保留，其他問題不會被處理）：" +
+                      json.dumps(issues, ensure_ascii=False)[:300])
+    build = {
+        "project_id": project_id, "version": info.version, "status": "success" if ok else "failed",
+        "preview_url": preview_url(project_id, info.version) if ok else None,
+        "source_path": str(info.path), "features_implemented": features if ok else [],
+        "known_limitations": limits, "build_log": "\n".join(log)[-8000:],
+        "created_by": "dev", "failed_step": failed_step, "spec_sha": sha,
+        "vocabulary_gaps": gaps, "fix_patch_files": patch_files,
+    }
+    store.write_meta(info, build)
+    if ok and serve:
+        ensure_preview_server()
+    return build
+
+
+_POC_FIELDS = ("preview_url", "source_path", "features_implemented", "known_limitations", "build_log")
+
+
+def run(state):
+    """Agent interface: run(state) -> state.
+
+    task=build : generate from state["design_spec"] as a new version.
+    task=fix   : same, seeded from the latest existing version; state["feedback_for"]["issues"] are
+                 recorded in known_limitations (auto-applying them needs LLM mode).
+    Writes state["poc_build"] with content fields only (schema is extra=forbid; the orchestrator stamps
+    project_id/version/created_by). Raises RuntimeError when the build still fails after the fix attempts.
+    """
+    spec = _get(state, "design_spec")
+    if spec is None:
+        raise ValueError("dev agent: state['design_spec'] is missing")
+    store = VersionStore()
+    pid = _get(state, "project_id") or (_plain(spec) or {}).get("project_id") or "poc"
+    fix = _get(state, "task") == "fix"
+    issues = (_plain(_get(state, "feedback_for")) or {}).get("issues") if fix else None
+    base = (store.list_versions(pid) or [None])[-1] if fix else None
+    build = build_poc(spec, project_id=pid, store=store, base_version=base, acceptance_feedback=issues, state=state if isinstance(state, dict) else None)
+    if build["status"] != "success":
+        raise RuntimeError(f"[dev] POC build 失敗（{build['failed_step']}），專案 {pid}。最後的 build log：\n{build['build_log'][-1500:]}")
+    _set(state, "poc_build", {k: build[k] for k in _POC_FIELDS})
+    return state

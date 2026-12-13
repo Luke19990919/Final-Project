@@ -1,0 +1,12 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --c-primary: #2563eb; --c-primary-fg: #ffffff; --c-accent: #f59e0b;
+  --c-bg: #f8fafc; --c-surface: #ffffff; --c-ink: #0f172a; --c-muted: #64748b;
+  --c-line: #e2e8f0; --c-danger: #dc2626; --c-success: #16a34a;
+  --radius: 12px; --font: system-ui, -apple-system, "Noto Sans TC", "PingFang TC", sans-serif;
+}
+/* generated/theme.css overrides the variables above from DesignSpec.chosen_style */
+body { @apply bg-bg text-ink font-sans antialiased; }

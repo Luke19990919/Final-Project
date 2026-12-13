@@ -1,0 +1,188 @@
+import { useEffect, useRef, useState } from 'react'
+import type { ArtifactKind, Checkpoint, Message, Project, Question } from '../types'
+import CheckpointCard from './CheckpointCard'
+import ReopenDialog, { runningReason } from './ReopenDialog'
+import { REPLAY_TEXT } from '../useMode'
+import { pendingCheckpoint } from '../useProject'
+
+const AV = { pm: ['PM', 'av-pm'], research: ['研究', 'av-research'], uiux: ['UX', 'av-uiux'], dev: ['開發', 'av-dev'] } as const
+const RUNNING_AGENT = { clarify: 'pm', research: 'research', design: 'uiux', develop: 'dev', verify: 'research' } as const
+
+const KIND_LABEL = { confirm_brief: '① 需求確認', select_mvp: '② MVP 範圍', select_style: '③ 介面風格', trial: '④ 試用 POC' } as const
+
+interface Props {
+  p: Project
+  replay?: boolean
+  onSend: (t: string, answers?: Record<string, string>) => void
+  onAnswer: (cpId: string, ids: string[], text: string) => void
+  onOpen: (k: ArtifactKind) => void
+}
+
+export default function Flow({ p, replay, onSend, onAnswer, onOpen }: Props) {
+  const [text, setText] = useState('')
+  const [reopening, setReopening] = useState<Checkpoint>()
+  const end = useRef<HTMLDivElement>(null)
+  const pending = pendingCheckpoint(p)
+  const last = p.messages[p.messages.length - 1]
+  const clarifying = p.stages[0].status === 'running'
+  // 送出後在訊息數量改變前先本地停用，避免重複點擊（後端會回 409）
+  const [sentAt, setSentAt] = useState(-1)
+  const canReply = !replay && !pending && p.messages.length !== sentAt && (p.awaiting_message ?? (clarifying && last?.role === 'pm'))
+  const running = p.stages.find((s) => s.status === 'running')
+  const typing = !!running && !pending && !canReply
+
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end' })
+  }, [p.messages.length, typing])
+
+  function send(t: string, answers?: Record<string, string>) {
+    if (!t.trim() || !canReply) return
+    setSentAt(p.messages.length)
+    onSend(t.trim(), answers); setText('')
+  }
+  const lastId = last?.id
+  // 只有一題時，自由輸入也以 answers 回傳（後端 #0 對結構化答案的理解較好）
+  const sendText = (t: string) => send(t, last?.questions?.length === 1 ? { [last.questions[0].id]: t.trim() } : undefined)
+
+  const choice = (cp: Checkpoint) => cp.options.filter((o) => cp.user_decision?.option_ids.includes(o.id)).map((o) => o.label).join('、')
+
+  /** 「修改」鈕停用的原因（沒有原因＝可按）。後端的 blocked_reason 在按下後的確認框再顯示。 */
+  function editBlocked(): string {
+    if (replay) return '回放模式不能修改'
+    if (p.error) return '專案執行失敗，請先重試'
+    if (p.usage?.exceeded) return '預算已用完，請先調高上限'
+    const run = runningReason(p)
+    if (run) return run
+    if (p.checkpoints.some((c) => c.status === 'pending' && !c.superseded && c.reopened_from)) return '請先完成目前的修改'
+    return ''
+  }
+
+  const stale = (m: Message) => !!m.artifact && !!p.artifact_refs?.find((r) => r.type === m.artifact!.kind && r.version === m.artifact!.version)?.stale
+
+  function render(m: Message) {
+    if (m.checkpoint_id) {
+      const cp = p.checkpoints.find((c) => c.id === m.checkpoint_id)
+      if (!cp) return null
+      if (cp.status === 'decided' || cp.superseded) {
+        if (cp.superseded && !cp.user_decision) return null // 從沒決定過就被作廢的把關點，對使用者沒有意義
+        const blocked = editBlocked()
+        // 交付後 ①～③ 仍可修改（交付後改變主意 → 重新做到交付）；④ 試用沒有重開的意義，不提供
+        const canEdit = !cp.superseded && cp.kind !== 'trial'
+        return (
+          <div key={m.id} className={`decided ${cp.superseded ? 'superseded' : ''}`}>
+            <span className="ok">{choice(cp) ? '✓' : '—'}</span>
+            <span className="sum">
+              {KIND_LABEL[cp.kind]}：<b>{choice(cp) || '（尚未決定）'}</b>{cp.user_decision?.text ? `（${cp.user_decision.text}）` : ''}
+              {cp.superseded && <span className="badge b-stale" style={{ marginLeft: 8 }}>已作廢</span>}
+            </span>
+            {cp.decided_at && <span className="cap">{new Date(cp.decided_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
+            {canEdit && (
+              <button className="btn btn-ghost btn-sm edit" aria-disabled={!!blocked} title={blocked || '修改這個決定：下游的產出會標成已過期，相關階段會重做'} onClick={() => !blocked && setReopening(cp)}>修改</button>
+            )}
+          </div>
+        )
+      }
+      if (cp.status === 'pending')
+        return (
+          <div key={m.id}>
+            {cp.reopened_from && <div className="sysline">↺ 你修改了「{p.checkpoints.find((c) => c.id === cp.reopened_from)?.question ?? cp.question}」{p.reopen_reasons?.[cp.reopened_from] ? `・原因：${p.reopen_reasons[cp.reopened_from]}` : ''}</div>}
+          <CheckpointCard cp={cp} design={p.artifacts.design_spec} disabled={replay} previous={p.checkpoints.find((c) => c.id === cp.reopened_from)} onAnswer={(ids, t) => onAnswer(cp.id, ids, t)}
+            extra={cp.kind === 'trial' ? <a className="btn btn-ghost" href={`#/projects/${p.id}/poc`}>開啟 POC 試用</a>
+              : cp.kind === 'confirm_brief' ? <button className="btn btn-ghost" onClick={() => onOpen('idea_brief')}>查看需求摘要</button>
+              : cp.kind === 'select_mvp' ? <button className="btn btn-ghost" onClick={() => onOpen('research_report')}>查看研究報告</button> : null} />
+          </div>
+        )
+      return null
+    }
+    if (m.role === 'system') return <div key={m.id} className="sysline">{m.text}</div>
+    if (m.role === 'user') return <div key={m.id} className="msg user"><span className="avatar av-user">你</span><div className="bubble">{m.text}</div></div>
+    const [label, cls] = AV[m.role === 'agent' ? m.agent! : 'pm']
+    return (
+      <div key={m.id} className="msg agent">
+        <span className={`avatar ${cls}`}>{label}</span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="who">{m.role === 'pm' || m.agent === 'pm' ? '#0 PM Agent' : label + ' Agent'}{m.questions && m.questions.length > 1 && `・第 ${p.messages.filter((x) => x.questions && x.questions.length > 1 && x.created_at <= m.created_at).length} 輪（共 ${m.questions.length} 題）`}</div>
+          {m.text && !(m.questions?.length && m.questions.every((q) => m.text.includes(q.text))) && <div className="bubble" style={{ maxWidth: '100%' }}>{m.text}</div>}
+          {m.artifact && (
+            <div className={`card artifact${stale(m) ? ' stale' : ''}`} style={{ padding: 16, marginTop: m.text ? 8 : 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                {stale(m) ? <span className="badge b-stale">已過期</span> : <span className="badge b-agent">交接物</span>}<b>{m.artifact.label}</b>
+                {m.artifact.version && <span className="cap" style={{ marginLeft: 'auto' }}>v{m.artifact.version}</span>}
+              </div>
+              {stale(m) && <p className="cap" style={{ margin: '6px 0 0' }}>依據舊的決定產生，仍可查看；重做完成後會有新版本</p>}
+              {m.artifact.kind === 'poc_build'
+                ? <a className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} href={`#/projects/${p.id}/poc`}>試用 POC</a>
+                : <button className="btn btn-secondary btn-sm" style={{ marginTop: 12 }} onClick={() => onOpen(m.artifact!.kind)}>查看</button>}
+            </div>
+          )}
+          {(m.questions ?? (m.options ? [{ id: 'q1', text: '', options: m.options }] : [])).length > 0 && (
+            <Questions
+              key={m.id}
+              qs={m.questions ?? [{ id: 'q1', text: '', options: m.options! }]}
+              active={canReply && m.id === lastId}
+              onSubmit={send}
+            />
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="chatcol">
+      <div className="flow">
+        <div className="flow-inner">
+          {p.messages.map(render)}
+          {typing && running && (
+            <div className="msg agent"><span className={`avatar ${AV[RUNNING_AGENT[running.id]][1]}`}>{AV[RUNNING_AGENT[running.id]][0]}</span><span className="typing" aria-label="Agent 處理中"><i /><i /><i /></span></div>
+          )}
+          {p.delivered && <div className="card banner-ok">🎉 已交付：POC 連結＋需求書＋研究報告都在「交接物」裡。</div>}
+          <div ref={end} />
+        </div>
+      </div>
+      <div className="composer-bar">
+        <form className="composer" onSubmit={(e) => { e.preventDefault(); sendText(text) }}>
+          <textarea
+            rows={1} style={{ minHeight: 24 }} value={text} disabled={!canReply}
+            placeholder={replay ? REPLAY_TEXT : pending ? (pending.reopened_from ? '請先完成上方的修改' : '請先在上方做決定') : canReply ? '回覆 PM，或補充想法…' : 'Agent 工作中…'}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendText(text) } }}
+          />
+          <button className="btn btn-primary btn-sm" disabled={!canReply || !text.trim()}>送出</button>
+        </form>
+      </div>
+      {reopening && <ReopenDialog p={p} cp={reopening} current={choice(reopening)} onClose={() => setReopening(undefined)} />}
+    </div>
+  )
+}
+
+/** PM 提問：單題點選項即送出；多題則逐題選答後「送出回答（n/N）」 */
+function Questions({ qs, active, onSubmit }: { qs: Question[]; active: boolean; onSubmit: (text: string, answers?: Record<string, string>) => void }) {
+  const [ans, setAns] = useState<Record<string, string>>({})
+  const single = qs.length === 1
+  const n = Object.keys(ans).length
+  return (
+    <div className="opts">
+      {qs.map((q) => (
+        <div key={q.id} style={{ marginBottom: 12 }}>
+          {q.text && !single && <div className="bubble" style={{ maxWidth: '100%', marginBottom: 8 }}><b>{q.text}</b></div>}
+          {q.options.map((o) => (
+            <button
+              key={o} className={`opt ${ans[q.id] === o ? 'sel' : ''} ${active ? '' : 'dis'}`} style={{ width: '100%', textAlign: 'left' }} aria-pressed={ans[q.id] === o}
+              onClick={() => (single ? onSubmit(o, { [q.id]: o }) : setAns((a) => ({ ...a, [q.id]: o })))}
+            >
+              <span className="radio" />{o}
+            </button>
+          ))}
+        </div>
+      ))}
+      {active && <div className="cap">或在下方直接輸入「其他」答案</div>}
+      {active && !single && (
+        <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }} disabled={!n}
+          onClick={() => onSubmit(qs.filter((q) => ans[q.id]).map((q) => `${q.text}：${ans[q.id]}`).join('\n'), ans)}>
+          送出回答（已答 {n}/{qs.length}）
+        </button>
+      )}
+    </div>
+  )
+}

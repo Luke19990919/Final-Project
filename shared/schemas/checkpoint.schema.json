@@ -1,0 +1,215 @@
+{
+  "$defs": {
+    "CheckpointDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "option_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Option Ids",
+          "type": "array"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "title": "CheckpointDecision",
+      "type": "object"
+    },
+    "CheckpointKind": {
+      "enum": [
+        "confirm_brief",
+        "select_mvp",
+        "select_style",
+        "trial"
+      ],
+      "title": "CheckpointKind",
+      "type": "string"
+    },
+    "CheckpointOption": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "recommended": {
+          "default": false,
+          "title": "Recommended",
+          "type": "boolean"
+        },
+        "recommend_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recommend Reason"
+        },
+        "preview": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Preview"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "title": "CheckpointOption",
+      "type": "object"
+    },
+    "Stage": {
+      "description": "五個階段（時間軸順序）。",
+      "enum": [
+        "clarify",
+        "research",
+        "design",
+        "develop",
+        "verify"
+      ],
+      "title": "Stage",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "default": "",
+      "title": "Id",
+      "type": "string"
+    },
+    "project_id": {
+      "default": "",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "stage": {
+      "$ref": "#/$defs/Stage"
+    },
+    "kind": {
+      "$ref": "#/$defs/CheckpointKind"
+    },
+    "seq": {
+      "default": 1,
+      "title": "Seq",
+      "type": "integer"
+    },
+    "question": {
+      "title": "Question",
+      "type": "string"
+    },
+    "options": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/CheckpointOption"
+      },
+      "title": "Options",
+      "type": "array"
+    },
+    "multi_select": {
+      "default": false,
+      "title": "Multi Select",
+      "type": "boolean"
+    },
+    "allow_text": {
+      "default": true,
+      "title": "Allow Text",
+      "type": "boolean"
+    },
+    "status": {
+      "default": "pending",
+      "enum": [
+        "pending",
+        "decided"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "context": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Context",
+      "type": "object"
+    },
+    "superseded": {
+      "default": false,
+      "title": "Superseded",
+      "type": "boolean"
+    },
+    "reopened_from": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reopened From"
+    },
+    "user_decision": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CheckpointDecision"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "decided_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Decided At"
+    }
+  },
+  "required": [
+    "stage",
+    "kind",
+    "question"
+  ],
+  "title": "Checkpoint",
+  "type": "object",
+  "x-schema-version": "0.1.0"
+}

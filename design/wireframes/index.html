@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Idea→POC｜5 個主畫面線框 v0.1</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="wf.css">
+</head>
+<body>
+<div class="doc">
+  <header>
+    <h1>Idea→POC｜5 個主畫面線框 v0.1</h1>
+    <p>UIUX 交付給 Dev A。樣式全部取自 <code>design/tokens.css</code>（來源 <code>design/tokens.json</code>）。Demo 題目：大學生二手教科書交換平台。</p>
+    <p>黃色便利貼＝設計說明（不是 UI）。橘色＝Agent 在做事；深灰＝等你決定。</p>
+  </header>
+  <nav class="toc">
+    <a href="#s1">1. 首頁（丟想法）</a><a href="#s2">2. 對話頁</a><a href="#s3">3. 進度時間軸</a><a href="#s4">4. 把關決策卡</a><a href="#s5">5. POC 預覽＋驗收報告</a><a href="#s6">共用狀態</a>
+  </nav>
+
+  <!-- ===================== 1. 首頁 ===================== -->
+  <section class="screen" id="s1">
+    <h2>1. 首頁（丟想法）</h2>
+    <p class="desc">路由 <code>/</code>。唯一主要動作：輸入想法 → 建立專案 → 進入對話頁。</p>
+    <div class="row">
+      <div class="frame">
+        <div class="chrome"><i></i><i></i><i></i><span>idea2poc.app/</span></div>
+        <div class="appbar"><div class="logo"><b></b>Idea→POC</div><div class="spacer"></div><button class="btn btn-ghost btn-sm">我的專案</button></div>
+        <div style="padding: 72px 24px 48px; max-width: 760px; margin: 0 auto;">
+          <div style="text-align:center; margin-bottom: 32px;">
+            <span class="badge b-agent">4 隻 Agent 幫你從想法做到可點原型</span>
+            <h1 style="font: var(--text-display); margin: 16px 0 8px;">把想法丟進來，帶走一個可點的 POC</h1>
+            <p class="muted" style="margin:0">PM Agent 會先問你幾個問題，再請研究、設計、開發 Agent 接手。每個重要決定都會停下來問你。</p>
+          </div>
+          <div class="composer">
+            <textarea placeholder="用一兩句話描述你的想法，例如：讓大學生可以交換或便宜買到二手教科書">讓大學生可以在校內交換或便宜買到二手教科書，不用再去臉書社團爬文</textarea>
+            <button class="btn btn-primary">開始 →</button>
+          </div>
+          <div style="display:flex; justify-content:space-between; margin-top:8px;"><span class="cap">Enter 送出・Shift+Enter 換行</span><span class="cap">38 / 500</span></div>
+          <div style="margin-top: 24px;">
+            <div class="cap" style="margin-bottom:8px">沒靈感？試試這些</div>
+            <div class="chips"><span class="chip">📚 大學生二手教科書交換平台</span><span class="chip">🍱 宿舍團購便當</span><span class="chip">🐶 寵物臨時托育媒合</span></div>
+          </div>
+          <div style="margin-top: 48px;">
+            <h3 style="font: var(--text-h3); margin: 0 0 12px;">最近的專案</h3>
+            <div class="card" style="display:flex; align-items:center; gap:16px; padding:16px;">
+              <div style="flex:1"><div style="font-weight:600">二手教科書交換平台</div><div class="cap">更新於 10 分鐘前</div></div>
+              <span class="badge b-human">③ 設計・等你選風格</span>
+              <button class="btn btn-secondary btn-sm">繼續</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <aside class="notes">
+        <h4>設計說明</h4>
+        <ul>
+          <li>輸入框用 <code>component.input.composer</code>，focus 時橘框＋focus ring。</li>
+          <li>空字串時「開始」為 disabled；字數上限 500。</li>
+          <li>點範例 chip → 填入輸入框（不直接送出）。</li>
+          <li>送出後：按鈕變 loading（「建立中…」），成功導到 <code>/projects/:id</code>。</li>
+          <li>「最近的專案」狀態 badge：Agent 執行中用 <code>b-agent</code>，等使用者用 <code>b-human</code>。</li>
+          <li><b>空白狀態</b>：沒專案時整塊隱藏。<b>錯誤</b>：輸入框下方紅字「建立失敗，請再試一次」。</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================== 2. 對話頁 ===================== -->
+  <section class="screen" id="s2">
+    <h2>2. 對話頁</h2>
+    <p class="desc">路由 <code>/projects/:id</code>。左：對話（只跟 #0 PM 對話，其他 Agent 的進度以系統訊息/交接物卡出現）；右：進度時間軸（見畫面 3）。</p>
+    <div class="row">
+      <div class="frame">
+        <div class="chrome"><i></i><i></i><i></i><span>idea2poc.app/projects/p_001</span></div>
+        <div class="appbar"><div class="logo"><b></b>Idea→POC</div><span class="crumb">／ 二手教科書交換平台</span><div class="spacer"></div><span class="cap">本次花費 $0.12</span><button class="btn btn-ghost btn-sm">交接物</button></div>
+        <div style="display:grid; grid-template-columns: 1fr 280px; height: 720px;">
+          <div style="display:flex; flex-direction:column; min-width:0;">
+            <div style="flex:1; overflow:auto; padding: 24px;">
+              <div style="max-width: 640px; margin: 0 auto;">
+                <div class="msg user"><span class="avatar av-user">你</span><div class="bubble">讓大學生可以在校內交換或便宜買到二手教科書，不用再去臉書社團爬文</div></div>
+                <div class="msg agent"><span class="avatar av-pm">PM</span><div style="flex:1; min-width:0;">
+                  <div class="who">#0 PM Agent・第 1 輪（共 3 題）</div>
+                  <div class="bubble" style="max-width:100%">好想法！先確認幾件事：<br><b>Q1. 主要使用者是誰？</b></div>
+                  <div style="margin-top:8px; max-width: 420px;">
+                    <div class="opt sel"><span class="radio"></span>同一所大學的學生</div>
+                    <div class="opt"><span class="radio"></span>跨校的大學生</div>
+                    <div class="opt"><span class="radio"></span>大學生＋研究生＋教授</div>
+                    <div class="opt" style="color:var(--color-text-secondary)"><span class="radio"></span>其他（自己輸入）</div>
+                  </div>
+                  <div class="bubble" style="max-width:100%; margin-top:8px"><b>Q2. 交易方式？</b>（可複選）</div>
+                  <div class="chips" style="margin-top:8px"><span class="chip" style="background:var(--color-brand-subtle); border-color:var(--color-brand); color:var(--color-agent-text)">✓ 面交</span><span class="chip">賣錢</span><span class="chip" style="background:var(--color-brand-subtle); border-color:var(--color-brand); color:var(--color-agent-text)">✓ 以書換書</span><span class="chip">寄送</span></div>
+                  <div class="bubble" style="max-width:100%; margin-top:8px"><b>Q3. 一定要有的功能？</b> 直接打字回答也可以</div>
+                  <div style="margin-top:12px"><button class="btn btn-primary btn-sm">送出回答（2/3）</button></div>
+                </div></div>
+
+                <div class="sysline">✓ 需求已確認・進入 ② 研究</div>
+
+                <div class="msg agent"><span class="avatar av-research">研究</span><div style="flex:1">
+                  <div class="who">#1 研究 Agent</div>
+                  <div class="card artifact" style="padding:16px">
+                    <div style="display:flex; align-items:center; gap:8px"><span class="badge b-agent">交接物</span><b>Research Report</b><span class="cap" style="margin-left:auto">v1</span></div>
+                    <p class="muted" style="margin:8px 0 0; font: var(--text-body-sm)">找到 6 個痛點、3 個競品（臉書社團、Carousell、學校二手書攤）。</p>
+                    <button class="btn btn-secondary btn-sm" style="margin-top:12px">查看報告</button>
+                  </div>
+                </div></div>
+
+                <div class="msg agent"><span class="avatar av-pm">PM</span><div><div class="who">#0 PM Agent</div><span class="typing"><i></i><i></i><i></i></span></div></div>
+              </div>
+            </div>
+            <div style="padding: 12px 24px 20px; border-top: 1px solid var(--color-border); background: var(--color-bg-canvas);">
+              <div class="composer" style="max-width:640px; margin:0 auto;"><textarea style="min-height:24px" rows="1" placeholder="回覆 PM，或補充想法…"></textarea><button class="btn btn-primary btn-sm">送出</button></div>
+            </div>
+          </div>
+          <aside style="border-left:1px solid var(--color-border); background:#fff; padding:20px;">
+            <div style="font: var(--text-h3); margin-bottom:16px">進度</div>
+            <ol class="tl">
+              <li class="done"><span class="node">✓</span><div class="t">① 釐清需求</div><div class="s">已確認</div></li>
+              <li class="running"><span class="node">2</span><div class="t">② 研究</div><div class="s">#1 研究 Agent 執行中…</div></li>
+              <li class="pending"><span class="node">3</span><div class="t">③ 設計</div></li>
+              <li class="pending"><span class="node">4</span><div class="t">④ 開發</div></li>
+              <li class="pending"><span class="node">5</span><div class="t">⑤ 驗收</div></li>
+            </ol>
+          </aside>
+        </div>
+      </div>
+      <aside class="notes">
+        <h4>設計說明</h4>
+        <ul>
+          <li>使用者只跟 #0 對話；其他 Agent 只會用「交接物卡」（<code>card.artifact</code>）和系統分隔線出現。</li>
+          <li>PM 提問：每輪 ≤3 題、每題附選項。單選用 <code>optionButton</code>，複選用 chip；最後一個選項永遠是「其他（自己輸入）」→ 展開輸入框。</li>
+          <li>送出按鈕顯示已答數「送出回答（2/3）」，沒答完也可送。</li>
+          <li>SSE 收到 token 前顯示 typing 三點（Agent 頭像色）。</li>
+          <li>階段切換顯示 <code>chatBubble.system</code> 分隔線。</li>
+          <li>把關點出現時，決策卡（畫面 4）插在對話流最下方，底部輸入框改成提示「請先在上方做決定」並 disabled。</li>
+          <li><b>RWD</b>：&lt; 960px 右欄收起，頂部顯示橫向 5 點進度條，點擊展開抽屜。</li>
+          <li><b>錯誤</b>：訊息送不出 → 泡泡旁紅色「重送」；SSE 斷線 → 頂部 warning 橫幅「連線中斷，重新連線中…」。</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================== 3. 進度時間軸 ===================== -->
+  <section class="screen" id="s3">
+    <h2>3. 進度時間軸（5 階段）</h2>
+    <p class="desc">對話頁右欄的完整版（也可做成 <code>/projects/:id/progress</code> 獨立頁）。5 種狀態：pending／running／waiting／done／failed。</p>
+    <div class="row">
+      <div class="frame">
+        <div class="chrome"><i></i><i></i><i></i><span>右欄展開狀態（寬 280px，此處放大示意）</span></div>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 24px;">
+          <div class="card">
+            <div style="display:flex; align-items:center; margin-bottom:16px"><b style="font: var(--text-h3)">進度</b><span class="cap" style="margin-left:auto">已花 $0.48・12 分鐘</span></div>
+            <ol class="tl">
+              <li class="done"><span class="node">✓</span><div class="t">① 釐清需求</div><div class="s">#0 PM・3 輪問答</div><ul class="sub"><li><a href="#">Idea Brief v1</a></li><li>你確認了需求 ✓</li></ul></li>
+              <li class="done"><span class="node">✓</span><div class="t">② 研究</div><div class="s">#1 研究</div><ul class="sub"><li><a href="#">Research Report v1</a></li><li>你選了 MVP：4 項功能 ✓</li></ul></li>
+              <li class="waiting"><span class="node">3</span><div class="t">③ 設計</div><div class="s"><span class="badge b-human">需要你決定</span></div><ul class="sub"><li>✓ 使用流程・頁面清單</li><li>✓ 3 套風格</li><li style="color:var(--color-text-primary); font-weight:600">→ 選定介面風格</li></ul></li>
+              <li class="pending"><span class="node">4</span><div class="t">④ 開發</div><div class="s">等待中</div></li>
+              <li class="pending"><span class="node">5</span><div class="t">⑤ 驗收</div><div class="s">等待中</div></li>
+            </ol>
+          </div>
+          <div class="card">
+            <div style="display:flex; align-items:center; margin-bottom:16px"><b style="font: var(--text-h3)">進度（退回情境）</b></div>
+            <ol class="tl">
+              <li class="done"><span class="node">✓</span><div class="t">① 釐清需求</div></li>
+              <li class="done"><span class="node">✓</span><div class="t">② 研究</div></li>
+              <li class="running"><span class="node">3</span><div class="t">③ 設計</div><div class="s">#2 UIUX 依驗收問題修改中…</div><ul class="sub"><li><span class="badge b-fail">退回 第 1/3 輪</span></li><li>「刊登頁缺少錯誤狀態」</li></ul></li>
+              <li class="done"><span class="node">✓</span><div class="t">④ 開發</div><div class="s">POC v2</div></li>
+              <li class="failed"><span class="node">!</span><div class="t">⑤ 驗收</div><div class="s">2 項未通過 → 退回 #2</div><ul class="sub"><li><a href="#">Acceptance Report r1</a></li></ul></li>
+            </ol>
+          </div>
+        </div>
+        <div style="padding: 0 24px 24px;">
+          <div class="cap" style="margin-bottom:8px">狀態圖例</div>
+          <ol class="tl" style="display:flex; gap:24px; flex-wrap:wrap;">
+            <li class="pending" style="padding-bottom:0"><span class="node">4</span><div class="t">pending</div><div class="s">未開始</div></li>
+            <li class="running" style="padding-bottom:0"><span class="node">2</span><div class="t">running</div><div class="s">Agent 執行中（脈動）</div></li>
+            <li class="waiting" style="padding-bottom:0"><span class="node">3</span><div class="t">waiting</div><div class="s">等使用者把關</div></li>
+            <li class="done" style="padding-bottom:0"><span class="node">✓</span><div class="t">done</div><div class="s">完成</div></li>
+            <li class="failed" style="padding-bottom:0"><span class="node">!</span><div class="t">failed</div><div class="s">失敗／被退回</div></li>
+          </ol>
+        </div>
+      </div>
+      <aside class="notes">
+        <h4>設計說明</h4>
+        <ul>
+          <li>階段 id 與標籤：<code>component.timeline.stages</code>（clarify / research / design / develop / verify）。</li>
+          <li>顏色：<code>--stage-*</code>；running 節點加 4px 橘色光暈＋1.5s 脈動動畫。</li>
+          <li>子項目：已完成的交接物（可點開，連結色 <code>--color-text-link</code>）＋使用者做過的決定。</li>
+          <li>waiting 時顯示「需要你決定」badge，點擊捲動到對話中的決策卡。</li>
+          <li>退回：顯示「退回 第 n/3 輪」紅 badge＋一句原因；第 3 輪仍失敗 → 該階段變 waiting，交給使用者決定。</li>
+          <li>頂部顯示累計花費與時間（預算上限的透明度）。</li>
+          <li>資料來自 SSE 進度事件，前端不自己推算狀態。</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================== 4. 把關決策卡 ===================== -->
+  <section class="screen" id="s4">
+    <h2>4. 把關決策卡</h2>
+    <p class="desc">對應 <code>Checkpoint</code>（stage / question / options[] / user_decision）。4 個把關點共用同一張卡，以 ③ 選定介面風格為例（最複雜的版本：選項附預覽）。</p>
+    <div class="row">
+      <div class="frame">
+        <div class="chrome"><i></i><i></i><i></i><span>對話頁內嵌（寬 640px）</span></div>
+        <div style="padding: 32px; background: var(--color-bg-canvas);">
+          <div class="card checkpoint" style="max-width: 640px; margin: 0 auto;">
+            <div style="display:flex; align-items:center; gap:8px;"><span class="badge b-human">需要你決定</span><span class="cap">③ 設計・把關點 3/4</span></div>
+            <h3 style="font: var(--text-h2); margin: 12px 0 4px;">選一套介面風格</h3>
+            <p class="muted" style="margin:0 0 16px; font: var(--text-body-sm);">#2 UIUX 依你的客群（大學生）準備了 3 套。選好後 #3 開發會照這套做 POC。</p>
+
+            <label class="opt" style="align-items:flex-start">
+              <span class="radio" style="margin-top:3px"></span>
+              <span style="flex:1"><b>清爽專業</b><small>適合：重視效率與信任的使用者、工具型產品</small>
+                <span style="display:flex; gap:4px; margin-top:8px"><i style="width:20px;height:20px;border-radius:4px;background:#2563EB"></i><i style="width:20px;height:20px;border-radius:4px;background:#0F172A"></i><i style="width:20px;height:20px;border-radius:4px;background:#F1F5F9;border:1px solid #ddd"></i></span></span>
+              <span class="thumb" style="width:96px;height:64px"></span>
+            </label>
+            <label class="opt sel" style="align-items:flex-start">
+              <span class="radio" style="margin-top:3px"></span>
+              <span style="flex:1"><b>活潑年輕</b> <span class="badge rec" style="background:var(--color-brand); color:#fff; margin-left:4px">建議</span><small>適合：18–24 歲學生、社群感強的交換／媒合服務</small>
+                <span style="display:flex; gap:4px; margin-top:8px"><i style="width:20px;height:20px;border-radius:4px;background:#7C3AED"></i><i style="width:20px;height:20px;border-radius:4px;background:#FACC15"></i><i style="width:20px;height:20px;border-radius:4px;background:#FAF5FF;border:1px solid #ddd"></i></span></span>
+              <span class="thumb" style="width:96px;height:64px"></span>
+            </label>
+            <label class="opt" style="align-items:flex-start">
+              <span class="radio" style="margin-top:3px"></span>
+              <span style="flex:1"><b>溫暖生活</b><small>適合：重視人情味、在地社區、二手／手作類</small>
+                <span style="display:flex; gap:4px; margin-top:8px"><i style="width:20px;height:20px;border-radius:4px;background:#C2410C"></i><i style="width:20px;height:20px;border-radius:4px;background:#65A30D"></i><i style="width:20px;height:20px;border-radius:4px;background:#FFF7ED;border:1px solid #ddd"></i></span></span>
+              <span class="thumb" style="width:96px;height:64px"></span>
+            </label>
+            <div style="margin-top:8px; padding:12px; border-radius:var(--radius-md); background:var(--color-bg-subtle); font: var(--text-body-sm);"><b>為什麼建議「活潑年輕」？</b> 研究顯示目標客群主要在 IG／Dcard 活動，偏好輕鬆、有社群感的介面。</div>
+
+            <details style="margin-top:12px; font: var(--text-body-sm);"><summary class="muted" style="cursor:pointer">都不喜歡？補充說明讓 #2 重做</summary><textarea style="width:100%; margin-top:8px; border:1px solid var(--color-border-strong); border-radius:10px; padding:10px; font: var(--text-body-sm)" rows="2" placeholder="例如：想要更簡潔、深色模式…"></textarea></details>
+
+            <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px;">
+              <button class="btn btn-ghost">查看完整預覽</button>
+              <button class="btn btn-primary">確定，用這套 →</button>
+            </div>
+          </div>
+
+          <div style="max-width:640px; margin: 24px auto 0;">
+            <div class="cap" style="margin-bottom:8px">已決定後（收合狀態）</div>
+            <div class="card" style="padding:12px 16px; display:flex; align-items:center; gap:8px; background:var(--color-bg-subtle); box-shadow:none;">
+              <span style="color:var(--stage-done)">✓</span><span>你選了 <b>活潑年輕</b></span><span class="cap" style="margin-left:auto">14:32</span><button class="btn btn-ghost btn-sm">修改</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <aside class="notes">
+        <h4>設計說明</h4>
+        <ul>
+          <li>卡片：<code>card.checkpoint</code>（左 4px 深灰條）。深灰＝真人把關，與流程圖六角形一致。</li>
+          <li>4 個把關點：<br>① 確認需求（顯示 IdeaBrief 摘要＋「確認／我要修改」）<br>② 選 MVP 範圍（功能清單<b>複選</b> checkbox）<br>③ 選介面風格（本例，單選＋預覽）<br>④ 試用 POC（見畫面 5 底部）</li>
+          <li><code>options[]</code> 可帶 <code>recommended</code> → 顯示「建議」badge＋一段理由。</li>
+          <li>未選擇時主按鈕 disabled；送出後卡片收合成一行摘要，可「修改」（僅在下一階段開始前）。</li>
+          <li>永遠提供「都不喜歡 → 補充說明」出口，避免使用者被選項綁死。</li>
+          <li><b>載入</b>：選項區顯示 3 條骨架；<b>錯誤</b>：卡片內紅色提示＋「重試」。</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================== 5. POC 預覽 + 驗收報告 ===================== -->
+  <section class="screen" id="s5">
+    <h2>5. POC 預覽＋驗收報告</h2>
+    <p class="desc">路由 <code>/projects/:id/poc</code>。左：iframe 預覽（POCBuild.preview_url）；右：AcceptanceReport；底部：把關點 ④ 試用 POC。</p>
+    <div class="row">
+      <div class="frame">
+        <div class="chrome"><i></i><i></i><i></i><span>idea2poc.app/projects/p_001/poc</span></div>
+        <div class="appbar"><div class="logo"><b></b>Idea→POC</div><span class="crumb">／ 二手教科書交換平台 ／ POC</span><div class="spacer"></div>
+          <select style="height:32px; border-radius:8px; border:1px solid var(--color-border-strong); padding:0 8px; font: var(--text-body-sm)"><option>v3（最新）</option><option>v2</option><option>v1</option></select>
+          <button class="btn btn-ghost btn-sm">↗ 新分頁開啟</button>
+        </div>
+        <div style="display:grid; grid-template-columns: 1fr 360px; height: 760px;">
+          <div style="display:flex; flex-direction:column; background:var(--color-bg-subtle); min-width:0;">
+            <div style="display:flex; align-items:center; gap:8px; padding:10px 16px; border-bottom:1px solid var(--color-border); background:#fff;">
+              <div class="chips"><span class="chip" style="background:var(--color-bg-inverse); color:#fff; border-color:transparent">📱 手機</span><span class="chip">💻 桌面</span></div>
+              <code class="cap" style="margin-left:auto">preview.idea2poc.app/p_001/v3</code><button class="btn btn-ghost btn-sm">⟳</button>
+            </div>
+            <div style="flex:1; display:flex; align-items:center; justify-content:center; padding:24px;">
+              <div style="width:300px; height:600px; background:#fff; border-radius:28px; border:8px solid #1C1B19; overflow:hidden; display:flex; flex-direction:column;">
+                <div style="background:#7C3AED; color:#fff; padding:16px; font-weight:700">書換書 📚</div>
+                <div style="padding:12px; display:flex; flex-direction:column; gap:10px;">
+                  <div style="height:36px; border-radius:18px; background:#F3F0FA"></div>
+                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                    <div style="height:140px; border-radius:12px; background:#FAF5FF"></div><div style="height:140px; border-radius:12px; background:#FAF5FF"></div>
+                    <div style="height:140px; border-radius:12px; background:#FAF5FF"></div><div style="height:140px; border-radius:12px; background:#FAF5FF"></div>
+                  </div>
+                </div>
+                <div class="cap" style="text-align:center; margin-top:auto; padding:8px">（iframe：POC 實際畫面）</div>
+              </div>
+            </div>
+          </div>
+          <aside style="border-left:1px solid var(--color-border); background:#fff; display:flex; flex-direction:column; min-width:0;">
+            <div style="padding:20px; border-bottom:1px solid var(--color-border);">
+              <div style="display:flex; align-items:center; gap:8px"><b style="font: var(--text-h3)">驗收報告</b><span class="cap">POC v3・第 2 輪</span></div>
+              <div style="display:flex; align-items:center; gap:12px; margin-top:12px; padding:12px; border-radius:10px; background:var(--color-success-bg); border:1px solid var(--color-success);">
+                <span style="font: var(--text-h2); color:var(--color-success-text)">通過</span>
+                <span class="cap" style="color:var(--color-success-text)">7 通過・0 未通過・1 無法判定</span>
+              </div>
+            </div>
+            <div style="flex:1; overflow:auto; padding: 8px 12px;">
+              <table class="t">
+                <tr><th>驗收條件</th><th>結果</th><th></th></tr>
+                <tr><td><b>AC1</b> 可依書名／課號搜尋<br><span class="cap">功能・#3</span></td><td><span class="badge b-pass">通過</span></td><td><div class="thumb"></div></td></tr>
+                <tr><td><b>AC2</b> 可刊登一本書（含照片、價格）<br><span class="cap">功能・#3</span></td><td><span class="badge b-pass">通過</span></td><td><div class="thumb"></div></td></tr>
+                <tr><td><b>AC3</b> 可選「以書換書」並送出交換邀請<br><span class="cap">功能・#3</span></td><td><span class="badge b-pass">通過</span></td><td><div class="thumb"></div></td></tr>
+                <tr><td><b>AC4</b> 頁面風格符合「活潑年輕」<br><span class="cap">視覺・#2</span></td><td><span class="badge b-unknown">無法判定</span></td><td><div class="thumb"></div></td></tr>
+                <tr><td><b>AC5</b> 刊登失敗時有錯誤提示<br><span class="cap">視覺・#2・r1 退回後修正</span></td><td><span class="badge b-pass">通過</span></td><td><div class="thumb"></div></td></tr>
+              </table>
+              <p class="cap" style="padding:8px">點縮圖 → 放大截圖 lightbox；點條件 → 展開 note。</p>
+            </div>
+            <div style="padding:16px 20px; border-top:1px solid var(--color-border); background:var(--color-bg-canvas);">
+              <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px"><span class="badge b-human">需要你決定</span><span class="cap">把關點 4/4</span></div>
+              <div style="font-weight:600; margin-bottom:12px">試用看看，符合你的需求嗎？</div>
+              <div style="display:flex; gap:8px;"><button class="btn btn-secondary" style="flex:1">要調整</button><button class="btn btn-primary" style="flex:1">符合，交付 ✓</button></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+      <aside class="notes">
+        <h4>設計說明</h4>
+        <ul>
+          <li>iframe 來源 <code>POCBuild.preview_url</code>；版本下拉切換 <code>version</code>，驗收報告跟著切到對應 <code>poc_version</code>。</li>
+          <li>手機 / 桌面切換只改 iframe 寬度（375 / 1280）。</li>
+          <li>判定色：通過 <code>b-pass</code>、未通過 <code>b-fail</code>、無法判定 <code>b-unknown</code>；總判定框用 status.success / error / warning。</li>
+          <li>每列顯示 <code>owner</code>（#2 介面 / #3 功能）與退回紀錄。</li>
+          <li>「要調整」→ 展開文字框，送出後回到對話頁（回饋給 #0，回到 ② 後段）。「符合，交付」→ 交付頁（POC 連結＋需求書＋研究報告下載）。</li>
+          <li><b>載入</b>：#3 build 中 → iframe 區顯示進度「建置中（第 1/3 次）」＋build log 摺疊。<b>錯誤</b>：build 3 次失敗 → 紅色空狀態「POC 建置失敗，PM 正在處理」。<b>驗收中</b>：右欄骨架＋「#1 正在逐條驗收…」。</li>
+        </ul>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================== 共用狀態 ===================== -->
+  <section class="screen" id="s6">
+    <h2>共用狀態（空白／載入／錯誤）</h2>
+    <p class="desc">所有區塊都要處理這 3 種狀態。</p>
+    <div class="state-strip">
+      <div class="card"><h5>空白</h5><div style="text-align:center; padding:16px 0"><div style="font-size:28px">🌱</div><div style="font-weight:600; margin-top:8px">還沒有專案</div><p class="muted" style="font: var(--text-body-sm); margin:4px 0 12px">丟一個想法進來開始吧</p><button class="btn btn-primary btn-sm">建立第一個專案</button></div></div>
+      <div class="card"><h5>載入</h5><div class="skel" style="width:60%"></div><div class="skel"></div><div class="skel" style="width:80%"></div><div style="display:flex; align-items:center; gap:8px; margin-top:12px"><span class="typing" style="padding:8px 10px"><i></i><i></i><i></i></span><span class="cap">#1 研究 Agent 搜尋競品中…</span></div></div>
+      <div class="card" style="border-color:var(--color-error); background:var(--color-error-bg)"><h5 style="color:var(--color-error-text)">錯誤</h5><div style="font-weight:600; color:var(--color-error-text)">研究 Agent 執行失敗</div><p style="font: var(--text-body-sm); color:var(--color-error-text); margin:4px 0 12px">搜尋 API 逾時。已自動重試 3 次。</p><div style="display:flex; gap:8px"><button class="btn btn-secondary btn-sm">重試</button><button class="btn btn-ghost btn-sm">略過這步</button></div></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

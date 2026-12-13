@@ -1,0 +1,443 @@
+import React, { createContext, useContext, useState } from 'react'
+import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useStore } from './store.jsx'
+
+/* ---------- Page shell: supports ?state=empty|loading|error for state preview ---------- */
+const PageCtx = createContext({ query: '', setQuery() {}, filters: {}, setFilter() {}, forced: null })
+export const usePage = () => useContext(PageCtx)
+
+export function Page({ title, purpose, feature, copy = {}, children }) {
+  const [sp] = useSearchParams()
+  const forced = sp.get('state')
+  const [query, setQuery] = useState('')
+  const [filters, setFilters] = useState({})
+  const setFilter = (k, v) => setFilters((f) => ({ ...f, [k]: v }))
+  return (
+    <PageCtx.Provider value={{ query, setQuery, filters, setFilter, forced }}>
+      <main className="max-w-5xl mx-auto px-4 py-6 space-y-6" data-page={title} data-feature={feature || ''}>
+        <header>
+          <h1 className="text-2xl font-bold">{title}</h1>
+          {purpose && <p className="text-muted mt-1">{purpose}</p>}
+        </header>
+        {forced === 'loading' ? <Skeleton text={copy.loading} /> : forced === 'error' ? <ErrorBox text={copy.error} /> : children}
+      </main>
+    </PageCtx.Provider>
+  )
+}
+
+export const Skeleton = ({ text }) => (
+  <div data-testid="state-loading" className="space-y-3 animate-pulse">
+    {text && <p className="text-muted">{text}</p>}
+    {[0, 1, 2].map((i) => <div key={i} className="h-20 bg-line rounded-card" />)}
+  </div>
+)
+export const ErrorBox = ({ text = '載入失敗，請稍後再試' }) => (
+  <div data-testid="state-error" className="border border-danger/40 bg-danger/10 text-danger rounded-card p-4">
+    {text}　<button className="underline" onClick={() => location.reload()}>重試</button>
+  </div>
+)
+export const EmptyState = ({ text = '目前沒有資料' }) => (
+  <div data-testid="state-empty" className="text-center text-muted border border-dashed border-line rounded-card py-12">{text}</div>
+)
+
+/* ---------- Basic atoms ---------- */
+export const Button = ({ variant = 'primary', className = '', ...p }) => (
+  <button
+    {...p}
+    className={`px-4 py-2 rounded-card font-medium transition ${
+      variant === 'primary' ? 'bg-primary text-primary-fg hover:opacity-90'
+      : 'bg-surface border border-line hover:bg-bg'
+    } ${className}`}
+  />
+)
+const Card = ({ children, className = '' }) => (
+  <div className={`bg-surface border border-line rounded-card p-4 ${className}`}>{children}</div>
+)
+
+/* ---------- Components (referenced by generated pages) ---------- */
+export function Navbar({ brand, links = [] }) {
+  const { list } = useStore()
+  const badge = (l) => (l.badge_collection ? list(l.badge_collection).reduce((n, r) => n + Number(r.qty ?? 1), 0) : 0)
+  return (
+    <nav className="bg-surface border-b border-line sticky top-0 z-40" data-testid="navbar">
+      <div className="max-w-5xl mx-auto px-4 h-14 flex items-center gap-6">
+        <Link to="/" className="font-bold text-primary text-lg">{brand}</Link>
+        <div className="flex gap-4 text-sm overflow-x-auto">
+          {links.map((l) => (
+            <NavLink key={l.to} to={l.to} end={l.to === '/'}
+              className={({ isActive }) => (isActive ? 'text-primary font-semibold' : 'text-muted hover:text-ink')}>
+              {l.label}
+              {badge(l) > 0 && <span data-testid="nav-badge" className="ml-1 text-xs bg-accent text-white rounded-full px-1.5 py-0.5">{badge(l)}</span>}
+            </NavLink>
+          ))}
+        </div>
+      </div>
+    </nav>
+  )
+}
+
+export function LinkButton({ label, to, variant = 'primary' }) {
+  return (
+    <Link to={to} data-variant={variant}
+      className={`inline-block px-4 py-2 rounded-card font-medium transition ${
+        variant === 'secondary' ? 'bg-surface border border-line hover:bg-bg' : 'bg-primary text-primary-fg hover:opacity-90'}`}>
+      {label}
+    </Link>
+  )
+}
+
+export function Hero({ title, subtitle, cta, secondaryCta }) {
+  return (
+    <section className="rounded-card bg-primary text-primary-fg p-8 space-y-3">
+      <h2 className="text-3xl font-bold">{title}</h2>
+      {subtitle && <p className="opacity-90">{subtitle}</p>}
+      <div className="flex gap-3 flex-wrap">
+        {cta && <Link to={cta.to} className="inline-block bg-white text-primary px-4 py-2 rounded-card font-semibold">{cta.label}</Link>}
+        {secondaryCta && <Link to={secondaryCta.to} className="inline-block border border-white/70 text-primary-fg px-4 py-2 rounded-card font-semibold hover:bg-white/10">{secondaryCta.label}</Link>}
+      </div>
+    </section>
+  )
+}
+
+export function Text({ text }) { return <p className="text-ink leading-relaxed">{text}</p> }
+
+export function SearchBar({ placeholder = '搜尋…' }) {
+  const { query, setQuery } = usePage()
+  return (
+    <input aria-label="搜尋" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={placeholder}
+      className="w-full border border-line bg-surface rounded-card px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary/40" />
+  )
+}
+
+export function FilterBar({ field, label, options = [] }) {
+  const { filters, setFilter } = usePage()
+  const cur = filters[field] || ''
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-filter={field}>
+      {label && <span className="text-sm text-muted">{label}</span>}
+      {['', ...options].map((o) => (
+        <button key={o || 'all'} onClick={() => setFilter(field, o)}
+          className={`px-3 py-1 rounded-full text-sm border ${cur === o ? 'bg-primary text-primary-fg border-primary' : 'bg-surface border-line'}`}>
+          {o || '全部'}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function useFiltered(collection, searchFields) {
+  const { list } = useStore()
+  const { query, filters, forced } = usePage()
+  if (forced === 'empty') return []
+  const q = query.trim().toLowerCase()
+  return list(collection).filter((r) => {
+    for (const [k, v] of Object.entries(filters)) if (v && r[k] !== v) return false
+    if (!q) return true
+    return (searchFields || Object.keys(r)).some((k) => String(r[k] ?? '').toLowerCase().includes(q))
+  })
+}
+
+/* ---------- Pictures: data URI | "emoji:X" | "color:#hex|text" only. Never external (CSP) ---------- */
+export function Picture({ value, title = '', className = '' }) {
+  const v = typeof value === 'string' ? value : ''
+  const base = `w-full aspect-[4/3] flex items-center justify-center overflow-hidden rounded-card ${className}`
+  if (/^data:image\/(png|jpeg|gif|webp|svg\+xml)[;,]/.test(v))
+    return <img src={v} alt={title} data-testid="picture" className={`${base} object-cover`} />
+  if (v.startsWith('emoji:'))
+    return <div role="img" aria-label={title} data-testid="picture" className={`${base} bg-accent/15 text-6xl`}>{v.slice(6)}</div>
+  if (v.startsWith('color:')) {
+    const [c, label] = v.slice(6).split('|')
+    const bg = /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : 'var(--c-primary)'
+    return <div role="img" aria-label={title} data-testid="picture" style={{ background: bg }} className={`${base} text-white text-xl font-semibold`}>{label || title.slice(0, 1)}</div>
+  }
+  return <div role="img" aria-label={title} data-testid="picture" className={`${base} bg-line text-muted text-3xl`}>{title.slice(0, 1)}</div>
+}
+
+/** when: {field, equals: value | [values]} — shared by row_actions and detail options. */
+const matches = (when, row) => !when || (Array.isArray(when.equals) ? when.equals.includes(row[when.field]) : row[when.field] === when.equals)
+
+/* ---------- Row actions: set_field | navigate | delete | adjust, optional when / confirm ---------- */
+function RowActions({ collection, row, actions = [] }) {
+  const { get, update, remove, notify } = useStore()
+  const nav = useNavigate()
+  const [pending, setPending] = useState(null)
+  const visible = actions.filter((a) => matches(a.when, row))
+  if (!visible.length) return null
+  const exec = (a) => {
+    if (a.kind === 'set_field') update(collection, row.id, { [a.field]: a.value })
+    else if (a.kind === 'delete') remove(collection, row.id)
+    else if (a.kind === 'adjust') {
+      const t = get(a.target, a.target_id)
+      const next = t ? Number(t[a.field]) - Number(row[a.delta_field] ?? 0) : NaN
+      if (!(next >= 0)) { notify(a.error || '無法執行'); return }
+      update(a.target, a.target_id, { [a.field]: next })
+    }
+    if (a.message) notify(a.message)
+    if (a.to) nav(a.to.replace(':id', row.id))
+  }
+  const click = (a) => (a.confirm && a.kind !== 'navigate' ? setPending(a) : exec(a))
+  return (
+    <div className="flex gap-2 flex-wrap mt-2" data-testid="row-actions">
+      {visible.map((a, i) => (
+        <Button key={i} variant="secondary" className="text-sm !py-1" data-kind={a.kind} onClick={() => click(a)}>{a.label}</Button>
+      ))}
+      {pending && (
+        <div role="dialog" aria-modal="true" data-testid="confirm-dialog" className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-surface rounded-card p-5 space-y-4 max-w-sm w-full">
+            <p>{pending.confirm}</p>
+            <div className="flex gap-2 justify-end">
+              <Button variant="secondary" onClick={() => setPending(null)}>返回</Button>
+              <Button onClick={() => { const a = pending; setPending(null); exec(a) }}>確定</Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function CardGrid({ collection, titleField = 'title', subtitleField, metaFields = [], badgeField, imageField, rowActions = [], to, emptyText, searchFields }) {
+  const rows = useFiltered(collection, searchFields)
+  if (!rows.length) return <EmptyState text={emptyText} />
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-collection={collection}>
+      {rows.map((r) => {
+        const body = (
+          <Card className="h-full hover:shadow-md transition">
+            {imageField && <div className="mb-3"><Picture value={r[imageField]} title={String(r[titleField] ?? '')} /></div>}
+            {badgeField && r[badgeField] && <span className="text-xs bg-accent/20 text-ink px-2 py-0.5 rounded-full">{r[badgeField]}</span>}
+            <h3 className="font-semibold mt-2">{r[titleField]}</h3>
+            {subtitleField && <p className="text-sm text-muted">{r[subtitleField]}</p>}
+            <dl className="mt-2 text-sm space-y-0.5">
+              {metaFields.map((m) => r[m.field] != null && (
+                <div key={m.field} className="flex gap-2"><dt className="text-muted">{m.label}</dt><dd>{m.prefix || ''}{r[m.field]}</dd></div>
+              ))}
+            </dl>
+          </Card>
+        )
+        return (
+          <div key={r.id} data-testid="card" className="flex flex-col">
+            {to ? <Link to={to.replace(':id', r.id)} className="block flex-1">{body}</Link> : <div className="flex-1">{body}</div>}
+            <RowActions collection={collection} row={r} actions={rowActions} />
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+export function ListView({ collection, titleField = 'title', subtitleField, metaFields = [], rowActions = [], to, emptyText, searchFields }) {
+  const rows = useFiltered(collection, searchFields)
+  if (!rows.length) return <EmptyState text={emptyText} />
+  return (
+    <ul className="space-y-2" data-collection={collection}>
+      {rows.map((r) => {
+        const inner = (
+          <Card className="flex justify-between gap-4 items-center">
+            <div><div className="font-medium">{r[titleField]}</div>{subtitleField && <div className="text-sm text-muted">{r[subtitleField]}</div>}</div>
+            <div className="text-sm text-muted text-right">{metaFields.map((m) => r[m.field] != null && <div key={m.field}>{m.label} {m.prefix || ''}{r[m.field]}</div>)}</div>
+          </Card>
+        )
+        return (
+          <li key={r.id} data-testid="row">
+            {to ? <Link to={to.replace(':id', r.id)}>{inner}</Link> : inner}
+            <RowActions collection={collection} row={r} actions={rowActions} />
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** Detail of one record (route :id, or fixed recordId). Actions mutate mock state so flows click through. */
+export function Detail({ collection, titleField = 'title', fields = [], actions = [], recordId, imageField, options = [], quantity = false }) {
+  const { id: routeId } = useParams()
+  const id = recordId ?? routeId
+  const { get, list, update, add, notify } = useStore()
+  const nav = useNavigate()
+  const { forced } = usePage()
+  const [sel, setSel] = useState({})
+  const [qty, setQty] = useState(1)
+  const row = forced === 'empty' ? null : get(collection, id)
+  if (!row) return <EmptyState text="找不到這筆資料" />
+  const shown = options.filter((o) => matches(o.when, row))
+  const chosen = (o) => sel[o.name] ?? o.choices[0]
+  const run = (a) => {
+    if (a.kind === 'create' && a.target) {
+      add(a.target, { ref_id: row.id, ref_title: row[titleField], ...(a.status ? { status: a.status } : {}), title: `${a.label}：${row[titleField]}`, note: '剛剛' })
+    }
+    if (a.kind === 'add_to_cart') {
+      const target = a.target || a.cart || 'cart'
+      const optionsText = shown.map(chosen).join('／')
+      const unit = Number(row[a.price_field || 'price'] ?? 0)
+      const same = list(target).find((r) => String(r.ref_id) === String(row.id) && (r.options_text || '') === optionsText)
+      if (same) update(target, same.id, { qty: same.qty + qty, subtotal: (same.qty + qty) * unit })
+      else add(target, { ref_id: row.id, title: row[titleField], options_text: optionsText, qty, unit_price: unit, subtotal: unit * qty }, { append: true })
+    }
+    if (a.setField) update(collection, row.id, { [a.setField]: a.setValue })
+    if (a.message) notify(a.message)
+    if (a.to) nav(a.to.replace(':id', row.id))
+  }
+  return (
+    <Card className="space-y-4" >
+      {imageField && <Picture value={row[imageField]} title={String(row[titleField] ?? '')} />}
+      <h2 className="text-xl font-bold" data-testid="detail-title">{row[titleField]}</h2>
+      <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
+        {fields.map((f) => (
+          <div key={f.field} className="flex gap-2"><dt className="text-muted w-20 shrink-0">{f.label}</dt><dd>{f.prefix || ''}{String(row[f.field] ?? '—')}</dd></div>
+        ))}
+      </dl>
+      {(shown.length > 0 || quantity) && (
+        <div className="grid sm:grid-cols-2 gap-3" data-testid="detail-options">
+          {shown.map((o) => (
+            <label key={o.name} className="block">
+              <span className="text-sm font-medium">{o.label}</span>
+              <select name={o.name} value={chosen(o)} onChange={(e) => setSel({ ...sel, [o.name]: e.target.value })}
+                className="mt-1 w-full border border-line rounded-card px-3 py-2 bg-surface">
+                {o.choices.map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </label>
+          ))}
+          {quantity && (
+            <div>
+              <span className="text-sm font-medium">數量</span>
+              <div className="mt-1 flex items-center gap-3">
+                <Button variant="secondary" aria-label="減少數量" onClick={() => setQty(Math.max(1, qty - 1))}>−</Button>
+                <span data-testid="qty" className="w-8 text-center">{qty}</span>
+                <Button variant="secondary" aria-label="增加數量" onClick={() => setQty(Math.min(20, qty + 1))}>＋</Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      <div className="flex gap-2 flex-wrap">
+        {actions.map((a, i) => <Button key={i} variant={i ? 'secondary' : 'primary'} onClick={() => run(a)}>{a.label}</Button>)}
+      </div>
+    </Card>
+  )
+}
+
+/** Minimal cart: qty stepper, subtotal, remove, total, pickup select, checkout -> new row in checkout.collection, cart cleared. */
+export function Cart({ collection = 'cart', pickup, checkout = {}, emptyText }) {
+  const { list, update, remove, clear, add, notify } = useStore()
+  const nav = useNavigate()
+  const { forced } = usePage()
+  const [time, setTime] = useState('')
+  const [err, setErr] = useState('')
+  const rows = forced === 'empty' ? [] : list(collection)
+  if (!rows.length) return <EmptyState text={emptyText || '購物車是空的'} />
+  const total = rows.reduce((s, r) => s + Number(r.subtotal || 0), 0)
+  const setQty = (r, q) => { const n = Math.min(20, Math.max(1, q)); update(collection, r.id, { qty: n, subtotal: n * Number(r.unit_price || 0) }) }
+  const submit = (e) => {
+    e.preventDefault()
+    if (pickup && !time) { setErr(`請選擇${pickup.label}`); return }
+    const title = rows.map((r) => `${r.title}×${r.qty}`).join('、')
+    const items_text = rows.map((r) => `${r.title}${r.options_text ? `（${r.options_text}）` : ''}×${r.qty}`).join('、')
+    add(checkout.collection || 'orders', { title, items_text, total, pickup: time, ...(checkout.default_status ? { status: checkout.default_status } : {}) })
+    clear(collection)
+    notify(checkout.success_message || '已送出')
+    if (checkout.success_to) nav(checkout.success_to)
+  }
+  return (
+    <form onSubmit={submit} noValidate className="space-y-4" data-testid="cart">
+      <ul className="space-y-2">
+        {rows.map((r) => (
+          <li key={r.id} data-testid="cart-row">
+            <Card className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="font-medium">{r.title}</div>
+                {r.options_text && <div className="text-sm text-muted">{r.options_text}</div>}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="secondary" aria-label="減少數量" onClick={() => setQty(r, r.qty - 1)}>−</Button>
+                <span data-testid="cart-qty" className="w-6 text-center">{r.qty}</span>
+                <Button type="button" variant="secondary" aria-label="增加數量" onClick={() => setQty(r, r.qty + 1)}>＋</Button>
+                <span className="w-20 text-right" data-testid="cart-subtotal">${r.subtotal}</span>
+                <Button type="button" variant="secondary" onClick={() => remove(collection, r.id)}>移除</Button>
+              </div>
+            </Card>
+          </li>
+        ))}
+      </ul>
+      <div className="text-right text-lg font-semibold" data-testid="cart-total">總計 ${total}</div>
+      {pickup && (
+        <label className="block">
+          <span className="text-sm font-medium">{pickup.label}<span className="text-danger"> *</span></span>
+          <select name="pickup" value={time} onChange={(e) => { setTime(e.target.value); setErr('') }}
+            className="mt-1 w-full border border-line rounded-card px-3 py-2 bg-surface">
+            <option value="">請選擇</option>
+            {(pickup.options || []).map((o) => <option key={o}>{o}</option>)}
+          </select>
+          {err && <span className="text-danger text-sm" role="alert">{err}</span>}
+        </label>
+      )}
+      <Button type="submit">{checkout.submit_label || '送出'}</Button>
+    </form>
+  )
+}
+
+export function FormView({ collection, fields = [], submitLabel = '送出', successMessage = '已送出', successTo, defaultStatus, refCollection, refLabel, derive }) {
+  const { add, get, notify } = useStore()
+  const nav = useNavigate()
+  const [sp] = useSearchParams()
+  const [v, setV] = useState({})
+  const [err, setErr] = useState({})
+  const { forced } = usePage()
+  const refId = sp.get('ref')
+  const ref = refCollection && refId ? get(refCollection, refId) : null
+  const submit = (e) => {
+    e.preventDefault()
+    const errors = {}
+    fields.forEach((f) => { if (f.required && !String(v[f.name] ?? '').trim()) errors[f.name] = `請填寫${f.label}` })
+    setErr(errors)
+    if (Object.keys(errors).length) return
+    const row = { ...v, ...(ref ? { ref_id: ref.id, ref_title: ref.title ?? ref.name } : {}) }
+    fields.forEach((f) => { if (f.type === 'number' && row[f.name] !== undefined) row[f.name] = Number(row[f.name]) })
+    Object.entries(derive || {}).forEach(([k, tpl]) => { row[k] = String(tpl).replace(/\{(\w+)\}/g, (_, n) => row[n] ?? '') })
+    add(collection, { ...(defaultStatus ? { status: defaultStatus } : {}), ...row })
+    notify(successMessage)
+    if (successTo) nav(successTo)
+    else setV({})
+  }
+  if (forced === 'empty') return null
+  return (
+    <form onSubmit={submit} noValidate className="bg-surface border border-line rounded-card p-4 space-y-4" data-form={collection}>
+      {ref && <p data-testid="form-ref" className="text-sm"><span className="text-muted">{refLabel || '對象'}：</span><strong>{ref.title ?? ref.name}</strong></p>}
+      {fields.map((f) => (
+        <label key={f.name} className="block">
+          <span className="text-sm font-medium">{f.label}{f.required && <span className="text-danger"> *</span>}</span>
+          {f.type === 'select' ? (
+            <select name={f.name} value={v[f.name] ?? ''} onChange={(e) => setV({ ...v, [f.name]: e.target.value })}
+              className="mt-1 w-full border border-line rounded-card px-3 py-2 bg-surface">
+              <option value="">請選擇</option>
+              {(f.options || []).map((o) => <option key={o}>{o}</option>)}
+            </select>
+          ) : f.type === 'textarea' ? (
+            <textarea name={f.name} rows={3} value={v[f.name] ?? ''} onChange={(e) => setV({ ...v, [f.name]: e.target.value })}
+              className="mt-1 w-full border border-line rounded-card px-3 py-2" />
+          ) : (
+            <input name={f.name} type={['number', 'date', 'time', 'email', 'tel'].includes(f.type) ? f.type : 'text'} placeholder={f.placeholder || ''} value={v[f.name] ?? ''}
+              onChange={(e) => setV({ ...v, [f.name]: e.target.value })} className="mt-1 w-full border border-line rounded-card px-3 py-2" />
+          )}
+          {err[f.name] && <span className="text-danger text-sm" role="alert">{err[f.name]}</span>}
+        </label>
+      ))}
+      <Button type="submit">{submitLabel}</Button>
+    </form>
+  )
+}
+
+/** A need the vocabulary cannot express yet (phase 0 of custom components): shown as a text block, never fails the build. */
+export function CustomPlaceholder({ name, description }) {
+  return (
+    <div data-testid="custom-placeholder" className="border border-dashed border-line rounded-card p-4 bg-surface">
+      <div className="font-medium">{name}</div>
+      {description && <p className="text-sm text-muted mt-1">{description}</p>}
+      <p className="text-xs text-muted mt-2">（這個區塊的功能尚未支援，需求已記錄）</p>
+    </div>
+  )
+}
+
+export function Section({ title, children }) {
+  return <section className="space-y-3">{title && <h2 className="font-semibold text-lg">{title}</h2>}{children}</section>
+}

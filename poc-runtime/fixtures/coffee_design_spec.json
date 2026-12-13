@@ -1,0 +1,450 @@
+{
+  "project_id": "eval-coffee",
+  "app_name": "巷口咖啡",
+  "user_flow": "flowchart LR\n  A[菜單] --> B[品項詳情]\n  B -->|加入購物車| C[購物車]\n  C -->|送出訂單| D[訂單狀態]\n  A --> E[集點卡]",
+  "nav": [
+    {
+      "label": "菜單",
+      "to": "/"
+    },
+    {
+      "label": "購物車",
+      "to": "/cart",
+      "badge_collection": "cart"
+    },
+    {
+      "label": "訂單",
+      "to": "/orders"
+    },
+    {
+      "label": "集點卡",
+      "to": "/card"
+    }
+  ],
+  "style_options": [
+    {
+      "id": "cafe",
+      "name": "咖啡館暖棕",
+      "rationale": "咖啡意象、暖色、好讀",
+      "audience": "上班族與學生"
+    }
+  ],
+  "chosen_style": {
+    "id": "cafe",
+    "name": "咖啡館暖棕",
+    "rationale": "咖啡意象",
+    "audience": "上班族與學生",
+    "tokens": {
+      "primary": "#78350f",
+      "primary_fg": "#ffffff",
+      "accent": "#d97706",
+      "bg": "#fffbeb",
+      "surface": "#ffffff",
+      "ink": "#1c1917",
+      "muted": "#78716c",
+      "line": "#e7e5e4",
+      "danger": "#b91c1c",
+      "success": "#15803d",
+      "radius": "10px",
+      "font": "system-ui, 'Noto Sans TC', sans-serif"
+    }
+  },
+  "data_model": {
+    "drinks": {
+      "rows": [
+        {
+          "id": 1,
+          "title": "美式咖啡",
+          "category": "咖啡",
+          "price": 55,
+          "desc": "單一產區，酸質明亮",
+          "status": "供應中",
+          "image": "emoji:☕"
+        },
+        {
+          "id": 2,
+          "title": "拿鐵",
+          "category": "咖啡",
+          "price": 75,
+          "desc": "綿密奶泡",
+          "status": "供應中",
+          "image": "emoji:🥛"
+        },
+        {
+          "id": 3,
+          "title": "手沖耶加雪菲",
+          "category": "咖啡",
+          "price": 120,
+          "desc": "花香、柑橘",
+          "status": "供應中",
+          "image": "emoji:🫖"
+        },
+        {
+          "id": 4,
+          "title": "抹茶歐蕾",
+          "category": "茶飲",
+          "price": 85,
+          "desc": "宇治抹茶",
+          "status": "供應中",
+          "image": "emoji:🍵"
+        },
+        {
+          "id": 5,
+          "title": "可頌",
+          "category": "點心",
+          "price": 60,
+          "desc": "現烤奶油可頌",
+          "status": "供應中",
+          "image": "emoji:🥐"
+        }
+      ]
+    },
+    "orders": {
+      "rows": [
+        {
+          "id": 301,
+          "title": "拿鐵×1",
+          "items_text": "拿鐵（正常冰／半糖）×1",
+          "total": 75,
+          "pickup": "今天 08:30",
+          "status": "可取餐"
+        },
+        {
+          "id": 302,
+          "title": "美式咖啡×2、可頌×1",
+          "items_text": "美式咖啡（去冰／無糖）×2、可頌×1",
+          "total": 170,
+          "pickup": "昨天 12:00",
+          "status": "已完成"
+        }
+      ]
+    },
+    "rewards": {
+      "rows": [
+        {
+          "id": 1,
+          "title": "免費可頌",
+          "cost": 6,
+          "image": "emoji:🥐",
+          "note": "需 6 點"
+        },
+        {
+          "id": 2,
+          "title": "免費美式咖啡",
+          "cost": 10,
+          "image": "emoji:☕",
+          "note": "需 10 點"
+        }
+      ]
+    },
+    "member": {
+      "rows": [
+        {
+          "id": 1,
+          "title": "目前點數",
+          "points": 7,
+          "note": "再 3 點可免費兌換一杯美式"
+        }
+      ]
+    }
+  },
+  "pages": [
+    {
+      "name": "菜單",
+      "route": "/",
+      "purpose": "瀏覽品項、價格清楚，快速點選",
+      "maps_to_feature": "瀏覽菜單與客製化（冰量、甜度、加料）",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "hero",
+          "title": "先點好，到店直接拿",
+          "subtitle": "不用排隊，還能集點換飲料",
+          "cta": {
+            "label": "看集點卡",
+            "to": "/card"
+          }
+        },
+        {
+          "type": "filter",
+          "field": "category",
+          "label": "分類"
+        },
+        {
+          "type": "card_grid",
+          "collection": "drinks",
+          "title_field": "title",
+          "subtitle_field": "desc",
+          "badge_field": "category",
+          "meta": [
+            {
+              "field": "price",
+              "label": "",
+              "prefix": "$"
+            }
+          ],
+          "to": "/drink/:id",
+          "image_field": "image"
+        }
+      ],
+      "states": [
+        "空白：沒有品項",
+        "載入中",
+        "錯誤"
+      ],
+      "copy": {
+        "empty": "今天菜單準備中",
+        "loading": "菜單載入中…",
+        "error": "菜單載入失敗，請再試一次"
+      }
+    },
+    {
+      "name": "品項詳情",
+      "route": "/drink/:id",
+      "purpose": "選好口味與數量後加入購物車",
+      "maps_to_feature": "瀏覽菜單與客製化（冰量、甜度、加料）",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "detail",
+          "collection": "drinks",
+          "title_field": "title",
+          "fields": [
+            {
+              "field": "category",
+              "label": "分類"
+            },
+            {
+              "field": "price",
+              "label": "價格",
+              "prefix": "$"
+            },
+            {
+              "field": "desc",
+              "label": "介紹"
+            }
+          ],
+          "actions": [
+            {
+              "label": "加入購物車",
+              "kind": "add_to_cart",
+              "target": "cart",
+              "price_field": "price",
+              "message": "已加入購物車",
+              "to": "/cart"
+            },
+            {
+              "label": "回到菜單",
+              "to": "/"
+            }
+          ],
+          "image_field": "image",
+          "options": [
+            {
+              "name": "ice",
+              "label": "冰量",
+              "choices": [
+                "正常冰",
+                "少冰",
+                "去冰",
+                "熱"
+              ],
+              "when": {
+                "field": "category",
+                "equals": [
+                  "咖啡",
+                  "茶飲"
+                ]
+              }
+            },
+            {
+              "name": "sugar",
+              "label": "甜度",
+              "choices": [
+                "全糖",
+                "半糖",
+                "無糖"
+              ],
+              "when": {
+                "field": "category",
+                "equals": [
+                  "咖啡",
+                  "茶飲"
+                ]
+              }
+            }
+          ],
+          "quantity": true
+        }
+      ],
+      "states": [
+        "空白：找不到品項",
+        "載入中",
+        "錯誤"
+      ],
+      "copy": {
+        "empty": "找不到這個品項",
+        "loading": "載入品項中…",
+        "error": "品項載入失敗"
+      }
+    },
+    {
+      "name": "購物車",
+      "route": "/cart",
+      "purpose": "確認品項、選取餐時間並送出訂單",
+      "maps_to_feature": "購物車與預約取餐時間",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "cart",
+          "collection": "cart",
+          "pickup": {
+            "label": "取餐時間",
+            "options": [
+              "08:00",
+              "08:30",
+              "12:00",
+              "12:30",
+              "18:00"
+            ]
+          },
+          "checkout": {
+            "collection": "orders",
+            "submit_label": "送出訂單",
+            "success_message": "訂單已送出，我們開始製作",
+            "success_to": "/orders",
+            "default_status": "製作中"
+          }
+        }
+      ],
+      "states": [
+        "空白：購物車是空的",
+        "載入中",
+        "錯誤"
+      ],
+      "copy": {
+        "empty": "購物車是空的，去點杯咖啡吧",
+        "loading": "載入購物車…",
+        "error": "送出失敗，請再試一次"
+      }
+    },
+    {
+      "name": "訂單狀態",
+      "route": "/orders",
+      "purpose": "查看訂單製作進度",
+      "maps_to_feature": "訂單狀態",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "list",
+          "collection": "orders",
+          "title_field": "title",
+          "subtitle_field": "items_text",
+          "meta": [
+            {
+              "field": "status",
+              "label": "狀態"
+            },
+            {
+              "field": "pickup",
+              "label": "取餐"
+            },
+            {
+              "field": "total",
+              "label": "總計",
+              "prefix": "$"
+            }
+          ]
+        }
+      ],
+      "states": [
+        "空白：還沒有訂單",
+        "載入中",
+        "錯誤"
+      ],
+      "copy": {
+        "empty": "還沒有訂單",
+        "loading": "載入訂單中…",
+        "error": "訂單載入失敗"
+      }
+    },
+    {
+      "name": "集點卡",
+      "route": "/card",
+      "purpose": "看目前點數與可兌換品項",
+      "maps_to_feature": "集點卡與兌換",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "detail",
+          "collection": "member",
+          "record_id": 1,
+          "title_field": "title",
+          "fields": [
+            {
+              "field": "points",
+              "label": "點數"
+            },
+            {
+              "field": "note",
+              "label": "提醒"
+            }
+          ]
+        },
+        {
+          "type": "card_grid",
+          "section": "可兌換品項",
+          "collection": "rewards",
+          "title_field": "title",
+          "subtitle_field": "note",
+          "image_field": "image",
+          "meta": [
+            {
+              "field": "cost",
+              "label": "所需點數"
+            }
+          ],
+          "row_actions": [
+            {
+              "label": "兌換",
+              "kind": "adjust",
+              "target": "member",
+              "target_id": 1,
+              "field": "points",
+              "delta_field": "cost",
+              "confirm": "確定要用點數兌換嗎？",
+              "message": "兌換成功！",
+              "error": "點數不足"
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "label": "去點餐",
+          "to": "/",
+          "variant": "primary"
+        }
+      ],
+      "states": [
+        "空白：還沒有點數",
+        "載入中",
+        "錯誤"
+      ],
+      "copy": {
+        "empty": "還沒有集點紀錄",
+        "loading": "載入集點卡…",
+        "error": "集點卡載入失敗"
+      }
+    }
+  ]
+}

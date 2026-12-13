@@ -1,0 +1,118 @@
+"""task=fix: apply AcceptanceReport issues (owner=dev) to the POC source via an LLM-produced patch.
+
+Flow: dev_issues() -> build_prompt() -> llm.complete() -> parse_patch() -> apply_patch() (returns undo info)
+The caller (agent.build_poc) rebuilds; if the build fails it calls undo_patch() so a bad patch never ships.
+Safety: patches may only touch src/** (not src/main.jsx); pocrt.VersionStore.write_file blocks path escapes /
+package.json / configs; the dependency allowlist runs again at build time (new npm imports are rejected).
+"""
+from __future__ import annotations
+import json, re
+from pathlib import Path
+
+MAX_FILES = 8
+MAX_FILE_CHARS = 60_000
+CONTEXT_CHARS = 70_000
+ALLOWED_PREFIX = "src/"
+FORBIDDEN = {"src/main.jsx"}
+
+SYSTEM = """你是 #3 開發 Agent，負責修正 React＋Vite＋Tailwind 的 POC 原始碼。
+規則（違反會被拒絕）：
+1. 只能修改 src/ 底下的檔案（不可改 src/main.jsx、package.json、設定檔、index.html）。
+2. 不可新增任何 npm 套件；只能 import 已有的 react、react-dom、react-router-dom，以及專案內相對路徑。
+3. 不可連外：不可 fetch／XHR 外部網址，不可引用外部圖片或字型；資料一律用 mock 假資料。
+4. 只修驗收問題指出的地方，最小改動；不要重寫無關檔案。每個元件請保留既有的 data-testid。
+5. 回覆只能是一個 JSON 物件，不要 markdown：
+   {"summary": "一句話說明改了什麼", "files": [{"path": "src/...", "content": "<整個檔案的新內容>"}]}
+   files 最多 8 個，content 必須是完整檔案內容（不是 diff）。"""
+
+
+def _plain(x):
+    if x is None or isinstance(x, (dict, list, str, int, float, bool)):
+        return x
+    for m in ("model_dump", "dict"):
+        if hasattr(x, m):
+            return getattr(x, m)()
+    return vars(x)
+
+
+def dev_issues(feedback) -> list[dict]:
+    """Keep failed/unknown items that belong to dev (owner missing counts as dev: caller routed it to us)."""
+    out = []
+    for it in _plain(feedback) or []:
+        it = _plain(it)
+        if it.get("status", "fail") == "pass":
+            continue
+        if it.get("owner") in (None, "dev"):
+            out.append(it)
+    return out
+
+
+def _context_files(root: Path) -> dict[str, str]:
+    files, total = {}, 0
+    cands = sorted((root / "src/generated").rglob("*")) + [root / "src/lib/ui.jsx", root / "src/lib/store.jsx"]
+    for f in cands:
+        if not f.is_file() or f.suffix not in {".jsx", ".js", ".json", ".css"}:
+            continue
+        txt = f.read_text(encoding="utf-8", errors="ignore")
+        if f.name == "mock.json" and len(txt) > 6000:
+            txt = txt[:6000] + "\n…(截斷)"
+        if total + len(txt) > CONTEXT_CHARS:
+            break
+        files[str(f.relative_to(root))] = txt
+        total += len(txt)
+    return files
+
+
+def build_prompt(root: Path, spec: dict, issues: list[dict]) -> str:
+    pages = [{"name": p.get("name"), "route": p.get("route"), "maps_to_feature": p.get("maps_to_feature")}
+             for p in spec.get("pages", [])]
+    ctx = "\n\n".join(f"=== {p} ===\n{c}" for p, c in _context_files(root).items())
+    return (f"驗收未通過的項目（owner=dev，請修正）：\n{json.dumps(issues, ensure_ascii=False, indent=2)}\n\n"
+            f"DesignSpec 頁面摘要：\n{json.dumps(pages, ensure_ascii=False)}\n\n"
+            f"目前原始碼：\n{ctx}\n\n請依規則回覆 JSON。")
+
+
+def parse_patch(text: str) -> dict:
+    t = re.sub(r"^```\w*\s*|\s*```$", "", (text or "").strip())
+    start, end = t.find("{"), t.rfind("}")
+    if start < 0 or end <= start:
+        raise ValueError("LLM 回覆不是 JSON")
+    patch = json.loads(t[start:end + 1])
+    files = patch.get("files")
+    if not isinstance(files, list) or not files:
+        raise ValueError("patch.files 為空")
+    if len(files) > MAX_FILES:
+        raise ValueError(f"patch 修改檔案過多（{len(files)} > {MAX_FILES}）")
+    for f in files:
+        if not isinstance(f, dict) or not isinstance(f.get("path"), str) or not isinstance(f.get("content"), str):
+            raise ValueError("patch.files 格式錯誤")
+        p = f["path"].replace("\\", "/")
+        if not p.startswith(ALLOWED_PREFIX) or ".." in p.split("/") or p in FORBIDDEN:
+            raise ValueError(f"不允許修改：{f['path']}")
+        if len(f["content"]) > MAX_FILE_CHARS:
+            raise ValueError(f"檔案過大：{f['path']}")
+        f["path"] = p
+    return patch
+
+
+def apply_patch(store, info, patch: dict) -> dict[str, str | None]:
+    """Write patch files; return undo map {path: old_content | None(=did not exist)}."""
+    undo: dict[str, str | None] = {}
+    try:
+        for f in patch["files"]:
+            target = info.path / f["path"]
+            undo[f["path"]] = target.read_text(encoding="utf-8") if target.exists() else None
+            store.write_file(info, f["path"], f["content"])
+    except Exception:
+        undo_patch(info, undo)
+        raise
+    return undo
+
+
+def undo_patch(info, undo: dict[str, str | None]) -> None:
+    for rel, old in undo.items():
+        target = info.path / rel
+        if old is None:
+            target.unlink(missing_ok=True)
+        else:
+            target.write_text(old, encoding="utf-8")

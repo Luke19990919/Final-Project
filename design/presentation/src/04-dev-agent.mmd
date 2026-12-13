@@ -1,0 +1,16 @@
+flowchart LR
+  I1[/"Design Spec"/] --> C1
+  I2[/"MVP 功能＋驗收條件"/] --> C1
+  subgraph S4["④ 開發"]
+    C1["選 POC 模板"] --> C2["產生程式碼"] --> C3["假資料・mock API"] --> C4["自動 build<br/>錯誤自動修正"] --> C5["部署預覽＋版本號"]
+  end
+  I3[/"#1 驗收問題（功能類）"/] --> C6
+  subgraph S5["⑤ 退回修正"]
+    C6["依問題清單修改"] --> C4
+  end
+  C5 --> O1[["POC Build<br/>預覽網址 → 給 #1 驗收"]]
+  T1["React＋Vite＋Tailwind 模板・沙盒 build・靜態預覽"] -.- C4
+  classDef agent fill:#FDEBD7,stroke:#F08A26,color:#333
+  classDef tool fill:#FFFFFF,stroke:#999999,stroke-dasharray:4 3,color:#555
+  class C1,C2,C3,C4,C5,C6 agent
+  class T1 tool

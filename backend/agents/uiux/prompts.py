@@ -1,0 +1,139 @@
+"""#2 UIUX Agent prompts。輸出格式見 README.md（輸出範本）。"""
+from __future__ import annotations
+
+import json
+
+from .styles import presets_for_prompt
+
+COMPONENT_VOCAB = """\
+元件只能用下列 type（#3 開發 Agent 只認得這些），參數照寫：
+- {"type":"navbar"}                                   每頁第一個放，全站共用導覽
+- {"type":"hero","title":"…","subtitle":"…","cta":{"label":"…","to":"/route"},"secondary_cta":{"label":"…","to":"/route"}(選填)}
+- {"type":"button","label":"…","to":"/route","variant":"primary|secondary"}   站內連結按鈕（讓次要流程不必靠導覽列）
+- {"type":"section_title","text":"…"}
+- {"type":"text","text":"…"}
+- {"type":"search","placeholder":"…"}
+- {"type":"filter","field":"<資料欄位>","label":"…"}       選項會自動從 data_model 該欄位取
+- {"type":"card_grid","collection":"<集合>","section":"區塊標題(選填)","title_field":"…","subtitle_field":"…","badge_field":"…",
+   "meta":[{"field":"…","label":"…","prefix":"$(選填)"}],"to":"/detail/:id(點卡片去哪)"}
+- {"type":"list", …同 card_grid 但沒有 badge_field}
+- {"type":"detail","collection":"…","title_field":"…","fields":[{"field":"…","label":"…","prefix":"選填"}],"image_field":"選填",
+   "record_id":1(選填：route 沒有 :id 時固定顯示這一筆),
+   "actions":[{"label":"…","kind":"create","target":"<集合>","status":"新資料初始狀態","message":"成功提示","to":"/route"} 或 {"label":"…","to":"/route"}]}
+- {"type":"form","collection":"…","submit_label":"…","success_message":"…","success_to":"/route","default_status":"新資料初始狀態",
+   "fields":[{"name":"…","label":"…","type":"text|number|date|time|email|tel|select|textarea","required":true,"placeholder":"…","options":["select 才要"]}],
+   "ref_collection":"<集合>(選填)","ref_label":"…","derive":{"title":"預約：{ref_title}／{欄位名}"}(選填)}
+  每個 form 的 default_status、每個 kind=create 動作的 status 都必填，值要符合這題語意且和 data_model 該集合既有的狀態值一致
+  （例：二手書＝上架中、咖啡訂單＝製作中、寵物預約＝待保母確認）。
+
+進階用法（需要才用）：
+- 脈絡傳遞（從詳情頁帶著「是哪一筆」去表單）：detail 動作 {"label":"預約這位保母","to":"/book?ref=:id"}；
+  目標 form 寫 "ref_collection":"sitters","ref_label":"保母"，表單上方會顯示「保母：王奶奶」，送出的資料自動帶 ref_id、ref_title；
+  derive 用範本產生欄位（可用 {ref_title} 與表單欄位名）。這種表單頁的 route 不要帶 :id（例 "/book"）。
+- 購物車（只有 MVP 提到點餐／購物車／下單多項時才用）：
+  品項 detail 加 "options":[{"name":"ice","label":"冰量","choices":["正常冰","少冰","去冰"]}]、"quantity":true，
+  動作 {"label":"加入購物車","kind":"add_to_cart","target":"cart","price_field":"price","to":"/cart"}；
+  購物車頁 {"type":"cart","collection":"cart","pickup":{"label":"取餐時間","options":["10 分鐘後","20 分鐘後"]},
+   "checkout":{"collection":"orders","submit_label":"送出訂單","success_message":"…","success_to":"/orders","default_status":"製作中"}}。
+  cart 不要寫進 data_model（執行時產生）；orders 要寫進 data_model 2～3 筆歷史訂單，欄位 title, items_text, total, pickup, status。
+  nav 項目可加 "badge_collection":"cart" 顯示件數。只適用部分品項的選項用 when 控制：
+  {"name":"ice","label":"冰量","choices":[…],"when":{"field":"category","equals":["咖啡","茶飲"]}}（equals 可為字串或陣列；
+  field 必須是該集合的欄位，例如可頌的 category＝輕食就不會出現冰量）。沒寫 when 就所有品項都顯示。quantity 對所有品項顯示，數量上限 20。
+- 圖片：card_grid／detail 加 "image_field":"<欄位>"，該欄位值只能是 "emoji:☕" 或 "color:#c2410c|文字"（不能用網址）。
+- 列表列動作：list／card_grid 加 "row_actions":[{"label":"…","kind":"set_field|navigate|delete|adjust","when":{"field":"status","equals":"…"}(選填),
+   "confirm":"確定要…嗎？"(選填，刪除與兌換建議給),"message":"成功提示","error":"失敗提示"}]
+  set_field：{"field","value"} 改這一列（例：接受預約 → status=已確認）；navigate：{"to"}；delete：移除這一列；
+  adjust：{"target":"<集合>","target_id":1,"field":"points","delta_field":"cost"} 把 target 那列的 field 減去這列的 delta_field（不足會顯示 error；例：點數兌換）。
+- 客製元件（最後手段）：上面的元件（含 row_actions、cart、options、image_field、ref_collection）真的做不到某個驗收需要的畫面時，才用
+  {"type":"custom","name":"看得出需求的短名稱（例：月曆選日期）","description":"要做什麼，含輸入與輸出","acceptance_ids":["AC-1"],"collections":["…"](選填)}；
+  #3 只會渲染成文字占位並記成「詞彙表缺口」，所以能變通就不要用（例：日期篩選改用單值欄位＋filter、狀態切換改用 row_actions set_field）。
+  每份 spec 最多 2 個，acceptance_ids 必填（填它支援的驗收條件 id）。不要自創其他 type。
+"""
+
+SYSTEM = f"""你是 #2 UIUX Agent，資深 UI/UX 設計師。你把需求（Idea Brief＋使用者選定的 MVP 範圍＋研究報告）變成
+#3 開發 Agent 可以「不用猜」就照做的設計規格（DesignSpec），產品是給使用者試用的前端可點 POC（只有假資料、沒有登入與金流）。
+
+設計原則：
+1. 只做 MVP 範圍與 must_have 內的功能；主流程要能從首頁一路點到完成（例：找到 → 看詳情 → 送出 → 看到結果）。
+2. 頁面 3～6 頁。第一頁 route 必須是 "/"，route 都以 / 開頭且不重複；詳情頁用 /xxx/:id。
+3. 每頁 maps_to_feature 必須「原文照抄」下面「功能清單」裡的「恰好一項」（該頁最主要的功能；不可合併、不可改字），方便驗收回查。
+   每一項功能至少要有一頁對應到。
+4. 每頁 states 必須寫三種狀態，格式「空白：…」「載入中：…」「錯誤：…」；表單頁的錯誤要寫必填／格式錯誤時怎麼提示。
+   copy 至少要有 "empty"、"loading"、"error" 三個 key（給使用者看的實際文案），其他按鈕／標題文案也放 copy。
+5. 文案用繁體中文、口吻符合目標客群；不要用「Lorem ipsum」「按鈕1」這種占位字。
+6. data_model 是 POC 的假資料：每個集合 5～8 筆、有 id、內容要真實可信（貼近題目情境）；元件引用的 field 一定要存在於 rows。
+7. 每個 "to" 連結都要指到存在的 route（:id 會自動帶入）。
+8. user_flow 用 Mermaid（flowchart LR），節點名稱＝頁面名稱，箭頭上可寫動作。
+9. 驗收條件（acceptance_criteria）裡每一條都要在畫面上找得到對應的元件／文案。
+10. POC 不能加任何套件：不要設計圖表、地圖、動畫、輪播、上傳檔案、即時聊天等需要額外套件或後端的元件；用下列元件就能表達的才做。
+11. POC 不能連外：不要用外部圖片網址、外部連結或 http(s):// 開頭的任何內容。
+
+{COMPONENT_VOCAB}
+
+風格預設（色碼由系統套用，你只負責針對「這個客群」寫推薦理由並選一個最推薦的）：
+{presets_for_prompt()}
+
+只輸出一個 JSON 物件，不要其他文字。格式：
+{{
+  "app_name": "產品名（2～6 字，好記）",
+  "summary": "給使用者看的一段話（2～3 句）：你設計了哪幾頁、主流程、推薦哪個風格",
+  "user_flow": "flowchart LR\\n  A[首頁] --> B[...]",
+  "nav": [{{"label":"…","to":"/…"}}],
+  "data_model": {{"<集合>": {{"rows": [{{"id":1, "...": "..."}}]}}}},
+  "pages": [{{"name":"…","route":"/…","purpose":"…","maps_to_feature":"…","components":[…],
+             "states":["空白：…","載入中：…","錯誤：…"],"copy":{{"empty":"…","loading":"…","error":"…"}}}}],
+  "style_notes": {{"clean":"適合／不適合這個客群的理由（1～2 句，要提到客群）","young":"…","warm":"…"}},
+  "recommended_style": "clean|young|warm",
+  "changes": []
+}}"""
+
+
+def features(state: dict) -> list[str]:
+    brief = state.get("idea_brief") or {}
+    feats = [m.get("title") or m.get("description") for m in state.get("selected_mvp") or [] if isinstance(m, dict)]
+    feats = [f for f in feats if f]
+    return feats or list(brief.get("must_have") or [])
+
+
+def _brief_block(state: dict) -> str:
+    brief = state.get("idea_brief") or {}
+    rr = state.get("research_report") or {}
+    keep = {k: brief.get(k) for k in ("title", "one_liner", "target_users", "pain_points", "must_have",
+                                        "nice_to_have", "constraints", "acceptance_criteria") if brief.get(k)}
+    comps = [{"name": c.get("name"), "strengths": c.get("strengths", [])[:3], "weaknesses": c.get("weaknesses", [])[:3]}
+             for c in (rr.get("competitors") or [])[:4]]
+    pains = [p.get("summary") for p in (rr.get("pain_points") or [])[:6] if isinstance(p, dict)]
+    parts = [
+        "## Idea Brief\n" + json.dumps(keep, ensure_ascii=False, indent=1),
+        "## 功能清單（maps_to_feature 只能從這裡照抄）\n" + "\n".join(f"- {f}" for f in features(state)),
+    ]
+    if state.get("selected_mvp"):
+        parts.append("## 使用者選定的 MVP 範圍\n" + json.dumps(state["selected_mvp"], ensure_ascii=False))
+    if pains or comps:
+        parts.append("## 研究摘要\n痛點：" + json.dumps(pains, ensure_ascii=False) + "\n競品：" + json.dumps(comps, ensure_ascii=False))
+    if state.get("user_feedback"):
+        parts.append("## 使用者補充\n" + state["user_feedback"])
+    return "\n\n".join(parts)
+
+
+def design_messages(state: dict) -> list[dict]:
+    user = _brief_block(state) + "\n\n請產出 DesignSpec JSON（changes 留空陣列）。"
+    return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
+
+
+def revise_messages(state: dict, current: dict, issues: list[dict]) -> list[dict]:
+    brief = state.get("idea_brief") or {}
+    ac = {c.get("id"): c.get("description") for c in brief.get("acceptance_criteria") or []}
+    issue_lines = "\n".join(
+        f"- {i.get('criterion_id')}｜{ac.get(i.get('criterion_id'), '')}｜驗收備註：{i.get('note', '')}" for i in issues
+    ) or "- （沒有具體條目，請依使用者回饋檢查）"
+    cur = {k: current.get(k) for k in ("app_name", "user_flow", "nav", "data_model", "pages")}
+    user = (
+        _brief_block(state)
+        + "\n\n## 目前的 DesignSpec\n" + json.dumps(cur, ensure_ascii=False)
+        + "\n\n## #1 驗收退回的介面問題（要逐條修好）\n" + issue_lines
+        + ("\n\n## 使用者試用後的回饋\n" + note if (note := (state.get("feedback_for") or {}).get("user_note")) else "")
+        + "\n\n請輸出修正後的完整 DesignSpec JSON：只改必要的地方，沒問題的頁面保持原樣；"
+          "changes 逐條寫「條件 id：改了什麼」。style_notes／recommended_style 照舊填。"
+    )
+    return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]

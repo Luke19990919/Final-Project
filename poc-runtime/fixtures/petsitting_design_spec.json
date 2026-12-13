@@ -1,0 +1,426 @@
+{
+  "project_id": "eval-petsitting",
+  "app_name": "鄰家保母",
+  "user_flow": "flowchart LR\n  A[首頁] --> B[找保母]\n  B --> C[保母個人頁]\n  C --> D[送出預約]\n  D --> E[我的預約]",
+  "nav": [
+    {
+      "label": "首頁",
+      "to": "/"
+    },
+    {
+      "label": "找保母",
+      "to": "/search"
+    },
+    {
+      "label": "我的預約",
+      "to": "/my-bookings"
+    }
+  ],
+  "style_options": [
+    {
+      "id": "warm",
+      "name": "溫暖生活",
+      "rationale": "飼主要安心，暖色、圓角、親切",
+      "audience": "上班族飼主"
+    }
+  ],
+  "chosen_style": {
+    "id": "warm",
+    "name": "溫暖生活",
+    "rationale": "安心友善",
+    "audience": "上班族飼主",
+    "tokens": {
+      "primary": "#c2410c",
+      "primary_fg": "#ffffff",
+      "accent": "#65a30d",
+      "bg": "#fffaf5",
+      "surface": "#ffffff",
+      "ink": "#292524",
+      "muted": "#78716c",
+      "line": "#e7e5e4",
+      "danger": "#dc2626",
+      "success": "#15803d",
+      "radius": "16px",
+      "font": "system-ui, 'Noto Sans TC', sans-serif"
+    }
+  },
+  "data_model": {
+    "sitters": {
+      "rows": [
+        {
+          "id": 1,
+          "title": "小美阿姨",
+          "community": "陽光社區",
+          "pet": "貓",
+          "price": 500,
+          "rating": "4.9（38 則評價）",
+          "experience": "養貓 8 年，可餵藥",
+          "status": "可預約",
+          "available_date": "12/20",
+          "image": "emoji:🐱"
+        },
+        {
+          "id": 2,
+          "title": "阿傑",
+          "community": "陽光社區",
+          "pet": "狗",
+          "price": 700,
+          "rating": "4.8（21 則評價）",
+          "experience": "柴犬飼主，可遛狗",
+          "status": "可預約",
+          "available_date": "12/18",
+          "image": "emoji:🐶"
+        },
+        {
+          "id": 3,
+          "title": "王奶奶",
+          "community": "幸福里",
+          "pet": "貓",
+          "price": 450,
+          "rating": "5.0（12 則評價）",
+          "experience": "退休，在家照顧",
+          "status": "可預約",
+          "available_date": "12/20",
+          "image": "emoji:🐈"
+        },
+        {
+          "id": 4,
+          "title": "小凱",
+          "community": "幸福里",
+          "pet": "狗",
+          "price": 650,
+          "rating": "4.7（9 則評價）",
+          "experience": "大學生，喜歡大型犬",
+          "status": "可預約",
+          "available_date": "12/24",
+          "image": "emoji:🐕"
+        }
+      ]
+    },
+    "bookings": {
+      "rows": [
+        {
+          "id": 201,
+          "title": "預約：小美阿姨／咪咪",
+          "ref_title": "小美阿姨",
+          "pet_name": "咪咪",
+          "date": "2026-12-05",
+          "status": "已確認"
+        },
+        {
+          "id": 202,
+          "title": "預約：阿傑／毛毛",
+          "ref_title": "阿傑",
+          "pet_name": "毛毛",
+          "date": "2026-11-20",
+          "status": "已完成"
+        },
+        {
+          "id": 203,
+          "title": "預約：王奶奶／小白",
+          "ref_title": "王奶奶",
+          "pet_name": "小白",
+          "date": "2026-12-28",
+          "status": "待保母確認"
+        }
+      ]
+    }
+  },
+  "pages": [
+    {
+      "name": "首頁",
+      "route": "/",
+      "purpose": "讓飼主一眼看懂：臨時需要，鄰居幫你顧",
+      "maps_to_feature": "依社區與日期找保母",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "hero",
+          "title": "出差加班，毛孩有鄰居照顧",
+          "subtitle": "同社區、有評價的保母，比旅館便宜也更安心",
+          "cta": {
+            "label": "找保母",
+            "to": "/search"
+          },
+          "secondary_cta": {
+            "label": "我的預約",
+            "to": "/my-bookings"
+          }
+        },
+        {
+          "type": "card_grid",
+          "section": "熱門保母",
+          "collection": "sitters",
+          "title_field": "title",
+          "subtitle_field": "community",
+          "badge_field": "pet",
+          "meta": [
+            {
+              "field": "price",
+              "label": "每日",
+              "prefix": "$"
+            },
+            {
+              "field": "rating",
+              "label": "評價"
+            }
+          ],
+          "to": "/sitter/:id",
+          "image_field": "image"
+        }
+      ],
+      "states": [
+        "空白：還沒有保母",
+        "載入中",
+        "錯誤"
+      ],
+      "copy": {
+        "empty": "附近還沒有保母，換個社區看看",
+        "loading": "正在找附近的保母…",
+        "error": "保母資料載入失敗，請再試一次"
+      }
+    },
+    {
+      "name": "找保母",
+      "route": "/search",
+      "purpose": "選社區、寵物種類與日期，找到合適的保母",
+      "maps_to_feature": "依社區與日期找保母",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "search",
+          "placeholder": "搜尋保母名字或社區"
+        },
+        {
+          "type": "filter",
+          "field": "community",
+          "label": "社區"
+        },
+        {
+          "type": "filter",
+          "field": "pet",
+          "label": "寵物"
+        },
+        {
+          "type": "filter",
+          "field": "available_date",
+          "label": "可托育日期"
+        },
+        {
+          "type": "card_grid",
+          "collection": "sitters",
+          "title_field": "title",
+          "subtitle_field": "community",
+          "badge_field": "pet",
+          "meta": [
+            {
+              "field": "available_date",
+              "label": "可托育"
+            },
+            {
+              "field": "price",
+              "label": "每日",
+              "prefix": "$"
+            }
+          ],
+          "to": "/sitter/:id",
+          "image_field": "image"
+        }
+      ],
+      "states": [
+        "空白：沒有符合的保母",
+        "載入中",
+        "錯誤"
+      ],
+      "copy": {
+        "empty": "沒有符合條件的保母，試試其他社區或日期",
+        "loading": "搜尋保母中…",
+        "error": "搜尋失敗，請再試一次"
+      }
+    },
+    {
+      "name": "保母個人頁",
+      "route": "/sitter/:id",
+      "purpose": "看經驗、可照顧的寵物與評價，決定是否預約",
+      "maps_to_feature": "保母個人頁（經驗、可照顧的寵物、評價）",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "detail",
+          "collection": "sitters",
+          "title_field": "title",
+          "fields": [
+            {
+              "field": "community",
+              "label": "社區"
+            },
+            {
+              "field": "pet",
+              "label": "可照顧"
+            },
+            {
+              "field": "price",
+              "label": "每日價格",
+              "prefix": "$"
+            },
+            {
+              "field": "rating",
+              "label": "評價"
+            },
+            {
+              "field": "experience",
+              "label": "經驗"
+            },
+            {
+              "field": "available_date",
+              "label": "可托育"
+            }
+          ],
+          "actions": [
+            {
+              "label": "預約這位保母",
+              "to": "/book?ref=:id"
+            },
+            {
+              "label": "回到列表",
+              "to": "/search"
+            }
+          ],
+          "image_field": "image"
+        }
+      ],
+      "states": [
+        "空白：找不到這位保母",
+        "載入中",
+        "錯誤"
+      ],
+      "copy": {
+        "empty": "找不到這位保母",
+        "loading": "載入保母資料…",
+        "error": "保母資料載入失敗"
+      }
+    },
+    {
+      "name": "送出預約",
+      "route": "/book",
+      "purpose": "填日期、寵物名字與注意事項送出預約",
+      "maps_to_feature": "送出托育預約",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "form",
+          "collection": "bookings",
+          "submit_label": "送出預約",
+          "success_message": "預約已送出，等保母確認",
+          "success_to": "/my-bookings",
+          "fields": [
+            {
+              "name": "pet_name",
+              "label": "寵物名字",
+              "type": "text",
+              "required": true,
+              "placeholder": "例：咪咪"
+            },
+            {
+              "name": "date",
+              "label": "托育日期",
+              "type": "date",
+              "required": true
+            },
+            {
+              "name": "pet",
+              "label": "寵物種類",
+              "type": "select",
+              "required": true,
+              "options": [
+                "貓",
+                "狗"
+              ]
+            },
+            {
+              "name": "note",
+              "label": "注意事項",
+              "type": "textarea",
+              "placeholder": "飲食、用藥、個性…"
+            }
+          ],
+          "default_status": "待保母確認",
+          "ref_collection": "sitters",
+          "ref_label": "保母",
+          "derive": {
+            "title": "預約：{ref_title}／{pet_name}"
+          }
+        }
+      ],
+      "states": [
+        "空白：尚未從保母頁進入時提示",
+        "錯誤：必填未填顯示提示",
+        "載入中"
+      ],
+      "copy": {
+        "empty": "從保母個人頁按「預約這位保母」，就會自動帶入保母",
+        "loading": "送出預約中…",
+        "error": "預約送出失敗，請檢查欄位後再試"
+      }
+    },
+    {
+      "name": "我的預約",
+      "route": "/my-bookings",
+      "purpose": "追蹤預約狀態",
+      "maps_to_feature": "我的預約狀態",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "list",
+          "collection": "bookings",
+          "title_field": "title",
+          "subtitle_field": "date",
+          "meta": [
+            {
+              "field": "status",
+              "label": "狀態"
+            },
+            {
+              "field": "pet_name",
+              "label": "寵物"
+            }
+          ],
+          "row_actions": [
+            {
+              "label": "取消預約",
+              "kind": "set_field",
+              "field": "status",
+              "value": "已取消",
+              "when": {
+                "field": "status",
+                "equals": "待保母確認"
+              },
+              "confirm": "確定要取消這筆預約嗎？",
+              "message": "預約已取消"
+            }
+          ]
+        }
+      ],
+      "states": [
+        "空白：還沒有預約",
+        "載入中",
+        "錯誤"
+      ],
+      "copy": {
+        "empty": "還沒有預約，去找保母吧",
+        "loading": "載入預約中…",
+        "error": "預約紀錄載入失敗"
+      }
+    }
+  ]
+}

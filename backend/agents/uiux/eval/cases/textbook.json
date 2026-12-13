@@ -1,0 +1,218 @@
+{
+  "id": "textbook",
+  "title": "大學生二手教科書交換平台（主 Demo）",
+  "state": {
+    "project_id": "eval-textbook",
+    "idea": "讓大學生可以在校內交換或便宜買到二手教科書，不用再去臉書社團爬文",
+    "idea_brief": {
+      "title": "大學生二手教科書交換平台",
+      "one_liner": "讓同校大學生用最低成本交換、買賣用不到的教科書。",
+      "target_users": [
+        "同校大學生（大一～大四）",
+        "即將畢業想出清書的學生"
+      ],
+      "pain_points": [
+        "新書太貴、一學期只用一次",
+        "社團／臉書社團找書雜亂、難比價",
+        "面交時間地點難約"
+      ],
+      "must_have": [
+        "刊登書籍（ISBN／書名／價格／書況）",
+        "依課程或書名搜尋",
+        "站內訊息與預約面交",
+        "以書換書配對"
+      ],
+      "nice_to_have": [
+        "校內信箱驗證",
+        "書況照片",
+        "評價系統"
+      ],
+      "constraints": [
+        "POC 僅前端＋假資料",
+        "不做登入與金流"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-1",
+          "description": "可以從首頁進入『刊登書籍』並填寫書名、價格、書況後送出，看到成功提示",
+          "type": "functional",
+          "maps_to_feature": "刊登書籍"
+        },
+        {
+          "id": "AC-2",
+          "description": "在搜尋框輸入課程名稱，列表只顯示相關書籍",
+          "type": "functional",
+          "maps_to_feature": "搜尋"
+        },
+        {
+          "id": "AC-3",
+          "description": "書籍詳情頁可點『預約面交』並選擇時間地點",
+          "type": "functional",
+          "maps_to_feature": "預約面交"
+        },
+        {
+          "id": "AC-4",
+          "description": "所有主要按鈕與標題風格一致，符合選定風格的主色與圓角",
+          "type": "visual"
+        }
+      ],
+      "open_questions": [
+        "是否需要限制只有本校學生可使用？"
+      ]
+    },
+    "research_report": {
+      "keywords": [
+        "二手教科書",
+        "大學 書籍交換",
+        "課本 轉讓",
+        "教科書 太貴"
+      ],
+      "pain_points": [
+        {
+          "summary": "教科書太貴、只用一學期",
+          "frequency": 42,
+          "evidence": [
+            {
+              "url": "https://www.ptt.cc/bbs/studyinTaiwan/M.0000000001.A.html",
+              "quote": "一本原文書快兩千，期末就沒用了",
+              "source_type": "爬蟲"
+            }
+          ]
+        },
+        {
+          "summary": "臉書社團貼文雜亂，找不到指定課本",
+          "frequency": 27,
+          "evidence": [
+            {
+              "url": "https://www.dcard.tw/f/university/p/000000001",
+              "quote": "社團每天幾百篇，根本搜不到我要的書",
+              "source_type": "搜尋"
+            }
+          ]
+        },
+        {
+          "summary": "面交時間地點難協調",
+          "frequency": 15,
+          "evidence": [
+            {
+              "url": null,
+              "quote": "學生課表不同，約面交常常放鳥",
+              "source_type": "AI推測"
+            }
+          ]
+        }
+      ],
+      "competitors": [
+        {
+          "name": "Facebook 二手書社團",
+          "url": "https://facebook.com",
+          "features": [
+            "貼文刊登",
+            "留言詢問"
+          ],
+          "pricing": "免費",
+          "strengths": [
+            "使用者多"
+          ],
+          "weaknesses": [
+            "無搜尋分類",
+            "容易被洗版"
+          ],
+          "user_complaints": [
+            "找書困難"
+          ]
+        },
+        {
+          "name": "蝦皮購物",
+          "url": "https://shopee.tw",
+          "features": [
+            "搜尋",
+            "金流保障"
+          ],
+          "pricing": "手續費",
+          "strengths": [
+            "完整交易流程"
+          ],
+          "weaknesses": [
+            "非校園情境",
+            "運費高"
+          ],
+          "user_complaints": [
+            "手續費吃掉利潤"
+          ]
+        },
+        {
+          "name": "Ruten 露天拍賣",
+          "url": "https://www.ruten.com.tw",
+          "features": [
+            "競標",
+            "搜尋"
+          ],
+          "pricing": "手續費",
+          "strengths": [
+            "品項多"
+          ],
+          "weaknesses": [
+            "教科書不好找"
+          ],
+          "user_complaints": [
+            "介面老舊"
+          ]
+        }
+      ],
+      "opportunities": [
+        "以『課程』為單位的搜尋是現有平台缺的",
+        "校內面交降低運費與風險"
+      ],
+      "mvp_suggestions": [
+        {
+          "id": "mvp-1",
+          "title": "刊登書籍",
+          "rationale": "供給端起點",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-2",
+          "title": "依課程／書名搜尋",
+          "rationale": "解決找書痛點",
+          "priority": "must"
+        },
+        {
+          "id": "mvp-3",
+          "title": "預約面交",
+          "rationale": "完成交易閉環",
+          "priority": "should"
+        },
+        {
+          "id": "mvp-4",
+          "title": "以書換書配對",
+          "rationale": "差異化功能",
+          "priority": "could"
+        }
+      ]
+    },
+    "selected_mvp": [
+      {
+        "id": "mvp-1",
+        "title": "刊登書籍",
+        "description": "供給端起點"
+      },
+      {
+        "id": "mvp-2",
+        "title": "依課程／書名搜尋",
+        "description": "解決找書痛點"
+      },
+      {
+        "id": "mvp-3",
+        "title": "預約面交",
+        "description": "完成交易閉環"
+      },
+      {
+        "id": "mvp-4",
+        "title": "以書換書配對",
+        "description": "差異化功能"
+      }
+    ],
+    "task": "design"
+  }
+}

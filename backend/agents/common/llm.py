@@ -1,0 +1,489 @@
+"""LiteLLM wrapper: provider-agnostic model tiers, rate limiting / retries, usage logging (tokens / latency / cost), budget cap, JSON output.
+
+Every agent calls the LLM only through `complete()` / `complete_json()` in this module.
+
+Environment variables (see .env.example):
+  Provider keys            ANTHROPIC_API_KEY or GEMINI_API_KEY (LiteLLM reads them); LLM_PROVIDER=anthropic|gemini forces one
+  LLM_MODEL_CHEAP          simple tasks
+  LLM_MODEL_DEFAULT        normal tasks
+  LLM_MODEL_VISION         image reading (acceptance); defaults to LLM_MODEL_DEFAULT
+                           Defaults by provider: see PROVIDER_DEFAULTS (Gemini names are only filled in after a real call confirms them)
+  LLM_RPM                  global calls-per-minute cap (0 = none). Gemini free tier: set it to that model's RPM
+  LLM_MAX_CONCURRENCY      global concurrent calls; default 4
+  LLM_MAX_RETRIES          max retries on 429 / transient errors; default 5 (exponential backoff, honours Retry-After / retryDelay)
+  LLM_COST_MODE            equivalent (default: cost at the LiteLLM price list, keeps the budget meaningful even on the free tier) | zero
+  LLM_BUDGET_USD           cost cap for standalone CLI runs only; 0 or unset means no cap.
+                           Inside the backend the budget provider registered by set_budget_provider is the only standard
+  LLM_USAGE_LOG            JSONL usage log path; default backend/agents/common/logs/llm_usage.jsonl
+  LLM_MOCK=1               offline mode: no real model call, uses the mock text each call site provides
+  LLM_MOCK_COST_USD        (tests) cost recorded per call in mock mode; default 0
+
+Error types (all subclass LLMError; error_kind lets the orchestrator classify them):
+  BudgetExceeded  error_kind="budget"      project budget used up
+  QuotaExceeded   error_kind="quota"       provider daily quota used up (e.g. Gemini free tier per-day); not retried
+  RateLimited     error_kind="rate_limit"  still rate limited after all retries
+  LLMError        error_kind="llm"         anything else
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import random
+import re
+import threading
+import time
+from collections import deque
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Iterator, Optional, TypeVar
+
+from pydantic import BaseModel, ValidationError
+
+try:  # load .env when present; missing dotenv is harmless
+    from dotenv import find_dotenv, load_dotenv
+
+    load_dotenv(find_dotenv(usecwd=True))
+except ImportError:  # pragma: no cover
+    pass
+
+import litellm
+
+_ORIGINAL_COMPLETION = litellm.completion   # tests that replace it with a fake are allowed; the original function is blocked under pytest
+litellm.suppress_debug_info = True
+litellm.drop_params = True  # new models reject some sampling params; drop them instead of failing
+
+T = TypeVar("T", bound=BaseModel)
+
+_HERE = Path(__file__).resolve().parent
+
+# Default model per provider and tier. None = not confirmed yet (set it via LLM_MODEL_* env vars).
+PROVIDER_DEFAULTS: dict[str, dict[str, Optional[str]]] = {
+    "anthropic": {"cheap": "anthropic/claude-haiku-5-5", "default": "anthropic/claude-sonnet-5-5"},
+    "gemini": {"cheap": None, "default": None},
+}
+_KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}
+
+
+class LLMError(RuntimeError):
+    error_kind = "llm"
+
+
+class BudgetExceeded(LLMError):
+    error_kind = "budget"
+
+
+class QuotaExceeded(LLMError):
+    error_kind = "quota"
+
+
+class RateLimited(LLMError):
+    error_kind = "rate_limit"
+
+
+# ------------------------------------------------------------------ provider / model
+def provider() -> str:
+    p = (os.getenv("LLM_PROVIDER") or "").strip().lower()
+    if p in PROVIDER_DEFAULTS:
+        return p
+    if os.getenv("ANTHROPIC_API_KEY"):
+        return "anthropic"
+    if os.getenv("GEMINI_API_KEY"):
+        return "gemini"
+    return "anthropic"
+
+
+def has_api_key() -> bool:
+    """Whether any provider key is set (used by the eval scripts)."""
+    return any(os.getenv(k) for k in _KEY_ENV.values())
+
+
+def model_for(tier: str) -> str:
+    """Tier -> model name. LLM_MODEL_* env vars win; otherwise the current provider's defaults."""
+    if tier == "vision":
+        return os.getenv("LLM_MODEL_VISION") or model_for("default")
+    env = os.getenv("LLM_MODEL_CHEAP" if tier == "cheap" else "LLM_MODEL_DEFAULT")
+    if env:
+        return env
+    name = PROVIDER_DEFAULTS[provider()]["cheap" if tier == "cheap" else "default"]
+    if name:
+        return name
+    if is_mock():  # offline: any model name LiteLLM recognizes will do (mock_response never really calls it)
+        return PROVIDER_DEFAULTS["anthropic"]["cheap" if tier == "cheap" else "default"] or "anthropic/mock"
+    raise LLMError(f"{provider()} has no confirmed default model yet: set LLM_MODEL_CHEAP / LLM_MODEL_DEFAULT in .env")
+
+
+def is_mock() -> bool:
+    return os.getenv("LLM_MOCK", "").strip().lower() in {"1", "true", "yes"}
+
+
+# ------------------------------------------------------------------ progress (rate-limit waits etc. are shown to the user)
+_progress_sink: Optional[Callable[[str, str, str], None]] = None
+_progress_handlers: dict[str, Callable[[str], None]] = {}
+
+
+def set_progress_sink(fn: Optional[Callable[[str, str, str], None]]) -> None:
+    """Registered by the backend: fn(project_id, agent, message) → SSE agent_progress. Used when no per-project handler exists."""
+    global _progress_sink
+    _progress_sink = fn
+
+
+@contextmanager
+def progress_handler(project_id: str, fn: Optional[Callable[[str], None]]) -> Iterator[None]:
+    """While an agent runs, route LLM notices for this project (e.g. "model rate limited, waiting 20s") to its on_progress."""
+    if fn is None:
+        yield
+        return
+    _progress_handlers[project_id] = fn
+    try:
+        yield
+    finally:
+        _progress_handlers.pop(project_id, None)
+
+
+def _notify(project_id: str, agent: str, msg: str) -> None:
+    fn = _progress_handlers.get(project_id)
+    try:
+        if fn:
+            fn(msg)
+        elif _progress_sink:
+            _progress_sink(project_id, agent, msg)
+    except Exception:
+        pass
+
+
+# ------------------------------------------------------------------ rate limiting (global, shared by every thread in the process)
+_rl_lock = threading.Lock()
+_call_times: deque[float] = deque()
+_sem_lock = threading.Lock()
+_sem: Optional[threading.BoundedSemaphore] = None
+_sem_size = 0
+
+
+def _semaphore() -> threading.BoundedSemaphore:
+    global _sem, _sem_size
+    n = max(1, int(os.getenv("LLM_MAX_CONCURRENCY") or 4))
+    with _sem_lock:
+        if _sem is None or n != _sem_size:
+            _sem, _sem_size = threading.BoundedSemaphore(n), n
+        return _sem
+
+
+def _wait_for_rpm_slot(project_id: str, agent: str) -> float:
+    """Sliding-window RPM cap. Returns seconds waited. In mock mode it never waits (offline tests stay fast)."""
+    rpm = 0 if is_mock() else int(os.getenv("LLM_RPM") or 0)
+    waited = 0.0
+    while rpm > 0:
+        with _rl_lock:
+            now = time.monotonic()
+            while _call_times and now - _call_times[0] >= 60:
+                _call_times.popleft()
+            if len(_call_times) < rpm:
+                _call_times.append(now)
+                return waited
+            wait = 60 - (now - _call_times[0]) + 0.05
+        if wait >= 2:
+            _notify(project_id, agent, f"模型限速（每分鐘最多 {rpm} 次），等待 {math.ceil(wait)} 秒")
+        time.sleep(wait)
+        waited += wait
+    return waited
+
+
+_RETRY_DELAY = re.compile(r"(?:retryDelay\"?\s*[:=]\s*\"?|retry in |try again in )(\d+(?:\.\d+)?)\s*s", re.I)
+_DAILY = re.compile(r"PerDay|per[ _-]day|daily", re.I)
+
+
+def _classify(e: Exception) -> str:
+    msg = str(e)
+    if isinstance(e, getattr(litellm, "RateLimitError", ())) or "429" in msg or "RESOURCE_EXHAUSTED" in msg:
+        return "quota" if _DAILY.search(msg) else "rate"
+    transient = tuple(t for t in (getattr(litellm, n, None) for n in
+                                  ("APIConnectionError", "InternalServerError", "ServiceUnavailableError", "Timeout")) if t)
+    if transient and isinstance(e, transient):
+        return "transient"
+    return "fatal"
+
+
+def _retry_after(e: Exception) -> Optional[float]:
+    resp = getattr(e, "response", None)
+    try:
+        h = resp.headers.get("retry-after") if resp is not None else None
+        if h:
+            return float(h)
+    except Exception:
+        pass
+    m = _RETRY_DELAY.search(str(e))
+    return float(m.group(1)) if m else None
+
+
+# ------------------------------------------------------------------ usage records
+_sink_lock = threading.Lock()
+_sinks: list[Callable[[dict], None]] = []
+_project_cost: dict[str, float] = {}
+
+
+def set_usage_sink(fn: Callable[[dict], None]) -> None:
+    """Register a usage callback (e.g. one that writes to the DB llm_usage table).
+
+    Record fields: project_id, agent, model, tier, prompt_tokens, completion_tokens, cost_usd, latency_ms, ok, error,
+    error_kind, retries, rate_limited_ms, cost_basis, created_at. The first ten match backend.app.db.add_usage.
+    """
+    with _sink_lock:
+        _sinks.append(fn)
+
+
+def project_cost(project_id: str) -> float:
+    return _project_cost.get(project_id or "", 0.0)
+
+
+def _usage_log_path() -> Path:
+    return Path(os.getenv("LLM_USAGE_LOG") or (_HERE / "logs" / "llm_usage.jsonl"))
+
+
+def _record(rec: dict, state: Optional[dict]) -> None:
+    pid = rec["project_id"] or ""
+    with _sink_lock:
+        _project_cost[pid] = _project_cost.get(pid, 0.0) + rec["cost_usd"]
+        sinks = list(_sinks)
+        try:
+            path = _usage_log_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+        if state is not None:
+            state.setdefault("llm_usage", []).append(rec)
+    for fn in sinks:
+        try:
+            fn(rec)
+        except Exception:  # a failing sink must not break the agent
+            pass
+
+
+def _cost(resp: Any) -> float:
+    if is_mock():
+        return float(os.getenv("LLM_MOCK_COST_USD") or 0)  # tests can inject a cost per call (e.g. budget tests)
+    if (os.getenv("LLM_COST_MODE") or "equivalent").lower() == "zero":
+        return 0.0
+    try:
+        return float(litellm.completion_cost(completion_response=resp) or 0.0)
+    except Exception:  # model not in the price list
+        return 0.0
+
+
+# ------------------------------------------------------------------ budget
+_budget_provider: Optional[Callable[[str], tuple[float, float]]] = None
+
+
+def set_budget_provider(fn: Optional[Callable[[str], tuple[float, float]]]) -> None:
+    """Registered by the backend at startup: fn(project_id) -> (limit_usd, spent_usd) (backend.app.budget.provider).
+    Once registered, it is the only standard (options.budget_usd > IDEA2POC_BUDGET_USD > default) and LLM_BUDGET_USD is ignored entirely."""
+    global _budget_provider
+    _budget_provider = fn
+
+
+def budget_status(state: Optional[dict]) -> tuple[float, float, str]:
+    """Return (limit, spent, source). limit<=0 means no cap.
+    - provider registered (backend) → use the provider
+    - none (standalone CLI) → LLM_BUDGET_USD + in-memory spend (resets when the process restarts)"""
+    pid = (state or {}).get("project_id", "") or ""
+    if _budget_provider is not None:
+        try:
+            limit, spent = _budget_provider(pid)
+            return float(limit), float(spent), "backend"
+        except Exception:  # provider failed (e.g. project not found): do not block, and do not fall back to LLM_BUDGET_USD
+            return 0.0, project_cost(pid), "backend"
+    return float(os.getenv("LLM_BUDGET_USD") or 0), project_cost(pid), "cli"
+
+
+def _guard_tests() -> None:
+    """Under pytest, never really call a model (it would spend the free quota). Only allowed in mock mode, when
+    litellm.completion has been replaced with a fake, or when LLM_ALLOW_REAL_IN_TESTS=1 is set explicitly."""
+    if (os.getenv("PYTEST_CURRENT_TEST") and not is_mock() and litellm.completion is _ORIGINAL_COMPLETION
+            and os.getenv("LLM_ALLOW_REAL_IN_TESTS") != "1"):
+        raise LLMError("pytest must not make real LLM calls (they would spend the free quota): set LLM_MOCK=1 or monkeypatch litellm.completion")
+
+
+def _check_budget(state: Optional[dict]) -> None:
+    limit, spent, src = budget_status(state)
+    if limit > 0 and spent >= limit:
+        hint = "調高專案 options.budget_usd 或 IDEA2POC_BUDGET_USD" if src == "backend" else "調高 LLM_BUDGET_USD"
+        raise BudgetExceeded(f"已花費 ${spent:.4f}，達預算上限 ${limit}，停止呼叫 LLM（{hint}）")
+
+
+# ------------------------------------------------------------------ calls
+def complete(
+    messages: list[dict],
+    *,
+    tier: str = "default",
+    agent: str = "unknown",
+    state: Optional[dict] = None,
+    max_tokens: int = 4096,
+    mock_response: Optional[str] = None,
+    timeout: float = 120,
+    json_mode: bool = False,
+    meta: Optional[dict] = None,
+) -> str:
+    """Call the model and return its text. Every call (including its internal retries) writes one usage record.
+    meta: pass a dict to get back {"finish_reason": ...} (complete_json uses it to detect truncation)."""
+    project_id = (state or {}).get("project_id", "") if state is not None else ""
+    _guard_tests()
+    _check_budget(state)
+    model = model_for(tier)
+    kwargs: dict[str, Any] = {"model": model, "messages": messages, "max_tokens": max_tokens, "timeout": timeout}
+    if json_mode and model.startswith("gemini/"):
+        kwargs["response_format"] = {"type": "json_object"}  # Gemini JSON mode (response_mime_type); other providers rely on extract_json
+    if is_mock():
+        if mock_response is None:
+            raise LLMError(f"LLM_MOCK=1 but this call ({agent}/{tier}) has no mock_response")
+        kwargs["mock_response"] = mock_response
+
+    t0 = time.perf_counter()
+    rec: dict[str, Any] = {
+        "project_id": project_id, "agent": agent, "model": model, "tier": tier,
+        "prompt_tokens": 0, "completion_tokens": 0, "cost_usd": 0.0, "latency_ms": 0,
+        "ok": True, "error": "", "error_kind": "", "retries": 0, "rate_limited_ms": 0,
+        "cost_basis": "mock" if is_mock() else (os.getenv("LLM_COST_MODE") or "equivalent").lower(),
+        "mock": is_mock(), "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    max_retries = int(os.getenv("LLM_MAX_RETRIES") or 5)
+    grew = False
+    try:
+        attempt = 0
+        while True:
+            rec["rate_limited_ms"] += int(_wait_for_rpm_slot(project_id, agent) * 1000)
+            try:
+                if is_mock():
+                    resp = litellm.completion(num_retries=0, **kwargs)
+                else:
+                    with _semaphore():
+                        resp = litellm.completion(num_retries=0, **kwargs)
+            except Exception as e:
+                kind = _classify(e)
+                if kind == "quota":
+                    _notify(project_id, agent, "模型今日免費額度已用完，請明天再試或改用其他金鑰")
+                    raise QuotaExceeded(f"daily quota exhausted (per day / PerDay)｜每日額度用完：{str(e)[:300]}") from e
+                if kind in ("rate", "transient") and attempt < (max_retries if kind == "rate" else 2):
+                    attempt += 1
+                    rec["retries"] = attempt
+                    wait = _retry_after(e) or min(60.0, 2.0 * 2 ** (attempt - 1))
+                    wait += random.uniform(0, 0.5)
+                    if kind == "rate":
+                        _notify(project_id, agent, f"模型限速，等待 {math.ceil(wait)} 秒後重試（第 {attempt} 次）")
+                        rec["rate_limited_ms"] += int(wait * 1000)
+                    time.sleep(wait)
+                    continue
+                if kind == "rate":
+                    raise RateLimited(f"重試 {attempt} 次仍被限速：{str(e)[:300]}") from e
+                raise
+            usage = getattr(resp, "usage", None)
+            rec["prompt_tokens"] += int(getattr(usage, "prompt_tokens", 0) or 0)
+            rec["completion_tokens"] += int(getattr(usage, "completion_tokens", 0) or 0)
+            rec["cost_usd"] += _cost(resp)
+            choice = resp.choices[0]
+            text = choice.message.content or ""
+            if meta is not None:
+                meta["finish_reason"] = getattr(choice, "finish_reason", "") or ""
+            # thinking models can spend the whole output budget on reasoning and return nothing: double max_tokens once and retry
+            if not text.strip() and getattr(choice, "finish_reason", "") == "length" and not grew:
+                grew = True
+                kwargs["max_tokens"] = min(int(kwargs["max_tokens"]) * 2, 32000)
+                continue
+            return text
+    except LLMError as e:
+        rec["ok"], rec["error"], rec["error_kind"] = False, str(e)[:500], e.error_kind
+        raise
+    except Exception as e:
+        rec["ok"], rec["error"], rec["error_kind"] = False, f"{type(e).__name__}: {e}"[:500], "llm"
+        raise LLMError(rec["error"]) from e
+    finally:
+        rec["latency_ms"] = int((time.perf_counter() - t0) * 1000)
+        _record(rec, state)
+
+
+_FENCE = re.compile(r"```[a-zA-Z]*\s*(.*?)```", re.S)
+_TRAILING_COMMA = re.compile(r",\s*([}\]])")
+
+
+def _loads_lenient(s: str) -> Any:
+    s = s.strip().lstrip("﻿")
+    try:
+        return json.loads(s)
+    except json.JSONDecodeError:
+        return json.loads(_TRAILING_COMMA.sub(r"\1", s))  # trailing commas
+
+
+def extract_json(text: str) -> Any:
+    """Pull JSON out of model output: tolerates ```json fences (any one of several), surrounding text, trailing commas, BOM."""
+    candidates = [m.group(1) for m in _FENCE.finditer(text)] + [text]
+    last: Exception = ValueError("no JSON found in model output")
+    for cand in candidates:
+        try:
+            return _loads_lenient(cand)
+        except (json.JSONDecodeError, ValueError) as e:
+            last = e
+        starts = [i for i in (cand.find("{"), cand.find("[")) if i >= 0]
+        if not starts:
+            continue
+        start = min(starts)
+        end = max(cand.rfind("}"), cand.rfind("]"))
+        if end > start:
+            try:
+                return _loads_lenient(cand[start: end + 1])
+            except (json.JSONDecodeError, ValueError) as e:
+                last = e
+    raise ValueError(f"no parseable JSON in model output: {last}")
+
+
+def _looks_truncated(text: str, finish_reason: str) -> bool:
+    if finish_reason in ("length", "max_tokens"):
+        return True
+    body = text.strip()
+    if body.startswith("```") and body.count("```") == 1:      # opening fence with no closing fence
+        return True
+    return body.count("{") > body.count("}") or body.count("[") > body.count("]")
+
+
+TRUNCATED_MSG = ("你的輸出被截斷了（超過長度上限），JSON 不完整。請重新輸出「完整」的 JSON，並且精簡：縮短每個文字欄位、"
+                 "減少說明性文字、不要重複，但不可省略必要欄位。只輸出 JSON。")
+
+
+def complete_json(
+    messages: list[dict],
+    model_cls: Optional[type[T]] = None,
+    *,
+    retries: int = 1,
+    mock_response: Any = None,
+    **kw: Any,
+) -> Any:
+    """Ask for JSON output. With model_cls, validate it with Pydantic; on failure, send the error back to the model and retry.
+    Truncation (finish_reason=length or unclosed brackets / fence) is handled separately: one extra retry with a "keep it short" prompt and 1.5x max_tokens; it does not use up `retries`."""
+    if mock_response is not None and not isinstance(mock_response, str):
+        mock_response = json.dumps(mock_response, ensure_ascii=False)
+    msgs = list(messages)
+    last_err: Exception | None = None
+    truncation_retry_used = False
+    attempt = 0
+    while attempt <= retries:
+        meta: dict = {}
+        text = complete(msgs, mock_response=mock_response, json_mode=True, meta=meta, **kw)
+        try:
+            data = extract_json(text)
+            if meta.get("finish_reason") in ("length", "max_tokens"):
+                raise ValueError("output hit the length limit")    # parses but may be missing trailing items: treat as truncated
+            return model_cls.model_validate(data) if model_cls else data
+        except (ValueError, ValidationError) as e:
+            last_err = e
+            if not truncation_retry_used and _looks_truncated(text, meta.get("finish_reason", "")):
+                truncation_retry_used = True
+                kw["max_tokens"] = min(int(kw.get("max_tokens", 4096) * 1.5), 32000)
+                msgs = list(messages) + [{"role": "user", "content": TRUNCATED_MSG}]   # do not resend the truncated half (saves tokens)
+                continue
+            attempt += 1
+            msgs = msgs + [
+                {"role": "assistant", "content": text},
+                {"role": "user", "content": f"Your output could not be parsed or failed validation: {str(e)[:1500]}\nReturn only a corrected JSON object, with no other text."},
+            ]
+    raise LLMError(f"JSON output still invalid after {retries} retries: {last_err}")

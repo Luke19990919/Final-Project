@@ -1,0 +1,225 @@
+"""交接物資料契約 v0.1（唯一真相）。
+
+改動規則：改欄位前先通知所有人（PM 副本）。新增欄位請給預設值（向下相容）；
+刪除／改名／改型別屬於 breaking change，需遞增 SCHEMA_VERSION。
+執行 `python shared/schemas/export.py` 重新匯出 JSON Schema。
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Literal, Optional, Union
+
+import warnings
+
+from pydantic import BaseModel, ConfigDict, Field
+
+warnings.filterwarnings("ignore", message=".*shadows an attribute.*")
+
+SCHEMA_VERSION = "0.1.0"
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+# ---------------------------------------------------------------- 共用
+class Stage(str, Enum):
+    """五個階段（時間軸順序）。"""
+    clarify = "clarify"      # ① 釐清需求
+    research = "research"    # ② 研究
+    design = "design"        # ③ 設計
+    develop = "develop"      # ④ 開發
+    verify = "verify"        # ⑤ 驗收
+
+
+class Base(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ArtifactBase(Base):
+    """所有交接物共用欄位。Agent 可以不填，由調度器在存檔時蓋章
+    （project_id／version／created_by／created_at）。"""
+    project_id: str = ""
+    version: int = 1
+    created_by: str = ""          # pm | research | uiux | dev
+    created_at: datetime = Field(default_factory=_now)
+
+
+# ---------------------------------------------------------------- IdeaBrief  (#0 → 全部)
+class AcceptanceCriterion(Base):
+    id: str                                  # 例 "AC-1"
+    description: str                         # 必須可被檢查（可操作、可觀察）
+    type: Literal["functional", "visual"]    # functional→退回 dev；visual→退回 uiux
+    maps_to_feature: Optional[str] = None
+
+
+class IdeaBrief(ArtifactBase):
+    title: str
+    one_liner: str
+    target_users: list[str] = []
+    pain_points: list[str] = []
+    must_have: list[str] = []
+    nice_to_have: list[str] = []
+    constraints: list[str] = []
+    acceptance_criteria: list[AcceptanceCriterion] = []
+    open_questions: list[str] = []
+
+
+# ---------------------------------------------------------------- ResearchReport  (#1 → #0、#2)
+class Evidence(Base):
+    url: Optional[str] = None                # source_type=AI推測 時可為 None
+    quote: str
+    source_type: Literal["爬蟲", "搜尋", "AI推測"]
+
+
+class PainPoint(Base):
+    summary: str
+    frequency: int = 1                       # 出現次數／聲量
+    evidence: list[Evidence] = []
+
+
+class Competitor(Base):
+    name: str
+    url: Optional[str] = None
+    features: list[str] = []
+    pricing: str = ""
+    strengths: list[str] = []
+    weaknesses: list[str] = []
+    user_complaints: list[str] = []
+    sources: list[str] = []                  # 來源網址
+    ai_inferred: bool = False                # 沒有來源、由 AI 推測的競品
+
+
+class MvpSuggestion(Base):
+    id: str                                  # 例 "mvp-1"
+    title: str
+    rationale: str = ""
+    priority: Literal["must", "should", "could"] = "should"
+
+
+class ResearchReport(ArtifactBase):
+    keywords: list[str] = []
+    pain_points: list[PainPoint] = []
+    competitors: list[Competitor] = []       # 至少 3 家（Agent 自行保證）
+    opportunities: list[str] = []
+    mvp_suggestions: list[MvpSuggestion] = []
+
+
+# ---------------------------------------------------------------- DesignSpec  (#2 → #3、#1)
+class StyleOption(Base):
+    id: str
+    name: str
+    rationale: str = ""                      # 為什麼適合這個客群
+    audience: str = ""                       # 適合的客群
+    recommended: bool = False                # #2 推薦這一套（把關 3 顯示「建議」badge，理由用 rationale）
+    tokens: dict = {}                        # design tokens（色彩、字體、圓角、間距…）
+
+
+class Page(Base):
+    name: str
+    route: str = ""                          # 例 "/"、"/book/:id"
+    purpose: str = ""
+    maps_to_feature: str = ""                # 對應 IdeaBrief.must_have 的哪一項
+    # 字串（僅名稱）或 dict（至少有 type：navbar|hero|search|filter|card_grid|list|detail|form|text|section_title，
+    # 其餘參數照 Dev B codegen 規格）
+    components: list[Union[str, dict]] = []
+    states: list[str] = []                   # 例 ["empty","loading","error"]
+    copy: dict[str, str] = {}                # 文案 key → 文字
+
+
+class DesignSpec(ArtifactBase):
+    app_name: str = ""
+    nav: list[dict] = []                     # [{label, to}]
+    data_model: dict = {}                    # {collection: {rows:[...]}} 給 #3 當假資料
+    user_flow: str = ""                      # Mermaid 原始碼
+    pages: list[Page] = []
+    style_options: list[StyleOption] = []
+    chosen_style: Optional[StyleOption] = None   # 使用者選定風格後才有
+
+
+# ---------------------------------------------------------------- POCBuild  (#3 → #1、#0)
+# 注意：POCBuild 的 `version` 即 POC 版本號（每次 build 存一個新 artifact 版本）。
+class POCBuild(ArtifactBase):
+    preview_url: str
+    source_path: str = ""
+    features_implemented: list[str] = []
+    known_limitations: list[str] = []
+    build_log: str = ""
+
+
+# ---------------------------------------------------------------- AcceptanceReport  (#1 → #0、#2、#3)
+class CriterionResult(Base):
+    criterion_id: str
+    status: Literal["pass", "fail", "unknown"]
+    evidence_screenshot: Optional[str] = None
+    owner: Optional[Literal["uiux", "dev"]] = None   # status=fail 時必填
+    note: str = ""
+
+
+class AcceptanceReport(ArtifactBase):
+    poc_version: int
+    results: list[CriterionResult] = []
+    verdict: Literal["pass", "fail", "unknown"]
+    round: int = 1                            # 第幾輪驗收（1 起算）
+
+
+# ---------------------------------------------------------------- Checkpoint  (#0 ↔ 使用者)
+class CheckpointKind(str, Enum):
+    confirm_brief = "confirm_brief"    # 把關點 1：確認需求
+    select_mvp = "select_mvp"          # 把關點 2：選定 MVP 範圍（多選）
+    select_style = "select_style"      # 把關點 3：選定介面風格
+    trial = "trial"                    # 把關點 4：試用 POC
+
+
+class CheckpointOption(Base):
+    id: str
+    label: str
+    description: str = ""
+    recommended: bool = False                # #0 推薦此選項 → 前端顯示「建議」badge
+    recommend_reason: Optional[str] = None
+    preview: Optional[dict] = None           # select_style：StyleOption.tokens（前端畫色票）；其他把關點留空
+
+
+class CheckpointDecision(Base):
+    option_ids: list[str] = []         # 單選就只有一個
+    text: str = ""                     # 自由文字回饋（可選）
+
+
+class Checkpoint(Base):
+    id: str = ""
+    project_id: str = ""
+    stage: Stage
+    kind: CheckpointKind
+    seq: int = 1                       # 同一 kind 第幾次（退回重做會累加）
+    question: str
+    options: list[CheckpointOption] = []
+    multi_select: bool = False
+    allow_text: bool = True
+    status: Literal["pending", "decided"] = "pending"
+    context: dict = {}                 # 給前端的補充（例：驗收是否已升級給使用者）
+    superseded: bool = False           # 已被「撤回決策」作廢（它或它之前的決定被重新決定了）
+    reopened_from: Optional[str] = None   # 這個把關點是由哪個舊把關點撤回後重開的
+    user_decision: Optional[CheckpointDecision] = None
+    created_at: datetime = Field(default_factory=_now)
+    decided_at: Optional[datetime] = None
+
+
+# ---------------------------------------------------------------- 對話
+class ChatQuestion(Base):
+    """#0 一問一答的單一問題（每輪 ≤3 題，要給選項）。"""
+    id: str
+    text: str
+    options: list[str] = []
+    allow_free_text: bool = True
+
+
+# ---------------------------------------------------------------- 註冊表
+ARTIFACT_MODELS: dict[str, type[ArtifactBase]] = {
+    "idea_brief": IdeaBrief,
+    "research_report": ResearchReport,
+    "design_spec": DesignSpec,
+    "poc_build": POCBuild,
+    "acceptance_report": AcceptanceReport,
+}
+ARTIFACT_TYPES = list(ARTIFACT_MODELS)

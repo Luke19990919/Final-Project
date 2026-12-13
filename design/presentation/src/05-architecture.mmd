@@ -1,0 +1,15 @@
+flowchart LR
+  FE["前端 Web App<br/>React＋TS＋Vite<br/>對話・進度・把關卡・POC 預覽"] <-->|"REST＋SSE"| API["後端 API<br/>FastAPI"]
+  API <--> ORC["調度器 LangGraph<br/>interrupt＝把關點<br/>驗收退回 ≤3 輪"]
+  ORC --> A0["#0 PM"] & A1["#1 研究／驗收"] & A2["#2 UIUX"] & A3["#3 開發"]
+  ORC <--> DB[("SQLite<br/>交接物版本・對話・任務・用量")]
+  A0 & A1 & A2 & A3 -.-> LLM["LiteLLM<br/>依成本選模型・預算上限"]
+  A1 -.-> T1["搜尋 API・爬蟲<br/>Playwright 截圖"]
+  A3 --> RT["POC Runtime<br/>React＋Tailwind 模板<br/>沙盒 build・CSP・預覽"]
+  RT -->|"預覽網址"| FE
+  classDef agent
+  classDef tool
+  classDef sys fill:#FFFFFF,stroke:#1C1B19,stroke-width:1.5px,color:#1C1B19
+  class A0,A1,A2,A3 agent
+  class LLM,T1 tool
+  class FE,API,ORC,DB,RT sys

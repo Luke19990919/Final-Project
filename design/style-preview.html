@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>選風格把關卡｜低擬真預覽 StyleSample v0.1</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: var(--text-body); color: var(--color-text-primary); background: #E9E7E3; }
+  .doc { max-width: 1200px; margin: 0 auto; padding: 40px 24px 80px; }
+  h1 { font: var(--text-display); margin: 0 0 8px; }
+  .muted { color: var(--color-text-secondary); }
+  .notes { background: #FFFBE0; border: 1px dashed #D8C76A; border-radius: 8px; padding: 16px; font: var(--text-body-sm); color: #4A4210; margin: 24px 0; }
+  .notes code { font: var(--text-code); background: rgba(0,0,0,.05); padding: 0 4px; border-radius: 4px; }
+  .notes li { margin-bottom: 6px; }
+
+  /* ===== 把關卡（本產品樣式，與 wireframes 相同） ===== */
+  .card { background: #fff; border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-5); box-shadow: var(--shadow-sm); }
+  .card.checkpoint { border-color: var(--color-human-strong); border-left: 4px solid var(--color-human-strong); max-width: 980px; }
+  .badge { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font: 600 12px/1 var(--font-sans); }
+  .b-human { background: var(--color-human-bg); color: var(--color-human-text); }
+  .rec { background: var(--color-brand); color: #fff; }
+  .cap { font: var(--text-caption); color: var(--color-text-tertiary); }
+  .opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; }
+  @media (max-width: 960px) { .opts { grid-template-columns: 1fr; } }
+  .opt { border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: #fff; padding: 12px; cursor: pointer; text-align: left; font: inherit; color: inherit; display: flex; flex-direction: column; gap: 10px; }
+  .opt:hover { border-color: var(--color-brand-300); background: var(--color-brand-50); }
+  .opt.sel { border: 2px solid var(--color-brand); background: var(--color-brand-subtle); padding: 11px; }
+  .opt .head { display: flex; align-items: center; gap: 8px; }
+  .opt .radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--color-border-strong); flex: none; }
+  .opt.sel .radio { border: 5px solid var(--color-brand); }
+  .opt small { color: var(--color-text-secondary); font: var(--text-caption); display: block; }
+  .chips { display: flex; gap: 4px; align-items: center; }
+  .chips i { width: 18px; height: 18px; border-radius: 4px; border: 1px solid rgba(0,0,0,.1); }
+  .btn { height: 40px; padding: 0 16px; border-radius: var(--radius-md); font: 600 15px/1 var(--font-sans); border: 0; cursor: pointer; }
+  .btn-primary { background: var(--color-brand); color: #fff; }
+  .btn-ghost { background: transparent; color: var(--color-human-strong); }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+  /* ===== StyleSample：只用 --c-* 變數（與 Dev B POC 的 theme.css 同名） ===== */
+  .ss { --c-primary:#333; --c-primary-fg:#fff; --c-accent:#999; --c-bg:#f5f5f5; --c-surface:#fff; --c-ink:#111; --c-muted:#666; --c-line:#ddd; --radius:8px; --font:system-ui; --font-heading:var(--font); --shadow:none;
+        font-family: var(--font); background: var(--c-bg); color: var(--c-ink); border-radius: 8px; overflow: hidden; border: 1px solid rgba(0,0,0,.08); font-size: 11px; line-height: 1.45; pointer-events: none; user-select: none; }
+  .ss-nav { background: var(--c-surface); border-bottom: 1px solid var(--c-line); padding: 6px 10px; display: flex; align-items: center; gap: 8px; }
+  .ss-brand { font-family: var(--font-heading); font-weight: 700; color: var(--c-primary); font-size: 12px; }
+  .ss-nav span { color: var(--c-muted); font-size: 10px; }
+  .ss-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .ss-h { font-family: var(--font-heading); font-weight: 700; font-size: 13px; line-height: 1.3; }
+  .ss-row { display: flex; gap: 6px; align-items: center; }
+  .ss-btn { background: var(--c-primary); color: var(--c-primary-fg); border-radius: var(--radius); padding: 4px 10px; font-weight: 600; font-size: 10px; }
+  .ss-btn2 { background: var(--c-surface); color: var(--c-ink); border: 1px solid var(--c-line); border-radius: var(--radius); padding: 3px 9px; font-size: 10px; }
+  .ss-input { flex: 1; background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); padding: 4px 8px; color: var(--c-muted); font-size: 10px; }
+  .ss-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .ss-card { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); padding: 7px; box-shadow: var(--shadow); }
+  .ss-card b { display: block; font-size: 11px; }
+  .ss-card small { color: var(--c-muted); font-size: 9.5px; }
+  .ss-badge { display: inline-block; background: var(--c-accent); color: var(--c-ink); border-radius: 999px; padding: 0 6px; font-size: 9px; font-weight: 600; margin-bottom: 3px; }
+  .ss-price { color: var(--c-primary); font-weight: 700; font-size: 10px; }
+</style>
+</head>
+<body>
+<div class="doc">
+  <h1>選風格把關卡｜低擬真預覽</h1>
+  <p class="muted">把關點 ③「選定介面風格」每個選項上方放一張 <b>StyleSample</b>：用該風格的 tokens 畫出同一組元件，讓使用者「看得到差別」再選。靜態、不 build、不需後端。</p>
+
+  <div class="card checkpoint">
+    <div style="display:flex; gap:8px; align-items:center"><span class="badge b-human">需要你決定</span><span class="cap">③ 設計・把關點 3/4</span></div>
+    <h3 style="font: var(--text-h2); margin: 12px 0 4px;">選一套介面風格</h3>
+    <p class="muted" style="margin:0; font: var(--text-body-sm);">同一個畫面，換上 3 種風格的樣子。選好後 #3 開發 Agent 會照這套做 POC。</p>
+    <div class="opts" id="opts"></div>
+    <div id="reason"></div>
+    <div class="actions"><button class="btn btn-ghost">都不喜歡，補充說明</button><button class="btn btn-primary">確定，用這套 →</button></div>
+  </div>
+
+  <div class="notes">
+    <b>給 Dev A 的實作說明</b>
+    <ul>
+      <li>新增元件 <code>&lt;StyleSample tokens={o.preview} appName={design_spec.app_name} sample={…} /&gt;</code>，放在 select_style 選項的標題下方；手機（&lt;960px）改成一欄。</li>
+      <li>tokens → CSS 變數：<code>primary→--c-primary</code>、<code>primary_fg→--c-primary-fg</code>、<code>accent→--c-accent</code>、<code>bg→--c-bg</code>、<code>surface→--c-surface</code>、<code>ink→--c-ink</code>、<code>muted→--c-muted</code>、<code>line→--c-line</code>、<code>radius→--radius</code>、<code>font→--font</code>、<code>font_heading→--font-heading</code>、<code>shadow→--shadow</code>（和 Dev B 的 POC theme.css 同名，所以樣張的顏色和 POC 一致）。缺少的 key 用 <code>.ss</code> 的預設值。</li>
+      <li>樣張內容（sample）：品牌名＝<code>design_spec.app_name</code>；標題＝首頁 hero 的 <code>title</code>；卡片＝<code>data_model</code> 第一個集合的前 2 筆（標題用 card_grid 的 <code>title_field</code>）。拿不到就用本頁的預設文字。全部可在前端從 design_spec 取得，不需要後端新增欄位。</li>
+      <li>樣張是純展示：<code>pointer-events:none</code>，整張選項卡可點選；色票列（primary／accent／bg／ink 4 色）＋「圓角 16px」保留在樣張下方。</li>
+      <li>「建議」badge 與理由：用 Checkpoint option 的 <code>recommended</code>／<code>recommend_reason</code>（架構師已提供）。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const PRESETS = [{"id": "clean", "name": "清爽專業", "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品", "tokens": {"primary": "#2563EB", "primary_fg": "#FFFFFF", "accent": "#0EA5E9", "bg": "#F8FAFC", "surface": "#FFFFFF", "ink": "#0F172A", "muted": "#64748B", "line": "#E2E8F0", "danger": "#DC2626", "success": "#16A34A", "radius": "8px", "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif", "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif", "shadow": "0 1px 2px rgba(15,23,42,0.06)", "density": "compact"}}, {"id": "young", "name": "活潑年輕", "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者", "tokens": {"primary": "#7C3AED", "primary_fg": "#FFFFFF", "accent": "#FACC15", "bg": "#FAF5FF", "surface": "#FFFFFF", "ink": "#1E1B4B", "muted": "#6B7280", "line": "#E9D5FF", "danger": "#E11D48", "success": "#10B981", "radius": "16px", "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif", "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif", "shadow": "0 4px 14px rgba(124,58,237,0.12)", "density": "comfortable"}}, {"id": "warm", "name": "溫暖生活", "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類", "tokens": {"primary": "#C2410C", "primary_fg": "#FFFFFF", "accent": "#65A30D", "bg": "#FFF7ED", "surface": "#FFFDF9", "ink": "#3F2A1D", "muted": "#8A7060", "line": "#F1DFCC", "danger": "#B91C1C", "success": "#4D7C0F", "radius": "12px", "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif", "font_heading": "'Noto Serif TC', 'Songti TC', serif", "shadow": "0 2px 8px rgba(63,42,29,0.08)", "density": "comfortable"}}];
+const RECOMMENDED = 'young';
+const SAMPLE = { appName: '書換書', title: '用不到的課本，換你需要的那一本', search: '輸入課程名稱或書名',
+  cards: [{ t: '微積分（第八版）', s: '微積分（一）', b: '可賣可換', p: '$350' }, { t: '經濟學原理', s: '經濟學原理', b: '只賣', p: '$400' }] };
+const MAP = { primary:'--c-primary', primary_fg:'--c-primary-fg', accent:'--c-accent', bg:'--c-bg', surface:'--c-surface', ink:'--c-ink',
+  muted:'--c-muted', line:'--c-line', radius:'--radius', font:'--font', font_heading:'--font-heading', shadow:'--shadow' };
+function sample(tokens) {
+  const vars = Object.entries(MAP).filter(([k]) => tokens[k]).map(([k, v]) => v + ':' + tokens[k]).join(';');
+  return '<div class="ss" style="' + vars.replace(/"/g, '&quot;') + '">'
+    + '<div class="ss-nav"><span class="ss-brand">' + SAMPLE.appName + '</span><span>找書</span><span>刊登</span><span>我的交易</span></div>'
+    + '<div class="ss-body"><div class="ss-h">' + SAMPLE.title + '</div>'
+    + '<div class="ss-row"><span class="ss-input">' + SAMPLE.search + '</span><span class="ss-btn">搜尋</span></div>'
+    + '<div class="ss-cards">' + SAMPLE.cards.map(c => '<div class="ss-card"><span class="ss-badge">' + c.b + '</span><b>' + c.t + '</b><small>' + c.s + '</small><div class="ss-price">' + c.p + '</div></div>').join('') + '</div>'
+    + '<div class="ss-row"><span class="ss-btn">開始找書</span><span class="ss-btn2">我要賣書</span></div></div></div>';
+}
+let sel = RECOMMENDED;
+function render() {
+  document.getElementById('opts').innerHTML = PRESETS.map(p => {
+    const t = p.tokens;
+    return '<button class="opt' + (p.id === sel ? ' sel' : '') + '" data-id="' + p.id + '">'
+      + '<div class="head"><span class="radio"></span><b>' + p.name + '</b>' + (p.id === RECOMMENDED ? '<span class="badge rec" style="margin-left:auto">建議</span>' : '') + '</div>'
+      + sample(t)
+      + '<div class="chips">' + ['primary','accent','bg','ink'].map(k => '<i title="' + k + ' ' + t[k] + '" style="background:' + t[k] + '"></i>').join('') + '<span class="cap" style="margin-left:6px">圓角 ' + t.radius + '</span></div>'
+      + '<small>適合：' + p.audience + '</small></button>';
+  }).join('');
+  const r = PRESETS.find(p => p.id === RECOMMENDED);
+  document.getElementById('reason').innerHTML = '<div style="margin-top:12px;padding:12px;border-radius:10px;background:var(--color-bg-subtle);font:var(--text-body-sm)"><b>為什麼建議「' + r.name + '」？</b> 目標客群是 18–24 歲大學生，常用 IG／Dcard，活潑配色與口語文案最能拉近距離、提高上架與分享意願。</div>';
+  document.querySelectorAll('.opt').forEach(b => b.onclick = () => { sel = b.dataset.id; render(); });
+}
+render();
+</script>
+</body>
+</html>

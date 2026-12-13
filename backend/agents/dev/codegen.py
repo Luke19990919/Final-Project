@@ -1,0 +1,252 @@
+"""DesignSpec -> React source files (deterministic). Component vocabulary is documented in README.md.
+
+Every rendered component is wrapped with data-testid="<page-slug>-<type>-<n>" so #1 acceptance can
+target elements stably.
+"""
+from __future__ import annotations
+import json, re
+
+KEYWORDS = [  # (substring in a string-form component name, normalized type)
+    (("導覽", "navbar", "nav", "選單"), "navbar"),
+    (("hero", "橫幅", "主視覺", "banner"), "hero"),
+    (("搜尋", "search"), "search"),
+    (("篩選", "filter", "分類"), "filter"),
+    (("表單", "form", "輸入"), "form"),
+    (("詳情", "detail"), "detail"),
+    (("卡片", "grid", "書籍列表", "商品列表", "card"), "card_grid"),
+    (("列表", "list", "清單", "紀錄"), "list"),
+]
+
+
+def slugify(s: str, i: int) -> str:
+    ascii_ = re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+    return ascii_ or f"page{i}"
+
+
+def js(v) -> str:
+    """JS literal (JSON is valid JS)."""
+    return json.dumps(v, ensure_ascii=False)
+
+
+def at(v) -> str:
+    """JSX attribute value: strings as literals; None -> {undefined}; numbers/bools/objects -> {json}
+    (a bare number/null after '=' is invalid JSX)."""
+    if v is None:
+        return "{undefined}"
+    return js(v) if isinstance(v, str) else "{" + js(v) + "}"
+
+
+def normalize_component(c, spec: dict, warnings: list[str], gaps: list | None = None, page: str = "") -> dict:
+    """Map a spec component onto the vocabulary. Anything outside it becomes a text placeholder and, when `gaps`
+    is given, a structured vocabulary-gap record (phase 0 of the 'custom component' idea: collect evidence)."""
+    def gap(kind: str, name: str, desc: str = "", ids=None):
+        warnings.append(f"[詞彙表缺口] 頁面「{page}」{kind}「{name}」超出詞彙表，暫以文字占位呈現" + (f"：{desc[:80]}" if desc else ""))
+        if gaps is not None:
+            gaps.append({"page": page, "kind": kind, "name": name, "description": desc, "acceptance_ids": list(ids or [])})
+
+    if isinstance(c, dict):
+        t = c.get("type")
+        if t == "custom":
+            name = str(c.get("name") or "未命名")
+            desc = str(c.get("description") or "")
+            gap("自訂元件", name, desc, c.get("acceptance_ids"))
+            return {"type": "custom", "name": name, "description": desc}
+        if t in {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart"}:
+            return c
+        gap("未知元件類型", str(t), str(c.get("description") or c.get("name") or ""))
+        return {"type": "custom", "name": str(c.get("name") or t), "description": str(c.get("description") or "")}
+    s_ = str(c)
+    low = s_.lower()
+    for keys, t in KEYWORDS:
+        if any(k in low for k in keys):
+            warnings.append(f"元件「{s_}」依關鍵字對應為 {t}（規格未指定參數）")
+            return {"type": t}
+    gap("字串元件", s_)
+    return {"type": "custom", "name": s_, "description": ""}
+
+
+def _first_collection(spec: dict) -> str | None:
+    dm = spec.get("data_model") or {}
+    return next(iter(dm), None)
+
+
+def _meta(m) -> str:
+    return js([{"field": x["field"], "label": x.get("label", ""), "prefix": x.get("prefix", "")} for x in m or []])
+
+
+def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> str:
+    t = c["type"]
+    col = c.get("collection") or _first_collection(spec) or "items"
+    empty = js(copy.get("empty")) if copy.get("empty") else "undefined"
+    if t == "navbar":
+        return f'<Navbar brand={{BRAND}} links={{NAV}} />'
+    if t == "hero":
+        cta = js(c["cta"]) if c.get("cta") else "undefined"
+        cta2 = js(c["secondary_cta"]) if c.get("secondary_cta") else "undefined"
+        return (f'<Hero title={js(c.get("title", spec.get("app_name", "")))} subtitle={js(c.get("subtitle", ""))} '
+                f'cta={{{cta}}} secondaryCta={{{cta2}}} />')
+    if t == "custom":
+        return f'<CustomPlaceholder name={js(c.get("name", ""))} description={js(c.get("description", ""))} />'
+    if t == "button":
+        return f'<LinkButton label={js(c.get("label", "前往"))} to={js(c.get("to", "/"))} variant={js(c.get("variant", "primary"))} />'
+    if t == "search":
+        return f'<SearchBar placeholder={js(c.get("placeholder", "搜尋…"))} />'
+    if t == "filter":
+        field = c.get("field", "category")
+        rows = (spec.get("data_model", {}).get(col) or {}).get("rows", [])
+        opts = c.get("options") or sorted({r[field] for r in rows if field in r})
+        return f'<FilterBar field={js(field)} label={js(c.get("label", ""))} options={{{js(opts)}}} />'
+    if t in ("card_grid", "list"):
+        comp = "CardGrid" if t == "card_grid" else "ListView"
+        props = (f'collection={js(col)} titleField={js(c.get("title_field", "title"))} '
+                 f'subtitleField={at(c.get("subtitle_field"))} metaFields={{{_meta(c.get("meta"))}}} '
+                 f'to={at(c.get("to"))} emptyText={{{empty}}} rowActions={{{js(c.get("row_actions") or [])}}}')
+        if t == "card_grid":
+            props += f' badgeField={at(c.get("badge_field"))} imageField={at(c.get("image_field"))}'
+        out = f'<{comp} {props} />'
+        if c.get("section"):
+            out = f'<Section title={js(c["section"])}>{out}</Section>'
+        return out
+    if t == "detail":
+        return (f'<Detail collection={js(col)} titleField={js(c.get("title_field", "title"))} '
+                f'fields={{{js(c.get("fields", []))}}} actions={{{js(c.get("actions", []))}}} '
+                f'recordId={at(c.get("record_id"))} imageField={at(c.get("image_field"))} '
+                f'options={{{js(c.get("options") or [])}}} quantity={{{js(bool(c.get("quantity")))}}} />')
+    if t == "cart":
+        return (f'<Cart collection={js(c.get("collection", "cart"))} pickup={{{js(c.get("pickup")) if c.get("pickup") else "undefined"}}} '
+                f'checkout={{{js(c.get("checkout") or {})}}} emptyText={{{empty}}} />')
+    if t == "form":
+        return (f'<FormView collection={js(col)} fields={{{js(c.get("fields", []))}}} submitLabel={js(c.get("submit_label", "送出"))} '
+                f'successMessage={js(c.get("success_message", "已送出"))} successTo={at(c.get("success_to"))} defaultStatus={at(c.get("default_status"))} '
+                f'refCollection={at(c.get("ref_collection"))} refLabel={at(c.get("ref_label"))} derive={{{js(c.get("derive") or {})}}} />')
+    return f'<Text text={js(c.get("text", ""))} />'
+
+
+def gen_page(i: int, page: dict, spec: dict, warnings: list[str], gaps: list | None = None) -> tuple[str, str, str]:
+    """Return (component_name, filename, source)."""
+    name = f"Page{i}"
+    slug = slugify(page.get("route", "").strip("/").replace(":id", "") or "home", i)
+    comps = [normalize_component(c, spec, warnings, gaps, page.get("name", "")) for c in page.get("components", [])]
+    body = []
+    for n, c in enumerate(comps):
+        if c["type"] == "navbar":
+            continue                      # navbar rendered once in App shell
+        jsx = render_component(c, spec, page.get("copy") or {}, f"{slug}-{n}", {})
+        body.append(f'      <div data-testid="{slug}-{c["type"]}-{n}" data-component="{c["type"]}">{jsx}</div>')
+    src = f'''import React from 'react'
+import {{ Page, Hero, LinkButton, Cart, CustomPlaceholder, Text, SearchBar, FilterBar, CardGrid, ListView, Detail, FormView, Section }} from '../../lib/ui.jsx'
+
+export default function {name}() {{
+  return (
+    <Page title={js(page.get("name", name))} purpose={js(page.get("purpose", ""))} feature={js(page.get("maps_to_feature", ""))} copy={{{js(page.get("copy") or {})}}}>
+{chr(10).join(body)}
+    </Page>
+  )
+}}
+'''
+    return name, f"src/generated/pages/{name}.jsx", src
+
+
+def gen_stub_page(i: int, page: dict) -> str:
+    """Safe fallback page used when an LLM/codegen-produced page cannot build."""
+    return f'''import React from 'react'
+import {{ Page, Text }} from '../../lib/ui.jsx'
+export default function Page{i}() {{
+  return <Page title={js(page.get("name", f"Page{i}"))} purpose={js(page.get("purpose", ""))}><Text text="此頁面自動產生失敗，已用占位頁取代。" /></Page>
+}}
+'''
+
+
+ROW_ACTION_KINDS = {"set_field", "navigate", "delete", "adjust"}
+
+
+def _lint(spec: dict, dm: dict, warnings: list[str]) -> None:
+    """Warn (never fail) about spec content the POC cannot honour; shows up in known_limitations."""
+    for col, body in dm.items():
+        for r in (body or {}).get("rows", []):
+            for k, v in r.items():
+                if isinstance(v, str) and re.match(r"https?://", v):
+                    warnings.append(f"data_model.{col}.{k} 含外部網址，POC 禁止連外（CSP），圖片會以占位呈現")
+                    break
+            else:
+                continue
+            break
+    for p in spec.get("pages") or []:
+        for c in p.get("components") or []:
+            if not isinstance(c, dict):
+                continue
+            for a in c.get("row_actions") or []:
+                if a.get("kind") not in ROW_ACTION_KINDS:
+                    warnings.append(f"頁面「{p.get('name')}」row_actions 的 kind={a.get('kind')!r} 不支援（可用 {sorted(ROW_ACTION_KINDS)}）")
+            for a in c.get("actions") or []:
+                if a.get("kind") == "add_to_cart" and not (c.get("options") or c.get("quantity")):
+                    warnings.append(f"頁面「{p.get('name')}」add_to_cart 沒有 options／quantity，數量固定為 1、無選項")
+
+
+def generate(spec: dict) -> tuple[dict[str, str], list[str], list[str]]:
+    """Return ({relative_path: source}, features_implemented, warnings).  (stable 3-tuple; see generate_full)"""
+    return generate_full(spec)[:3]
+
+
+def generate_full(spec: dict):
+    """Like generate() plus a 4th item: vocabulary_gaps [{page, kind, name, description, acceptance_ids}]."""
+    warnings: list[str] = []
+    gaps: list[dict] = []
+    pages = spec.get("pages") or []
+    if not pages:
+        raise ValueError("DesignSpec.pages is empty")
+    files: dict[str, str] = {}
+    imports, routes, features = [], [], []
+    for i, p in enumerate(pages):
+        cname, path, src = gen_page(i, p, spec, warnings, gaps)
+        files[path] = src
+        route = p.get("route") or ("/" if i == 0 else f"/{slugify(p.get('name', ''), i)}")
+        imports.append(f"import {cname} from './pages/{cname}.jsx'")
+        routes.append(f'        <Route path={js(route)} element={{<{cname} />}} />')
+        feat = (p.get("maps_to_feature") or "").strip()      # kept verbatim: names may themselves contain "／"
+        if feat and feat not in features:
+            features.append(feat)
+    nav = spec.get("nav") or [{"label": p["name"], "to": p.get("route") or "/"} for p in pages if ":" not in (p.get("route") or "")]
+    files["src/generated/App.jsx"] = f'''import React from 'react'
+import {{ Routes, Route, Navigate }} from 'react-router-dom'
+import {{ Navbar }} from '../lib/ui.jsx'
+{chr(10).join(imports)}
+
+export const BRAND = {js(spec.get("app_name", "POC"))}
+export const NAV = {js(nav)}
+
+export default function App() {{
+  return (
+    <>
+      <Navbar brand={{BRAND}} links={{NAV}} />
+      <Routes>
+{chr(10).join(routes)}
+        <Route path="*" element={{<Navigate to="/" replace />}} />
+      </Routes>
+    </>
+  )
+}}
+'''
+    dm = spec.get("data_model") or {}
+    _lint(spec, dm, warnings)
+    mock = {k: v.get("rows", []) for k, v in dm.items()}
+    if not mock:
+        warnings.append("DesignSpec 沒有 data_model，mock 資料為空")
+    files["src/generated/mock.json"] = json.dumps(mock, ensure_ascii=False, indent=2)
+    tok = (spec.get("chosen_style") or {}).get("tokens") or {}
+    # Variable naming is a contract with #1 acceptance (V3 compares theme.css to chosen_style.tokens):
+    #   radius -> --radius, font -> --font, every other key -> --c-<key with '_' replaced by '-'>
+    #   (e.g. primary_fg -> --c-primary-fg, font_heading -> --c-font-heading).
+    special = {"radius": "--radius", "font": "--font"}   # all other keys: --c-<key with _ -> ->
+    decl_lines = []
+    for k, v in tok.items():
+        v = str(v).strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", str(k)):
+            warnings.append(f"token 名稱 {k!r} 含不合法字元，已略過")
+        elif re.search(r"[;{}<>\\]|url\(|@import|expression\(", v) or not v:
+            warnings.append(f"token {k} 的值不安全或為空，已略過")
+        else:
+            decl_lines.append(f"  {special.get(k, '--c-' + k.replace('_', '-'))}: {v};")
+    decl = "\n".join(decl_lines)
+    files["src/generated/theme.css"] = f":root {{\n{decl}\n}}\n"
+    return files, features, warnings, gaps

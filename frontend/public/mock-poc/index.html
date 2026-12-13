@@ -1,0 +1,11 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>Mock POC</title>
+<style>body{font-family:system-ui;margin:0;padding:16px;color:#222}.c{border:1px solid #ddd;border-radius:8px;padding:10px;margin:8px 0}button{padding:6px 12px}input{padding:6px;width:60%}</style>
+<h3>📚 二手教科書交換（Mock POC）</h3>
+<input id=q placeholder="搜尋書名或課程"> <button onclick=s()>搜尋</button>
+<button onclick="add()">＋ 刊登一本書</button>
+<div id=l></div><p id=m style="color:#0a7"></p>
+<script>
+const b=[{t:'經濟學原理 第9版',p:350},{t:'微積分 第8版',p:280},{t:'普通心理學 第5版',p:200}];
+function r(f=''){l.innerHTML=b.filter(x=>x.t.includes(f)).map(x=>`<div class=c><b>${x.t}</b> — NT$${x.p} <button onclick="m.textContent='已傳送訊息給賣家：「${x.t}」還在嗎？'">傳訊息</button></div>`).join('')}
+function s(){r(q.value)} function add(){b.unshift({t:'新刊登：統計學 第3版',p:150});r();m.textContent='刊登成功'} r()
+</script></html>

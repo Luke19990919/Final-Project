@@ -1,0 +1,367 @@
+# Idea → POC 多 Agent 協作工具｜PM 計畫書 v0.1
+
+> 🧭 **一句話**：使用者把想法丟進來，#0 PM Agent 用一問一答把需求問清楚，再調度 #1 研究、#2 UIUX、#3 開發三隻 Agent 協作，產出一個**可點的 POC**，最後由 #1 驗收、使用者試用確認是否符合需求。
+>
+> 圖例：橘色＝Agent 執行、灰色六角形＝真人（使用者）把關點、斜邊框＝輸入、雙邊框＝產出、虛線框＝工具
+>
+> 版本：v0.1（2026-12-13，PM 起草）｜狀態：待組員回饋
+
+---
+
+## 0. 前提與假設（待使用者確認）
+
+| # | 假設 | 為什麼 |
+| --- | --- | --- |
+| A1 | ✅ 第 4 隻 Agent 是 **#3 開發 Agent**（把設計做成可點的 POC）——使用者 2026-12-13 確認 | 原始描述在第 4 隻處中斷，已確認 |
+| A2 | ✅ 期末 Demo：**2027-01-10**（使用者確認） | 時程見第 9 節 |
+| A3 | POC 形式＝**前端可點原型＋假資料**（不做真後端、不做登入） | POC 是給使用者「看是否符合需求」，不是上線產品 |
+| A4 | 模型走 **LiteLLM**，**改用 Google Gemini 免費額度**（2026-12-13 使用者決定：無 Anthropic 預算）；模型名稱以 AI Studio 免費額度實際可用者為準，可換 | 依成本選模型，換供應商不用改程式；免費版有速率／每日額度限制 |
+| A5 | 共用 Demo 題目：**「大學生二手教科書交換平台」** | 大家的假資料、測試、Demo 都用同一題，才接得起來 |
+
+---
+
+## 1. 產品內的 4 隻 Agent
+
+| Agent | 一句話職責 | 主要階段 | 產出（交接物） |
+| --- | --- | --- | --- |
+| 🟠 **#0 PM Agent**（對接窗口／主管） | 跟使用者一問一答釐清需求；拆解、派工、彙整；遇到把關點就暫停等使用者 | 全程 | `IdeaBrief`（需求摘要＋驗收條件） |
+| 🟠 **#1 研究 Agent** | 痛點蒐集、競品分析、爬蟲；最後**驗收整個 POC** | ② 研究、⑤ 驗收 | `ResearchReport`、`AcceptanceReport` |
+| 🟠 **#2 UIUX Agent** | 把需求變成使用流程、線框、視覺風格，確認介面符合使用者想法 | ③ 設計 | `DesignSpec` |
+| 🟠 **#3 開發 Agent** | 把設計規格做成可點 POC＋預覽網址 | ④ 開發 | `POCBuild` |
+
+---
+
+## 2. #0 PM Agent（主管）— 整體流程
+
+使用者只跟 #0 對話。#0 依階段派工給 #1／#2／#3，彙整結果；遇到灰色把關點就暫停，等使用者決定再繼續。
+
+```mermaid
+flowchart TB
+  U(["使用者丟出想法"]) --> P0
+  P0 -.- N["全程共用<br/>對話記憶・任務狀態・依成本選模型・預算上限"]
+  subgraph S1["① 釐清需求"]
+    P0["#0 一問一答<br/>目標客群・核心痛點・必要功能・限制"] --> P1["#0 產出 Idea Brief<br/>＋驗收條件"] --> H1{{"使用者：確認需求"}}
+  end
+  H1 --> R1
+  subgraph S2["② 研究"]
+    R1["#1 痛點蒐集・競品分析・爬蟲"] --> P2["#0 整理成 MVP 功能建議"] --> H2{{"使用者：選定 MVP 範圍"}}
+  end
+  H2 --> D1
+  subgraph S3["③ 設計"]
+    D1["#2 使用流程・線框・2～3 套風格"] --> H3{{"使用者：選定介面風格"}}
+  end
+  H3 --> E1
+  subgraph S4["④ 開發"]
+    E1["#3 產生可點 POC＋預覽網址"]
+  end
+  E1 --> V1
+  subgraph S5["⑤ 驗收"]
+    V1["#1 依驗收條件自動驗收"] --> H4{{"使用者：試用 POC"}}
+  end
+  V1 -->|介面不符，退回| D1
+  V1 -->|功能不符，退回| E1
+  H4 -->|要調整：回饋給 #0| P2
+  H4 -->|符合需求| D(["交付：POC 連結＋需求書＋研究報告"])
+  classDef agent fill:#FDEBD7,stroke:#F08A26,color:#333
+  classDef human fill:#EEEEEE,stroke:#888888,color:#333
+  class P0,P1,P2,R1,D1,E1,V1 agent
+  class H1,H2,H3,H4 human
+```
+
+**重點**
+
+- **4 個使用者把關點**：確認需求、選定 MVP 範圍、選定介面風格、試用 POC
+- **驗收條件在第 ① 階段就定好**，寫進 Idea Brief，第 ⑤ 階段 #1 照著驗，避免「做完才發現不是要的」
+- **自動退回最多 3 輪**：#1 驗收不過時，依問題歸屬退回 #2（介面）或 #3（功能）；3 輪還不過就交給使用者決定
+- #0 每一輪最多問 **3 個問題**，問題要給選項，降低使用者負擔
+
+---
+
+## 3. #1 研究 Agent
+
+左邊是輸入，中間是 #1 的工作，右邊是產出；虛線框是會用到的工具。
+
+```mermaid
+flowchart LR
+  I1[/"Idea Brief・關鍵字"/] --> A1
+  subgraph S2["② 研究"]
+    A1["關鍵字展開"] --> A2["爬蟲・搜尋<br/>社群抱怨・App 評論"] --> A3["去重・分群<br/>成痛點清單"] --> A4["競品清單＋比較表"] --> A5["機會點・差異化<br/>MVP 功能建議"]
+  end
+  A5 --> O1[["Research Report → 給 #0、#2"]]
+  I2[/"POC 預覽網址＋版本"/] --> B1
+  I3[/"驗收條件・Design Spec"/] --> B1
+  subgraph S5["⑤ 驗收"]
+    B1["自動操作 POC<br/>走完每條流程＋截圖"] --> B2["逐條比對驗收條件"] --> B3["比對截圖 vs 設計規格"] --> B4["判定＋問題歸屬<br/>（#2 介面／#3 功能）"]
+  end
+  B4 --> O2[["Acceptance Report<br/>通過／未通過／無法判定"]]
+  T1["websearch API・爬蟲<br/>（PTT／Dcard／App Store 評論）"] -.- A2
+  T2["Playwright・VLM 看圖判讀"] -.- B1
+  classDef agent fill:#FDEBD7,stroke:#F08A26,color:#333
+  classDef tool fill:#FFFFFF,stroke:#999999,stroke-dasharray:4 3,color:#555
+  class A1,A2,A3,A4,A5,B1,B2,B3,B4 agent
+  class T1,T2 tool
+```
+
+**重點**
+
+- 研究報告每筆痛點都要附**來源網址＋原文引述**，沒有來源的標「AI 推測」
+- 競品比較表至少 3 家：功能、價格、優點、缺點、使用者抱怨
+- 驗收時每條驗收條件都要有**截圖證據**，判不出來就標「無法判定」，不要硬判
+
+---
+
+## 4. #2 UIUX Agent
+
+讀需求與研究報告，產出使用流程與線框，給使用者選風格，最後交出 #3 能直接照做的設計規格。
+
+```mermaid
+flowchart LR
+  I1[/"Idea Brief＋MVP 範圍"/] --> A1
+  I2[/"Research Report<br/>競品介面參考"/] --> A1
+  subgraph S3["③ 設計"]
+    A1["使用者旅程<br/>User Flow"] --> A2["頁面清單・資訊架構"] --> A3["低擬真線框"] --> A4["2～3 套視覺風格<br/>（design tokens）"] --> H1{{"使用者：選定風格"}}
+    H1 --> A5["UI 規格<br/>每頁元件・狀態・文案"]
+  end
+  I3[/"#1 驗收問題（介面類）"/] --> A6
+  subgraph S5["⑤ 退回修正"]
+    A6["依問題修改規格"]
+  end
+  A5 --> O1[["Design Spec → 給 #3"]]
+  A6 --> O1
+  T1["風格預設庫・Mermaid 流程圖・HTML 線框"] -.- A3
+  classDef agent fill:#FDEBD7,stroke:#F08A26,color:#333
+  classDef human fill:#EEEEEE,stroke:#888888,color:#333
+  classDef tool fill:#FFFFFF,stroke:#999999,stroke-dasharray:4 3,color:#555
+  class A1,A2,A3,A4,A5,A6 agent
+  class H1 human
+  class T1 tool
+```
+
+**重點**
+
+- 每套風格要附「為什麼適合這個客群」，給使用者選時有依據
+- Design Spec 是 #3 唯一的設計依據：**頁面、元件、狀態（空白／載入／錯誤）、文案**都要寫清楚
+- 每個頁面要對應到 Idea Brief 的哪個必要功能，方便 #1 驗收時回查
+
+---
+
+## 5. #3 開發 Agent
+
+把設計規格做成可點、可測的 POC，每一版都有預覽網址與版本號。
+
+```mermaid
+flowchart LR
+  I1[/"Design Spec"/] --> C1
+  I2[/"MVP 功能＋驗收條件"/] --> C1
+  subgraph S4["④ 開發"]
+    C1["選 POC 模板"] --> C2["產生程式碼"] --> C3["假資料・mock API"] --> C4["自動 build<br/>錯誤自動修正"] --> C5["部署預覽＋版本號"]
+  end
+  I3[/"#1 驗收問題（功能類）"/] --> C6
+  subgraph S5["⑤ 退回修正"]
+    C6["依問題清單修改"] --> C4
+  end
+  C5 --> O1[["POC Build<br/>預覽網址 → 給 #1 驗收"]]
+  T1["React＋Vite＋Tailwind 模板・沙盒 build・靜態預覽"] -.- C4
+  classDef agent fill:#FDEBD7,stroke:#F08A26,color:#333
+  classDef tool fill:#FFFFFF,stroke:#999999,stroke-dasharray:4 3,color:#555
+  class C1,C2,C3,C4,C5,C6 agent
+  class T1 tool
+```
+
+**重點**
+
+- POC 只做前端＋假資料，**主流程要能從頭點到尾**
+- build 失敗自動修正最多 3 次，還失敗就回報 #0，不要卡住整個流程
+- 每版保留原始碼與版本號，驗收報告要對得到是哪一版
+
+---
+
+## 6. Agent 之間的交接物（資料契約 v0）
+
+> 由**架構師**定稿成 `shared/schemas/`（Pydantic＋JSON Schema）。所有交接物都帶 `project_id`、`version`、`created_by`、`created_at`。
+
+| 交接物 | 誰寫 → 誰讀 | 主要欄位 |
+| --- | --- | --- |
+| `IdeaBrief` | #0 → 全部 | `title`、`one_liner`、`target_users[]`、`pain_points[]`、`must_have[]`、`nice_to_have[]`、`constraints`、`acceptance_criteria[{id, description, type: functional｜visual}]`、`open_questions[]` |
+| `ResearchReport` | #1 → #0、#2 | `pain_points[{summary, frequency, evidence[{url, quote, source_type: 爬蟲｜搜尋｜AI推測}]}]`、`competitors[{name, url, features, pricing, strengths, weaknesses}]`、`opportunities[]`、`mvp_suggestions[]` |
+| `DesignSpec` | #2 → #3、#1 | `user_flow`（Mermaid）、`pages[{name, purpose, maps_to_feature, components[], states[], copy}]`、`style_options[]`、`chosen_style`（design tokens） |
+| `POCBuild` | #3 → #1、#0 | `version`、`preview_url`、`source_path`、`features_implemented[]`、`known_limitations[]`、`build_log` |
+| `AcceptanceReport` | #1 → #0、#2、#3 | `poc_version`、`results[{criterion_id, status: pass｜fail｜unknown, evidence_screenshot, owner: uiux｜dev, note}]`、`verdict`、`round` |
+| `Checkpoint` | #0 ↔ 使用者 | `stage`、`question`、`options[]`、`user_decision`、`decided_at` |
+
+---
+
+## 7. 系統架構
+
+```mermaid
+flowchart LR
+  FE["前端 Web App<br/>React＋TS＋Vite<br/>對話・進度・把關卡片・POC 預覽"] <-->|REST＋SSE| API["後端 API<br/>FastAPI"]
+  API <--> ORC["調度器<br/>LangGraph<br/>（interrupt＝把關點）"]
+  ORC --> A0["#0 PM"] & A1["#1 研究"] & A2["#2 UIUX"] & A3["#3 開發"]
+  A0 & A1 & A2 & A3 -.-> LLM["LiteLLM<br/>依成本選模型"]
+  ORC <--> DB[("資料庫<br/>Postgres／Supabase<br/>交接物・對話・任務狀態")]
+  A1 -.-> T1["搜尋 API・爬蟲・Playwright"]
+  A3 --> RT["POC Runtime<br/>沙盒 build＋靜態預覽"]
+  RT --> FE
+  classDef agent fill:#FDEBD7,stroke:#F08A26,color:#333
+  classDef tool fill:#FFFFFF,stroke:#999999,stroke-dasharray:4 3,color:#555
+  class A0,A1,A2,A3 agent
+  class LLM,T1 tool
+```
+
+### 專案目錄（每人只改自己的資料夾）
+
+```
+Final Project/
+├── docs/                 # PM：計畫書、會議紀錄、決策紀錄
+├── shared/schemas/       # 架構師：交接物資料契約（唯一真相）
+├── backend/
+│   ├── app/              # 架構師：FastAPI、調度器、DB
+│   └── agents/
+│       ├── pm/           # AI 工程師：#0
+│       ├── research/     # AI 工程師：#1
+│       ├── uiux/         # UIUX：#2
+│       └── dev/          # Dev B：#3
+├── poc-runtime/          # Dev B：POC 模板、沙盒 build、預覽
+├── frontend/             # Dev A：使用者介面
+└── design/               # UIUX：本產品的 Design System、畫面稿
+```
+
+---
+
+## 8. 組員分工
+
+| 角色（session） | 負責內容 | 主要技術 | 本週（W1）交付 |
+| --- | --- | --- | --- |
+| 🔴 **架構師** `架構師待命任務` | 系統骨架、調度器、資料契約、DB、API 文件 | FastAPI、LangGraph、Pydantic、Postgres／SQLite | 用**假資料**從 ① 跑到 ⑤ 的骨架＋`shared/schemas`＋API 文件 |
+| 🔴 **AI 工程師** `AI工程師待命工作` | #0 PM Agent、#1 研究 Agent（含驗收）、LiteLLM 設定 | LiteLLM、prompt、websearch、爬蟲、Playwright、VLM | #0 一問一答能產出合格 `IdeaBrief`；#1 研究可跑出 `ResearchReport` 初版 |
+| 🟠 **UIUX** `UIUX 角色待命設定` | ①本產品介面與 Design System ②#2 UIUX Agent | Design tokens、HTML 線框、prompt | 本產品 5 個主畫面線框＋tokens；#2 的輸出範本＋3 套風格預設 |
+| 🟠 **Dev A** `Dev 角色設定與 PM 分派` | 前端 Web App | React＋TS＋Vite、SSE | 對話頁＋進度時間軸＋把關卡片＋POC 預覽框（先接 mock API） |
+| 🟠 **Dev B** `Dev 角色待命` | #3 開發 Agent＋POC Runtime；提供截圖工具給 #1 驗收 | React＋Vite＋Tailwind 模板、沙盒 build、Playwright | POC 模板＋「給 Design Spec → 產生可 build 的 POC → 預覽網址」跑通一次 |
+| 🟡 **PM**（本 session） | 需求、排程、交接契約對齊、驗收、Demo | — | 本計畫書、每週進度追蹤、待決事項 |
+
+### 各角色詳細任務與完成標準
+
+**🔴 架構師**
+1. 建立目錄骨架（第 7 節），backend 用 FastAPI＋LangGraph
+2. 把第 6 節的交接物寫成 Pydantic model＋匯出 JSON Schema 到 `shared/schemas/`
+3. LangGraph 流程圖：5 個階段節點＋4 個 interrupt 把關點＋驗收退回分支（最多 3 輪）
+4. 每個 Agent 節點先回**假資料**（用 Demo 題目），讓流程能端到端跑完
+5. API：建立專案、送訊息、回覆把關點、查進度（SSE 推送）、取交接物；寫成 `docs/API.md` 給 Dev A
+6. DB：projects、messages、artifacts（交接物，存 JSON＋版本）、tasks、checkpoints、llm_usage
+7. 定義 Agent 介面：`run(state) -> state`，讓其他人照介面替換假資料
+- ✅ 完成標準：一行指令啟動後端，用 curl 從建立專案走到「交付」，每個把關點都會暫停
+
+**🔴 AI 工程師**
+1. LiteLLM 設定：模型分級（便宜／一般），記錄每次呼叫的 token 與成本
+2. #0 PM Agent：一問一答釐清需求（每輪 ≤3 題、附選項），判斷「資訊夠了」就產 `IdeaBrief`，驗收條件要可被檢查
+3. #1 研究：關鍵字展開 → 搜尋／爬蟲 → 痛點分群 → 競品比較表 → MVP 建議，每筆附來源
+4. #1 驗收（W3）：用 Dev B 提供的截圖工具操作 POC，逐條判定並標問題歸屬
+- ✅ 完成標準：Demo 題目丟進去，#0 在 5 輪內產出合格 `IdeaBrief`；#1 研究報告至少 3 個競品、每筆痛點有來源
+
+**🟠 UIUX**
+1. 本產品 Design System：顏色、字體、間距、按鈕、卡片、對話泡泡（tokens 放 `design/tokens.json`）
+2. 本產品 5 個主畫面線框：首頁（丟想法）、對話頁、進度時間軸、把關決策卡、POC 預覽＋驗收報告
+3. #2 UIUX Agent：定義輸出範本（user flow、頁面清單、元件、狀態、文案）、3 套風格預設（如：清爽專業／活潑年輕／溫暖生活），寫 prompt 並依架構師介面實作節點
+- ✅ 完成標準：Dev A 能照畫面稿與 tokens 開工；#2 對 Demo 題目能產出 Dev B 看得懂的 `DesignSpec`
+
+**🟠 Dev A**
+1. 建 `frontend/`（React＋TS＋Vite），套用 UIUX 的 tokens
+2. 頁面：首頁、對話、進度時間軸（5 階段狀態）、把關決策卡（選項按鈕）、POC 預覽（iframe）、報告檢視（研究／驗收）
+3. 先用 mock API（照架構師的 `docs/API.md`），W2 再接真後端
+- ✅ 完成標準：用假資料可以完整點過一次 Demo 流程
+
+**🟠 Dev B**
+1. `poc-runtime/`：React＋Vite＋Tailwind 的 POC 模板、沙盒 build、靜態預覽伺服器、版本目錄
+2. #3 開發 Agent：讀 `DesignSpec` → 產生程式碼 → build → 失敗自動修（≤3 次）→ 回 `POCBuild`
+3. 截圖工具：給 URL＋操作步驟，回傳每步截圖（給 #1 驗收用，和 AI 工程師對齊介面）
+- ✅ 完成標準：拿一份手寫的 Demo `DesignSpec`，能自動產出可點 POC 並拿到預覽網址
+
+---
+
+## 9. 里程碑（Demo：2027-01-10）
+
+| 期間 | 里程碑 | 狀態／驗收方式（PM 檢查） |
+| --- | --- | --- |
+| ~12/13 | **骨架＋真 Agent 程式跑通**（LLM_MOCK 下 6 節點經 API 到交付、驗收退回迴圈、撤回決策、Demo 保險） | ✅ 已完成（pytest 54 passed、slow 4 passed） |
+| 12/14–12/20 | **真模型品質**：Gemini smoke → eval_w1 三題 → broken_poc → #2 三題評估 → #3 fix 評估；依結果調 prompt | 每項有評估報告（md），W1 標準達標 |
+| 12/21–12/27 | **真實預錄＋第一次彩排**：架構師用真 LLM 重錄 3 題；Dev A 照 Runbook 彩排、填實測秒數 | demo_check 全綠；預錄檔標 `recorded_with=live` |
+| 12/28–01/03 | **緩衝與打磨**：修彩排發現的問題、簡報定稿、錄 Demo 備用影片 | 備用影片可播放；簡報與實作一致 |
+| 01/04–01/09 | **凍結**：1/6 程式凍結（只修阻擋性 bug）、1/8 最終彩排、1/9 不做大量真模型測試（保留額度） | 最終彩排一次通過 |
+| **01/10** | **期末 Demo** | 照 Runbook：live 主秀＋另兩題預錄；出狀況切 replay |
+
+## 10. 協作規則
+
+- **只改自己的資料夾**；要動別人的東西（尤其 `shared/schemas/`），先發訊息給該負責人並副本 PM
+- **介面先行**：架構師的 schema 與 API 文件是共同約定，改動要通知所有人
+- **Git**：由使用者 commit（第一個 commit 與每次驗收後）；**組員 session 一律不執行 git 寫入操作**（add／commit／checkout／branch），因為大家共用同一個工作目錄
+- **回報**：完成 W1 交付或遇到卡關，發訊息給 PM session（`POC 多 Agent 流程圖`），附：做了什麼、檔案路徑、怎麼跑、卡在哪
+- 卡超過半天就回報，不要自己硬撐
+
+---
+
+## 11. 待決事項（需要使用者／真人組員決定）
+
+- [x] 第 4 隻 Agent 確認為「開發 Agent」（A1）
+- [x] 期末 Demo 確切日期：2027-01-10
+- [x] LLM：Gemini 免費額度（GEMINI_API_KEY）；搜尋：Tavily；預算以等值花費控管（IDEA2POC_BUDGET_USD=3）
+- [x] 資料庫：維持本機 SQLite 到 Demo（穩定優先；db.py 是唯一替換點）
+- [x] Git：使用者做第一個 commit；之後由使用者在每次驗收後 commit，組員 session 不執行 git
+
+## 12. 決策紀錄
+
+| 日期 | 決策 | 決定者 |
+| --- | --- | --- |
+| 2026-12-13 | W2 繼續用 SQLite，W3 達成後再評估 Supabase（db.py 是唯一替換點） | PM（使用者可推翻） |
+| 2026-12-13 | 階段 id 統一為 `clarify／research／design／develop／verify`，以 `shared/schemas` 為準 | PM |
+| 2026-12-13 | 接受架構師 W1 的偏離：`mvp_suggestions` 為物件、`constraints` 為 list、DesignSpec 擴充欄位、假驗收預設退回 1 輪 | PM |
+| 2026-12-13 | W1 驗收：前端（Dev A）build 通過；後端 pytest 2 passed，demo.sh 端到端走到 delivered | PM |
+| 2026-12-13 | W1 驗收：UIUX（tokens、5 畫面線框、#2 Agent，範例 spec 通過 schema）；Dev B（POC runtime、#3 Agent、截圖工具，Demo 與 UIUX 範例 spec 皆 build 成功） | PM |
+| 2026-12-13 | 期末 3 題：大學生二手教科書交換平台（主）、社區寵物臨時托育媒合、小型咖啡店線上點餐＋集點 | PM |
+| 2026-12-13 | 產品介面以 UIUX 線框為準：時間軸放右、交接物以卡片放在對話中、POC 為獨立路由 | PM |
+| 2026-12-13 | #3 build 失敗維持拋錯→調度器標 failed 可重試；生成的 POC 不得新增 npm 依賴（只用模板內套件） | PM |
+| 2026-12-13 | 沙盒非容器隔離，期末 POC 可接受 | PM |
+| 2026-12-13 | Checkpoint 選項加 `recommended`、`recommend_reason`、`preview`（架構師實作） | PM |
+| 2026-12-13 | 「已決定卡片可修改」延到 W3（後端需支援撤回決策） | PM |
+| 2026-12-13 | POC 模板加 CSP（至少 `connect-src 'self'`），禁止連外；依賴白名單已上線並經 PM 實測 | PM |
+| 2026-12-13 | W1 驗收（離線）：AI 工程師 #0／#1 在 LLM_MOCK 下產出通過 schema；backend pytest 19 passed。真模型待金鑰 | PM |
+| 2026-12-13 | W2 驗收：架構師（驗證、逾時、預算、選項推薦欄位、run.sh 起預覽、.gitignore）、Dev A（httpApi 串真後端、穩定性橫幅）、UIUX（設計驗收、評估題組、視覺驗收清單）、Dev B（LLM fix 流程、CSP） | PM |
+| 2026-12-13 | 下一里程碑：4 隻真 Agent 在 LLM_MOCK 下經 API 跑到交付（架構師＋AI 工程師主導）；fake 模式加故障注入供前端實測 | PM |
+| 2026-12-13 | 金鑰統一由 PM 向使用者追，組員不各自索取 | PM |
+| 2026-12-13 | 撤回決策核可：`POST …/checkpoints/{cid}/reopen`；舊交接物標 stale 保留；撤回前提示重跑階段＋預估花費；四個把關點皆可撤回；預算用完不可撤回；先 spike LangGraph time-travel，>1h 改走備案 | PM |
+| 2026-12-13 | 優先順序：真 Agent 整合測試 > 撤回決策（整合測試卡在 #2 mock 未依 brief 對齊，UIUX 優先修） | PM |
+| 2026-12-13 | 泛化測試驗收（寵物、咖啡兩題可 build＋走通，dev 測試 14 passed）。元件缺口：P1＝脈絡傳遞、購物車（最小範圍）、圖片；P2＝列表列動作；日期範圍篩選、巢狀資料用變通寫法。新元件先由 Dev B 提 spec 欄位提案、UIUX 確認後才實作 | PM |
+| 2026-12-13 | W3 後評估：#2 可標「custom 元件」由 #3 以 LLM 生成（受白名單＋CSP 約束），Dev B 先給可行性看法 | PM |
+| 2026-12-13 | **里程碑：6 個真 Agent 節點在 LLM_MOCK 下經 API 跑到 delivered**（含真 vite build＋截圖驗收），test_e2e_real_agents.py 1 passed；backend 22 passed | PM |
+| 2026-12-13 | 撤回決策 spike 通過，採 LangGraph time-travel 分叉 | 架構師 |
+| 2026-12-13 | 整合測試只留一份，由架構師維護（合併 AI 工程師版本） | PM |
+| 2026-12-13 | #2 mock 須依「選定的 MVP」產頁（目前 mock 模式把關 2 需全選，暫時限制） | PM |
+| 2026-12-13 | W3 準備：驗收判讀加可控 stub 以測退回迴圈；可程式判定的 AC 不交給 VLM | PM |
+| 2026-12-13 | 撤回決策完成並驗收（reopen-preview＋reopen；pytest 24 passed、slow 1 passed）；整合測試合併為 backend/tests/ 一份 | PM |
+| 2026-12-13 | W4 Demo 保險：專案匯出／匯入（預錄 3 題）＋一鍵 Demo 啟動，架構師先交設計 | PM |
+| 2026-12-13 | Demo 保險設計核可：`.i2p.zip` 含 LangGraph 快照、放 `backend/demo_bundles/` 可進 git（commit 待 Git 流程）；正式預錄用真 LLM，先以 LLM_MOCK 跑通全流程；匯入防 zip slip＋sha256；匯出不含任何機密；MODE=replay 禁止所有 LLM 呼叫 | PM |
+| 2026-12-13 | E2E 測試統一由架構師在 `backend/tests/` 維護並標 slow，預設 pytest 目標 ≤30s | PM |
+| 2026-12-13 | Dev A 驗收：錯誤橫幅／重試、退回 badge、預算顯示皆以真後端實測。前端不換 /full。撤回決策 UI 開工（照 API＋UIUX 線框，UIUX 補花費預覽與 blocked_reason 呈現後複查）；預留回放模式狀態 | PM |
+| 2026-12-13 | 驗收：退回迴圈 3 情境（dev／uiux／3 輪升級）、Demo 保險（slow 3 passed，bundle 無金鑰）、撤回決策 UI（待 UIUX 複查）、#2 mock 依選定 MVP | PM |
+| 2026-12-13 | **金鑰位置：repo 根目錄 `.env`**（`llm.py` 以 find_dotenv 讀取，已被 .gitignore 排除）；Tavily 選填 | PM |
+| 2026-12-13 | 預算統一：後端執行時以 `options.budget_usd > IDEA2POC_BUDGET_USD > 5` 為唯一標準，`LLM_BUDGET_USD` 只用於單獨 CLI（架構師主導） | PM |
+| 2026-12-13 | 交付後 ①～③ 仍可「修改」，只隱藏 ④；主 Demo 劇本：教科書 → … → 驗收退回 1 次 → 交付 → 修改 MVP → 重新交付；另兩題展示預錄 | PM |
+| 2026-12-13 | 驗收工具擴充：做 V9（viewport＋scrollWidth）、V1（assert_visible／count），排在 Dev B P1 之後；V4 交 VLM | PM |
+| 2026-12-13 | 驗收：Dev B P1／P2 元件（pytest 41 passed，全綠）、Dev A 交付後修改＋LLM_MOCK 全流程、預算統一（`.env.example` 改 `IDEA2POC_BUDGET_USD=3`）。撤回決策 UI 結案 | PM |
+| 2026-12-13 | options 依品項顯示（`when`）要做；custom 元件只做階段 0（占位＋蒐集），LLM 產碼延到 Demo 後；POC 預覽 iframe 加 `sandbox="allow-scripts"`；占位頁降級時 #1 判 fail（owner=dev） | PM |
+| 2026-12-13 | 預算統一驗收（後端載入根目錄 .env；budget 失敗可調高後 retry；pytest 42 passed）。架構師撰寫 `docs/DEMO_RUNBOOK.md`（前一天檢查、現場步驟、故障切換、可重現的「退回 1 次」開關） | PM |
+| 2026-12-13 | Tavily 金鑰生效（PM 實測搜尋回傳結果）；ANTHROPIC_API_KEY 仍待提供 | PM |
+| 2026-12-13 | 驗收：Runbook＋demo_check、eval_w1／broken_poc 腳本、options.when／custom 階段 0／截圖工具擴充、iframe sandbox（`allow-scripts allow-forms`，無 allow-same-origin）、真回放模式、簡報 11 張＋分鏡。pytest 48 passed | PM |
+| 2026-12-13 | 前端功能凍結（Demo 前只修 bug）；REJECT_ONCE 須每專案只觸發一次；簡報 slide 03 依實作修正工具標示 | PM |
+| 2026-12-13 | 「退回 1 次」只在專案首次試用前生效：fake 已修（測試通過）；live 的 REJECT_ONCE 待 AI 工程師改 stub＋架構師補 slow e2e，之前「修改 MVP 後重新交付」視為待驗證 | PM |
+| 2026-12-13 | **改用 Gemini 免費額度**（使用者無 Anthropic 預算）：AI 工程師主導 llm.py 去供應商綁定＋429 退避／RPM 限制＋quota 錯誤類型；Dev B 的 dev/llm.py 改走共用 llm.complete；架構師改 demo_check／Runbook／預錄節流；真模型呼叫依 PM 排序以保護每日額度 | 使用者 |
+| 2026-12-13 | Tavily 在地化（country=taiwan、排除中國網域、簡體字比例 >6% 過濾），用 24 次查詢驗證、未呼叫 LLM；UIUX 確認 #2 與簡報無 Claude 綁定 | PM |
+| 2026-12-13 | REJECT_ONCE stub 已改為只在首次試用前生效（AI 工程師，pytest 50 passed）；待架構師補 slow e2e | PM |
+| 2026-12-13 | Gemini 金鑰到位，PM 以 models.list 驗證有效（不耗生成額度）；Gemini 切換驗收（pytest 54 passed、slow 4 passed）；成本記「等值花費」以保留預算保護 | PM |
+| 2026-12-13 | REJECT_ONCE 真 stub e2e 通過，Runbook 拿掉「待驗證」改註記；建議 LLM_RPM=8、併發 2、TIMEOUT_SCALE=2 | PM |
+| 2026-12-13 | 真模型呼叫順序：① smoke（≤6 次）→ ② eval_w1 textbook → ③ 其餘兩題 → ④ broken_poc → UIUX 3 題評估 → Dev B fix 評估 → 架構師重錄 3 題 → Dev A 彩排；每步回報後才往下 | PM |
+| 2026-12-13 | Demo 日期 2027-01-10；Git 由使用者做第一個 commit，之後使用者在驗收後 commit，組員不執行 git 寫入；commit 前 PM 檢查（226 檔、約 12 MB、.env 已排除、無真金鑰） | 使用者 |
+| 2026-12-13 | 第 4 隻 Agent 確認為 #3 開發 Agent（A1 成立） | 使用者 |
+| 2026-12-13 | 資料庫維持 SQLite 到 Demo，不搬 Supabase；Dev A 以真實注入驗證 rate_limit／quota 畫面 | PM |
+| 2026-12-13 | Dev B：dev/llm.py 改走共用 llm.complete、fix_eval 就緒（含正向對照）。broken_poc 加第 3 個「詞彙表做不到」的缺陷以鑑別 LLM 改碼能力；合格＝3/3＋新缺陷修好＋0 回歸 | PM |
+| 2026-12-13 | ⚠️ `backend/demo_bundles/` 3 個檔是 LLM_MOCK 佔位（寵物、咖啡內容實為教科書），金鑰到位後須用真 LLM 重錄（預算 3 USD） | PM |
