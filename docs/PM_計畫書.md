@@ -394,4 +394,7 @@ Final Project/
 | 2026-12-13 | ✅ 主 Demo textbook 新版（18:32）Dev B build＋主流程全過（0 warning／0 console error）；petsitting 新版確認。V2（新書無圖示）不做。真模型評估階段結束 → 架構師排 3 題預錄重錄計畫（12/14 16:00 額度重置後，先不動用保留 Flash） | PM |
 | 2026-12-13 | 重錄計畫核准：提前到 12/14 17:00（額度重置後、美西離峰）開錄，12/21–27 改為第一次彩排＋重錄備用週；估 3 題 lite 約 105～135、Flash 0～6；不預設動用保留額度（--use-reserve）；textbook 退回用 AC-2:dev（展示設定，須誠實說明）；DB 用 backend/data/record.db；新 bundle 先放 _new/ 驗收後再換；第 1 題錄完先回報再續錄 | PM |
 | 2026-12-18 | 12/14 重錄未進行（session 未開）→ 改為使用者先親自用真模型實測（live、test.db、不動用保留額度），修完再錄。實測發現：vite 只綁 [::1]，`127.0.0.1:5173` 連不上、`localhost:5173` 可用 → 待修（demo_up 加 --host 127.0.0.1 或文件改 localhost），不打斷實測 | PM |
+| 2026-12-18 | 使用者實測（prj_fda46e421d，語音記錄用藥）：5 分鐘出第一版、25 分鐘 3 版，lite 62／Flash 5 次（含重試）。發現：語音輸入 3 版皆未實作（麥克風是連回自己的連結），驗收卻全過（placeholder 被當成內容、按鈕只看外觀）；文案承諾做不到的功能；試用回饋被擴大成新 MVP 且退回選 MVP 重跑 | PM |
+| 2026-12-18 | 分派：AI 工程師（驗收讀 input.value、點擊要驗狀態變化；#0 標示 POC 做不到的能力；回饋照字面）；UIUX（程式擋按鈕連回自己、文案不承諾做不到的行為）；Dev B（voice_input 元件，後備「模擬說出」保證可驗收，真語音視 iframe 安全影響由 PM 決定，12/22 前回報）；架構師（試用回饋分流：缺陷走 #2／#3、新功能才回選 MVP，先回報設計）。lite 額度上限 AI 30／UIUX 10／架構師 5，禁 Flash。修完由使用者重跑同一點子驗收，再錄 Demo | PM |
+| 2026-12-18 | 試用回饋分流設計核准（triage：fix 走 uiux_revise／dev_fix，new_feature 回選 MVP；模糊偏 fix；頁面結構變動時 dev 改走重新 build）。對外測試：不架公開網址（額度、安全、費用），改發 GitHub＋docs/TESTER_GUIDE.md（測試者用自己的免費金鑰）＋Issue 模板「測試回饋」 | PM |
 | 2026-12-13 | ⚠️ `backend/demo_bundles/` 3 個檔是 LLM_MOCK 佔位（寵物、咖啡內容實為教科書），金鑰到位後須用真 LLM 重錄（預算 3 USD） | PM |

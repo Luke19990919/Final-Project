@@ -2,6 +2,8 @@
 
 > 把一句想法丟進來，帶走一個可以點的原型（POC）。
 
+**想幫忙測試？** 請看 [測試者指南](docs/TESTER_GUIDE.md)，約 15 分鐘就能在自己的電腦跑起來；問題請到 [Issues](https://github.com/Luke19990919/Final-Project/issues/new/choose) 回報。
+
 Idea → POC 是一個多 Agent 協作工具。使用者輸入一個產品想法後：
 - **#0 PM Agent** 會先透過問答把需求釐清。
 - **#1 研究 Agent**、**#2 UIUX Agent**、**#3 開發 Agent** 接著分工，做出一個瀏覽器裡可以實際操作的 POC。
@@ -178,6 +180,7 @@ uv run --project backend python -m pytest -m slow
 | 文件 | 內容 |
 | --- | --- |
 | [`docs/PM_計畫書.md`](docs/PM_計畫書.md) | 專案規劃、Agent 流程圖、分工、時程、決策紀錄 |
+| [`docs/TESTER_GUIDE.md`](docs/TESTER_GUIDE.md) | 給測試者：安裝、測試重點、回報方式 |
 | [`docs/API.md`](docs/API.md) | 後端 API 與事件格式 |
 | [`docs/DEMO_RUNBOOK.md`](docs/DEMO_RUNBOOK.md) | Demo 當天操作步驟與出狀況時的處理 |
 | [`poc-runtime/README.md`](poc-runtime/README.md) | POC 執行環境與元件清單 |

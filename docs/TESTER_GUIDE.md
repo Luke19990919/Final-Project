@@ -1,0 +1,96 @@
+# 測試者指南
+
+謝謝你幫忙測試 **Idea → POC**！你輸入一個產品點子，4 個 AI Agent 會分工把它做成一個可以點的原型（POC）。
+
+這份指南會帶你在**自己的電腦**上跑起來，大約需要 15 分鐘。用的是你自己申請的免費 Gemini 金鑰，不需要付費。
+
+---
+
+## 1. 準備
+
+| 項目 | 說明 |
+| --- | --- |
+| 電腦 | **macOS 或 Linux**。Windows 請先安裝 [WSL](https://learn.microsoft.com/windows/wsl/install)，在 WSL 裡操作 |
+| Node.js | 18 以上，從 [nodejs.org](https://nodejs.org) 下載 LTS 版本 |
+| uv | Python 套件工具，安裝指令：`curl -LsSf https://astral.sh/uv/install.sh \| sh` |
+| Gemini 金鑰 | 到 [Google AI Studio](https://aistudio.google.com/apikey) 登入 Google 帳號，按「Create API key」，免費 |
+
+> 金鑰是你個人的，不要貼到群組或公開的地方。
+
+## 2. 下載與安裝
+
+```bash
+git clone https://github.com/Luke19990919/Final-Project.git
+cd Final-Project
+
+cd frontend && npm install && cd ..
+cd poc-runtime/screenshot && npm install && npx playwright install chromium && cd ../..
+```
+
+沒有 git 的話，可以在 GitHub 頁面按綠色的「Code → Download ZIP」，解壓縮後在終端機 `cd` 進資料夾，再執行後面兩行。
+
+## 3. 放入金鑰
+
+```bash
+cp backend/agents/common/.env.example .env
+```
+
+用文字編輯器打開資料夾裡的 `.env`，在 `GEMINI_API_KEY=` 後面貼上你的金鑰，存檔。
+
+## 4. 啟動
+
+```bash
+MODE=live ./backend/demo_up.sh
+```
+
+- 第一次啟動會安裝依賴，需要等一兩分鐘。
+- 看到「**Demo 已就緒**」後，用 Chrome 打開 <http://localhost:5173>。打不開的話改用 <http://127.0.0.1:5173>。
+- 測完在終端機按 `Ctrl-C` 關閉。
+
+**還沒申請金鑰也能看：**
+- `./backend/demo_up.sh`：只看 3 個預錄好的專案。
+- `LLM_MOCK=1 MODE=live ./backend/demo_up.sh`：用模擬的 AI 回應走完整流程，Agent 的回答是固定內容。
+
+## 5. 請幫我們測這些
+
+1. 在首頁輸入**你自己的點子**（一兩句話就好），按「開始」。
+2. 回答 PM Agent 的問題。
+3. 在 4 個把關點做選擇：確認需求、選功能範圍、選風格、試用 POC。
+4. **實際點點看最後的 POC**：每個按鈕、表單、搜尋是不是都能用？
+5. 如果有不滿意的地方，在試用時選「要調整」並寫下原因，看系統怎麼修。
+
+一個點子從頭到交付大約 5～25 分鐘，視你退回修改幾次而定。
+
+**特別想知道：**
+- 哪一步卡住、等太久，或看不懂要做什麼？
+- PM Agent 問的問題合不合理？需求摘要有沒有抓對你的意思？
+- 最後的 POC 像不像你想要的東西？哪個功能點了沒反應？
+- 驗收報告說「通過」的項目，你實際試用時真的能用嗎？
+
+## 6. 已知限制
+
+- **語音、相機、推播通知、讀取健保卡等真實資料**：POC 目前只能用模擬方式呈現，我們正在改善。
+- **Gemini 免費額度**：每天約 500 次呼叫，一個點子大約用 40～60 次，正常測試不會用完。
+- **雲端模型偶爾過載**：畫面出現「雲端模型暫時過載」時，等一兩分鐘再按「重試」。
+- POC 只在你的電腦上執行，資料不會上傳到我們這裡。
+
+## 7. 回報問題
+
+**方式一：GitHub Issue（推薦）**
+
+到 <https://github.com/Luke19990919/Final-Project/issues/new/choose>，選「測試回饋」，照表單填寫。需要 GitHub 帳號。
+
+**方式二：直接傳給專案負責人**
+
+請附上：
+1. 你輸入的點子
+2. 卡在哪一步、看到什麼（**截圖最好**）
+3. 你的作業系統（macOS／Linux／Windows WSL）
+
+**想讓我們看完整過程？** 可以把你的測試專案匯出成一個檔案附上。專案編號（`prj_` 開頭）可以在專案頁面的網址列找到：
+
+```bash
+PYTHONPATH=. IDEA2POC_DB=backend/data/demo.db uv run --project backend python -m backend.app.bundle export prj_你的專案編號 -o my_test.i2p.zip
+```
+
+匯出時會自動排除金鑰，但會包含你輸入的點子和對話內容。
