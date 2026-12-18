@@ -66,7 +66,7 @@ Checkpoint：`{id, stage, kind, seq, question, options:[{id,label,description,re
 已決定的把關點可以修改：流程回到該把關點重新等使用者決定，下游交接物標成過期（保留舊版可比對）。四種把關點都可撤回。
 | 方法 路徑 | 說明 |
 | --- | --- |
-| `GET /projects/{id}/checkpoints/{cid}/reopen-preview` | **撤回前必須先給使用者看**：`{rerun_stages:[{stage,label,tasks,past_cost_usd}], estimated_cost_usd, will_mark_stale:[type…], budget, blocked_reason, note}`。預估＝這些階段上一次的實際花費；`blocked_reason` 非空代表預算用完不能撤回 |
+| `GET /projects/{id}/checkpoints/{cid}/reopen-preview` | **撤回前必須先給使用者看**：`{rerun_stages:[{stage,label,tasks,past_cost_usd}], estimated_cost_usd, will_mark_stale:[type…], budget, blocked_reason, note}`。預估＝這些階段上一次的實際花費；`blocked_reason` 非空代表預算用完不能撤回。**trial 把關點另有 `scenarios`**（其他把關點為 null）：`[{choice:"fix"｜"new_feature", label, tasks:[…], human_gates, estimated_cost_usd, estimated_seconds, never_run:[…], note}]`＝「要調整」兩種走法各自的任務、人工把關數、預估花費與機器耗時（上次成功的實際值）；實際走哪條由系統依回饋判斷 |
 | `POST /projects/{id}/checkpoints/{cid}/reopen` | `{acknowledge_cost:true, reason?}` → 202。沒帶 `acknowledge_cost:true` → 422；預算用完／專案執行中／把關點未決或已作廢 → **409**（`detail` 寫明原因）。成功後專案回 `waiting`，停在新建的同類把關點（`reopened_from` 指向舊的） |
 撤回後：舊把關點與其後的把關點 `superseded=true`；其後產出的交接物 `stale=true`（`GET /artifacts` 每筆帶 `stale`，快照 `stale_artifacts[]`＝最新版為過期的類型；交接物本身內容不變）。下游重跑後新版本號續編、不是 stale。SSE：`checkpoint_reopened {checkpoint_id,kind,reason,superseded_checkpoints[]}`、`artifact_stale {type,version}`（每個被標過期的版本一筆）。
 內部機制：LangGraph SqliteSaver 歷史快照分叉（把關節點進入前的快照 id 存在 `checkpoints.lg_checkpoint_id`）。
@@ -84,6 +84,14 @@ Checkpoint：`{id, stage, kind, seq, question, options:[{id,label,description,re
 - `GET /projects/{id}/tasks`：Agent 執行紀錄（agent、task、stage、round、status、時間）
 - `GET /projects/{id}/usage`：`{calls:[…], total:{prompt_tokens,completion_tokens,cost_usd}}`
 - `GET /health`：`{ok, schema_version, mode}`；`mode`＝`live｜replay`（沒有 `mode` 視為 live）。`IDEA2POC_MODE=replay` 時所有寫入端點（新建專案、送訊息、把關決定、retry、reopen）回 **403** `{detail:{code:"replay_mode", message:"回放模式：…"}}`，reopen-preview 的 `blocked_reason` 寫明原因；讀取與 SSE 照常。
+
+### 試用回饋分流（trial 選「要調整」）
+`gate_trial`（revise）→ `triage_feedback`（`pm.triage`，lite 一次）→
+- **fix**（現有功能壞了／缺了，能對應到現有頁面或已確認的 MVP）：不重選 MVP／風格。若 targets 含 uiux → `uiux_revise`，之後**頁面結構（頁面數／路由）有變 → `dev_rebuild`（task=build，依新規格重產）**，沒變 → `dev_fix`（patch）；targets 只有 dev → 直接 `dev_fix`；接著 `verify`（驗收退回循環與 3 輪上限不變）→ 再回到 trial。使用者原話放在 `state.feedback_for = {issues:[{criterion_id:"USER-FB", status:"fail", owner:"uiux"|"dev", note:<原話（對應：maps_to）>}], user_note:<原話>}`。
+- **new_feature**：照舊走 `pm_mvp` → 選 MVP …（`state.user_feedback` 給 pm_mvp 讀）。
+- 分類失敗／逾時／預算／輸出不合格：不卡住，退回 new_feature 路徑並在對話說明（失敗的 triage 任務仍留在 tasks）。
+- `feedback_triage` 格式：`{kind, targets, summary, quote, items?:[{kind, targets, quote, maps_to, summary}]}`；有 fix 項目就 `kind=fix`（`targets`＝所有 fix 項目的聯集）。同一則回饋同時有 new_feature 項目時，這一輪只修 fix 的，並在對話列出未處理的新功能（`state.pending_new_features`）。
+- SSE 新事件 `feedback_triaged {kind, targets, summary}`；PM 會發一則說明判斷的訊息（含「撤回這個決定」提示）。測試開關：`options.fake_triage`（`fix`｜`new_feature`，預設 new_feature）、`fake_triage_targets`、`fake_revise_add_page`（模擬頁面結構變動）。
 
 ## 3. 進度推送（SSE）
 

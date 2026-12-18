@@ -267,6 +267,25 @@ def downstream_costs(pid: str, since: str) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def last_task_stats(pid: str, labels: list[str]) -> dict[str, dict]:
+    """每種任務（tasks.task，例如 revise／fix／design）最近一次「成功」的花費與耗時（供撤回預估；沒跑過的不在結果裡）。"""
+    from datetime import datetime
+    out: dict[str, dict] = {}
+    with conn() as c:
+        for lb in labels:
+            t = c.execute("SELECT id, started_at, finished_at FROM tasks WHERE project_id=? AND task=? AND status='done' "
+                          "ORDER BY id DESC LIMIT 1", (pid, lb)).fetchone()
+            if not t:
+                continue
+            cost = c.execute("SELECT COALESCE(SUM(cost_usd),0) FROM llm_usage WHERE task_id=?", (t["id"],)).fetchone()[0]
+            try:
+                secs = (datetime.fromisoformat(t["finished_at"]) - datetime.fromisoformat(t["started_at"])).total_seconds()
+            except (TypeError, ValueError):
+                secs = None
+            out[lb] = {"cost_usd": round(cost, 6), "seconds": None if secs is None else round(secs, 1)}
+    return out
+
+
 def set_checkpoint_lg_id(cid: str, lg: str) -> None:
     with conn() as c:
         c.execute("UPDATE checkpoints SET lg_checkpoint_id=? WHERE id=?", (lg, cid))

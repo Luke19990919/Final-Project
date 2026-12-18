@@ -10,9 +10,10 @@ With feedback: the LLM adjusts the candidate list based on it (add / change / re
 """
 from __future__ import annotations
 
-import os
-
 import json
+import os
+import re
+from typing import Optional
 
 from ..common import complete_json
 
@@ -21,10 +22,63 @@ _PRI = {"must": 0, "should": 1, "could": 2}
 _PRI_LABEL = {"must": "必要", "should": "建議", "could": "可選"}
 
 REVISE_SYSTEM = """你是「#0 PM Agent」。使用者試用 POC 或看完研究後給了回饋，請據此調整 MVP 功能候選清單（給使用者勾選這次 POC 要做的範圍）。
-規則：保留原本仍適用的項目（id 不變）；新增的項目 id 用 mvp-new-1、mvp-new-2…；回饋明確要的功能放最前面；共 4～10 項。
-title ≤15 字；description ≤60 字，說明為什麼要做（引用回饋或研究）。
-recommended：你是否建議這次 POC 納入（回饋要的、必要功能 → true）；recommend_reason：推薦理由 ≤40 字（不推薦給 null）。
-只輸出 JSON：{"candidates": [{"id": "", "title": "", "description": "", "recommended": true, "recommend_reason": ""}], "reply": "一句話告訴使用者你怎麼調整的"}"""
+回饋一律「照字面」處理，不要擴大解讀：
+1. 先判斷回饋是不是「現有功能（候選清單或 must_have）壞了或少了東西」：是的話「不要新增項目」，把對應的既有項目排前面、
+   recommended=true，description 用「回饋：「原話」→ 要修：…」說明要修什麼。
+   例：清單已有「語音輸入藥單」，回饋「語音輸入頁沒有麥克風按鈕」→ 這是既有項目的缺陷，不是新功能。
+2. 只有回饋明確要求清單裡完全沒有的功能時才新增項目（id 用 mvp-new-1、mvp-new-2…，最多 2 項），而且：
+   - 一定要附 quote：從回饋「逐字」複製的片段（程式會檢查，不是逐字就丟掉），title 會直接用 quote；
+   - 不可以把回饋變成更大的功能（例：「沒有語音對話功能」不可以變成「雙向即時語音對話」）。
+3. 保留原本仍適用的項目（id 不變）；共 4～10 項。title ≤15 字；description ≤60 字。
+recommended：是否建議這次 POC 納入；recommend_reason ≤40 字（不推薦給 null）。
+只輸出 JSON：{"candidates": [{"id": "", "title": "", "quote": "新增項目才需要", "description": "", "recommended": true, "recommend_reason": ""}],
+"reply": "一句話告訴使用者你怎麼調整的（照字面引用他的話）"}"""
+
+
+def _clean(t: str) -> str:
+    return re.sub(r"[\s，。、,.！!？?「」『』\"'：:；;（）()]", "", t or "")
+
+
+def _quote_ok(quote: str, feedback: str) -> bool:
+    q = _clean(quote)
+    return len(q) >= 2 and q in _clean(feedback)
+
+
+def _clip(t: str, n: int = 24) -> str:
+    t = (t or "").strip()
+    return t if len(t) <= n else t[: n - 1] + "…"
+
+
+def _enforce_literal(cands: list[dict], base_ids: set[str], feedback: str) -> list[dict]:
+    """New items (ids not in the current list) must quote the user verbatim: title := 「quote」; otherwise dropped.
+    New items never go above the existing recommended (must) items."""
+    old, new = [], []
+    for c in cands:
+        if c["id"] in base_ids:
+            old.append(c)
+            continue
+        q = str(c.get("quote") or "")
+        if not _quote_ok(q, feedback):
+            continue                                   # not verbatim → could be an inflated feature: drop
+        c = {**c, "title": f"「{_clip(q)}」", "description": f"使用者回饋：「{_clip(q, 50)}」" + (f"｜{c['description']}" if c.get("description") else "")}
+        new.append(c)
+    musts = [c for c in old if c.get("recommended")]
+    rest = [c for c in old if not c.get("recommended")]
+    return musts + new[:2] + rest
+
+
+def _from_triage(state: dict, base: list[dict]) -> Optional[list[dict]]:
+    """Architect's feedback triage already split the feedback: kind=new_feature items become options titled with the user's own words
+    (no LLM call). Returns None when there is no usable triage."""
+    items = [i for i in ((state.get("feedback_triage") or {}).get("items") or []) if i.get("kind") == "new_feature" and i.get("quote")]
+    if not items:
+        return None
+    current = state.get("mvp_candidates") or base
+    adds = [{"id": f"mvp-new-{k}", "title": f"「{_clip(i['quote'])}」", "description": f"使用者回饋：「{_clip(i['quote'], 50)}」"
+             + (f"｜{i['summary']}" if i.get("summary") else ""), "recommended": True, "recommend_reason": "你在試用時提出的需求"}
+            for k, i in enumerate(items[:3], 1)]
+    musts = [c for c in current if c.get("recommended")]
+    return musts + adds + [c for c in current if not c.get("recommended")]
 
 
 def _from_report(report: dict) -> list[dict]:
@@ -41,7 +95,12 @@ def run(state: dict) -> dict:
     feedback = (state.get("user_feedback") or "").strip()
     msg = "研究完成，我整理了 MVP 功能建議（必要的排在前面），請勾選這次 POC 要做的範圍。"
     candidates = base
-    if feedback:
+    triaged = _from_triage(state, base) if feedback else None
+    if triaged is not None:
+        candidates = triaged
+        msg = f"收到你的回饋：「{_clip(feedback, 40)}」。我把你提到的新功能照原話加進候選清單，請重新確認 MVP 範圍。"
+        state["user_feedback"] = ""
+    elif feedback:
         user = json.dumps({"feedback": feedback, "current_candidates": state.get("mvp_candidates") or base,
                            "must_have": (state.get("idea_brief") or {}).get("must_have", [])}, ensure_ascii=False)
         try:
@@ -49,10 +108,13 @@ def run(state: dict) -> dict:
                                 tier="cheap" if os.getenv("PM_TIER", "cheap").strip().lower() == "cheap" else "default",  # live Q&A: follows PM_TIER
                                 agent=AGENT, state=state, max_tokens=2000,
                                 mock_response={"candidates": base, "reply": f"收到你的回饋：「{feedback}」，我已納入，請重新確認 MVP 範圍。"})
-            cands = [{"id": str(c["id"]), "title": str(c["title"]), "description": str(c.get("description", "")),
-                      "recommended": bool(c.get("recommended")),
+            cands = [{"id": str(c["id"]), "title": str(c["title"]), "quote": str(c.get("quote") or ""),
+                      "description": str(c.get("description", "")), "recommended": bool(c.get("recommended")),
                       "recommend_reason": (str(c["recommend_reason"]) if c.get("recommended") and c.get("recommend_reason") else None)}
                      for c in out.get("candidates", []) if c.get("id") and c.get("title")]
+            cands = _enforce_literal(cands, {c["id"] for c in (state.get("mvp_candidates") or base)}, feedback)
+            for c in cands:
+                c.pop("quote", None)
             if cands:
                 candidates = cands
                 msg = out.get("reply") or msg

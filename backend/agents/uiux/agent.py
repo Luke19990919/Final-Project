@@ -30,7 +30,7 @@ AGENT = "uiux"
 _HERE = Path(__file__).resolve().parent
 _MOCK_PATH = _HERE / "examples" / "demo_llm_output.json"
 
-COMPONENT_TYPES = {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart", "custom"}
+COMPONENT_TYPES = {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart", "custom", "voice_input"}
 _ROW_ACTION_KINDS = {"set_field", "navigate", "delete", "adjust"}
 _RUNTIME_COLLECTIONS = {"cart"}  # 執行時產生，不寫進 data_model
 _MAX_CUSTOM = 2
@@ -68,10 +68,11 @@ class LLMDesign(BaseModel):
     _features: ClassVar[list[str]] = []
     _ac_ids: ClassVar[list[str]] = []
     _ac_texts: ClassVar[list[str]] = []
+    _needs_voice: ClassVar[bool] = False   # brief.constraints 有 #0 寫的「POC 以模擬方式呈現：語音輸入…」
 
     @model_validator(mode="after")
     def _check(self) -> "LLMDesign":
-        problems = design_problems(self, self._features, self._ac_ids, self._ac_texts)
+        problems = design_problems(self, self._features, self._ac_ids, self._ac_texts, self._needs_voice)
         if problems:
             raise ValueError(format_problems(problems, [pg.route for pg in self.pages]))
         return self
@@ -129,6 +130,147 @@ def _unreachable(d: "LLMDesign") -> list[str]:
                         seen.add(r)
                         todo.append(r)
     return [pg.name for r, pg in pages.items() if r not in seen] if "/" in pages else []
+
+
+_EMPTY_AC = re.compile(r"尚無|尚未(新增|建立|有)|沒有任何|還沒有")
+
+
+def _starts_empty(d: "LLMDesign", ac_texts: list[str], comps: list[dict]) -> tuple[set, list[str]]:
+    """驗收條件要求某頁一開始沒有資料（尚無…）→ 該頁列表顯示、且由表單／新增寫入的集合可以 0 筆。"""
+    acs = [x for x in ac_texts if _EMPTY_AC.search(x)]
+    if not acs:
+        return set(), []
+    quotes = [q for x in acs for q in re.findall(r"「([^」]+)」", x)]
+    writable = {c.get("collection") for c in comps if c.get("type") == "form"}
+    writable |= {a.get("target") for c in comps for a in c.get("actions") or [] if a.get("kind") == "create"}
+    exempt = set()
+    for pg in d.pages:
+        texts = list(pg.copy.values()) + list(pg.states)
+        if not quotes or any(q in t for q in quotes for t in texts):
+            exempt |= {c.get("collection") for c in pg.components if c.get("type") in ("card_grid", "list")}
+    return exempt & writable, quotes
+
+
+def _form_title(d: "LLMDesign", col: str) -> str | None:
+    """寫入這個集合的表單裡第一個文字欄位（空集合列表用它當標題）。"""
+    for pg in d.pages:
+        for c in pg.components:
+            if c.get("type") == "form" and c.get("collection") == col:
+                for f in c.get("fields") or []:
+                    if f.get("type", "text") in ("text", "textarea") and f.get("name"):
+                        return f["name"]
+    return None
+
+
+def _written_fields(d: "LLMDesign", col: str) -> set[str]:
+    """集合沒有假資料時，靠寫入它的表單推出會有哪些欄位。"""
+    out = {"id"}
+    for pg in d.pages:
+        for c in pg.components:
+            if c.get("type") == "form" and c.get("collection") == col:
+                out |= {f.get("name") for f in c.get("fields") or [] if f.get("name")}
+                out |= set((c.get("derive") or {}).keys())
+                if c.get("default_status"):
+                    out.add("status")
+                if c.get("ref_collection"):
+                    out |= {"ref_id", "ref_title"}
+            for a in c.get("actions") or []:
+                if a.get("kind") == "create" and a.get("target") == col and a.get("status"):
+                    out.add("status")
+    return out
+
+
+_SAID = re.compile(r"說出「([^」]+)」")
+
+
+def needs_voice(brief: dict | None) -> bool:
+    """#0（agents/pm/simulated.py）偵測到語音需求時，會在 constraints 寫「POC 以模擬方式呈現：語音輸入：…」。"""
+    return any("以模擬方式呈現" in c and "語音輸入" in c for c in (brief or {}).get("constraints") or [] if isinstance(c, str))
+
+
+def _voice_problems(d: "LLMDesign", ac_texts: list[str], features: list[str], voice_constraint: bool = False) -> list[str]:
+    voices = [c for pg in d.pages for c in pg.components if c.get("type") == "voice_input"]
+    navs = {n.get("to", "").split("?")[0] for n in d.nav} | {"/"}
+    off_nav = [pg.name for pg in d.pages if pg.route not in navs and any(c.get("type") == "voice_input" for c in pg.components)]
+    need = [x for x in list(ac_texts) + list(features) if "語音" in x] + (["限制與假設：語音輸入以模擬方式呈現"] if voice_constraint else [])
+    if need and not voices:
+        return [f"需求提到語音輸入（例：「{need[0][:30]}」），但沒有 voice_input：在輸入頁的 form 上方加 "
+                '{"type":"voice_input","target":"<同頁 form 欄位 name>","sample_text":"<真實例句>","label":"按住說話"}，'
+                "不要用 button 假裝麥克風"]
+    out = [f"語音輸入頁 {off_nav} 是主要入口，請放進 nav（導覽列）" for _ in off_nav[:1]]
+    samples = {str(c.get("sample_text") or "") for c in voices}
+    for ac in ac_texts:
+        for said in _SAID.findall(ac):
+            if voices and said not in samples:
+                out.append(f"驗收條件要說出「{said}」，請把 voice_input 的 sample_text 設成「{said}」（沒有麥克風時才驗得過）")
+    return out
+
+
+def _self_link_problems(d: "LLMDesign") -> list[str]:
+    """button／hero 的 to 指回自己這一頁＝點了沒反應（常見於想假裝做語音、送出等動作）。"""
+    out = []
+    for pg in d.pages:
+        for c in pg.components:
+            t = c.get("type")
+            links = [(c.get("label"), c.get("to"))] if t == "button" else []
+            if t == "hero":
+                links = [((c.get(k) or {}).get("label"), (c.get(k) or {}).get("to")) for k in ("cta", "secondary_cta")]
+            for label, to in links:
+                if to and to.split("?")[0] == pg.route:
+                    out.append(f"頁面「{pg.name}」按鈕「{label}」的 to 是這一頁自己（{to}），點了沒反應：按鈕只能連到其他頁、"
+                               "不會錄音／填入文字／送出／通知。請拿掉這顆按鈕，或改連到下一步的頁面")
+    return out
+
+
+# 文案承諾的行為 → 需要哪些元件才做得到（沒有就要誠實標示示範）
+_PROMISES = [
+    (re.compile(r"語音辨識|麥克風|收音|錄音|說出"), ("voice_input",), "語音輸入"),
+    (re.compile(r"拍照|掃描|OCR|照片|相片|上傳圖片"), (), "拍照／掃描辨識"),
+    (re.compile(r"推播|即時通知|自動通知|簡訊通知|LINE 通知|Email 通知|自動提醒"), (), "推播／即時通知"),
+    (re.compile(r"自動帶入|自動填入|自動填寫|自動帶出"), ("voice_input",), "自動帶入"),
+]
+_HONEST = re.compile(r"模擬|示範|Demo|DEMO|demo|正式版|尚未支援|暫不支援")
+
+
+def _page_texts(pg) -> list[str]:
+    """使用者會看到的文案（不含頁名、maps_to_feature、section_title：它們常是功能名稱本身）。"""
+    out = list(pg.copy.values()) + list(pg.states)
+    for c in pg.components:
+        t = c.get("type")
+        if t == "text":
+            out.append(c.get("text", ""))
+        elif t == "hero":
+            out += [c.get("title", ""), c.get("subtitle", ""), (c.get("cta") or {}).get("label", ""),
+                    (c.get("secondary_cta") or {}).get("label", "")]
+        elif t == "button":
+            out.append(c.get("label", ""))
+        elif t == "form":
+            out += [c.get("submit_label", ""), c.get("success_message", "")]
+            out += [f.get("placeholder", "") for f in c.get("fields") or []]
+        for a in c.get("actions") or []:
+            out += [a.get("label", ""), a.get("message", "")]
+    return [x for x in out if isinstance(x, str) and x]
+
+
+def _overpromise_problems(d: "LLMDesign") -> list[str]:
+    """文案說 POC 會「語音辨識／拍照辨識／自動帶入／推播」，但頁面沒有做得到的元件，也沒標示是示範。"""
+    out = []
+    for pg in d.pages:
+        types = {c.get("type") for c in pg.components}
+        has_ref = any(c.get("type") == "form" and (c.get("ref_collection") or c.get("derive")) for c in pg.components)
+        found: dict[str, list[str]] = {}
+        for txt in _page_texts(pg):
+            if _HONEST.search(txt):
+                continue
+            for pat, needs, what in _PROMISES:
+                if pat.search(txt) and not any(n in types for n in needs) and not (what == "自動帶入" and has_ref):
+                    found.setdefault(what, []).append(txt[:24])
+                    break
+        for what, txts in found.items():  # 每頁每類合併成一條，讓模型一次看完
+            out.append(f"頁面「{pg.name}」有 {len(txts)} 處文案承諾了 POC 做不到的{what}（沒有對應元件）："
+                       f"{'、'.join('「' + t + '」' for t in txts[:3])}{'…' if len(txts) > 3 else ''}；"
+                       "請改成只描述做得到的操作（例：請在下方輸入藥名），或誠實標示「（示範版，正式版支援）」，copy／states 也要一起改")
+    return out
 
 
 # AC 裡的篩選條件 → 資料欄位名可能含的英文、filter label 可能含的中文
@@ -191,7 +333,7 @@ def _create_then_form_problems(d: "LLMDesign") -> list[str]:
 
 
 def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: list[str] | None = None,
-                    ac_texts: list[str] | None = None) -> list[str]:
+                    ac_texts: list[str] | None = None, needs_voice: bool = False) -> list[str]:
     """只檢查會讓 #3 做錯或 #1 驗不了的硬問題。features＝功能清單（給了才檢查 maps_to_feature）。"""
     p: list[str] = []
     if features:
@@ -218,14 +360,25 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
     single = {c.get("collection") for c in comps if c.get("type") == "detail" and c.get("record_id") is not None}
     single |= {ra.get("target") for c in comps for ra in c.get("row_actions") or [] if ra.get("kind") == "adjust"}
     browsed = {c.get("collection") for c in comps if c.get("type") in ("card_grid", "list")}
+    # 驗收條件要求「一開始沒有資料」（例：尚無用藥紀錄時顯示…），而且這個集合由表單／新增動作寫入 → 允許 0 筆
+    exempt, empty_quotes = _starts_empty(d, ac_texts or [], comps)
+    short: list[str] = []
     for name, col in d.data_model.items():
         need = 1 if name in single and name not in browsed else 2
-        if len(col.rows) < need:
-            p.append(f"data_model.{name} 至少要 {need} 筆假資料（主要瀏覽的集合請給 5～8 筆）")
+        if name in exempt:
+            need = 0
+        if len(col.rows) < need and empty_quotes:
+            short.append(name)
+        elif len(col.rows) < need:
+            p.append(f"data_model.{name} 至少要 {need} 筆假資料（主要瀏覽的集合請給 4～6 筆）；"
+                     "空白狀態請寫在該頁 copy.empty（POC 用 ?state=empty 展示），不要把資料清空")
         if any("id" not in r for r in col.rows):
             p.append(f"data_model.{name} 每筆都要有 id")
         if re.search(r"https?://", json.dumps(col.rows, ensure_ascii=False)):
             p.append(f"data_model.{name} 含外部網址（POC 不能連外；圖片請用 emoji:☕ 或 color:#hex）")
+    if short:
+        p.append(f"data_model 的 {'、'.join(short)} 各要至少 2 筆假資料（貼近題目情境）。只有驗收條件說一開始沒有資料的那個集合可以留空："
+                 f"顯示它的頁面 copy.empty 要照抄「{empty_quotes[0] if empty_quotes else '驗收條件的空白文案'}」")
     n_custom = 0
     for pg in d.pages:
         where = f"頁面「{pg.name}」"
@@ -257,6 +410,13 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
                     if col not in d.data_model and col not in _RUNTIME_COLLECTIONS:
                         p.append(f"{where} custom 元件的 collection {col!r} 不在 data_model")
                 continue
+            if t == "voice_input":
+                names = {f.get("name") for x in pg.components if x.get("type") == "form" for f in x.get("fields") or []}
+                if c.get("target") not in names:
+                    p.append(f"{where} voice_input 的 target={c.get('target')!r} 必須是同一頁 form 的欄位 name（這頁有 {sorted(n for n in names if n)}）；"
+                             "沒有 form 就在同一頁加一個 form，把辨識結果要填的欄位放進去")
+                if not str(c.get("sample_text") or "").strip():
+                    p.append(f"{where} voice_input 要有 sample_text（沒有麥克風時模擬說出的真實例句，例：降血壓藥和維他命C）")
             if t == "cart":
                 if (c.get("collection") or "cart") in d.data_model:
                     p.append(f"{where} cart 集合是執行時產生的，不要寫進 data_model")
@@ -291,9 +451,12 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
                 if col not in d.data_model:
                     p.append(f"{where} 元件 {t} 的 collection={col!r} 不在 data_model")
                 else:
-                    fields = set().union(*(r.keys() for r in d.data_model[col].rows)) if d.data_model[col].rows else set()
-                    used = [c.get("title_field"), c.get("subtitle_field"), c.get("badge_field"), c.get("image_field")]
-                    used += [m.get("field") for m in c.get("meta") or []] + [f.get("field") for f in c.get("fields") or [] if t == "detail"]
+                    fields = set().union(*(r.keys() for r in d.data_model[col].rows)) if d.data_model[col].rows else _written_fields(d, col)
+                    # subtitle／badge／meta 是選填顯示欄位：缺了只是那格空白，由 _drop_missing_optional 自動拿掉，不讓整份設計失敗
+                    used = [c.get("image_field")]
+                    if d.data_model[col].rows or not _form_title(d, col):  # 空集合的 title_field 會自動改成表單欄位
+                        used.append(c.get("title_field"))
+                    used += [f.get("field") for f in c.get("fields") or [] if t == "detail"]
                     missing = sorted({u for u in used if u and u not in fields})
                     if missing:
                         p.append(f"{where} 元件 {t} 引用了不存在的欄位 {missing}（{col} 只有 {sorted(fields)}）")
@@ -326,6 +489,9 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
             for to in links:
                 if to and not _route_exists(to, routes):
                     p.append(f"{where} 連結 {to!r} 指到不存在的 route")
+    p += _voice_problems(d, ac_texts or [], features or [], needs_voice)
+    p += _self_link_problems(d)
+    p += _overpromise_problems(d)
     p += _filter_ac_problems(d, ac_texts or [])
     p += _input_ac_problems(d, ac_texts or [])
     p += _create_then_form_problems(d)
@@ -420,6 +586,24 @@ def _normalize_page(pg: dict) -> dict:
     return pg
 
 
+def _drop_missing_optional(d: "LLMDesign", pages: list[dict], data: dict) -> None:
+    """card_grid／list 的 subtitle_field、badge_field、meta 指到集合沒有的欄位 → 拿掉（避免空白格）。"""
+    for pg in pages:
+        for c in pg["components"]:
+            col = c.get("collection")
+            if c.get("type") not in ("card_grid", "list") or col not in data:
+                continue
+            rows = data[col].get("rows") or []
+            fields = set().union(*(r.keys() for r in rows)) if rows else _written_fields(d, col)
+            if not rows and c.get("title_field") not in fields and _form_title(d, col):
+                c["title_field"] = _form_title(d, col)
+            for k in ("subtitle_field", "badge_field"):
+                if c.get(k) and c[k] not in fields:
+                    c.pop(k)
+            if c.get("meta"):
+                c["meta"] = [m for m in c["meta"] if m.get("field") in fields]
+
+
 def drop_numeric_badges(pages: list[dict], data: dict) -> None:
     """badge 是標籤（狀態／分類）；欄位值全是數字時會顯示成沒有單位的孤立數字，拿掉（數字請放 meta 加 label）。"""
     for pg in pages:
@@ -433,6 +617,7 @@ def _build_spec(d: LLMDesign, keep: dict | None = None) -> dict:
     keep = keep or {}
     pages = [_normalize_page(pg.model_dump()) for pg in d.pages]
     data = {k: v.model_dump() for k, v in d.data_model.items()}
+    _drop_missing_optional(d, pages, data)
     drop_numeric_badges(pages, data)
     nav = d.nav or [{"label": pg["name"], "to": pg["route"]} for pg in pages if ":" not in pg["route"]]
     return {
@@ -520,15 +705,111 @@ def _remap_features(pages: list[dict], feats: list[str]) -> None:
 
 
 def _call(messages: list[dict], state: dict) -> LLMDesign:
+    """預設（PM 12/18 決定）：只用 lite（default tier），最多 2 次語意重寫＝共 3 次呼叫，不升級 strong；
+    JSON 語法小錯先在本地修補，不佔重寫次數；截斷照共用規則多給 1 次（不算重寫）。
+    UIUX_LLM_RETRIES 覆寫重寫次數；UIUX_ALLOW_ESCALATE=1（舊名 UIUX_ESCALATE=1）才改走共用 complete_json 的升級規則。
+    全部失敗 → 丟 LLMError（附 problems），由流程標成失敗、使用者按重試，不會卡住。"""
     from backend.agents.common import llm
-    model = type("LLMDesignChecked", (LLMDesign,), {"_features": prompts.features(state), "_ac_ids": [c.get("id") for c in (state.get("idea_brief") or {}).get("acceptance_criteria") or [] if isinstance(c, dict) and c.get("id")],
-                                                   "_ac_texts": [c.get("description", "") for c in (state.get("idea_brief") or {}).get("acceptance_criteria") or [] if isinstance(c, dict)]})
-    # 評估時可壓低呼叫次數：UIUX_LLM_RETRIES=1 → 最多 2 次，而且不升級（共用規則升級時至少重寫 2 次，會超過上限）
+    acs = [c for c in (state.get("idea_brief") or {}).get("acceptance_criteria") or [] if isinstance(c, dict)]
+    model = type("LLMDesignChecked", (LLMDesign,), {"_features": prompts.features(state), "_ac_ids": [c["id"] for c in acs if c.get("id")],
+                                                   "_ac_texts": [c.get("description", "") for c in acs],
+                                                   "_needs_voice": needs_voice(state.get("idea_brief"))})
     capped = os.getenv("UIUX_LLM_RETRIES")
-    retries = int(capped or 2)
-    escalate = not capped or os.getenv("UIUX_ESCALATE") == "1"
-    return llm.complete_json(messages, model, retries=retries, escalate=escalate, tier="default", agent=AGENT, state=state,
-                             max_tokens=8000, mock_response=_mock(state))
+    retries = int(capped) if capped else 2
+    if "1" in (os.getenv("UIUX_ALLOW_ESCALATE"), os.getenv("UIUX_ESCALATE")):
+        return llm.complete_json(messages, model, retries=retries, escalate=True, tier="default", agent=AGENT, state=state,
+                                 max_tokens=8000, mock_response=_mock(state))
+    return _complete_lite(llm, messages, model, retries, state)
+
+
+_REWRITE = "Your output could not be parsed or failed validation: {err}\nReturn only a corrected JSON object, with no other text."
+
+
+def _complete_lite(llm, messages: list[dict], model: type, retries: int, state: dict) -> LLMDesign:
+    mock = _mock(state)
+    if mock is not None and not isinstance(mock, str):
+        mock = json.dumps(mock, ensure_ascii=False)
+    err_chars = int(os.getenv("LLM_JSON_ERROR_CHARS") or 1500)
+    msgs, max_tokens, truncation_used, attempt, last = list(messages), 8000, False, 0, None
+    while attempt <= retries:
+        meta: dict = {}
+        text = llm.complete(msgs, mock_response=mock, json_mode=True, meta=meta, tier="default", agent=AGENT, state=state,
+                            max_tokens=max_tokens)
+        cut = meta.get("finish_reason") in ("length", "max_tokens")
+        try:
+            if cut:
+                raise ValueError("output hit the length limit")
+            return model.model_validate(parse_json(text, llm.extract_json))
+        except (ValueError, ValidationError) as e:
+            last = e
+            if not truncation_used and (cut or _unbalanced(text)):
+                truncation_used, max_tokens = True, min(int(max_tokens * 1.5), 32000)
+                msgs = list(messages) + [{"role": "user", "content": llm.TRUNCATED_MSG}]
+                continue
+            attempt += 1
+            msgs = msgs + [{"role": "assistant", "content": text},
+                           {"role": "user", "content": _REWRITE.format(err=str(e)[:err_chars])}]
+    problems = [ln[2:] for ln in str(last).splitlines() if ln.startswith("- ")] or [str(last)[:300]]
+    err = llm.LLMError(f"介面設計（#2）連續 {attempt} 次沒通過自我檢查，請按重試。最後的問題："
+                       + "；".join(x.split(" [type=")[0] for x in problems[:3]) + ("…" if len(problems) > 3 else ""))
+    err.problems = problems
+    raise err
+
+
+def _unbalanced(text: str) -> bool:
+    body = text.strip()
+    return (body.startswith("```") and body.count("```") == 1) or body.count("{") > body.count("}") or body.count("[") > body.count("]")
+
+
+def parse_json(text: str, extract=None) -> Any:
+    """先用共用 extract_json；失敗再做本地修補（不佔重寫次數）：
+    - 陣列裡出現 "載入中": "…"（lite 常把 states 寫成這樣）→ 合併成 "載入中：…"
+    - 兩個值之間漏逗號 → 補逗號
+    - 字串裡沒跳脫的雙引號（"請說出"降血壓藥"後"）→ 補跳脫
+    修不好就丟回原本的錯誤，交給語意重寫。"""
+    if extract is None:
+        from backend.agents.common.llm import extract_json as extract
+    try:
+        return extract(text)
+    except ValueError as first:
+        m = re.search(r"```[a-zA-Z]*\s*(.*?)```", text, re.S)
+        body = m.group(1) if m else text
+        a, b = body.find("{"), body.rfind("}")
+        if a < 0 or b <= a:
+            raise first
+        fixed = _repair(body[a:b + 1])
+        if fixed is None:
+            raise first
+        return fixed
+
+
+def _repair(s: str, limit: int = 40) -> Any:
+    s = re.sub(r",\s*([}\]])", r"\1", s)
+    for _ in range(limit):
+        try:
+            return json.loads(s)
+        except json.JSONDecodeError as e:
+            i = e.pos
+            if not e.msg.startswith("Expecting ',' delimiter") or i >= len(s):
+                return None
+            k = i - 1
+            while k >= 0 and s[k] in " \t\r\n":
+                k -= 1
+            ch = s[i]
+            if ch == ":" and k >= 0 and s[k] == '"':            # 陣列裡的 "鍵": "值" → "鍵：值"
+                j = i + 1
+                while j < len(s) and s[j] in " \t\r\n":
+                    j += 1
+                if j >= len(s) or s[j] != '"':
+                    return None
+                s = s[:k] + "：" + s[j + 1:]
+            elif ch in '"{[' or ch.isdigit() or s.startswith(("true", "false", "null"), i):
+                s = s[:i] + "," + s[i:]                          # 漏逗號
+            elif k >= 0 and s[k] == '"':
+                s = s[:k] + '\\"' + s[k + 1:]                  # 字串中沒跳脫的引號
+            else:
+                return None
+    return None
 
 
 def _say(state: dict, text: str) -> None:

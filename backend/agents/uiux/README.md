@@ -59,17 +59,27 @@ LLM 只呼叫一次（`default` 級模型），輸出不合格時會把問題清
 
 ### 元件詞彙（與 `backend/agents/dev/codegen.py` 一致）
 
-`navbar`、`hero`（可加 `secondary_cta`）、`button`、`section_title`、`text`、`search`、`filter`、`card_grid`、`list`、`detail`、`form`、`cart`、`custom`；不可用外部網址或圖片（POC 有 CSP），參數見 `prompts.py` 的 `COMPONENT_VOCAB`（欄位細節以 `poc-runtime/README.md` 為準）。
+`navbar`、`hero`（可加 `secondary_cta`）、`button`、`section_title`、`text`、`search`、`filter`、`card_grid`、`list`、`detail`、`form`、`cart`、`voice_input`、`custom`；不可用外部網址或圖片（POC 有 CSP），參數見 `prompts.py` 的 `COMPONENT_VOCAB`（欄位細節以 `poc-runtime/README.md` 為準）。
 
 進階用法（Dev B P1／P2，2026-12 加入）：脈絡傳遞（`to:"/book?ref=:id"`＋form `ref_collection／ref_label／derive`）、購物車（detail `options`（可加 `when` 依品項顯示）`／quantity`＋`add_to_cart`＋`cart` 元件；`cart` 不進 data_model，`orders` 放 2～3 筆）、圖片 `image_field`（只收 `emoji:` 或 `color:`）、列表列動作 `row_actions`（set_field／navigate／delete／adjust＋confirm）、detail `record_id`。
+`voice_input`（Dev B 12/18）：`{"type":"voice_input","target":"<同頁 form 欄位 name>","sample_text":"…","label":"按住說話"}`；瀏覽器支援就真的語音辨識，不支援／沒麥克風時改成「模擬說出」填入 `sample_text`（畫面標示是模擬）。需求或驗收提到語音時一定要用它，驗收條件寫了說出「X」，`sample_text` 就照抄 X。
+
 `custom`（階段 0）：詞彙表放不下時才用，#3 渲染成占位；每份最多 2 個，`acceptance_ids` 必填。新元件一律等 Dev B 做完才加進 prompt。
+
+### 模型呼叫策略（PM 12/18 決定，寫在 `agent._call` 預設值）
+
+- 只用 lite（default tier），自我檢查不過就帶問題清單重寫，最多 2 次（共 3 次呼叫），**不升級 Flash**。
+- JSON 語法小錯（陣列裡的 `"載入中": "…"`、漏逗號、字串裡沒跳脫的引號、多餘逗號）先在本地 `parse_json()` 修補，不佔重寫次數；輸出被截斷時照共用規則多給 1 次（不算重寫）。
+- 3 次都不過 → 丟 `LLMError`（訊息「介面設計（#2）連續 3 次沒通過自我檢查，請按重試。最後的問題：…」，完整清單在 `.problems`），流程標成失敗，使用者按重試。
+- 環境變數：`UIUX_LLM_RETRIES` 覆寫重寫次數；`UIUX_ALLOW_ESCALATE=1`（舊名 `UIUX_ESCALATE=1`）才改走共用 `complete_json` 的升級規則。測試：`tests/test_no_escalate.py`。
 
 ### 自我檢查（`design_problems()`，不過就讓 LLM 重寫）
 
 - 第一頁 route＝`/`，route 不重複、以 `/` 開頭
 - 每頁有 `maps_to_feature`；states 三種齊全；copy 有 empty／loading／error
 - 元件 type 在詞彙內；`collection` 存在於 `data_model`；引用欄位存在於 rows
-- 每個集合至少 2 筆（只靠 `record_id`／adjust 存取的單筆集合可 1 筆）
+- 每個集合至少 2 筆（只靠 `record_id`／adjust 存取的單筆集合可 1 筆）；驗收條件要求某頁「一開始沒有資料」（尚無…）時，只有那頁列出、由表單寫入的集合可 0 筆（空集合的列表 title 自動改用表單欄位）
+- card_grid／list 的 subtitle／badge／meta 指到不存在的欄位 → 建 spec 時自動拿掉，不擋
 - `cart` 不在 data_model、`checkout.collection` 在、有 `default_status`、`pickup.options`；`add_to_cart` 必須有頁面放 `cart`
 - `image_field` 值只能 `emoji:`／`color:`／`data:image/`；`record_id` 找得到；`ref_collection` 存在
 - `row_actions` kind 合法；`adjust` 的 target 那列與欄位存在、要有 `error`；navigate 的 `to` 也檢查
@@ -77,6 +87,9 @@ LLM 只呼叫一次（`default` 級模型），輸出不合格時會把問題清
 - `custom` 最多 2 個、要有 name／description／`acceptance_ids`（且 id 存在於驗收條件）
 - 所有 `to`／`cta.to`／`success_to`／`actions[].to`／nav 連結都指到存在的 route
 - `style_notes` 三套都有、`recommended_style` 合法
+- **誠實 UI**（12/18 使用者實測 prj_fda46e421d 回歸）：button／hero cta 的 `to` 不能是自己這一頁（點了沒反應）；文案寫「語音辨識／麥克風／錄音／說出」要有 `voice_input`，「拍照／掃描／照片」「推播／即時通知／自動提醒」一律做不到，「自動帶入」要有 ref_collection／derive 或 voice_input；有標示「模擬／示範／Demo／正式版」的文案放行；每頁每類合併成一條訊息
+- `voice_input` 的 target 是同頁 form 欄位、要有 sample_text；需求或驗收提到「語音」就必須有 voice_input；放 voice_input 的頁面要在 nav
+- 測試：`backend/agents/uiux/tests/test_honest_ui.py`（離線，含教科書／寵物／咖啡與 Dev B fixtures 不誤判）
 
 ## 3 套風格預設
 

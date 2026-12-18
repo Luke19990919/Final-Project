@@ -54,3 +54,18 @@ def mvp_options(state: dict) -> dict:
     state.setdefault("messages", []).append({"role": "assistant", "agent": "pm", "content": msg})
     state["user_feedback"] = ""
     return state
+
+
+def triage(state: dict) -> dict:
+    """試用回饋分流（假資料）：options.fake_triage＝fix｜new_feature（預設 new_feature，維持舊行為）。
+    fix 時 options.fake_triage_targets 可指定 ["uiux","dev"] 的子集（預設兩者）。"""
+    opts = state.get("options") or {}
+    kind = opts.get("fake_triage", "new_feature")
+    fb = (state.get("user_feedback") or "").strip()
+    state["feedback_triage"] = {
+        "kind": kind,
+        "targets": list(opts.get("fake_triage_targets") or ["uiux", "dev"]) if kind == "fix" else [],
+        "summary": "（假資料）" + ("這是現有功能的問題，直接修正" if kind == "fix" else "這是超出目前 MVP 的新功能"),
+        "quote": fb,
+    }
+    return state

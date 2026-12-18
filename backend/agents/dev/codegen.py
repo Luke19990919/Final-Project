@@ -51,7 +51,7 @@ def normalize_component(c, spec: dict, warnings: list[str], gaps: list | None = 
             desc = str(c.get("description") or "")
             gap("自訂元件", name, desc, c.get("acceptance_ids"))
             return {"type": "custom", "name": name, "description": desc}
-        if t in {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart"}:
+        if t in {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart", "voice_input"}:
             return c
         gap("未知元件類型", str(t), str(c.get("description") or c.get("name") or ""))
         return {"type": "custom", "name": str(c.get("name") or t), "description": str(c.get("description") or "")}
@@ -87,6 +87,9 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
                 f'cta={{{cta}}} secondaryCta={{{cta2}}} />')
     if t == "custom":
         return f'<CustomPlaceholder name={js(c.get("name", ""))} description={js(c.get("description", ""))} />'
+    if t == "voice_input":
+        return (f'<VoiceInput target={js(c.get("target", ""))} sampleText={js(c.get("sample_text", ""))} '
+                f'label={js(c.get("label", "按住說話"))} lang={js(c.get("lang", "zh-TW"))} />')
     if t == "button":
         return f'<LinkButton label={js(c.get("label", "前往"))} to={js(c.get("to", "/"))} variant={js(c.get("variant", "primary"))} />'
     if t == "search":
@@ -134,7 +137,7 @@ def gen_page(i: int, page: dict, spec: dict, warnings: list[str], gaps: list | N
         jsx = render_component(c, spec, page.get("copy") or {}, f"{slug}-{n}", {})
         body.append(f'      <div data-testid="{slug}-{c["type"]}-{n}" data-component="{c["type"]}">{jsx}</div>')
     src = f'''import React from 'react'
-import {{ Page, Hero, LinkButton, Cart, CustomPlaceholder, Text, SearchBar, FilterBar, CardGrid, ListView, Detail, FormView, Section }} from '../../lib/ui.jsx'
+import {{ Page, Hero, LinkButton, Cart, CustomPlaceholder, VoiceInput, Text, SearchBar, FilterBar, CardGrid, ListView, Detail, FormView, Section }} from '../../lib/ui.jsx'
 
 export default function {name}() {{
   return (

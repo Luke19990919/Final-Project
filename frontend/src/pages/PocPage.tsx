@@ -45,7 +45,8 @@ export default function PocPage({ id }: { id: string }) {
               <button className="chip" style={device === 'mobile' ? { background: 'var(--color-bg-inverse)', color: '#fff' } : undefined} onClick={() => setDevice('mobile')}>📱 手機</button>
               <button className="chip" style={device === 'desktop' ? { background: 'var(--color-bg-inverse)', color: '#fff' } : undefined} onClick={() => setDevice('desktop')}>💻 桌面</button>
             </div>
-            {build && <code className="cap" style={{ marginLeft: 'auto' }}>{build.preview_url}</code>}
+            {build && <span className="cap poc-tip">需要麥克風等功能時，請在<a href={build.preview_url} target="_blank" rel="noreferrer">新分頁開啟</a></span>}
+            {build && <code className="cap poc-url">{build.preview_url}</code>}
             <button className="btn btn-ghost btn-sm" aria-label="重新整理" onClick={() => setNonce((n) => n + 1)}>⟳</button>
           </div>
           <div className="stage-box">

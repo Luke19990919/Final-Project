@@ -50,6 +50,6 @@ backend/.venv/bin/python -m backend.agents.uiux.eval.run_eval coffee petsitting
 
 ## 用量欄位（不計分，給 PM／架構師）
 
-- **升級 Flash**：#2 預設用 Flash Lite；自我檢查沒過才升級用 Flash（每日額度少）。依 usage 紀錄的 model（含 lite 與否）或 tag 含 escalat 判定。目標：3 題都「否」。
+- **升級 Flash**：#2 預設只用 Flash Lite、最多重寫 2 次、**不升級**（PM 12/18 決定；只有設 `UIUX_ALLOW_ESCALATE=1` 才會升級）。依 usage 紀錄的 model（含 lite 與否）或 tag 含 escalat 判定。目標：永遠「否」；出現「是」代表有人開了升級開關。
 - **單次延遲 p50／最壞**：每次 LLM 呼叫的 latency，給架構師定逾時（目前 300s，demo 600s）。
 - **429 重試**：限速重試次數合計。

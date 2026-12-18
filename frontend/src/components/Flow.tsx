@@ -67,7 +67,8 @@ export default function Flow({ p, replay, onSend, onAnswer, onOpen }: Props) {
         if (cp.superseded && !cp.user_decision) return null // 從沒決定過就被作廢的把關點，對使用者沒有意義
         const blocked = editBlocked()
         // 交付後 ①～③ 仍可修改（交付後改變主意 → 重新做到交付）；④ 試用沒有重開的意義，不提供
-        const canEdit = !cp.superseded && cp.kind !== 'trial'
+        // ④ 試用：只有選了「要調整」才能撤回（回饋分流判斷錯時重選）；選「符合需求，交付」沒有重開的意義
+        const canEdit = !cp.superseded && (cp.kind !== 'trial' || !!cp.user_decision?.option_ids.includes('revise'))
         return (
           <div key={m.id} className={`decided ${cp.superseded ? 'superseded' : ''}`}>
             <span className="ok">{choice(cp) ? '✓' : '—'}</span>

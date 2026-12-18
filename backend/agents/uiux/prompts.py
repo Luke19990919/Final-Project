@@ -10,6 +10,9 @@ COMPONENT_VOCAB = """\
 - {"type":"navbar"}                                   每頁第一個放，全站共用導覽
 - {"type":"hero","title":"…","subtitle":"…","cta":{"label":"…","to":"/route"},"secondary_cta":{"label":"…","to":"/route"}(選填)}
 - {"type":"button","label":"…","to":"/route","variant":"primary|secondary"}   站內連結按鈕（讓次要流程不必靠導覽列）
+- {"type":"voice_input","target":"<同一頁 form 的欄位 name>","sample_text":"真實例句（例：降血壓藥和維他命C）","label":"按住說話","lang":"zh-TW"}
+   語音輸入：辨識結果會填進 target 欄位；瀏覽器不支援或沒有麥克風時，會改成「模擬說出」並填入 sample_text（畫面會標示是模擬）。
+   需求、驗收或限制與假設（「POC 以模擬方式呈現：語音輸入…」）提到語音時一定要用它，搭配同頁 form；驗收條件寫了要說出「X」，sample_text 就照抄 X。不要用 button 假裝麥克風（驗收會真的點，點了畫面沒變化就判失敗）。
 - {"type":"section_title","text":"…"}
 - {"type":"text","text":"…"}
 - {"type":"search","placeholder":"…"}
@@ -64,8 +67,11 @@ SYSTEM = f"""你是 #2 UIUX Agent，資深 UI/UX 設計師。你把需求（Idea
 4. 每頁 states 必須寫三種狀態，格式「空白：…」「載入中：…」「錯誤：…」；表單頁的錯誤要寫必填／格式錯誤時怎麼提示。
    copy 至少要有 "empty"、"loading"、"error" 三個 key（給使用者看的實際文案），其他按鈕／標題文案也放 copy。
 5. 文案用繁體中文、口吻符合目標客群；不要用「Lorem ipsum」「按鈕1」這種占位字。
-6. 驗收條件提到的篩選條件（日期、種類…）要在資料裡有對應欄位並放 filter；日期一律用 2027 年以後。
-   data_model 是 POC 的假資料：主要瀏覽的集合 4～6 筆（其他 2～3 筆）、有 id、內容要真實可信（貼近題目情境）；元件引用的 field 一定要存在於 rows。
+6. 驗收條件要求某頁「一開始沒有資料」（例：首頁尚無用藥紀錄時顯示…）：只有那一頁列出的那個集合 rows 可以留空 []，
+   那一頁 copy.empty 照抄驗收條件的文案，列表的 title_field 用新增表單的欄位 name；其他集合仍照下面的筆數放假資料
+   （其他頁的空白狀態用 ?state=empty 展示，不要把資料清空）。
+   驗收條件提到的篩選條件（日期、種類…）要在資料裡有對應欄位並放 filter；日期一律用 2027 年以後。
+   data_model 是 POC 的假資料：主要瀏覽的集合 4～6 筆（其他每個集合至少 2 筆，2～3 筆即可）、有 id、內容要真實可信（貼近題目情境）；元件引用的 field 一定要存在於 rows。
 7. 每個 "to" 連結都要指到存在的 route（:id 會自動帶入）。
 8. user_flow 用 Mermaid（flowchart LR），節點文字＝頁面名稱（例 A[首頁] --> B[找書]），不要寫 route（A[/books] 會讓 Mermaid 解析失敗），箭頭上可寫動作。
 9. 驗收條件（acceptance_criteria）裡每一條都要在畫面上找得到對應的元件／文案。逐條對照：
@@ -74,6 +80,10 @@ SYSTEM = f"""你是 #2 UIUX Agent，資深 UI/UX 設計師。你把需求（Idea
    - 每一頁都要能從首頁靠頁面內的連結（cta、按鈕、卡片 to、表單 success_to、動作 to）點到，不能只靠導覽列；按鈕不要連回自己這一頁。
 10. POC 不能加任何套件：不要設計圖表、地圖、動畫、輪播、上傳檔案、即時聊天等需要額外套件或後端的元件；用下列元件就能表達的才做。
 11. POC 不能連外：不要用外部圖片網址、外部連結或 http(s):// 開頭的任何內容。
+12. 按鈕（button、hero 的 cta）只會「換頁」，而且只能連到其他頁：不會錄音、辨識、填入文字、送出或發通知。
+13. 文案只能描述 POC 真的做得到的事：沒有對應元件時，不要寫「語音辨識、麥克風、拍照／掃描辨識、自動帶入、推播／即時通知」（有 voice_input 的頁面可以寫語音、麥克風）。
+   想展示這類功能卻沒有元件時，要誠實標示（例：「語音輸入（示範版）：請先在下方輸入，正式版支援語音」），
+   需要時用 custom 元件把缺口標出來（填 acceptance_ids）。
 
 {COMPONENT_VOCAB}
 

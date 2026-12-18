@@ -9,16 +9,17 @@ from .fakes import dev as f_dev, pm as f_pm, research as f_research, uiux as f_u
 REAL_MODULES = {
     "pm_clarify": "backend.agents.pm.agent",
     "pm_mvp": "backend.agents.pm.mvp",
+    "pm_triage": "backend.agents.pm.triage",
     "research": "backend.agents.research.agent",
     "uiux": "backend.agents.uiux.agent",
     "dev": "backend.agents.dev.agent",
     "verify": "backend.agents.research.acceptance",
 }
 FAKES: dict[str, AgentFn] = {
-    "pm_clarify": f_pm.clarify, "pm_mvp": f_pm.mvp_options, "research": f_research.run,
+    "pm_clarify": f_pm.clarify, "pm_mvp": f_pm.mvp_options, "pm_triage": f_pm.triage, "research": f_research.run,
     "uiux": f_uiux.run, "dev": f_dev.run, "verify": f_research.verify,
 }
-AGENT_NAME = {"pm_clarify": "pm", "pm_mvp": "pm", "research": "research", "uiux": "uiux",
+AGENT_NAME = {"pm_clarify": "pm", "pm_mvp": "pm", "pm_triage": "pm", "research": "research", "uiux": "uiux",
               "dev": "dev", "verify": "research"}
 
 

@@ -95,6 +95,20 @@ for (let i = 0; i < all.length; i++) {
         if (!countOk(r.count, s.value)) throw new Error(`count ${r.count} does not satisfy ${s.value}: ${sel}`)
         break
       }
+      case 'assert_value': {   // value of the (first) matching input/select/textarea must equal s.value
+        if (!sel) throw new Error('assert_value needs a selector')
+        const want = String(s.value ?? '')
+        const deadline = Date.now() + TIMEOUT          // poll: the value may be filled asynchronously (e.g. voice fallback)
+        let v
+        for (;;) {
+          v = await locate(page, sel).inputValue({ timeout: TIMEOUT })
+          if (v === want || Date.now() > deadline) break
+          await page.waitForTimeout(200)
+        }
+        r.value = v
+        if (v !== want) throw new Error(`value ${JSON.stringify(v)} != ${JSON.stringify(want)}: ${sel}`)
+        break
+      }
       case 'screenshot': break
       default: throw new Error(`unknown action: ${s.action}`)
     }
@@ -107,6 +121,16 @@ for (let i = 0; i < all.length; i++) {
     r.viewport = (({ width, height }) => [width, height])(page.viewportSize())
     ;[r.scroll_width, r.client_width] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth])
     r.visible_text = (await page.locator('body').innerText({ timeout: 1000 })).slice(0, 2000)
+    r.dom_hash = await page.evaluate(() => { const h = document.body.innerHTML; let x = 5381; for (let i = 0; i < h.length; i++) x = ((x << 5) + x + h.charCodeAt(i)) | 0; return `${h.length}:${(x >>> 0).toString(16)}` })
+    // visible form controls: always judge input content by .value, never by placeholder text
+    r.inputs = await page.evaluate(() => [...document.querySelectorAll('input, textarea, select')].filter((el) => {
+      const b = el.getBoundingClientRect(), cs = getComputedStyle(el)
+      return el.type !== 'hidden' && b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'
+    }).slice(0, 20).map((el) => ({
+      testid: el.closest('[data-testid]')?.getAttribute('data-testid') ?? null,
+      label: el.getAttribute('aria-label') || el.getAttribute('name') || el.closest('label')?.innerText?.trim().slice(0, 60) || null,
+      value: el.value, placeholder: el.placeholder || '', type: el.tagName === 'INPUT' ? el.type : el.tagName.toLowerCase(),
+    })))
   } catch (e) { r.error = r.error ?? 'screenshot failed: ' + String(e.message).split('\n')[0] }
   results.push(r)
 }

@@ -397,4 +397,13 @@ Final Project/
 | 2026-12-18 | 使用者實測（prj_fda46e421d，語音記錄用藥）：5 分鐘出第一版、25 分鐘 3 版，lite 62／Flash 5 次（含重試）。發現：語音輸入 3 版皆未實作（麥克風是連回自己的連結），驗收卻全過（placeholder 被當成內容、按鈕只看外觀）；文案承諾做不到的功能；試用回饋被擴大成新 MVP 且退回選 MVP 重跑 | PM |
 | 2026-12-18 | 分派：AI 工程師（驗收讀 input.value、點擊要驗狀態變化；#0 標示 POC 做不到的能力；回饋照字面）；UIUX（程式擋按鈕連回自己、文案不承諾做不到的行為）；Dev B（voice_input 元件，後備「模擬說出」保證可驗收，真語音視 iframe 安全影響由 PM 決定，12/22 前回報）；架構師（試用回饋分流：缺陷走 #2／#3、新功能才回選 MVP，先回報設計）。lite 額度上限 AI 30／UIUX 10／架構師 5，禁 Flash。修完由使用者重跑同一點子驗收，再錄 Demo | PM |
 | 2026-12-18 | 試用回饋分流設計核准（triage：fix 走 uiux_revise／dev_fix，new_feature 回選 MVP；模糊偏 fix；頁面結構變動時 dev 改走重新 build）。對外測試：不架公開網址（額度、安全、費用），改發 GitHub＋docs/TESTER_GUIDE.md（測試者用自己的免費金鑰）＋Issue 模板「測試回饋」 | PM |
+| 2026-12-18 | ✅ voice_input 後備版（模擬說出、標示「模擬」、值可驗證）。決定：預覽 iframe 不加 allow="microphone"（最小權限，Chrome 語音會把音訊送 Google）；真語音只在新分頁開預覽時嘗試，iframe／自動化／不支援時立即模擬（避免驗收 5 秒逾時）；真語音須由使用者用有麥克風的 Chrome 實測。Dev A 確認 POC 頁有「新分頁開啟」與提示 | PM |
+| 2026-12-18 | ✅ 試用回饋分流 graph 側（triage_feedback：fix→uiux_revise→結構變則 dev_rebuild／否則 dev_fix；new_feature→pm_mvp；失敗退回舊路；11 測試）。✅ POC 頁「新分頁開啟」提示（含手機版溢出修正）。trial 選「要調整」後開放「修改」鈕（接受／已交付不開放）。整合後由架構師跑全套 pytest＋slow，再由使用者用同一點子實測 | PM |
+| 2026-12-18 | ✅ voice_input：iframe／自動化／不支援時立即模擬，頂層＋支援才真辨識（附 Google 辨識小字）；固定示範版 voice-demo/v1 待使用者用有麥克風的 Chrome 實測。✅ 試用卡「修改」鈕（只在選「要調整」時）。待查：new_feature 後未見 select_mvp 卡；分流訊息依判斷結果區分 | PM |
+| 2026-12-18 | ✅ 查明：new_feature 後會建立新的 select_mvp 並在 1 秒內顯示（Dev A 用 API 推流程才沒看到，非 bug；已加測試）。分流訊息分兩種：新功能不提撤回、修正才提撤回 | PM |
+| 2026-12-18 | ✅ #2 誠實介面：程式擋按鈕連回自己、文案承諾做不到的功能（語音需 voice_input；拍照、推播一律不可），voice_input 納入詞彙；v1～v9 全抓到、舊 fixture 0 誤判；medvoice 真模型 1 輪通過（lite 10 次）。決定：#2 預設只用 lite、最多 2 次重寫、不升級 Flash（使用者實測時 #2 升級 Flash 單次 353 秒）；改在 agent.py 預設值 | PM |
+| 2026-12-18 | ✅ #2 預設只用 lite（3 次、不升級，UIUX_ALLOW_ESCALATE=1 才升級），3 次失敗給可重試的清楚錯誤；JSON 語法本地修補不佔重寫；voice_input 頁必須在導覽列。✅ 實測 Cursor 3.35.4 開資料夾即自動執行 folderOpen 任務（task.allowAutomaticTasks 預設 on）；待使用者在團隊閒置時重開 Cursor 做最終確認 | PM |
+| 2026-12-18 | ✅ 驗收修正：只看 input.value、移除計畫自填預期值、點擊後無變化判 fail、提到按鈕卻沒點自動補點、頁面不存在判 fail；v6 AC-1／AC-8 改判 fail(dev)，broken_poc 真跑 7/7。✅ brief 以關鍵字標「POC 以模擬方式呈現」（constraints）。✅ triage（lite，quote 必為原話，5/5）；mvp 新項目須附原話、最多 2 項。lite 28 次、Flash 0。✅ 使用者實測真語音可在頂層 Chrome 辨識 | PM |
+| 2026-12-18 | voice_input 改為：填入「最後聚焦的合格欄位」（同 form 的文字欄位／textarea，排除日期、選單等；無則用預設 target），事先顯示「語音將填入：X」並外框標示；input 取代、textarea 換行接續；填完自動移到下一個空白合格欄位；模擬模式同規則（使用者確認規格，Dev B 實作） | PM |
+| 2026-12-18 | ✅ 整合驗收（全程 mock）：預設 pytest 117 passed（PM 複跑）、slow 6 passed；真 triage 模組 e2e 的 fix／new_feature 兩路徑皆正確。✅ voice_input 填寫規則（PM 自動測試逐條確認；點不可填欄位時沿用最後合格欄位，避免覆蓋，保留）。待：使用者以真模型用同一點子重測 fix 路徑；commit | PM |
 | 2026-12-13 | ⚠️ `backend/demo_bundles/` 3 個檔是 LLM_MOCK 佔位（寵物、咖啡內容實為教科書），金鑰到位後須用真 LLM 重錄（預算 3 USD） | PM |

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react'
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useStore } from './store.jsx'
 
@@ -431,6 +431,113 @@ export function FormView({ collection, fields = [], submitLabel = '送出', succ
 }
 
 /** A need the vocabulary cannot express yet (phase 0 of custom components): shown as a text block, never fails the build. */
+/** Voice input: real browser speech recognition when it works, otherwise a clearly labelled simulation that types
+ *  `sampleText` into the target form field (every environment reacts; tests can read input.value).
+ *  Real recognition needs webkitSpeechRecognition + a microphone grant; in an iframe or automated browser it goes straight to the simulation; at top level it can still fail
+ *  (not-allowed / no audio within 6 s) -> falls back to the simulation automatically. Never fetches anything itself. */
+/* Which field does the voice go into? The last eligible field the user focused (tracked with focusin, because pressing
+ * the mic button steals focus), else the spec's `target`. Eligible = text/search/no-type input or textarea, enabled,
+ * writable, visible, inside the SAME form as the target. After filling, move to the next empty eligible field. */
+const findForm = (target) => document.querySelector(`form [name="${target}"]`)?.closest('form') || document.querySelector('form')
+const eligible = (el, form) => !!el && !!form && el.isConnected && form.contains(el) && !el.disabled && !el.readOnly &&
+  el.getClientRects().length > 0 && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && ['text', 'search'].includes(el.type)))
+const eligibleFields = (form) => [...form.querySelectorAll('input, textarea')].filter((el) => eligible(el, form))
+const fieldLabel = (el) => {
+  const span = el.closest('label')?.querySelector('span')
+  return (span?.childNodes[0]?.textContent || el.getAttribute('aria-label') || el.name || '欄位').replace(/\s*\*\s*$/, '').trim()
+}
+function setValue(el, text) {
+  const proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype
+  Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, text)    // React-controlled input: bypass its value tracker
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+}
+function markTarget(el, prev) {
+  if (prev && prev !== el) { prev.style.outline = ''; prev.style.outlineOffset = '' }
+  if (el) { el.style.outline = '3px solid var(--c-primary, #2563eb)'; el.style.outlineOffset = '2px' }
+}
+
+export function VoiceInput({ target, sampleText = '', label = '按住說話', lang = 'zh-TW' }) {
+  const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null
+  // Real recognition only in a top-level window of a non-automated browser that supports it; iframe previews and
+  // automated/acceptance runs (navigator.webdriver) go straight to the simulation so they react immediately.
+  const framed = typeof window !== 'undefined' && window.self !== window.top
+  const automated = typeof navigator !== 'undefined' && navigator.webdriver === true
+  const [mode, setMode] = useState(SR && !framed && !automated ? 'real' : 'sim')
+  const [status, setStatus] = useState('')
+  const [heard, setHeard] = useState('')
+  const rec = useRef(null)
+  const timer = useRef(null)
+  const cur = useRef(null)
+  const [dest, setDest] = useState('')
+  // pick the current destination (validate the remembered field, else the spec target, else the first eligible field)
+  const refresh = (pref) => {
+    const form = findForm(target)
+    const fields = form ? eligibleFields(form) : []
+    let el = [pref, cur.current].find((x) => eligible(x, form))
+    if (!el) el = fields.find((f) => f.name === target) || fields[0] || null
+    markTarget(el, cur.current)
+    cur.current = el
+    setDest(el ? fieldLabel(el) : '')
+    return el
+  }
+  useEffect(() => {
+    refresh()
+    const onFocus = (e) => { const form = findForm(target); if (eligible(e.target, form)) refresh(e.target) }
+    document.addEventListener('focusin', onFocus)
+    const poll = setInterval(() => refresh(), 700)            // the form may re-render / appear later
+    return () => { document.removeEventListener('focusin', onFocus); clearInterval(poll); markTarget(null, cur.current) }
+  }, [target])
+  const put = (text, kind) => {
+    const el = refresh()
+    if (!el) { setHeard(text) } else {
+      setHeard('')
+      setValue(el, el.tagName === 'TEXTAREA' && el.value ? `${el.value}\n${text}` : text)
+      const fields = eligibleFields(findForm(target))
+      const i = fields.indexOf(el)
+      const next = [...fields.slice(i + 1), ...fields.slice(0, i)].find((f) => !f.value)    // next empty one, wrapping around
+      const to = next || el
+      to.focus()                                              // user can type right away; focusin updates the destination
+      refresh(to)
+    }
+    setStatus(kind === 'sim' ? '模擬：已填入示範語音內容（不是真的語音辨識）' : '語音辨識完成，已填入欄位')
+  }
+  const simulate = (why) => { setMode('sim'); put(sampleText, 'sim'); if (why) setStatus(`模擬：${why}，已填入示範語音內容（不是真的語音辨識）`) }
+  const start = () => {
+    if (mode === 'sim' || !SR) return simulate()
+    let gotAudio = false, done = false
+    const r = new SR()
+    r.lang = lang; r.interimResults = false; r.maxAlternatives = 1
+    r.onaudiostart = () => { gotAudio = true; clearTimeout(timer.current); setStatus('聆聽中…請說話') }
+    r.onresult = (e) => { done = true; put(e.results[0][0].transcript, 'real') }
+    r.onerror = (e) => {
+      clearTimeout(timer.current)
+      if (done) return
+      done = true
+      if (e.error === 'no-speech' || e.error === 'aborted') setStatus('沒有聽到聲音，請再試一次')
+      else simulate('這個環境無法使用麥克風')
+    }
+    r.onend = () => { clearTimeout(timer.current); if (!done && gotAudio) setStatus('沒有辨識到內容，請再試一次') }
+    rec.current = r
+    setStatus('正在要求使用麥克風…')
+    timer.current = setTimeout(() => { if (!gotAudio && !done) { done = true; try { r.abort() } catch (_) { /* ignore */ } simulate('麥克風沒有回應') } }, 6000)
+    try { r.start() } catch (_) { clearTimeout(timer.current); done = true; simulate('這個環境無法使用麥克風') }
+  }
+  useEffect(() => () => { clearTimeout(timer.current); try { rec.current?.abort() } catch (_) { /* ignore */ } }, [])
+  return (
+    <div className="flex flex-col items-center gap-2 py-4" data-testid="voice-input">
+      <button type="button" onClick={start} data-testid="voice-btn" aria-label={mode === 'sim' ? '模擬說出' : label}
+        className="rounded-full bg-primary text-primary-fg px-8 py-5 text-lg font-semibold shadow min-w-[12rem]">
+        <span aria-hidden="true">🎤 </span>{mode === 'sim' ? '模擬說出' : label}
+      </button>
+      {dest && <span className="text-sm font-medium" data-testid="voice-dest">語音將填入：{dest}</span>}
+      {mode === 'sim' && <span className="text-xs text-muted" data-testid="voice-mode">模擬模式（此環境不支援語音辨識或沒有麥克風）</span>}
+      {mode === 'real' && <span className="text-xs text-muted" data-testid="voice-privacy">語音由瀏覽器（Google）辨識</span>}
+      <p className="text-sm text-muted" role="status" data-testid="voice-status">{status}</p>
+      {heard && <p className="text-base" data-testid="voice-heard">{heard}</p>}
+    </div>
+  )
+}
+
 export function CustomPlaceholder({ name, description }) {
   return (
     <div data-testid="custom-placeholder" className="border border-dashed border-line rounded-card p-4 bg-surface">

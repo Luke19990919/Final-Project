@@ -71,7 +71,10 @@ def build_prompt(root: Path, spec: dict, issues: list[dict]) -> str:
     pages = [{"name": p.get("name"), "route": p.get("route"), "maps_to_feature": p.get("maps_to_feature")}
              for p in spec.get("pages", [])]
     ctx = "\n\n".join(f"=== {p} ===\n{c}" for p, c in _context_files(root).items())
-    return (f"驗收未通過的項目（owner=dev，請修正）：\n{json.dumps(issues, ensure_ascii=False, indent=2)}\n\n"
+    user_fb = [i for i in issues if str(i.get("criterion_id", "")).startswith("USER-FB")]
+    note = ("\n（criterion_id 為 USER-FB 的項目是使用者試用後的原話回饋，不是驗收條件編號；請依原話的意思修改，括號內「對應」是相關頁面。）\n"
+            if user_fb else "")
+    return (f"驗收未通過的項目（owner=dev，請修正）：{note}\n{json.dumps(issues, ensure_ascii=False, indent=2)}\n\n"
             f"DesignSpec 頁面摘要：\n{json.dumps(pages, ensure_ascii=False)}\n\n"
             f"目前原始碼：\n{ctx}\n\n請依規則回覆 JSON。")
 

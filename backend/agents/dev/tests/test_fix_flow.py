@@ -157,6 +157,22 @@ class FixFlow(unittest.TestCase):
         finally:
             if old is not None: os.environ["LLM_MOCK"] = old
 
+    def test_user_feedback_note_reaches_prompt_and_is_not_treated_as_ac(self):
+        seen = []
+        fb = [{"criterion_id": "USER-FB", "status": "fail", "owner": "dev", "note": "按鈕太小看不到（對應：/）"}]
+        llm.complete = lambda prompt, system="", **kw: seen.append(prompt) or "{}"
+        agent.build_poc(SPEC, project_id="t", store=self.store, base_version="v1", acceptance_feedback=fb, serve=False)
+        self.assertIn("按鈕太小看不到", seen[0]); self.assertIn("使用者試用後的原話", seen[0])
+
+    def test_changed_spec_with_previous_version_builds_new_version_from_spec(self):
+        import copy
+        spec2 = copy.deepcopy(SPEC); spec2["app_name"] = "改名後"
+        called = []
+        llm.complete = lambda prompt, system="", **kw: called.append(1) or "{}"
+        b = agent.build_poc(spec2, project_id="t", store=self.store, base_version="v1", acceptance_feedback=DEV_ISSUE, serve=False)
+        self.assertEqual(b["version"], "v2"); self.assertEqual(b["status"], "success")
+        self.assertIn("改名後", (Path(b["source_path"]) / "index.html").read_text(encoding="utf-8"))
+
     def test_prompt_contains_issue_and_source(self):
         seen = []
         self.fix(lambda p: seen.append(p) or "{}")

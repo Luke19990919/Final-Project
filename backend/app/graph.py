@@ -71,7 +71,8 @@ def agent_node(key: str, stage: str, outputs: list[str], task: str | None = None
         kind = "exception"
         try:
             budget.check(pid)          # 超預算 → BudgetExceeded，不啟動 Agent（任務仍記為 failed/budget）
-            faults.maybe_inject(pid, stage, s.get("round", 0), s.get("options"), label)
+            if label != "triage":      # 回饋分流失敗有自己的退回機制（走原本的選 MVP），不做故障注入
+                faults.maybe_inject(pid, stage, s.get("round", 0), s.get("options"), label)
             out = runner.run_with_timeout(
                 fn, s, key, lambda msg: events.emit(pid, "agent_progress", {"agent": agent, "task": label, "message": str(msg)}))       # 逾時 → AgentTimeout
             kind = "validation"
@@ -217,7 +218,7 @@ def _build_trial(s: dict) -> dict:
     ar = s["acceptance_report"]
     esc = _escalated(s)
     opts = [_opt("accept", "符合需求，交付" if not esc else "接受現況，交付"),
-            _opt("revise", "要調整（請寫明回饋，回到 MVP 範圍確認）")]
+            _opt("revise", "要調整（請寫明回饋，系統會判斷是修正還是新功能）")]
     q = "請試用 POC 並確認是否符合需求"
     if esc:
         q = f"自動驗收 {MAX_ROUNDS} 輪仍未通過，請決定下一步"
@@ -248,6 +249,67 @@ def deliver(gs: GraphState) -> dict:
     return {"s": s}
 
 
+# ---------------------------------------------------------------- 試用回饋分流
+_WHO = {"uiux": "UIUX", "dev": "開發"}
+
+
+def _after_triage(s: dict) -> None:
+    """分流結果：新功能 → 維持原路（pm_mvp 會讀 user_feedback）；修正 → 把使用者原話帶進 feedback_for，跳過選 MVP／選風格。"""
+    t = s["feedback_triage"]
+    quote = (s.get("user_feedback") or "").strip()
+    t["quote"] = quote                                   # 以使用者原話為準，不用模型改寫過的
+    items = t.get("items") or []
+    fixes = [i for i in items if i.get("kind") == "fix"] or [{"kind": "fix", "targets": t["targets"], "quote": quote,
+                                                               "maps_to": None, "summary": t["summary"]}]
+    news = [i for i in items if i.get("kind") == "new_feature"]
+    if t["kind"] == "fix":
+        issues = []
+        for it in fixes:
+            where = f"（對應：{it['maps_to']}）" if it.get("maps_to") else ""
+            for o in it.get("targets") or t["targets"]:
+                issues.append({"criterion_id": "USER-FB", "status": "fail", "owner": o,
+                               "note": f"{it.get('quote') or quote}{where}"})
+        s["feedback_for"] = {"issues": issues, "user_note": quote}
+        s["user_feedback"] = ""                          # 已經交給修正；避免之後的 pm_mvp 重複讀到
+        who = "、".join(_WHO[o] for o in t["targets"])
+        text = (f"我判斷這是「修正現有功能」：{t['summary']}。直接交給 {who} 修正，不用重新選 MVP 範圍。"
+                "如果你要的其實是新功能，請按「撤回這個決定」重新選擇。")
+        if news:
+            s["pending_new_features"] = [i.get("quote") for i in news]
+            text += "另外你提到的「" + "」「".join(str(i.get("quote")) for i in news) + "」屬於新功能，這一輪不會處理，修正完成後可以再提出。"
+    else:
+        text = f"我判斷這是新功能：{t['summary']}。請在下方重新確認 MVP 範圍。"
+    s.setdefault("messages", []).append({"role": "assistant", "agent": "pm", "content": text})
+    events.emit(s["project_id"], "feedback_triaged", {"kind": t["kind"], "targets": t["targets"], "summary": t["summary"]})
+
+
+def triage_feedback(gs: GraphState) -> dict:
+    """分類失敗／逾時／預算 → 不卡住，退回原本的行為（走選 MVP）；失敗的任務紀錄仍保留供查。"""
+    inner = agent_node("pm_triage", "verify", [], task="triage", post=_after_triage)
+    try:
+        return inner(gs)
+    except Exception as e:  # noqa: BLE001
+        s = copy.deepcopy(gs["s"])
+        quote = (s.get("user_feedback") or "").strip()
+        s["feedback_triage"] = {"kind": "new_feature", "targets": [], "quote": quote, "fallback": True,
+                                "summary": f"自動判斷沒有成功（{type(e).__name__}）"}
+        text = "我沒辦法自動判斷你的回饋是修正還是新功能，先依原流程回到 MVP 範圍確認，你可以在那裡一併調整。"
+        s.setdefault("messages", []).append({"role": "assistant", "agent": "pm", "content": text})
+        rec = db.add_message(s["project_id"], "assistant", text, "pm", None)
+        events.emit(s["project_id"], "message", rec)
+        events.emit(s["project_id"], "feedback_triaged", {"kind": "new_feature", "targets": [], "fallback": True,
+                                                          "error": str(e)[:200]})
+        return {"s": s}
+
+
+def _page_sig(spec: dict | None) -> list:
+    return sorted((p.get("route") or p.get("name") or "") for p in (spec or {}).get("pages", []))
+
+
+def _before_revise(s: dict) -> None:
+    s["_pages_before"] = _page_sig(s.get("design_spec"))
+
+
 # ---------------------------------------------------------------- 路由
 def route_clarify(gs: GraphState) -> str:
     return "wait_message" if gs["s"].get("awaiting_user") else "gate_brief"
@@ -267,8 +329,21 @@ def route_verify(gs: GraphState) -> str:
 
 
 def route_trial(gs: GraphState) -> str:
-    return {"accept": "deliver", "revise": "pm_mvp", "back_uiux": "uiux_revise",
+    return {"accept": "deliver", "revise": "triage_feedback", "back_uiux": "uiux_revise",
             "back_dev": "dev_fix"}[gs["s"]["_trial"]]
+
+
+def route_triage(gs: GraphState) -> str:
+    t = gs["s"]["feedback_triage"]
+    if t["kind"] != "fix":
+        return "pm_mvp"
+    return "uiux_revise" if "uiux" in t["targets"] else "dev_fix"
+
+
+def route_revise(gs: GraphState) -> str:
+    """UIUX 改完規格後：頁面結構（頁面數／路由）變了 → 依新規格重新 build（patch 補不出整頁）；沒變 → 在現有程式上 patch fix。"""
+    s = gs["s"]
+    return "dev_fix" if _page_sig(s["design_spec"]) == s.get("_pages_before", _page_sig(s["design_spec"])) else "dev_rebuild"
 
 
 # ---------------------------------------------------------------- 組圖
@@ -285,7 +360,9 @@ def build_graph(checkpointer):
     g.add_node("uiux_finalize", agent_node("uiux", "design", ["design_spec"], task="finalize"))
     g.add_node("dev_build", agent_node("dev", "develop", ["poc_build"], task="build"))
     g.add_node("verify", agent_node("verify", "verify", ["acceptance_report"], post=_after_verify, pre=_before_verify))
-    g.add_node("uiux_revise", agent_node("uiux", "design", ["design_spec"], task="revise"))
+    g.add_node("uiux_revise", agent_node("uiux", "design", ["design_spec"], task="revise", pre=_before_revise))
+    g.add_node("dev_rebuild", agent_node("dev", "develop", ["poc_build"], task="build"))
+    g.add_node("triage_feedback", triage_feedback)
     g.add_node("dev_fix", agent_node("dev", "develop", ["poc_build"], task="fix"))
     g.add_node("gate_trial", gate_node("trial", "verify", _build_trial, _apply_trial))
     g.add_node("deliver", deliver)
@@ -302,8 +379,10 @@ def build_graph(checkpointer):
     g.add_edge("uiux_finalize", "dev_build")
     g.add_edge("dev_build", "verify")
     g.add_conditional_edges("verify", route_verify, ["uiux_revise", "dev_fix", "gate_trial"])
-    g.add_edge("uiux_revise", "dev_fix")
+    g.add_conditional_edges("uiux_revise", route_revise, ["dev_fix", "dev_rebuild"])
+    g.add_edge("dev_rebuild", "verify")
     g.add_edge("dev_fix", "verify")
-    g.add_conditional_edges("gate_trial", route_trial, ["deliver", "pm_mvp", "uiux_revise", "dev_fix"])
+    g.add_conditional_edges("gate_trial", route_trial, ["deliver", "triage_feedback", "uiux_revise", "dev_fix"])
+    g.add_conditional_edges("triage_feedback", route_triage, ["pm_mvp", "uiux_revise", "dev_fix"])
     g.add_edge("deliver", END)
     return g.compile(checkpointer=checkpointer)

@@ -78,7 +78,9 @@ def score(spec: dict, state: dict, n_calls: int) -> dict:
                                      "data_model": {k: agent._Collection(**v) for k, v in spec.get("data_model", {}).items()},
                                      "style_notes": {o["id"]: o.get("rationale", "") for o in spec.get("style_options", [])},
                                      "recommended_style": next((o["id"] for o in spec.get("style_options", []) if agent.is_recommended(o)), "clean")})
-    problems = design_problems(d, feats)
+    acs = (state.get("idea_brief") or {}).get("acceptance_criteria") or []
+    problems = design_problems(d, feats, [c["id"] for c in acs], [c["description"] for c in acs],
+                               agent.needs_voice(state.get("idea_brief")))
     covered = {p.get("maps_to_feature") for p in pages}
     states_ok = sum(1 for p in pages
                     if all(any(s.startswith(z) for s in p.get("states", [])) for z in ("空白", "載入中", "錯誤"))
@@ -118,7 +120,7 @@ def run_case(path: Path) -> dict:
     try:
         state = agent.run(state)
     except Exception as e:  # noqa: BLE001
-        return {"id": cid, "title": case["title"], "error": f"{type(e).__name__}: {e}"[:800], "total": 0}
+        return {"id": cid, "title": case["title"], "error": f"{type(e).__name__}: {e}"[:3000], "total": 0}
     finally:
         os.environ.pop("UIUX_MOCK_FILE", None)
     secs = time.time() - t0
@@ -162,6 +164,8 @@ def report(results: list[dict], mode: str) -> str:
                      + f" | {r['seconds']} | {r['cost']} | {r['recommended']} |")
     lines += ["", "## 自動檢查細節", ""]
     for r in results:
+        if "error" in r:  # 失敗時保留完整問題清單（表格裡只放前 300 字）
+            lines += [f"### {r['title']}（失敗）", "", "```", str(r["error"]), "```", ""]
         if "scores" not in r:
             continue
         lines.append(f"### {r['title']}")

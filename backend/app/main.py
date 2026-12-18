@@ -236,6 +236,27 @@ STAGE_LABEL = dict(STAGES)
 REOPEN_OK = ("waiting", "delivered", "failed")
 
 
+_TRIAL_SCENARIOS = [
+    ("fix", "修正現有功能（只重做 UIUX 修訂＋開發修正＋驗收，不重選 MVP／風格）", ["triage", "revise", "fix", "verify"], 0),
+    ("new_feature", "新功能（回到 MVP 範圍確認，重新設計、選風格、開發、驗收）",
+     ["triage", "pm_mvp", "design", "finalize", "build", "verify"], 2),
+]
+
+
+def _trial_scenarios(pid: str) -> list[dict]:
+    """試用把關「要調整」的兩種走法各自會做哪些任務、預估花費／機器耗時（＝這些任務上次成功的實際值；沒跑過的列在 never_run）。
+    實際走哪條由系統依回饋內容判斷（triage），這裡只是讓使用者重做前知道範圍。"""
+    out = []
+    for choice, label, tasks, gates in _TRIAL_SCENARIOS:
+        st = db.last_task_stats(pid, tasks)
+        out.append({"choice": choice, "label": label, "tasks": tasks, "human_gates": gates,
+                    "estimated_cost_usd": round(sum(v["cost_usd"] for v in st.values()), 6),
+                    "estimated_seconds": round(sum(v["seconds"] or 0 for v in st.values()), 1),
+                    "never_run": [t for t in tasks if t not in st],
+                    "note": "耗時只含機器執行時間，不含你做決定的等待；實際可能因限速／過載更久"})
+    return out
+
+
 def _reopen_plan(pid: str, cid: str) -> tuple[dict, dict, dict]:
     p = _need(pid)
     cp = db.get_checkpoint(cid)
@@ -260,9 +281,10 @@ def _reopen_plan(pid: str, cid: str) -> tuple[dict, dict, dict]:
                      "tasks": c["tasks"], "past_cost_usd": round(c["cost"], 6)} for c in costs),
                    key=lambda x: order.index(x["stage"]))
     stale = sorted({r["type"] for r in db.list_artifact_rows(pid) if r["created_at"] > cp["created_at"]})
+    scenarios = _trial_scenarios(pid) if cp["kind"] == "trial" else None
     plan = {"checkpoint_id": cid, "kind": cp["kind"], "stage": cp["stage"], "rerun_stages": rerun,
             "estimated_cost_usd": round(sum(r["past_cost_usd"] for r in rerun), 6),
-            "will_mark_stale": stale, "budget": b, "blocked_reason": blocked,
+            "will_mark_stale": stale, "budget": b, "blocked_reason": blocked, "scenarios": scenarios,
             "note": ("重新決定後，只有在你做出會改變下游的選擇時才會重跑下列階段；"
                      "預估＝這些階段上一次的實際花費。" if cp["kind"] == "trial" else
                      "決定後會重跑下列階段；預估＝這些階段上一次的實際花費。")}

@@ -1,0 +1,121 @@
+{
+  "project_id": "voice-demo",
+  "app_name": "長輩藥單助手",
+  "user_flow": "flowchart LR\n  A[首頁] --> B[找保母]\n  B --> C[保母個人頁]\n  C --> D[送出預約]\n  D --> E[我的預約]",
+  "nav": [
+    {
+      "label": "語音輸入",
+      "to": "/"
+    },
+    {
+      "label": "紀錄",
+      "to": "/records"
+    }
+  ],
+  "style_options": [
+    {
+      "id": "warm",
+      "name": "溫暖生活",
+      "rationale": "飼主要安心，暖色、圓角、親切",
+      "audience": "上班族飼主"
+    }
+  ],
+  "chosen_style": {
+    "id": "warm",
+    "name": "溫暖生活",
+    "rationale": "安心友善",
+    "audience": "上班族飼主",
+    "tokens": {
+      "primary": "#c2410c",
+      "primary_fg": "#ffffff",
+      "accent": "#65a30d",
+      "bg": "#fffaf5",
+      "surface": "#ffffff",
+      "ink": "#292524",
+      "muted": "#78716c",
+      "line": "#e7e5e4",
+      "danger": "#dc2626",
+      "success": "#15803d",
+      "radius": "16px",
+      "font": "system-ui, 'Noto Sans TC', sans-serif"
+    }
+  },
+  "data_model": {
+    "records": {
+      "fields": [
+        "id",
+        "title",
+        "note",
+        "visit_date"
+      ],
+      "rows": [
+        {
+          "id": 1,
+          "title": "血壓藥",
+          "note": "早餐後"
+        }
+      ]
+    }
+  },
+  "pages": [
+    {
+      "name": "語音輸入",
+      "route": "/",
+      "purpose": "用語音說出藥單，轉成文字存起來",
+      "maps_to_feature": "語音輸入藥單",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "voice_input",
+          "target": "title",
+          "sample_text": "降血壓藥和維他命C",
+          "label": "按住說話"
+        },
+        {
+          "type": "form",
+          "collection": "records",
+          "submit_label": "儲存紀錄",
+          "success_message": "已儲存",
+          "success_to": "/records",
+          "fields": [
+            {
+              "name": "title",
+              "label": "藥品",
+              "type": "text",
+              "required": true
+            },
+            {
+              "name": "note",
+              "label": "備註",
+              "type": "textarea"
+            },
+            {
+              "name": "visit_date",
+              "label": "回診日期",
+              "type": "date"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "紀錄",
+      "route": "/records",
+      "purpose": "看已存的藥單",
+      "maps_to_feature": "藥單紀錄",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "list",
+          "collection": "records",
+          "title_field": "title",
+          "subtitle_field": "note"
+        }
+      ]
+    }
+  ]
+}

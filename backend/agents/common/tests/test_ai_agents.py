@@ -643,3 +643,222 @@ def test_quality_rejects_colour_codes_and_fonts_in_visual_acs():
     b = _json.loads(_json.dumps(pm_mock.BRIEF))
     next(a for a in b["acceptance_criteria"] if a["type"] == "visual")["description"] = "每一頁主要按鈕顏色和導覽列一致，按鈕文字清晰可見於按鈕上"
     assert not [i for i in validate_brief(IdeaBrief.model_validate(b)) if "colour code" in i]
+
+
+# ------------------------------------------------------------------ acceptance: false-pass guards (prj_fda46e421d v6)
+_VOICE_AC = "在語音輸入頁點擊麥克風按鈕並說出「降血壓藥和維他命C」後，輸入框顯示文字「降血壓藥和維他命C」"
+
+
+def test_self_fulfilling_fill_is_flagged_but_user_typing_is_not():
+    from types import SimpleNamespace as NS
+    from backend.agents.research.acceptance import self_fulfilling_fills
+    voice = NS(type="functional", description=_VOICE_AC)
+    steps = [{"action": "click", "selector": "text=麥克風"}, {"action": "fill", "selector": "role=textbox", "value": "降血壓藥和維他命C"},
+             {"action": "assert_text", "value": "降血壓藥和維他命C"}]
+    assert self_fulfilling_fills(voice, steps) == [1]
+    echo = NS(type="functional", description="在衝突查詢頁輸入「斯斯」與「B群」並按「開始查詢」後，畫面上出現「可能產生輕微交互作用」警示文字")
+    assert self_fulfilling_fills(echo, [{"action": "fill", "value": "斯斯"}, {"action": "fill", "value": "可能產生輕微交互作用"}]) == [1]
+    chat = NS(type="functional", description="在聊天室輸入框輸入「請問 250 元可以面交嗎？」後按送出，聊天紀錄出現「請問 250 元可以面交嗎？」")
+    assert self_fulfilling_fills(chat, [{"action": "fill", "value": "請問 250 元可以面交嗎？"}]) == []
+    search = NS(type="functional", description="在找書頁搜尋框輸入「微積分」後，列表出現「微積分（第八版）」")
+    assert self_fulfilling_fills(search, [{"action": "fill", "value": "微積分"}]) == []
+
+
+def _sig_tool(change_on_click: bool, late: bool = False):
+    """Fake tool with url / visible_text / dom_hash / inputs; a click changes the DOM (immediately or only at the last step)."""
+    def tool(url, steps, out_dir, viewport=(1280, 800)):
+        all_steps = steps if steps and steps[0].get("action") == "goto" else [{"action": "goto", "value": ""}] + steps
+        out, changed = [], False
+        for i, st in enumerate(all_steps):
+            if st["action"] == "click" and change_on_click and not late:
+                changed = True
+            if late and change_on_click and i == len(all_steps) - 1:
+                changed = True
+            ok = st["action"] != "assert_value" or changed
+            out.append({"index": i, "action": st["action"], "ok": ok, "error": None if ok else "value mismatch",
+                        "screenshot": f"{out_dir}/s{i}.png", "url": "http://x/#/voice-input",
+                        "visible_text": "語音輸入 點擊開始語音輸入", "dom_hash": "2:b" if changed else "1:a",
+                        "inputs": [{"testid": "voice-form-2", "value": "降血壓藥和維他命C" if changed else "",
+                                    "placeholder": "例：降血壓藥和維他命C"}], "note": st.get("note")})
+        return {"ok": all(s["ok"] for s in out), "steps": out, "console_errors": []}
+    return tool
+
+
+def _voice_state():
+    import json
+    brief = json.loads(json.dumps(BRIEF))
+    brief["acceptance_criteria"] = [{"id": "AC-1", "type": "functional", "maps_to_feature": brief["must_have"][0], "description": _VOICE_AC},
+                                    {"id": "AC-2", "type": "visual", "maps_to_feature": None,
+                                     "description": "語音輸入頁的麥克風按鈕尺寸大於其他操作按鈕，且置於畫面顯眼位置"}]
+    return {"project_id": "t-voice", "idea_brief": brief, "round": 0, "options": {}, "acceptance_first_run": False,
+            "poc_build": {"version": 1, "preview_url": "http://x/", "source_path": "/nonexistent"}}
+
+
+def _voice_plans(monkeypatch):
+    from backend.agents.research import acceptance
+    plans = {"AC-1": {"criterion_id": "AC-1", "deterministic": True, "steps": [
+                {"action": "goto", "value": "#/voice-input"}, {"action": "click", "selector": "testid=voice-input-button-3"},
+                {"action": "fill", "selector": "role=textbox[name=藥單]", "value": "降血壓藥和維他命C"},       # self-fulfilling → removed
+                {"action": "assert_value", "selector": "role=textbox[name=藥單]", "value": "降血壓藥和維他命C"}]},
+             "AC-2": {"criterion_id": "AC-2", "deterministic": False, "checks": ["V4"], "steps": [
+                {"action": "goto", "value": "#/voice-input"}, {"action": "assert_visible", "selector": "testid=voice-input-button-3"},
+                {"action": "click", "selector": "testid=voice-input-button-3", "expect_change": True}]}}
+    monkeypatch.setattr(acceptance, "plan_steps", lambda brief, spec, build, state: plans)
+    return acceptance
+
+
+def test_dead_microphone_button_fails_both_functional_and_visual(monkeypatch):
+    acc = _voice_plans(monkeypatch)
+    st = acc.run(_voice_state(), None, _sig_tool(change_on_click=False))
+    got = {r["criterion_id"]: r for r in st["acceptance_report"]["results"]}
+    assert (got["AC-1"]["status"], got["AC-1"]["owner"]) == ("fail", "dev") and "沒有變化" in got["AC-1"]["note"]
+    assert (got["AC-2"]["status"], got["AC-2"]["owner"]) == ("fail", "dev")             # looks right, but a fake button
+    assert st["acceptance"]["judged_by"] == {"AC-1": "program", "AC-2": "program"}
+
+
+def test_working_simulated_voice_passes_and_late_change_is_not_dead(monkeypatch):
+    acc = _voice_plans(monkeypatch)
+    for late in (False, True):                                                       # late: value appears only after a delay
+        st = acc.run(_voice_state(), None, _sig_tool(change_on_click=True, late=late))
+        got = {r["criterion_id"]: r for r in st["acceptance_report"]["results"]}
+        assert got["AC-1"]["status"] != "fail", (late, got["AC-1"])
+        assert not st["acceptance"]["dead_clicks"]["AC-1"]
+
+
+def test_focus_click_on_input_is_never_a_trigger():
+    from types import SimpleNamespace as NS
+    from backend.agents.research.acceptance import trigger_clicks
+    c = NS(type="functional", description="在找書頁點擊搜尋框輸入「微積分」後，列表出現「微積分（第八版）」")
+    steps = [{"action": "click", "selector": "role=textbox[name=搜尋]"}, {"action": "fill", "selector": "role=textbox[name=搜尋]", "value": "微積分"},
+             {"action": "assert_text", "value": "微積分（第八版）"}]
+    assert trigger_clicks(c, steps) == []
+    assert trigger_clicks(c, [{"action": "click", "selector": "testid=voice-input-button-3"}, {"action": "assert_text", "value": "x"}]) == [0]
+
+
+def test_judge_sees_value_not_placeholder():
+    from backend.agents.research.acceptance import _inputs_txt
+    txt = _inputs_txt({"steps": [{"inputs": [{"testid": "voice-form-2", "value": "", "placeholder": "例：降血壓藥和維他命C"}]}]})
+    assert 'value=""' in txt and "placeholder" in txt
+    assert "不可當成內容" in _inputs_txt({"steps": [{}]})
+
+
+def test_preexisting_result_blocks_program_pass_and_auto_click():
+    from types import SimpleNamespace as NS
+    from backend.agents.research.acceptance import preexisting_results, auto_click
+    c = NS(type="functional", description="在衝突查詢頁輸入「斯斯」與「B群」並按「開始查詢」後，畫面上出現「可能產生輕微交互作用」警示文字")
+    steps = [{"action": "goto", "value": "#/conflicts"}, {"action": "fill", "value": "斯斯"}, {"action": "click", "selector": "text=開始查詢"},
+             {"action": "assert_text", "value": "可能產生輕微交互作用"}]
+    res = {"steps": [{"visible_text": "查詢結果歷史 可能產生輕微交互作用"}, {}, {}, {}]}
+    assert preexisting_results(c, steps, res) == ["可能產生輕微交互作用"]
+    res["steps"][0]["visible_text"] = "查詢結果歷史 請輸入藥品"
+    assert preexisting_results(c, steps, res) == []
+    v = NS(type="visual", description="語音輸入頁的麥克風按鈕尺寸大於其他操作按鈕，且置於畫面顯眼位置")
+    out = auto_click(v, [{"action": "goto", "value": "#/voice-input"}, {"action": "assert_visible", "selector": "testid=voice-input-button-3"}])
+    assert out[-2]["selector"] == "testid=voice-input-button-3" and out[-2]["expect_change"] and out[-1]["value"] == "7000"
+    hero = NS(type="visual", description="首頁有標語與「開始找書」按鈕，下方以卡片呈現書籍")
+    assert auto_click(hero, [{"action": "assert_visible", "selector": "testid=home-hero-1"}])[-2]["selector"] == 'text="開始找書"'
+    assert auto_click(hero, [{"action": "click", "selector": "text=開始找書"}]) is None            # plan already clicks
+
+
+# ------------------------------------------------------------------ #0: simulated capabilities / literal feedback / triage
+def test_brief_flags_simulated_capabilities_up_front(monkeypatch):
+    from backend.agents.pm import agent as pm_agent, mock as pm_mock
+    monkeypatch.setattr(pm_agent, "complete_json", lambda msgs, model_cls=None, **kw: model_cls.model_validate(pm_mock.BRIEF))
+    st = {"project_id": "sim", "idea": "我想要用語音輸入藥單，或是健保卡紀錄，提醒吃藥，查藥物和保健食品衝突", "pm": {"round": 4}}
+    pm_agent.run(st)
+    cons = [c for c in st["idea_brief"]["constraints"] if c.startswith("POC 以模擬方式呈現：")]
+    assert any("語音輸入" in c and "模擬" in c for c in cons) and any("推播通知" in c for c in cons) and any("健保卡" in c for c in cons)
+    assert "模擬方式呈現" in st["messages"][-1]["content"]
+    pm_agent.run({**st, "pm": {**st["pm"], "feedback": "改一下"}, "user_feedback": "改一下"})        # revise: no duplicate lines
+    assert len([c for c in st["idea_brief"]["constraints"] if "語音輸入：" in c]) == 1
+
+
+def test_mvp_feedback_is_literal_no_inflated_features(monkeypatch):
+    from backend.agents.pm import mvp
+    base = [{"id": "mvp-1", "title": "語音輸入藥單", "description": "", "recommended": True, "recommend_reason": "必做"},
+            {"id": "mvp-2", "title": "用藥提醒", "description": "", "recommended": True, "recommend_reason": "必做"},
+            {"id": "mvp-3", "title": "匯出紀錄", "description": "", "recommended": False, "recommend_reason": None}]
+    fb = "沒有語音對話功能，語音輸入頁沒有麥克風的按鈕"
+    llm_out = {"candidates": [{"id": "mvp-new-1", "title": "雙向即時語音對話", "quote": "雙向即時語音對話", "recommended": True},  # not verbatim → dropped
+                              {"id": "mvp-new-2", "title": "語音對話", "quote": "沒有語音對話功能", "recommended": True},
+                              *base], "reply": "ok"}
+    monkeypatch.setattr(mvp, "complete_json", lambda *a, **k: llm_out)
+    st = mvp.run({"project_id": "m", "mvp_candidates": base, "user_feedback": fb})
+    titles = [c["title"] for c in st["mvp_candidates"]]
+    assert "雙向即時語音對話" not in titles and "「沒有語音對話功能」" in titles
+    assert titles.index("「沒有語音對話功能」") > titles.index("用藥提醒")                  # never above the must items
+
+
+def test_mvp_uses_triage_new_features_verbatim_without_llm(monkeypatch):
+    from backend.agents.pm import mvp
+    monkeypatch.setattr(mvp, "complete_json", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no LLM call expected")))
+    base = [{"id": "mvp-1", "title": "刊登書籍", "description": "", "recommended": True, "recommend_reason": "必做"}]
+    st = mvp.run({"project_id": "m2", "mvp_candidates": base, "user_feedback": "希望可以直接用信用卡付款買書",
+                  "feedback_triage": {"kind": "new_feature", "items": [{"kind": "new_feature", "quote": "希望可以直接用信用卡付款買書",
+                                                                        "summary": "付款不在目前範圍"}]}})
+    assert [c["title"] for c in st["mvp_candidates"]] == ["刊登書籍", "「希望可以直接用信用卡付款買書」"]
+
+
+def _triage_state(fb):
+    return {"project_id": "tri", "user_feedback": fb, "selected_mvp": [{"id": "mvp-1", "title": "語音輸入藥單與健保卡紀錄"},
+                                                                      {"id": "mvp-2", "title": "用藥時間提醒通知"}],
+            "design_spec": {"pages": [{"name": "語音輸入", "route": "/voice-input", "components": [{"type": "button", "label": "點擊開始語音輸入"}]},
+                                      {"name": "提醒設定", "route": "/reminders", "components": [{"type": "form"}]}]}}
+
+
+def test_triage_mock_and_contract_shape():
+    from backend.agents.pm import triage
+    from backend.app import contracts
+    st = triage.run(_triage_state("語音輸入頁沒有麥克風的按鈕，沒辦法直接用講的輸入文字"))
+    t = st["feedback_triage"]
+    assert t["kind"] == "fix" and "uiux" in t["targets"] and t["items"][0]["maps_to"] == "/voice-input"
+    assert all(i["quote"] in st["user_feedback"] for i in t["items"])
+    contracts.validate("pm_triage", "triage", st, [], 0)                                  # raises ContractError when invalid
+
+
+def test_triage_repairs_quotes_and_unmappable_fix(monkeypatch):
+    from backend.agents.pm import triage
+    raw = {"items": [{"kind": "fix", "targets": [], "quote": "麥克風按鈕沒反應（改寫過）", "maps_to": "語音輸入", "summary": "缺按鈕"},
+                     {"kind": "fix", "targets": ["dev"], "quote": "希望可以匯出 PDF", "maps_to": "/nowhere", "summary": "x"}], "summary": "s"}
+    monkeypatch.setattr(triage, "complete_json", lambda *a, **k: raw)
+    fb = "語音輸入頁的麥克風按鈕沒反應，另外希望可以匯出 PDF"
+    t = triage.run(_triage_state(fb))["feedback_triage"]
+    a, b = t["items"]
+    assert a["kind"] == "fix" and a["maps_to"] == "/voice-input" and a["targets"] == ["uiux", "dev"] and a["quote"] in fb
+    assert b["kind"] == "new_feature" and b["maps_to"] is None                          # could not map → new feature
+    assert t["kind"] == "fix" and t["targets"] == ["uiux", "dev"]
+
+
+def test_auto_click_finds_mic_in_design_spec_when_plan_only_screenshots():
+    from types import SimpleNamespace as NS
+    from backend.agents.research.acceptance import auto_click
+    spec = {"pages": [{"name": "首頁", "route": "/", "components": [{"type": "navbar"}]},
+                      {"name": "語音輸入", "route": "/voice-input", "components": [
+                          {"type": "navbar"}, {"type": "section_title", "text": "x"}, {"type": "text", "text": "y"},
+                          {"type": "button", "label": "🎙️ 點擊開始語音輸入", "to": "/voice-input"}]}]}
+    v = NS(type="visual", description="語音輸入頁的麥克風按鈕尺寸大於其他操作按鈕，且置於畫面顯眼位置")
+    out = auto_click(v, [{"action": "goto", "value": "#/voice-input"}, {"action": "screenshot"}], spec)
+    assert out[-2]["selector"] == "testid=voice-input-button-3"
+    other = NS(type="visual", description="首頁的按鈕顏色一致")                                   # not a voice control: no guess
+    assert auto_click(other, [{"action": "goto", "value": "#/"}, {"action": "screenshot"}], spec) is None
+
+
+def test_missing_route_and_theme_scope():
+    from backend.agents.research.acceptance import missing_routes, _about_theme
+    spec = {"pages": [{"route": "/"}, {"route": "/post"}, {"route": "/books/:id"}]}
+    steps = [{"action": "goto", "value": "#/post"}, {"action": "fill", "selector": "role=textbox[name=書名]", "value": "x"}]
+    assert missing_routes(steps, {"steps": [{"ok": True, "url": "http://x/v1/#/"}, {"ok": False}]}, spec) == ["/post"]
+    assert missing_routes(steps, {"steps": [{"ok": True, "url": "http://x/v1/#/post"}, {"ok": True}]}, spec) == []
+    detail = [{"action": "goto", "value": "#/books/3"}]
+    assert missing_routes(detail, {"steps": [{"ok": True, "url": "http://x/#/books/3"}]}, spec) == []
+    assert missing_routes([{"action": "goto", "value": "#/nowhere"}], {"steps": [{"ok": True, "url": "http://x/#/"}]}, spec) == []  # not in spec
+    hero = {"type": "visual", "description": "首頁有主標語與「開始找書」按鈕，下方以卡片呈現「最新上架」"}
+    assert not _about_theme(hero, {"checks": ["V1", "V4"]}) and _about_theme(hero, {"checks": ["V3"]})
+    assert _about_theme({"type": "visual", "description": "整體主色為深青色"}, {})
+
+
+def test_simulated_voice_line_contract():
+    """UIUX's needs_voice() looks for these exact strings in brief.constraints."""
+    from backend.agents.pm import simulated
+    cons, added = simulated.annotate([], "用講的輸入藥單")
+    assert added == ["語音輸入"] and "以模擬方式呈現" in cons[0] and "語音輸入" in cons[0]

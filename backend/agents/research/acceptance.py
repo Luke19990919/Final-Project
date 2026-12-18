@@ -59,11 +59,12 @@ POC 是 React＋HashRouter 的前端原型（假資料）。
 
 可用的 step（JSON）：
   {"action": "goto", "value": ""}               ""＝首頁；"#/browse"＝hash 路由；可加 ?state=empty|loading|error 看狀態頁（例 "#/browse?state=empty"）
-  {"action": "click", "selector": "..."}
+  {"action": "click", "selector": "...", "expect_change": true}   expect_change：這次點擊「應該」造成變化（導頁、出現新內容、輸入框被填入…）
   {"action": "fill", "selector": "...", "value": "..."}
   {"action": "select", "selector": "...", "value": "選項文字"}
   {"action": "wait", "value": "500"}            等待毫秒
-  {"action": "assert_text", "value": "應該出現的文字"}
+  {"action": "assert_text", "value": "應該出現的文字"}   只看畫面上的文字；「看不到」輸入框裡的字
+  {"action": "assert_value", "selector": "role=textbox[name=藥單]", "value": "降血壓藥"}   輸入框／下拉選單「實際的值」要等於 value（placeholder 灰字不算）
   {"action": "assert_url", "value": "#/browse"}     目前網址要包含這段（檢查導頁，例如送出表單後應導到哪）
   {"action": "assert_visible", "selector": "testid=browse-card_grid-3"}   元素存在且看得見（V1）
   {"action": "assert_count", "selector": "[data-component=card]", "value": ">=3"}   數量："3"、">=3"、"<=3"、">3"、"<3"
@@ -95,6 +96,13 @@ selector 寫法：text=刊登｜role=button[name=刊登]｜role=textbox[name=書
    需要看顏色、樣貌、多欄或單欄排版、整體感受的給 false。
    deterministic=true 時，所有斷言都成立就直接判通過、不再看圖，所以斷言要涵蓋條件的每個要點。
 
+7. 輸入框的內容一律用 assert_value 驗證，不可以用 assert_text 或截圖；placeholder（灰色提示字，例如「例：降血壓藥」）不是內容。
+8. 條件是「點擊／按 X 後，Y」：一定要 click X 並標 "expect_change": true，接著斷言 Y（文字用 assert_text，輸入框用 assert_value，導頁用 assert_url）。
+   ⚠️ 不可以自己用 fill 把 Y 要出現的字填進去，那是驗收自己造出來的結果，不是 POC 做到的。
+   說出、唸、錄音、拍照、掃描、讀卡、定位這類瀏覽器自動化做不到的動作：只 click 觸發元件（麥克風、相機鈕…），看 POC 是否自己產生結果（模擬），不要替它 fill。
+9. 條件提到按鈕、麥克風、開關、連結等可操作元件時（visual 條件也一樣），一定要 click 它一次並標 "expect_change": true，確認不是點了沒反應的假按鈕；
+   要看外觀的話，先截圖或 assert_visible，再 click。
+
 只輸出 JSON：{"plans": [{"criterion_id": "AC-1", "checks": [], "deterministic": false, "steps": [...], "expect": ""}]}"""
 
 JUDGE_SYSTEM = """你是「#1 驗收 Agent」，要依據截圖、畫面文字與步驟執行結果，判定一條驗收條件是否通過。
@@ -109,6 +117,11 @@ visual 條件的判定依據一律是 DesignSpec，不是「好不好看」：
 - V8 可讀性、V9 手機版問題只寫進 note，不判 fail（除非條件明講）。
 - 「程式檢查」區塊的結果（例如 theme.css 與 tokens 比對）是確定的事實，優先採用，不要用看圖推翻。
 - 主觀條件（例如「給人安心的感覺」）：先看是否套用了選定風格（V3），其餘看不出就判 unknown。
+
+輸入框與按鈕（很重要）：
+- 輸入框的內容只看「輸入框實際內容（DOM value）」區塊；截圖裡輸入框中的灰色提示字是 placeholder，不是內容，絕對不能當成「輸入框顯示了某段文字」。
+- 「程式檢查」說某次點擊後網址、畫面文字、DOM 都沒有變化，是確定的事實：條件要求點擊後要發生的事就沒有發生 → fail（dev）。
+- 元件「看起來」像按鈕但點了沒反應（假按鈕），即使大小、位置、顏色都符合，也是 fail（dev）。
 
 判定範圍（很重要）：
 - 只判定「這一條」驗收條件描述本身要求的事。DesignSpec 裡有、但這條條件沒提到的其他要求（例如別的條件要的計數文字、其他頁面的元件），
@@ -218,6 +231,15 @@ def plan_steps(brief: IdeaBrief, spec: Optional[dict], build: dict, state: dict)
     return plans
 
 
+def _inputs_txt(run: dict) -> str:
+    last = next((s for s in reversed(run.get("steps", [])) if isinstance(s.get("inputs"), list)), None)
+    if last is None:
+        return "（工具沒有回報輸入框內容；截圖中輸入框裡的字可能只是 placeholder，不可當成內容）"
+    rows = [f"- {x.get('testid') or x.get('label') or '?'}：value={json.dumps(x.get('value', ''), ensure_ascii=False)}"
+            f"（placeholder={json.dumps(x.get('placeholder', ''), ensure_ascii=False)}）" for x in last["inputs"][:12]]
+    return "\n".join(rows) or "（畫面上沒有輸入框）"
+
+
 def judge(crit: dict, plan: dict, run: dict, spec: Optional[dict], state: dict, theme: Optional[dict] = None,
           url_checks: Optional[list[dict]] = None) -> dict:
     steps_txt = "\n".join(
@@ -227,15 +249,223 @@ def judge(crit: dict, plan: dict, run: dict, spec: Optional[dict], state: dict, 
     text = (f"## 驗收條件\n{json.dumps(crit, ensure_ascii=False)}\n\n## 預期\n{plan.get('expect', '')}\n\n"
             f"## 執行步驟\n{json.dumps(plan.get('steps', []), ensure_ascii=False)}\n\n## 執行結果\n{steps_txt}\n"
             f"console errors：{run.get('console_errors', [])[:5]}\n\n## 最後畫面的文字（前 2000 字）\n{last_text}\n\n"
+            f"## 輸入框實際內容（DOM value；placeholder 是灰色提示字，不是內容）\n{_inputs_txt(run)}\n\n"
             f"## 檢查項\n{plan.get('checks') or ('F' if crit.get('type') == 'functional' else '未指定')}\n\n"
-            f"## 程式檢查（確定的事實）\n{_theme_txt(theme) if crit.get('type') == 'visual' else ''}\n{_local_txt(url_checks)}\n"
-            f"{chr(10).join(failed_targets(plan, run, state.get('poc_build') or {}))}\n\n"
+            f"## 程式檢查（確定的事實）\n{_theme_txt(theme) if _about_theme(crit, plan) else ''}\n{_local_txt(url_checks)}\n"
+            f"{chr(10).join(failed_targets(plan, run, state.get('poc_build') or {}))}\n"
+            + (f"驗收計畫原本用 fill 自己填入預期結果 {plan['removed_fills']}，已移除（結果必須由 POC 產生）\n" if plan.get('removed_fills') else "")
+            + (f"預期結果 {plan['preexisting']} 在操作「之前」就已經出現在畫面上（多半是假資料），不能證明是這次操作產生的；"
+               f"要看操作後是否出現「新的」對應結果\n" if plan.get('preexisting') else "")
+            + "\n"
             f"## DesignSpec（相關頁面在前）\n{_spec_context(spec, crit.get('maps_to_feature'), 6000)}\n\n（附圖依序是最後幾步的截圖）")
     content: list[dict] = [{"type": "text", "text": text}]
     content += [i for i in (_img(p) for p in _pick_shots(run)) if i]
     mock = {"status": "unknown", "owner": None, "note": "（離線模式，未實際判讀）", "design_mismatch": ""}
     return complete_json([{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": content}],
                          tier="vision", agent=AGENT, state=state, max_tokens=800, mock_response=mock)
+
+
+_AFTER = re.compile(r"後[，,、]?")
+_NONTYPE_VERBS = ("說出", "說", "唸出", "唸", "講出", "講", "錄音", "錄", "拍照", "拍", "掃描", "掃", "讀取", "讀卡", "辨識")
+
+
+def result_strings(description: str) -> tuple[list[str], str]:
+    """Quoted strings in the AC's result part (text after the first 「後」), and the action part. ([], whole) when there is no 「後」."""
+    m = _AFTER.search(description or "")
+    if not m:
+        return [], description or ""
+    return _QUOTED.findall(description[m.end():]), description[:m.start()]
+
+
+def self_fulfilling_fills(c, steps: list[dict]) -> list[int]:
+    """Indexes of fill steps that type the AC's expected result themselves (the check would fulfil itself).
+    A result string counts as user input (fill is legitimate) when the action part mentions it, unless it is introduced by
+    something a browser cannot do (說出／拍照／掃描…: the POC must produce that text itself, e.g. by simulation)."""
+    results, action = result_strings(getattr(c, "description", "") or "")
+    bad = []
+    for i, st in enumerate(steps):
+        if not isinstance(st, dict) or st.get("action") != "fill":
+            continue
+        val = str(st.get("value") or "")
+        for q in results:
+            if _PLACEHOLDER.search(q) or q not in val:
+                continue
+            spots = [m.start() for m in re.finditer(re.escape(f"「{q}」"), action)]
+            typed = any(not any(v in action[max(0, p - 4):p] for v in _NONTYPE_VERBS) for p in spots)
+            if not typed:
+                bad.append(i)
+                break
+    return bad
+
+
+def _hash_route(u: str) -> str:
+    h = (u or "").split("#", 1)[1] if "#" in (u or "") else ""
+    return "/" + h.split("?", 1)[0].strip("/")
+
+
+def missing_routes(tool_steps: list[dict], res: dict, spec: Optional[dict]) -> list[str]:
+    """Routes the plan navigates to that the DesignSpec defines, but the POC sends somewhere else (e.g. falls back to home):
+    the page does not exist in the build. A deterministic dev failure, independent of what the planner wrote afterwards."""
+    pats = []
+    for p in (spec or {}).get("pages") or []:
+        r = "/" + (p.get("route") or "").strip("/")
+        pats.append((r, re.compile("^" + re.sub(r":\w+", "[^/]+", re.escape(r).replace("\\:", ":")) + "$")))
+    off = 0 if (tool_steps and tool_steps[0].get("action") == "goto") else 1
+    rs, out = res.get("steps") or [], []
+    for i, st in enumerate(tool_steps):
+        if st.get("action") != "goto" or not str(st.get("value") or "").lstrip().startswith(("#/", "/#/")):
+            continue
+        want = _hash_route("#" + str(st["value"]).split("#", 1)[1])
+        j = i + off
+        if want == "/" or j >= len(rs) or not rs[j].get("ok", True) or not rs[j].get("url"):
+            continue
+        got = _hash_route(rs[j]["url"])
+        if got != want and any(rx.match(want) for _, rx in pats) and want not in out:
+            out.append(want)
+    return out
+
+
+def preexisting_results(c, tool_steps: list[dict], res: dict) -> list[str]:
+    """Result strings of a 「…後，Y」 criterion that were already on screen BEFORE the first interaction (e.g. in mock data).
+    Asserting them proves nothing about the action, so the program must not pass on them."""
+    results, _ = result_strings(getattr(c, "description", "") or "")
+    results = [q for q in results if not _PLACEHOLDER.search(q)]
+    if not results:
+        return []
+    off = 0 if (tool_steps and tool_steps[0].get("action") == "goto") else 1
+    first = next((i for i, st in enumerate(tool_steps) if st.get("action") in ("click", "fill", "select")), None)
+    rs = res.get("steps") or []
+    if first is None or first + off - 1 < 0 or first + off - 1 >= len(rs):
+        return []
+    before = rs[first + off - 1].get("visible_text") or ""
+    return [q for q in results if q in before]
+
+
+_CONTROL = re.compile(r"按鈕|按鍵|麥克風|開關|切換鈕")
+_BUTTONISH = re.compile(r"-button-\d|role=(button|link)|^text=", re.I)
+
+
+_VOICEISH = re.compile(r"麥克風|語音|錄音|🎙|🎤")
+
+
+def _spec_control(desc: str, steps: list[dict], spec: Optional[dict]) -> Optional[str]:
+    """The control a criterion talks about, found in the DesignSpec page the plan visits: a voice_input component, or a button whose
+    label matches (麥克風/語音 → a voice-looking button). Selector = its generated testid (<slug>-<type>-<n>, n counts every component)."""
+    if not spec or not _VOICEISH.search(desc):
+        return None
+    goto = next((str(st.get("value") or "") for st in steps if st.get("action") == "goto"), "")
+    route = "/" + re.sub(r"^[#/]+|[?].*$", "", goto).strip("/")
+    for i, p in enumerate(spec.get("pages") or []):
+        if (p.get("route") or "").rstrip("/") != route.rstrip("/") and not (route == "/" and p.get("route") in ("", "/")):
+            continue
+        try:
+            from ..dev.codegen import slugify                      # same slug the generated page uses
+            slug = slugify((p.get("route") or "").strip("/").replace(":id", "") or "home", i)
+        except Exception:
+            slug = None
+        for n, comp in enumerate(p.get("components") or []):
+            label = str(comp.get("label") or "")
+            if comp.get("type") == "voice_input" or (comp.get("type") == "button" and _VOICEISH.search(label)):
+                if slug:
+                    return f"testid={slug}-{comp['type']}-{n}"
+                return f'text="{label}"' if label else None
+    return None
+
+
+def auto_click(c, steps: list[dict], spec: Optional[dict] = None) -> Optional[list[dict]]:
+    """The criterion names a control (按鈕／麥克風…) but the plan never clicks it: append one click on it (expect_change), plus a wait,
+    so a good-looking but dead button is caught. Target: an asserted button-like selector, else 「X」按鈕 → text="X",
+    else the matching control in the DesignSpec page the plan visits."""
+    desc = getattr(c, "description", "") or ""
+    if not _CONTROL.search(desc) or any(st.get("action") == "click" for st in steps):
+        return None
+    sel = next((str(st.get("selector")) for st in reversed(steps)
+                if st.get("action") in ("assert_visible", "assert_count") and st.get("selector")
+                and _BUTTONISH.search(str(st.get("selector"))) and not _INPUTISH.search(str(st.get("selector")))), None)
+    if not sel:
+        m = re.search(r"「([^「」]{1,20})」\s*(?:按鈕|按鍵)", desc)
+        sel = f'text="{m.group(1)}"' if m else None
+    if not sel:
+        sel = _spec_control(desc, steps, spec)
+    if not sel:
+        return None
+    wait = "7000" if re.search(r"語音|麥克風|錄音", desc) else "800"
+    return steps + [{"action": "click", "selector": sel.split("@")[0], "expect_change": True, "note": "auto: 確認按鈕有反應"},
+                    {"action": "wait", "value": wait, "note": "auto"}]
+
+
+def _label_of(sel: str) -> str:
+    """The visible text a selector aims at: text=X / role=…[name=X] / [name*=X] / has-text("X")."""
+    m = re.search(r"""name\*?=\s*["']?([^"'\]]+)""", sel or "") or re.search(r"""^text\s*=\s*["']?(.+?)["']?$""", sel or "") \
+        or re.search(r"""has-text\(\s*["']([^"']+)""", sel or "")
+    return (m.group(1).strip() if m else "").split("@")[0].strip()
+
+
+_INPUTISH = re.compile(r"role=(textbox|combobox|searchbox|spinbutton)|^\s*(input|textarea|select)\b|\b(input|textarea|select)\[|"
+                       r"testid=[\w-]*-(search|form|filter)-\d", re.I)
+
+
+def _sig(st: dict) -> tuple:
+    inputs = st.get("inputs")
+    return (st.get("url") or "", st.get("visible_text") or "", st.get("dom_hash"),
+            tuple(sorted((str(x.get("testid")), str(x.get("value"))) for x in inputs)) if isinstance(inputs, list) else None)
+
+
+def trigger_clicks(c, tool_steps: list[dict]) -> list[int]:
+    """Clicks that must cause a change: marked expect_change by the planner; otherwise, for a functional 「點擊／按…後」 criterion,
+    the last click before the first assertion. Clicks on inputs (focusing a text box) never count."""
+    clicks = [i for i, st in enumerate(tool_steps) if st.get("action") == "click" and not _INPUTISH.search(str(st.get("selector") or ""))]
+    marked = [i for i in clicks if tool_steps[i].get("expect_change")]
+    if marked:
+        return marked
+    desc = getattr(c, "description", "") or ""
+    if getattr(c, "type", "") == "functional" and _AFTER.search(desc) and re.search(r"點擊|點選|按下|按「|按", desc):
+        first_assert = next((i for i, st in enumerate(tool_steps) if str(st.get("action", "")).startswith("assert")), len(tool_steps))
+        before = [i for i in clicks if i < first_assert]
+        return before[-1:] if before else []
+    return []
+
+
+def dead_clicks(c, tool_steps: list[dict], res: dict, url: str, tool, out_dir: Path, build_info: Optional[dict] = None) -> list[dict]:
+    """Program check for 「點擊 X 後 Y」: a trigger click after which URL, visible text, DOM hash and input values are all unchanged
+    = the control does nothing. If the trigger click itself failed (selector miss), retry it once by its visible text (probe run)."""
+    rs = res.get("steps") or []
+    off = 0 if (tool_steps and tool_steps[0].get("action") == "goto") else 1     # the tool prepends a goto when the plan has none
+    out: list[dict] = []
+    blob = None
+    for ti in trigger_clicks(c, tool_steps):
+        ri = ti + off
+        if ri <= 0 or ri >= len(rs):
+            continue
+        label = _label_of(str(tool_steps[ti].get("selector") or ""))
+        before, after = rs[ri - 1], rs[ri]
+        if after.get("ok"):
+            # dead only if nothing changed from the click to the end of the run (some controls react late, e.g. a 6s voice fallback)
+            if all(_sig(before) == _sig(x) for x in rs[ri:]):
+                out.append({"label": label or str(tool_steps[ti].get("selector")), "probe": False})
+            continue
+        if not label or tool is None:
+            continue
+        # retry by text only when the control really exists in the reachable POC source (= the selector was wrong);
+        # exact match (text="…"), so we never click some other text that merely contains the label
+        if blob is None:
+            blob = _source_blob(build_info or {})
+        if label not in blob:
+            continue
+        frag = re.sub(r"^[^#]*", "", before.get("url") or "") or ""
+        # exact text first, then interactive elements only (a button / link whose name contains the label): never random static text
+        for cand in (f'text="{label}"', f"role=button[name*={label}]", f"role=link[name*={label}]"):
+            try:
+                pr = tool(url, [{"action": "goto", "value": frag}, {"action": "click", "selector": cand, "note": "probe"},
+                                {"action": "wait", "value": "7000", "note": "probe"}], str(out_dir / "probe"))
+            except Exception:
+                break
+            ps = pr.get("steps") or []
+            if len(ps) >= 3 and ps[1].get("ok"):
+                if _sig(ps[0]) == _sig(ps[1]) == _sig(ps[2]):
+                    out.append({"label": label, "probe": True})
+                break
+    return out
 
 
 _TESTID = re.compile(r"""data-testid\s*[=~*^$|]*\s*["']?([\w\-]+)""")
@@ -276,7 +506,7 @@ def failed_targets(plan: dict, run: dict, build: dict) -> list[str]:
         if not sel:
             continue
         blob = blob if blob is not None else _source_blob(build)
-        keys = _TESTID.findall(sel) + [t.strip() for t in _TEXTSEL.findall(sel) if t.strip()]
+        keys = _TESTID.findall(sel) + [t.strip() for t in _TEXTSEL.findall(sel) if t.strip()] + ([_label_of(sel)] if _label_of(sel) else [])
         if not keys or not blob:
             out.append(f"步驟 {i} {s.get('action')} {sel} → 無法判斷是否存在")
             continue
@@ -363,9 +593,15 @@ def deterministic_verdict(c, plan: dict, res: dict, url_checks: list[dict], them
         if theme["ok"]:
             return {"status": "pass", "owner": None, "note": f"{route}｜V3｜chosen_style.tokens｜theme.css 全部一致（程式判定）"}
         return {"status": "fail", "owner": "dev", "note": f"{route}｜V3｜chosen_style.tokens｜theme.css 不一致：" + "；".join(theme["diffs"][:3])}
-    asserts = [s for s in rs if s.get("action") in ("assert_text", "assert_visible", "assert_count")]
+    asserts = [s for s in rs if s.get("action") in ("assert_text", "assert_visible", "assert_count", "assert_value")]
+    _m = _AFTER.search(getattr(c, "description", "") or "")
+    _res_part = (getattr(c, "description", "") or "")[_m.end():] if _m else ""
+    # "…後，輸入框顯示「X」" / "欄位帶入「X」": the AC is about an input's content → only assert_value can prove it
+    needs_value = bool(re.search(r"(輸入框|文字框|欄位)[^，。；]{0,4}(顯示|出現|填入|帶入|變成|內容)", _res_part)) and bool(_QUOTED.search(_res_part))
+    has_value = any(s.get("action") == "assert_value" for s in plan.get("steps", []) if isinstance(s, dict))
     if plan.get("deterministic") and (asserts or url_checks) and rs and all(s.get("ok") for s in rs) \
-            and all(u["ok"] for u in url_checks) and not uncovered_strings(c, plan):
+            and all(u["ok"] for u in url_checks) and not uncovered_strings(c, plan) \
+            and not plan.get("removed_fills") and not plan.get("preexisting") and not (needs_value and not has_value):
         what = [str(s.get("note") or "") for s in asserts]
         n = len(asserts) + len(url_checks)
         return {"status": "pass", "owner": None,
@@ -390,7 +626,7 @@ def uncovered_strings(c, plan: dict) -> list[str]:
             used.append(val)
         elif st.get("action") == "click":
             used.append(str(st.get("selector") or ""))
-        elif st.get("action") in ("assert_text", "assert_visible", "assert_count", "assert_order"):
+        elif st.get("action") in ("assert_text", "assert_visible", "assert_count", "assert_order", "assert_value"):
             asserted.append(val + " " + str(st.get("selector") or ""))
     out = []
     for q in _QUOTED.findall(getattr(c, "description", "") or ""):
@@ -474,6 +710,14 @@ def _stub_verdict(stub: dict, cid: str, round_no: int) -> dict:
     return {"status": stub.get("default", "pass"), "owner": None, "note": "（stub）"}
 
 
+_THEME_WORDS = re.compile(r"主色|配色|色系|顏色|色調|風格|圓角|字型|字體|#[0-9a-fA-F]{3,6}")
+
+
+def _about_theme(crit: dict, plan: dict) -> bool:
+    """Only criteria about colour / style see the theme.css comparison (otherwise the judge fails e.g. a layout AC on colour)."""
+    return crit.get("type") == "visual" and ("V3" in (plan.get("checks") or []) or bool(_THEME_WORDS.search(crit.get("description") or "")))
+
+
 def _theme_txt(theme: Optional[dict]) -> str:
     if theme is None:
         return "V3 theme.css 比對：無法檢查（沒有 chosen_style.tokens 或 theme.css）"
@@ -549,6 +793,22 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         if not plan:
             return CriterionResult(criterion_id=cid, status="unknown", note="未能規劃驗收步驟")
         steps = [{**s, "note": s.get("note") or cid} for s in plan.get("steps", []) if isinstance(s, dict)]
+        for st in steps:                                   # planner sometimes writes {"testid": "x"} instead of a selector
+            if not st.get("selector") and st.get("action") not in ("goto", "wait", "screenshot", "assert_text", "assert_url", "assert_order"):
+                if st.get("testid"):
+                    st["selector"] = f"testid={st.pop('testid')}"
+                elif st.get("role") and st.get("name"):
+                    st["selector"] = f"role={st.pop('role')}[name={st.pop('name')}]"
+        # a fill that types the AC's own expected result would make the check fulfil itself: drop it before running
+        removed = self_fulfilling_fills(c, steps)
+        if removed:
+            kept = [st for i, st in enumerate(steps) if i not in set(removed)]
+            plan = {**plan, "steps": kept, "removed_fills": [steps[i].get("value") for i in removed]}
+            steps = kept
+        extra = auto_click(c, steps, spec)
+        if extra is not None:
+            steps = extra
+            plan = {**plan, "steps": steps, "auto_click": True}
         steps, url_asserts = _split_local(steps)
         try:
             res = tool(build["preview_url"], steps, str(out_dir / cid))
@@ -561,6 +821,14 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         if not shots:
             return CriterionResult(criterion_id=cid, status="unknown", note=f"沒有截圖可判讀：{str(res.get('error'))[:120]}")
         url_checks = _eval_local(steps, url_asserts, res)
+        dead = [] if stub else dead_clicks(c, steps, res, build["preview_url"], tool, out_dir / cid, build)
+        missing = [] if stub else missing_routes(steps, res, spec)
+        pre = preexisting_results(c, steps, res)
+        if pre:
+            plan = {**plan, "preexisting": pre}
+        acc.setdefault("dead_clicks", {})[cid] = dead
+        if dead or removed:
+            plan = {**plan, "dead_clicks": dead}
         how = "stub" if stub else "program"
         if stub:
             v = _stub_verdict(stub, cid, round_no)
@@ -569,6 +837,16 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
             v = {"status": "fail", "owner": "dev",
                  "note": f"{_route((res.get('steps') or [{}])[-1].get('url', ''))}｜{'F' if c.type == 'functional' else 'V1'}｜"
                          f"頁面「{page}」應實作「{c.maps_to_feature}」｜#3 build 失敗改用占位頁（功能降級）"}
+        elif missing:
+            v = {"status": "fail", "owner": "dev",
+                 "note": f"{missing[0]}｜{'F' if c.type == 'functional' else 'V1'}｜進入「{missing[0]}」頁｜"
+                         f"網址被導回 {_route((res.get('steps') or [{}])[0].get('url', '')) or '/'}，這一頁在 POC 裡不存在（程式判定）"}
+        elif dead:
+            d = dead[0]
+            route = _route((res.get("steps") or [{}])[-1].get("url", ""))
+            v = {"status": "fail", "owner": "dev",
+                 "note": f"{route}｜{'F' if c.type == 'functional' else 'V4'}｜點擊「{d['label']}」後應有反應｜"
+                         f"點擊後網址、畫面文字與 DOM 都沒有變化，按鈕沒有作用（程式判定{'，改用文字點擊重試' if d['probe'] else ''}）"}
         elif cid in gaps:
             v = {"status": "unknown", "owner": None,
                  "note": f"{_route((res.get('steps') or [{}])[-1].get('url', ''))}｜詞彙表缺口｜{gaps[cid]}｜已知限制，非 dev 錯誤，請人工確認"}
@@ -586,7 +864,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         if status == "fail" and owner is None:
             owner = "dev" if c.type == "functional" else "uiux"
         note = str(v.get("note", ""))
-        if how == "vlm" and c.type == "visual" and theme is not None and not theme["ok"] and "theme.css" not in note:
+        if how == "vlm" and _about_theme(c.model_dump(), plan) and theme is not None and not theme["ok"] and "theme.css" not in note:
             note += "｜V3 theme.css 與 tokens 不一致：" + "；".join(theme["diffs"][:3])
         if v.get("design_mismatch"):
             note += f"｜與設計規格不符：{v['design_mismatch']}"

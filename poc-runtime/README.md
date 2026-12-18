@@ -151,3 +151,12 @@ PYTHONPATH=. python3 -m unittest backend.agents.dev.tests.test_fix_flow backend.
 ## 選項加價
 
 `detail.options` 的選項文字若含 `(+N元)`（半形或全形括號、`元` 可省略，例如「大杯 (+10元)」「加珍珠（+10）」），加入購物車時單價會加上 N；購物車的小計、總計與送出的訂單金額都反映加價。同品項但選項不同會分成不同列。
+
+## voice_input（語音輸入）
+
+`{"type":"voice_input","target":"<form 欄位 name>","sample_text":"降血壓藥和維他命C","label":"按住說話","lang":"zh-TW"}`
+- 瀏覽器支援 `SpeechRecognition`/`webkitSpeechRecognition` 時嘗試真的語音辨識（點一下開始，辨識結果填進 target 欄位）。
+- **後備（保證有反應）**：不支援、麥克風被拒（not-allowed／service-not-allowed／audio-capture／network）、或 6 秒內沒有 audiostart（例如被 sandbox 擋住而不回應）→ 按鈕變成「模擬說出」，把 `sample_text` 填進欄位，並標示「模擬：…（不是真的語音辨識）」與「模擬模式」。no-speech 只提示再試一次。
+- 填值用原生 setter＋input 事件，React 受控欄位會收到；驗收用 `assert_value`（截圖工具新動作）或每步結果的 `inputs[].value` 驗證。
+- 不新增 npm 依賴、不發出任何網路請求（Chrome 的語音辨識由瀏覽器自己處理）。
+- 截圖工具每步新增唯讀欄位：`inputs`（可見 input/textarea/select，最多 20 個：testid、label、value、placeholder、type；判讀內容一律讀 value）與 `dom_hash`（body.innerHTML 的長度＋djb2，用來判斷點擊前後 DOM 有沒有變）。

@@ -70,6 +70,25 @@ def validate(key: str, task: str | None, s: dict, outputs: list[str], prev_round
             problems.append("mvp_candidates 必須是非空的 [{id,title,description}]")
         elif _dups([x["id"] for x in c]):
             problems.append("mvp_candidates id 重複")
+    elif key == "pm_triage":
+        t = s.get("feedback_triage")
+        if not isinstance(t, dict):
+            problems.append("缺少 feedback_triage（dict）")
+        else:
+            if t.get("kind") not in ("fix", "new_feature"):
+                problems.append("feedback_triage.kind 必須是 fix｜new_feature")
+            tg = t.get("targets") or []
+            if t.get("kind") == "fix" and (not tg or not set(tg) <= {"uiux", "dev"}):
+                problems.append("kind=fix 時 feedback_triage.targets 必須是 ['uiux','dev'] 的非空子集")
+            if not str(t.get("summary") or "").strip():
+                problems.append("feedback_triage.summary 不可為空（要告訴使用者判斷理由）")
+            for i, it in enumerate(t.get("items") or []):       # 選填：一則回饋拆成多項
+                if not isinstance(it, dict) or it.get("kind") not in ("fix", "new_feature"):
+                    problems.append(f"feedback_triage.items[{i}].kind 必須是 fix｜new_feature")
+                elif it["kind"] == "fix" and (not it.get("targets") or not set(it["targets"]) <= {"uiux", "dev"}):
+                    problems.append(f"feedback_triage.items[{i}] kind=fix 時 targets 必須是 ['uiux','dev'] 的非空子集")
+            if t.get("kind") == "fix" and t.get("items") and not any(i.get("kind") == "fix" for i in t["items"]):
+                problems.append("kind=fix 但 items 裡沒有任何 fix 項目")
     elif key == "research" and "research_report" in ok:
         r = ok["research_report"]
         if len(r["competitors"]) < 3:

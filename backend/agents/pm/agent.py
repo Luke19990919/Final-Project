@@ -28,7 +28,7 @@ from typing import Any
 from shared.schemas import ChatQuestion, IdeaBrief
 
 from ..common import can_use, complete_json, notify
-from . import mock, prompts
+from . import mock, prompts, simulated
 from .quality import validate_brief
 
 AGENT = "pm"
@@ -139,6 +139,11 @@ def _finish(state: dict, brief: IdeaBrief) -> dict:
     pm = _pm(state)
     brief.project_id = state.get("project_id", "")
     brief.created_by = AGENT
+    # capabilities a front-end POC cannot really have (voice, camera, push, card reading, real data, payment, GPS, login):
+    # say up front how they will be simulated, so the user sees it at checkpoint 1
+    brief.constraints, added = simulated.annotate(
+        brief.constraints, state.get("idea", ""), _transcript(state), brief.one_liner, " ".join(brief.must_have))
+    pm["simulated"] = added
     pm["brief_issues"] = validate_brief(brief)
     state["idea_brief"] = brief.model_dump(mode="json")
     state["awaiting_user"] = False
@@ -185,7 +190,9 @@ def run(state: dict) -> dict:
 
     # C: produce the brief
     state = _finish(state, _make_brief(state))
-    _say(state, "資訊夠了，我整理出需求摘要與驗收條件，請確認。")
+    sim = _pm(state).get("simulated") or []
+    _say(state, "資訊夠了，我整理出需求摘要與驗收條件，請確認。"
+         + (f"注意：{'、'.join(sim)} 在 POC 裡會以模擬方式呈現（細節寫在「限制與假設」），不是真的功能。" if sim else ""))
     return state
 
 

@@ -1,0 +1,374 @@
+{
+ "id": "medvoice",
+ "title": "長者用藥語音記錄＋提醒＋衝突查詢（使用者實測 prj_fda46e421d）",
+ "note": "12/18 使用者實測：3 版 spec 的語音按鈕都連回自己、文案承諾語音辨識。回歸用：self-link／文案承諾檢查、voice_input。",
+ "state": {
+  "project_id": "eval-medvoice",
+  "idea": "我想要用語音輸入方式，可以把自己去醫院就診的藥單，或是健保卡的交易記錄，直接記錄在這個用程式裏面。這樣子就可以讓這個應用程式提醒我什麼時候要吃藥了，還有我吃的藥不能跟哪些保健食品同時用，或者是不能吃；然後告訴我，簡單地陳述說會有什麼樣的副作用或是後果。",
+  "task": "design",
+  "idea_brief": {
+   "project_id": "prj_fda46e421d",
+   "version": 1,
+   "created_by": "pm",
+   "created_at": "2026-12-18T12:09:17.580573Z",
+   "title": "長者用藥與保健食品衝突提醒 App",
+   "one_liner": "協助代操作家屬透過語音記錄長者藥單，並提供服藥提醒與藥物保健食品衝突查詢。",
+   "target_users": [
+    "照顧長者的家屬"
+   ],
+   "pain_points": [
+    "長者吃的藥品種類繁多容易搞混",
+    "看不懂密密麻麻的藥單說明",
+    "常常忘記提醒長者按時吃藥",
+    "擔心保健食品與慢性病藥物同時食用會有副作用或衝突"
+   ],
+   "must_have": [
+    "語音輸入藥單與健保卡紀錄",
+    "用藥時間提醒通知",
+    "藥物與保健食品衝突查詢"
+   ],
+   "nice_to_have": [
+    "匯出用藥紀錄給醫師參考",
+    "多位長者切換管理"
+   ],
+   "constraints": [
+    "假設：採用手機 App 介面呈現（前端可點原型）。",
+    "假設：語音輸入功能使用瀏覽器語音辨識 API 或預設假資料模擬。",
+    "假設：不串接真實資料庫與推播系統，改以畫面上的提醒列表與彈窗呈現。"
+   ],
+   "acceptance_criteria": [
+    {
+     "id": "AC-1",
+     "description": "在語音輸入頁點擊麥克風按鈕並說出「降血壓藥和維他命C」後，輸入框顯示文字「降血壓藥和維他命C」",
+     "type": "functional",
+     "maps_to_feature": "語音輸入藥單與健保卡紀錄"
+    },
+    {
+     "id": "AC-2",
+     "description": "在提醒設定頁填入提醒時間「早上八點」並按「新增提醒」後，列表中出現「早上八點：降血壓藥」項目",
+     "type": "functional",
+     "maps_to_feature": "用藥時間提醒通知"
+    },
+    {
+     "id": "AC-3",
+     "description": "在衝突查詢頁輸入藥品名稱「斯斯」與保健食品「B群」並按「開始查詢」後，畫面上出現「可能產生輕微交互作用」警示文字",
+     "type": "functional",
+     "maps_to_feature": "藥物與保健食品衝突查詢"
+    },
+    {
+     "id": "AC-4",
+     "description": "主畫面導覽列固定顯示首頁、提醒、查詢、設定共 4 個按鈕",
+     "type": "visual",
+     "maps_to_feature": null
+    },
+    {
+     "id": "AC-5",
+     "description": "衝突查詢結果卡片顯示藥品名稱、保健食品名稱、副作用說明、嚴重程度 4 個欄位",
+     "type": "visual",
+     "maps_to_feature": null
+    },
+    {
+     "id": "AC-6",
+     "description": "當查詢結果為無衝突時，畫面顯示「目前未發現明顯衝突，建議仍向醫師確認」的提示文案",
+     "type": "visual",
+     "maps_to_feature": null
+    },
+    {
+     "id": "AC-7",
+     "description": "在首頁尚未新增任何用藥紀錄時，畫面顯示「尚無用藥紀錄，請點擊下方語音按鈕新增」的空白狀態文案",
+     "type": "visual",
+     "maps_to_feature": null
+    },
+    {
+     "id": "AC-8",
+     "description": "語音輸入頁的麥克風按鈕尺寸大於其他操作按鈕，且置於畫面顯眼位置",
+     "type": "visual",
+     "maps_to_feature": null
+    }
+   ],
+   "open_questions": [
+    "未來是否需要支援多國語言或台語語音辨識？"
+   ]
+  },
+  "research_report": {
+   "project_id": "prj_fda46e421d",
+   "version": 1,
+   "created_by": "research",
+   "created_at": "2026-12-18T12:10:54.227499Z",
+   "keywords": [
+    "老人 慢性病 用藥 混亂",
+    "保健食品 藥物 衝突",
+    "長輩 忘記吃藥",
+    "藥袋 看不懂"
+   ],
+   "pain_points": [
+    {
+     "summary": "長者藥物繁雜且服藥時間錯綜，容易混亂、漏服或重複服藥",
+     "frequency": 7,
+     "evidence": [
+      {
+       "url": "https://opinion.cw.com.tw/blog/profile/52/article/18008",
+       "quote": "這種「量能」流失的問題，可能正天天在我們身邊上演：想像一位長者出院返家，醫院開了新的藥，家裡卻還留著原先的慢性病藥物。長者記不清楚哪些該繼續吃、哪些應該停用，家屬雖然每天協助準備藥物，卻也無法確定是否正確。",
+       "source_type": "爬蟲"
+      },
+      {
+       "url": "https://www.goodgoodbuddy.com/post/polypharmacy-risks-elderly-hong-kong",
+       "quote": "藥物種類多、服用時間各異，容易混亂；有服務基層長者的機構調查發現，相當比例的受訪長者曾服錯劑量或漏服",
+       "source_type": "爬蟲"
+      },
+      {
+       "url": "https://www.uho.com.tw/article-28341.html",
+       "quote": "更不用說年紀越大，病痛就越多，每治療一個疾病就帶回一大包藥，老人家都成了藥罐子，何時該吃又吃什麼藥，林林總總令人一頭霧水，更不用說有些藥物可能重複或相互衝突，因此為了解決老人用藥問",
+       "source_type": "爬蟲"
+      }
+     ]
+    },
+    {
+     "summary": "App提醒功能失靈或不夠直覺，常漏掉服藥時間",
+     "frequency": 2,
+     "evidence": [
+      {
+       "url": "https://apps.apple.com/tw/app/%E5%90%83%E8%97%A5%E6%8F%90%E9%86%92%E5%8A%A9%E6%89%8B-%E5%90%83%E8%97%A5%E6%89%93%E5%8D%A1/id1520643075?uo=4",
+       "quote": "[1★] 沒有鬧鐘響零的功能：我是購買升級版，只有記錄的功能，完全沒有提醒鬧鐘響聲音，購買者要三思。",
+       "source_type": "爬蟲"
+      },
+      {
+       "url": "https://apps.apple.com/tw/app/%E8%97%A5%E5%96%B5-%E5%90%83%E8%97%A5%E6%8F%90%E9%86%92/id6612009851?uo=4",
+       "quote": "[1★] 錯誤：明明就設定每3天才服藥一次，它就每天都提醒，真的很崩潰",
+       "source_type": "爬蟲"
+      }
+     ]
+    },
+    {
+     "summary": "藥物庫存數量計算不準確且無法正常追蹤剩餘量",
+     "frequency": 2,
+     "evidence": [
+      {
+       "url": "https://apps.apple.com/tw/app/max-%E9%A6%AC%E5%85%8B%E6%96%AF-%E5%90%83%E8%97%A5%E6%8F%90%E9%86%92/id1502063556?uo=4",
+       "quote": "[2★] 沒有藥物剩餘庫存可設置：沒有藥物剩餘庫存可設置，如果漏了通知，根本不會知道自己剛剛吃了沒，還有多少庫存",
+       "source_type": "爬蟲"
+      },
+      {
+       "url": "https://apps.apple.com/tw/app/mytherapy-%E6%9C%8D%E8%97%A5%E6%8F%90%E7%A4%BA%E5%92%8C%E5%81%A5%E5%BA%B7%E6%97%A5%E8%AA%8C/id662170995?uo=4",
+       "quote": "4-蘋果版還有一個最嚴重的問題就是會一直當掉，進展頁籤的列表明細跟庫存數量也不正確，已經用過的紀錄沒有正確存入列表紀錄，也沒有從庫存數量中扣掉",
+       "source_type": "爬蟲"
+      }
+     ]
+    },
+    {
+     "summary": "擔心保健食品與慢性病藥物同時食用會有副作用或衝突",
+     "frequency": 1,
+     "evidence": [
+      {
+       "url": "https://www.ptt.cc/bbs/Pharmacy/M.1688045913.A.A6C.html",
+       "quote": "因為有同時使用到藥物",
+       "source_type": "爬蟲"
+      }
+     ]
+    },
+    {
+     "summary": "App開啟常常呈現空白頁面，導致完全無法使用",
+     "frequency": 1,
+     "evidence": [
+      {
+       "url": "https://www.ptt.cc/bbs/Health_Life/M.1746499948.A.D7E.html",
+       "quote": "#15857 [台北市] 日本納豆成份保健食品訪問",
+       "source_type": "爬蟲"
+      }
+     ]
+    },
+    {
+     "summary": "缺乏拍照辨識藥單或藥品的功能，輸入過程繁瑣",
+     "frequency": 1,
+     "evidence": [
+      {
+       "url": "https://www.ptt.cc/bbs/Health_Life/M.1746499948.A.D7E.html",
+       "quote": "◎家庭月收入5萬元以上",
+       "source_type": "爬蟲"
+      }
+     ]
+    },
+    {
+     "summary": "看不懂密密麻麻的藥袋與藥單說明文字",
+     "frequency": 0,
+     "evidence": [
+      {
+       "url": null,
+       "quote": "AI 推測：雖然使用者自述中提到看不懂藥單，但蒐集到的抱怨中缺乏此細節，對於代操作家屬而言是常見的痛點。",
+       "source_type": "AI推測"
+      }
+     ]
+    },
+    {
+     "summary": "希望家屬間能同步長者的服藥狀態與提醒通知",
+     "frequency": 0,
+     "evidence": [
+      {
+       "url": null,
+       "quote": "AI 推測：抱怨中提到希望有已服藥通知，推測多位照顧者協同照顧時，缺乏即時同步資訊的痛點。",
+       "source_type": "AI推測"
+      }
+     ]
+    }
+   ],
+   "competitors": [
+    {
+     "name": "MyTherapy – 服藥提示和健康日誌",
+     "url": "https://apps.apple.com/tw/app/mytherapy-%E6%9C%8D%E8%97%A5%E6%8F%90%E7%A4%BA%E5%92%8C%E5%81%A5%E5%BA%B7%E6%97%A5%E8%AA%8C/id662170995?uo=4",
+     "features": [
+      "提供可靠的服藥與測量提醒",
+      "支援血壓、血糖等健康數值記錄",
+      "可生成PDF健康報告與醫師討論",
+      "患者未確認服藥時會自動通知家屬"
+     ],
+     "pricing": "免費",
+     "strengths": [
+      "具備家人數位安全網通知功能",
+      "健康數據記錄與報告功能完整",
+      "介面簡潔且支援跨平台"
+     ],
+     "weaknesses": [
+      "蘋果版的藥物庫存數量計算有誤",
+      "庫存量無法修改且容易亂跳"
+     ],
+     "user_complaints": [
+      "蘋果版的庫存數量不正確，已用過紀錄未從庫存中扣掉",
+      "藥物庫存數量無法修改，且庫存量會亂跳不準確"
+     ],
+     "sources": [
+      "https://apps.apple.com/tw/app/mytherapy-%E6%9C%8D%E8%97%A5%E6%8F%90%E7%A4%BA%E5%92%8C%E5%81%A5%E5%BA%B7%E6%97%A5%E8%AA%8C/id662170995?uo=4"
+     ],
+     "ai_inferred": false
+    },
+    {
+     "name": "Max(馬克斯) - 吃藥提醒",
+     "url": "https://apps.apple.com/tw/app/max-%E9%A6%AC%E5%85%8B%E6%96%AF-%E5%90%83%E8%97%A5%E6%8F%90%E9%86%92/id1502063556?uo=4",
+     "features": [
+      "多樣化健康數據記錄（體重、血壓、血糖等）",
+      "日程時間的語音及趣味提醒",
+      "推播無回應時的模擬電話提醒"
+     ],
+     "pricing": "免費",
+     "strengths": [
+      "提醒方式多元有趣，降低忘記服藥機率",
+      "整合多項日常健康指標追蹤"
+     ],
+     "weaknesses": [
+      "缺乏家人或陪伴者已服藥的通知功能",
+      "缺少藥物剩餘庫存設定與追蹤"
+     ],
+     "user_complaints": [
+      "希望可以增加家人（陪伴者）已服藥的通知！",
+      "沒有藥物剩餘庫存可設定，無法掌握剩餘數量與服藥狀態",
+      "希望能有每次服藥數量、剩餘數量及預計吃完日期的追蹤功能"
+     ],
+     "sources": [
+      "https://apps.apple.com/tw/app/max-%E9%A6%AC%E5%85%8B%E6%96%AF-%E5%90%83%E8%97%A5%E6%8F%90%E9%86%92/id1502063556?uo=4"
+     ],
+     "ai_inferred": false
+    },
+    {
+     "name": "愛家小藥師",
+     "url": "https://apps.apple.com/tw/app/%E6%84%9B%E5%AE%B6%E5%B0%8F%E8%97%A5%E5%B8%AB/id1489142715?uo=4",
+     "features": [
+      "整合台灣健保藥物資訊與詳細仿單",
+      "提供多語言翻譯方便外籍照護者使用",
+      "支援關鍵字與藥物外型特徵查詢"
+     ],
+     "pricing": "免費",
+     "strengths": [
+      "在地化健保藥品資料庫完整",
+      "考量外籍看護需求的翻譯功能"
+     ],
+     "weaknesses": [
+      "整體評分偏低，介面操作流暢度待加強",
+      "缺乏完整的個人化服藥排程與家屬遠端提醒"
+     ],
+     "user_complaints": [],
+     "sources": [
+      "https://apps.apple.com/tw/app/%E6%84%9B%E5%AE%B6%E5%B0%8F%E8%97%A5%E5%B8%AB/id1489142715?uo=4"
+     ],
+     "ai_inferred": false
+    },
+    {
+     "name": "藥掃描APP (衛福部)",
+     "url": "https://www.mohw.gov.tw/cp-2633-9746-1.html",
+     "features": [
+      "掃描藥品條碼快速查詢仿單與外觀",
+      "提供食藥新聞與用藥安全衛教資訊",
+      "內建定位找藥局功能"
+     ],
+     "pricing": "免費",
+     "strengths": [
+      "官方食藥署背書，資料權威可靠",
+      "條碼掃描功能直覺實用"
+     ],
+     "weaknesses": [
+      "僅著重於藥品查詢，無日常服藥提醒與家屬代操作管理功能",
+      "缺乏藥物與保健食品衝突查詢"
+     ],
+     "user_complaints": [],
+     "sources": [
+      "https://www.mohw.gov.tw/cp-2633-9746-1.html"
+     ],
+     "ai_inferred": false
+    }
+   ],
+   "opportunities": [
+    "競品多數無家人同步狀態通知 → 我們強調家屬代操作與狀態同步，解決漏服焦慮。",
+    "競品庫存計算常出錯且無法修改 → 我們提供簡單直覺的庫存檢視與手動校正機制。",
+    "現有藥品App缺乏保健食品衝突查詢 → 我們內建專屬衝突比對，確保用藥安全。",
+    "傳統藥單輸入繁瑣且字體小 → 我們結合語音輸入與大字介面，降低家屬操作門檻。"
+   ],
+   "mvp_suggestions": [
+    {
+     "id": "mvp-1",
+     "title": "語音輸入藥單與健保卡紀錄",
+     "rationale": "對應需求摘要的 must_have，解決手動輸入藥單繁瑣的痛點，利用前端語音API或假資料快速呈現。",
+     "priority": "must"
+    },
+    {
+     "id": "mvp-2",
+     "title": "用藥時間提醒通知",
+     "rationale": "對應需求摘要的 must_have，緩解長者容易混亂、漏服或重複服藥的痛點，以前端列表與彈窗模擬推播。",
+     "priority": "must"
+    },
+    {
+     "id": "mvp-3",
+     "title": "藥物與保健食品衝突查詢",
+     "rationale": "對應需求摘要的 must_have，針對家屬擔心慢性病藥物與保健食品衝突的痛點提供即時查詢介面。",
+     "priority": "must"
+    },
+    {
+     "id": "mvp-4",
+     "title": "匯出用藥紀錄給醫師參考",
+     "rationale": "滿足 nice_to_have，方便家屬就醫時向醫師完整說明長者近期用藥狀況。",
+     "priority": "should"
+    },
+    {
+     "id": "mvp-5",
+     "title": "多位長者切換管理",
+     "rationale": "滿足 nice_to_have，針對需照顧多位長者的家屬提供便利的介面切換功能。",
+     "priority": "should"
+    }
+   ]
+  },
+  "selected_mvp": [
+   {
+    "id": "mvp-1",
+    "title": "語音輸入藥單與健保卡紀錄",
+    "description": "［必要］對應需求摘要的 must_have，解決手動輸入藥單繁瑣的痛點，利用前端語音API或假資料快速呈現。"
+   },
+   {
+    "id": "mvp-2",
+    "title": "用藥時間提醒通知",
+    "description": "［必要］對應需求摘要的 must_have，緩解長者容易混亂、漏服或重複服藥的痛點，以前端列表與彈窗模擬推播。"
+   },
+   {
+    "id": "mvp-3",
+    "title": "藥物與保健食品衝突查詢",
+    "description": "［必要］對應需求摘要的 must_have，針對家屬擔心慢性病藥物與保健食品衝突的痛點提供即時查詢介面。"
+   }
+  ]
+ }
+}

@@ -41,5 +41,8 @@ def run(state: dict) -> dict:
     elif task == "revise":
         spec = dict(state["design_spec"])
         spec["pages"] = [dict(p) for p in spec.get("pages", [])]
+        if (state.get("options") or {}).get("fake_revise_add_page"):      # 測試用：模擬 revise 改變頁面結構
+            spec["pages"].append({"name": "語音輸入", "route": "/voice-input", "purpose": "用說的輸入", "maps_to_feature": "搜尋",
+                                  "components": ["麥克風按鈕"], "states": ["loading", "error"], "copy": {}})
         state["design_spec"] = spec
     return state
