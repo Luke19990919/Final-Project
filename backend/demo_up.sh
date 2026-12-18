@@ -57,7 +57,7 @@ for _ in $(seq 1 40); do curl -sf "http://127.0.0.1:$API_PORT/api/health" >/dev/
 echo "[3/4] 後端 :${API_PORT}  $(curl -s "http://127.0.0.1:$API_PORT/api/health")"
 # 4) 前端
 if [ -z "$NO_FRONTEND" ] && [ -d frontend ]; then
-  (cd frontend && VITE_API=http VITE_API_BASE="http://127.0.0.1:$API_PORT/api" exec npm run dev -- --port "$FRONT_PORT" --strictPort) \
+  (cd frontend && VITE_API=http VITE_API_BASE="http://127.0.0.1:$API_PORT/api" exec npm run dev -- --host 127.0.0.1 --port "$FRONT_PORT" --strictPort) \
     >"${TMPDIR:-/tmp}/idea2poc-frontend.log" 2>&1 & PIDS+=($!)
   for _ in $(seq 1 60); do port_open "$FRONT_PORT" && break; sleep 0.5; done
   echo "[4/4] 前端 http://127.0.0.1:${FRONT_PORT}"

@@ -393,4 +393,5 @@ Final Project/
 | 2026-12-13 | ✅ #2 18:32 重跑（先以 mock 測試證明設上限不升級）：textbook 94（AC-3 可選時間地點 ✅、預約清單頁 ✅、7 頁可達）→ 交 Dev B build，通過即為主 Demo 預錄版；petsitting 96（日期篩選 ✅、重複新增已修）。每題 2 次 lite、Flash 0（帳本確認 Flash 仍剩 5 保留） | PM |
 | 2026-12-13 | ✅ 主 Demo textbook 新版（18:32）Dev B build＋主流程全過（0 warning／0 console error）；petsitting 新版確認。V2（新書無圖示）不做。真模型評估階段結束 → 架構師排 3 題預錄重錄計畫（12/14 16:00 額度重置後，先不動用保留 Flash） | PM |
 | 2026-12-13 | 重錄計畫核准：提前到 12/14 17:00（額度重置後、美西離峰）開錄，12/21–27 改為第一次彩排＋重錄備用週；估 3 題 lite 約 105～135、Flash 0～6；不預設動用保留額度（--use-reserve）；textbook 退回用 AC-2:dev（展示設定，須誠實說明）；DB 用 backend/data/record.db；新 bundle 先放 _new/ 驗收後再換；第 1 題錄完先回報再續錄 | PM |
+| 2026-12-18 | 12/14 重錄未進行（session 未開）→ 改為使用者先親自用真模型實測（live、test.db、不動用保留額度），修完再錄。實測發現：vite 只綁 [::1]，`127.0.0.1:5173` 連不上、`localhost:5173` 可用 → 待修（demo_up 加 --host 127.0.0.1 或文件改 localhost），不打斷實測 | PM |
 | 2026-12-13 | ⚠️ `backend/demo_bundles/` 3 個檔是 LLM_MOCK 佔位（寵物、咖啡內容實為教科書），金鑰到位後須用真 LLM 重錄（預算 3 USD） | PM |

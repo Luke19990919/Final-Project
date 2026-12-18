@@ -64,8 +64,15 @@ flowchart LR
 
 ### 1. 需求
 
-- Python ≥ 3.11、[uv](https://docs.astral.sh/uv/)
+- **macOS 或 Linux**。啟動腳本是 bash，Windows 請在 [WSL](https://learn.microsoft.com/windows/wsl/install) 裡執行。
+- Python ≥ 3.11、[uv](https://docs.astral.sh/uv/)（安裝：`curl -LsSf https://astral.sh/uv/install.sh | sh`）
 - Node.js ≥ 18、npm
+- Git（或在 GitHub 頁面按「Code → Download ZIP」下載後解壓縮）
+
+```bash
+git clone https://github.com/Luke19990919/Final-Project.git
+cd Final-Project
+```
 
 ### 2. 安裝
 
@@ -109,13 +116,25 @@ MODE=live ./backend/demo_up.sh
 LLM_MOCK=1 MODE=live ./backend/demo_up.sh
 ```
 
-啟動後打開 <http://127.0.0.1:5173>。
+啟動後打開 <http://localhost:5173>。看到「Demo 已就緒」才算啟動完成；第一次啟動會安裝依賴，需要多等一下。按 `Ctrl-C` 可以一起關掉。
+
+> 如果瀏覽器顯示「This site can't be reached」，請改用 <http://127.0.0.1:5173>，兩個網址擇一能開即可。
 
 | 服務 | 預設埠 | 調整方式 |
 | --- | --- | --- |
 | 前端 | 5173 | `FRONT_PORT` |
 | 後端 API | 8000 | `PORT` |
 | POC 預覽 | 4173 | `POC_PREVIEW_PORT` |
+
+### 常見問題
+
+| 狀況 | 處理方式 |
+| --- | --- |
+| `uv: command not found` | 還沒安裝 uv，見「需求」 |
+| `permission denied: ./backend/demo_up.sh` | 改用 `bash backend/demo_up.sh` |
+| 埠被占用（address already in use） | 換埠，例如 `FRONT_PORT=5180 PORT=8100 ./backend/demo_up.sh` |
+| 驗收截圖失敗 | 確認做過「安裝」裡的 `npx playwright install chromium` |
+| 沒有 Gemini 金鑰 | 用 `./backend/demo_up.sh` 看預錄專案，或用 `LLM_MOCK=1 MODE=live` 體驗流程 |
 
 只啟動後端時可以用 `./backend/run.sh`，用 curl 走完整流程的範例在 `./backend/demo.sh`。
 
