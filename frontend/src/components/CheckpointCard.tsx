@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import MicButton, { appendText } from './MicButton'
 import type { Checkpoint, DesignSpec } from '../types'
 import StyleSample from './StyleSample'
 
@@ -55,7 +56,7 @@ export default function CheckpointCard({ cp, onAnswer, extra, design, previous, 
           </button>
         )
       })}
-      {needText && <textarea className="cp-text" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="請說明要調整什麼（必填）" />}
+      {needText && <div className="cp-textrow"><textarea className="cp-text" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="請說明要調整什麼（必填），可打字或用麥克風說" /><MicButton disabled={disabled} onText={(t) => setText((v) => appendText(v, t))} /></div>}
       </div>
       </div>
       {previous && cp.multi_select && (() => {
@@ -69,7 +70,7 @@ export default function CheckpointCard({ cp, onAnswer, extra, design, previous, 
       {cp.allow_text && !needText && (
         <details style={{ marginTop: 12, font: 'var(--text-body-sm)' }}>
           <summary className="muted" style={{ cursor: 'pointer' }}>想補充說明？</summary>
-          <textarea className="cp-text" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="例如：想要更簡潔…" />
+          <div className="cp-textrow"><textarea className="cp-text" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="例如：想要更簡潔…" /><MicButton disabled={disabled} onText={(t) => setText((v) => appendText(v, t))} /></div>
         </details>
       )}
       <div className="cp-actions">

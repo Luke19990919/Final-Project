@@ -406,4 +406,6 @@ Final Project/
 | 2026-12-18 | ✅ 驗收修正：只看 input.value、移除計畫自填預期值、點擊後無變化判 fail、提到按鈕卻沒點自動補點、頁面不存在判 fail；v6 AC-1／AC-8 改判 fail(dev)，broken_poc 真跑 7/7。✅ brief 以關鍵字標「POC 以模擬方式呈現」（constraints）。✅ triage（lite，quote 必為原話，5/5）；mvp 新項目須附原話、最多 2 項。lite 28 次、Flash 0。✅ 使用者實測真語音可在頂層 Chrome 辨識 | PM |
 | 2026-12-18 | voice_input 改為：填入「最後聚焦的合格欄位」（同 form 的文字欄位／textarea，排除日期、選單等；無則用預設 target），事先顯示「語音將填入：X」並外框標示；input 取代、textarea 換行接續；填完自動移到下一個空白合格欄位；模擬模式同規則（使用者確認規格，Dev B 實作） | PM |
 | 2026-12-18 | ✅ 整合驗收（全程 mock）：預設 pytest 117 passed（PM 複跑）、slow 6 passed；真 triage 模組 e2e 的 fix／new_feature 兩路徑皆正確。✅ voice_input 填寫規則（PM 自動測試逐條確認；點不可填欄位時沿用最後合格欄位，避免覆蓋，保留）。待：使用者以真模型用同一點子重測 fix 路徑；commit | PM |
+| 2026-12-18 | ✅ Cursor 重開實測：6 個 session 同時自動叫回。commit 6b169f5（57 檔）。使用者第二次實測開始（test2.db）。新需求（Dev A）：首頁點子框、composer、試用回饋框加麥克風（Web Speech，不支援則隱藏）；PM 每題加「其他（自己輸入）」含麥克風。實作於複本，使用者測完才套回 frontend/（避免 HMR 干擾） | PM |
+| 2026-12-18 | ✅ 前端語音輸入（Dev A，已套回）：首頁點子框、composer、試用回饋框麥克風（continuous、接在原文後、不支援則隱藏、首次顯示 Google 辨識說明）；PM 每題「其他（自己輸入）」。PM 用使用者專案頁實看確認（3 題各有「其他」、composer 麥克風、無錯誤）。Dev A 無殘留程序 | PM |
 | 2026-12-13 | ⚠️ `backend/demo_bundles/` 3 個檔是 LLM_MOCK 佔位（寵物、咖啡內容實為教科書），金鑰到位後須用真 LLM 重錄（預算 3 USD） | PM |

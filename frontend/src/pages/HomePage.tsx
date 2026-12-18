@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api'
 import AppBar from '../components/AppBar'
 import Banners from '../components/Banners'
+import MicButton, { appendText } from '../components/MicButton'
 import { useReplay } from '../useMode'
 import type { Project } from '../types'
 import { pendingCheckpoint } from '../useProject'
@@ -58,6 +59,7 @@ export default function HomePage() {
             onChange={(e) => setIdea(e.target.value)}
             onKeyDown={(e) => { if (!replay && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); start() } }}
           />
+          <MicButton disabled={replay || busy} onText={(t) => setIdea((v) => appendText(v, t, MAX))} />
           <button className="btn btn-primary" disabled={!idea.trim() || busy || replay} onClick={start}>{busy ? '建立中…' : '開始 →'}</button>
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ArtifactKind, Checkpoint, Message, Project, Question } from '../types'
 import CheckpointCard from './CheckpointCard'
+import MicButton, { appendText } from './MicButton'
 import ReopenDialog, { runningReason } from './ReopenDialog'
 import { REPLAY_TEXT } from '../useMode'
 import { pendingCheckpoint } from '../useProject'
@@ -149,6 +150,7 @@ export default function Flow({ p, replay, onSend, onAnswer, onOpen }: Props) {
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendText(text) } }}
           />
+          <MicButton disabled={!canReply} onText={(t) => setText((v) => appendText(v, t))} />
           <button className="btn btn-primary btn-sm" disabled={!canReply || !text.trim()}>送出</button>
         </form>
       </div>
@@ -157,30 +159,66 @@ export default function Flow({ p, replay, onSend, onAnswer, onOpen }: Props) {
   )
 }
 
-/** PM 提問：單題點選項即送出；多題則逐題選答後「送出回答（n/N）」 */
+const OTHER = '其他（自己輸入）'
+
+/** PM 提問：單題點選項即送出；多題則逐題選答後「送出回答（n/N）」。每題最後有「其他（自己輸入）」，可打字或語音。 */
 function Questions({ qs, active, onSubmit }: { qs: Question[]; active: boolean; onSubmit: (text: string, answers?: Record<string, string>) => void }) {
   const [ans, setAns] = useState<Record<string, string>>({})
+  const [other, setOther] = useState<Record<string, boolean>>({})   // 該題是否選了「其他」
+  const [custom, setCustom] = useState<Record<string, string>>({})  // 該題自填的文字
   const single = qs.length === 1
-  const n = Object.keys(ans).length
+  // 該題目前的答案：選了「其他」就用自填文字（空白＝未答），否則用選的選項
+  const value = (q: Question) => (other[q.id] ? (custom[q.id] ?? '').trim() : ans[q.id])
+  const answered = qs.filter((q) => value(q))
+  const n = answered.length
+  const pick = (q: Question, o: string) => {
+    if (single) return onSubmit(o, { [q.id]: o })
+    setOther((x) => ({ ...x, [q.id]: false })); setAns((a) => ({ ...a, [q.id]: o }))
+  }
+  const submitMulti = () => {
+    const answers = Object.fromEntries(answered.map((q) => [q.id, value(q)!]))
+    onSubmit(answered.map((q) => `${q.text}：${answers[q.id]}`).join('\n'), answers)
+  }
   return (
     <div className="opts">
-      {qs.map((q) => (
-        <div key={q.id} style={{ marginBottom: 12 }}>
-          {q.text && !single && <div className="bubble" style={{ maxWidth: '100%', marginBottom: 8 }}><b>{q.text}</b></div>}
-          {q.options.map((o) => (
+      {qs.map((q) => {
+        const open = !!other[q.id]
+        const txt = custom[q.id] ?? ''
+        const setTxt = (f: (v: string) => string) => setCustom((c) => ({ ...c, [q.id]: f(c[q.id] ?? '') }))
+        const sendOther = () => { const t = txt.trim(); if (t && active) onSubmit(t, { [q.id]: t }) }
+        return (
+          <div key={q.id} style={{ marginBottom: 12 }}>
+            {q.text && !single && <div className="bubble" style={{ maxWidth: '100%', marginBottom: 8 }}><b>{q.text}</b></div>}
+            {q.options.map((o) => (
+              <button
+                key={o} className={`opt ${!open && ans[q.id] === o ? 'sel' : ''} ${active ? '' : 'dis'}`} style={{ width: '100%', textAlign: 'left' }} aria-pressed={!open && ans[q.id] === o}
+                onClick={() => active && pick(q, o)}
+              >
+                <span className="radio" />{o}
+              </button>
+            ))}
             <button
-              key={o} className={`opt ${ans[q.id] === o ? 'sel' : ''} ${active ? '' : 'dis'}`} style={{ width: '100%', textAlign: 'left' }} aria-pressed={ans[q.id] === o}
-              onClick={() => (single ? onSubmit(o, { [q.id]: o }) : setAns((a) => ({ ...a, [q.id]: o })))}
+              className={`opt ${open ? 'sel' : ''} ${active ? '' : 'dis'}`} style={{ width: '100%', textAlign: 'left' }} aria-pressed={open} aria-expanded={open}
+              onClick={() => active && setOther((x) => ({ ...x, [q.id]: !x[q.id] }))}
             >
-              <span className="radio" />{o}
+              <span className="radio" />{OTHER}
             </button>
-          ))}
-        </div>
-      ))}
-      {active && <div className="cap">或在下方直接輸入「其他」答案</div>}
+            {open && active && (
+              <div className="other-row">
+                <textarea
+                  rows={2} autoFocus value={txt} aria-label={`${q.text || '這題'}的自填答案`} placeholder="輸入你的答案，或按麥克風用說的"
+                  onChange={(e) => setTxt(() => e.target.value)}
+                  onKeyDown={(e) => { if (single && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendOther() } }}
+                />
+                <MicButton onText={(t) => setTxt((v) => appendText(v, t))} />
+                {single && <button className="btn btn-primary btn-sm" disabled={!txt.trim()} onClick={sendOther}>送出</button>}
+              </div>
+            )}
+          </div>
+        )
+      })}
       {active && !single && (
-        <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }} disabled={!n}
-          onClick={() => onSubmit(qs.filter((q) => ans[q.id]).map((q) => `${q.text}：${ans[q.id]}`).join('\n'), ans)}>
+        <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }} disabled={!n} onClick={submitMulti}>
           送出回答（已答 {n}/{qs.length}）
         </button>
       )}

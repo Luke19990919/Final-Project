@@ -279,3 +279,17 @@ table.t.rerun { margin: 0; }
 .poc-url { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 700px) { .poc-url { display: none; } .poc-tip { flex: 1 1 100%; margin-left: 0; order: 3; } }
 @media (max-width: 480px) { .appbar { padding: 0 var(--space-3); gap: var(--space-2); } .appbar .btn-sm { padding-left: 8px; padding-right: 8px; } }
+
+/* ===== 語音輸入 ===== */
+.mic-wrap { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.btn.mic { min-width: 36px; padding: 0 8px; font-size: 16px; line-height: 1; }
+.btn.mic.on { background: var(--color-error-bg); color: var(--color-error-text); border-color: var(--color-error); animation: micpulse 1.2s ease-in-out infinite; }
+.mic-status { font: var(--text-body-sm); color: var(--color-error-text); white-space: nowrap; }
+.mic-status.err { color: var(--color-text-secondary); }
+.mic-hint { font: var(--text-caption, 12px/1.4 inherit); font-size: 12px; color: var(--color-text-secondary); white-space: nowrap; }
+@keyframes micpulse { 50% { opacity: .6; } }
+.other-row { display: flex; gap: 8px; align-items: flex-start; margin: -2px 0 8px; padding: 10px 12px; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-md); background: #fff; }
+.other-row textarea { flex: 1; min-width: 0; border: 0; outline: 0; resize: none; font: var(--text-body); background: transparent; }
+@media (max-width: 480px) { .other-row { flex-wrap: wrap; } .mic-hint { white-space: normal; } }
+.cp-textrow { display: flex; gap: 8px; align-items: flex-start; }
+.cp-textrow .cp-text { flex: 1; min-width: 0; }
