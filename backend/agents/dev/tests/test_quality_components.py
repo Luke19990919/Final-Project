@@ -78,7 +78,9 @@ class Components(unittest.TestCase):
     def test_ai_result_keyword_reply_label_error_and_save(self):
         r = self.shoot([{"action": "goto", "value": "#/ai"},
                         {"action": "click", "selector": "role=button[name=產生摘要]"},
-                        {"action": "assert_text", "value": "請先輸入或選取一段文字"},
+                        {"action": "assert_text", "value": "輸入是空的，已使用示範內容"},
+                        {"action": "assert_text", "value": "重點：斷食要搭配均衡營養。"},
+                        {"action": "fill", "selector": "textarea[name=ai_input]", "value": ""},
                         {"action": "fill", "selector": "textarea[name=ai_input]", "value": "今天學到 React 的 useMemo"},
                         {"action": "click", "selector": "role=button[name=產生摘要]"},
                         {"action": "assert_text", "value": "重點：先量測再優化。"},
@@ -88,11 +90,69 @@ class Components(unittest.TestCase):
                         {"action": "fill", "selector": "textarea[name=ai_input]", "value": "完全無關的句子"},
                         {"action": "click", "selector": "role=button[name=產生摘要]"},
                         {"action": "assert_text", "value": "重點：（示範摘要）"}], "ai")
-        self.assertIn("重點：先量測再優化。", r["steps"][8]["visible_text"])    # saved into the list below
+        self.assertIn("重點：先量測再優化。", r["steps"][11]["visible_text"])    # saved into the list below
 
     def test_ai_sample_chip_fills_input(self):
         self.shoot([{"action": "goto", "value": "#/ai"}, {"action": "click", "selector": "role=button[name=使用範例：間歇性斷食可以幫助控制體重，但要注意營養均衡。]"},
                     {"action": "assert_value", "selector": "textarea[name=ai_input]", "value": "間歇性斷食可以幫助控制體重，但要注意營養均衡。"}], "chip")
+
+    def test_ai_chat_voice_speak_flow(self):
+        """prj_145f3f7bde AC-1..3: mic fills the input, send, AI answers (labelled simulated), reply is read aloud, replay/stop work,
+        the conversation accumulates, and an empty send uses demo content instead of blocking."""
+        r = self.shoot([{"action": "goto", "value": "#/companion"},
+                        {"action": "click", "selector": "role=button[name=按住說話]"},
+                        {"action": "assert_value", "selector": "textarea[name=ai_input]", "value": "今天身體感覺好一點了"},
+                        {"action": "click", "selector": "role=button[name=發送給 AI]"},
+                        {"action": "assert_text", "value": "聽到您身體好一點了，真好！記得按時吃藥。"},
+                        {"action": "assert_text", "value": "🔊 正在朗讀…"},
+                        {"action": "assert_value", "selector": "textarea[name=ai_input]", "value": ""},
+                        {"action": "click", "selector": "role=button[name=重新播放]"},
+                        {"action": "click", "selector": "role=button[name=停止]"},
+                        {"action": "assert_text", "value": "已停止朗讀"},
+                        {"action": "fill", "selector": "textarea[name=ai_input]", "value": "我有點孤單"},
+                        {"action": "click", "selector": "role=button[name=發送給 AI]"},
+                        {"action": "assert_count", "selector": "testid=ai-reply", "value": "2"},
+                        {"action": "assert_count", "selector": "testid=ai-me", "value": "2"},
+                        {"action": "screenshot", "note": "chat"}], "chat")
+        s = r["steps"]
+        self.assertIn("模擬模式", s[2]["visible_text"])                                       # voice is simulated under automation, and says so
+        self.assertEqual(s[4]["spoken"], ["聽到您身體好一點了，真好！記得按時吃藥。"])
+        self.assertEqual(len(s[7]["spoken"]), 2)                                              # replay spoke again
+        self.assertIn("我在這裡陪您，想聊什麼都可以。", s[-1]["visible_text"])
+        self.assertEqual(s[-1]["spoken"][-1], "我在這裡陪您，想聊什麼都可以。")
+
+    def test_ai_voice_auto_send_replies_right_after_the_mic(self):
+        r = self.shoot([{"action": "goto", "value": "#/companion2"}, {"action": "click", "selector": "role=button[name=按住說話]"},
+                        {"action": "assert_text", "value": "聽到您身體好一點了，真好！記得按時吃藥。"},
+                        {"action": "assert_text", "value": "🔊 正在朗讀…"}, {"action": "assert_text", "value": "模擬模式"}], "autosend")
+        self.assertEqual(len(r["steps"][-1]["spoken"]), 1)
+
+    def test_ai_empty_send_uses_demo_content_and_is_labelled(self):
+        r = self.shoot([{"action": "goto", "value": "#/companion"}, {"action": "click", "selector": "role=button[name=發送給 AI]"},
+                        {"action": "assert_text", "value": "輸入是空的，已使用示範內容"},
+                        {"action": "assert_value", "selector": "textarea[name=ai_input]", "value": "今天身體感覺好一點了"},
+                        {"action": "assert_text", "value": "聽到您身體好一點了"}], "demo")
+        self.assertTrue(r["ok"])
+
+    def test_ai_speak_in_unsupported_browser_explains(self):
+        r = run_steps(self.url, [{"action": "goto", "value": "#/companion"},
+                                 {"action": "click", "selector": "role=button[name=發送給 AI]"},
+                                 {"action": "assert_text", "value": "這個瀏覽器不支援語音朗讀，請直接閱讀文字回覆"},
+                                 {"action": "assert_text", "value": "聽到您身體好一點了"}],
+                      Path(self.tmp.name) / "nosp", step_timeout_ms=4000, init_script="Object.defineProperty(window, 'speechSynthesis', {value: undefined})")
+        self.assertEqual([s["error"] for s in r["steps"] if not s["ok"]], [])
+
+    def test_action_button_one_click_creates_record_and_confirms(self):
+        """prj_145f3f7bde AC-4: click 「發送緊急求助」 -> success message and one new row, no form to fill."""
+        r = self.shoot([{"action": "goto", "value": "#/"},
+                        {"action": "wait", "value": "100"},
+                        {"action": "click", "selector": "role=button[name=發送緊急求助]"},
+                        {"action": "assert_text", "value": "緊急求助已發送"},
+                        {"action": "assert_count", "selector": "[data-collection=alerts] li", "value": "1"},
+                        {"action": "click", "selector": "role=button[name=發送緊急求助]"},
+                        {"action": "assert_count", "selector": "[data-collection=alerts] li", "value": "2"}], "action")
+        import re
+        self.assertRegex(r["steps"][-3]["visible_text"], r"\d\d:\d\d")                    # {now} token became a time
 
     def test_tag_editor_follows_the_page_search_box(self):
         """AC shape: add tag 閱讀 to a note, then search 閱讀 -> only that note."""

@@ -74,6 +74,7 @@ const abs = (base, v) => (/^https?:/.test(v) ? v : new URL(v.replace(/^\//, ''),
 const browser = await chromium.launch(input.fake_media
   ? { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-blink-features=AutomationControlled'] } : {})
 const ctx = await browser.newContext({ viewport: { width: viewport[0], height: viewport[1] }, permissions: input.fake_media ? ['camera', 'microphone', 'clipboard-write'] : ['clipboard-write'] })
+if (input.init_script) await ctx.addInitScript(input.init_script)      // optional JS run before every page script (tests: simulate a missing browser API)
 const page = await ctx.newPage()
 const consoleErrors = []
 // Files the page downloads (e.g. export_download): saved under out_dir and attached to the step that caused them (r.downloads).
@@ -150,6 +151,18 @@ for (let i = 0; i < all.length; i++) {
         await locate(root, sel).setInputFiles(s.value, { timeout: TIMEOUT })
         break
       }
+      case 'hold': {   // press and hold the element for value ms (default 600), then release — e.g. a push-to-talk button
+        if (!sel) throw new Error('hold needs a selector')
+        const el = locate(root, sel)
+        await el.scrollIntoViewIfNeeded({ timeout: TIMEOUT })
+        const b = await el.boundingBox({ timeout: TIMEOUT })
+        if (!b) throw new Error(`no box: ${sel}`)
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+        await page.mouse.down()
+        await page.waitForTimeout(Number(s.value) || 600)
+        await page.mouse.up()
+        break
+      }
       case 'screenshot': break
       default: throw new Error(`unknown action: ${s.action}`)
     }
@@ -164,6 +177,8 @@ for (let i = 0; i < all.length; i++) {
     r.viewport = (({ width, height }) => [width, height])(page.viewportSize())
     ;[r.scroll_width, r.client_width] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth])
     r.visible_text = (await page.locator('body').innerText({ timeout: 1000 })).slice(0, 2000)
+    // text the page asked speechSynthesis to read aloud (components record it in window.__spoken), from every frame
+    r.spoken = (await Promise.all(page.frames().map((f) => f.evaluate(() => window.__spoken || []).catch(() => [])))).flat()
     r.dom_hash = await page.evaluate(() => { const h = document.body.innerHTML; let x = 5381; for (let i = 0; i < h.length; i++) x = ((x << 5) + x + h.charCodeAt(i)) | 0; return `${h.length}:${(x >>> 0).toString(16)}` })
     // visible form controls: always judge input content by .value, never by placeholder text
     r.inputs = await page.evaluate(() => [...document.querySelectorAll('input, textarea, select')].filter((el) => {

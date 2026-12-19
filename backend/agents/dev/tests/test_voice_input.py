@@ -13,6 +13,47 @@ SPEC = json.loads((ROOT / "poc-runtime/fixtures/voice_design_spec.json").read_te
 SAMPLE = "降血壓藥和維他命C"
 
 
+class TwoMics(unittest.TestCase):
+    """prj_145f3f7bde AC-6: one form, two mics (name text + phone tel). The tel field was not 'eligible', so the phone mic
+    fell back to the first field and overwrote the name."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        store = VersionStore(Path(cls.tmp.name))
+        cls.srv = PreviewServer(Path(cls.tmp.name), port=0).start()
+        spec = json.loads(json.dumps(SPEC))
+        comps = spec["pages"][0]["components"]
+        comps[:] = [comps[0],
+                    {"type": "form", "collection": "records", "submit_label": "儲存設定", "success_message": "已儲存", "fields": [
+                        {"name": "name", "label": "長輩姓名", "type": "text", "required": True},
+                        {"name": "phone", "label": "聯絡電話", "type": "tel", "required": True},
+                        {"name": "mail", "label": "信箱", "type": "email"}]},
+                    {"type": "voice_input", "target": "name", "sample_text": "王大明", "label": "語音帶入姓名"},
+                    {"type": "voice_input", "target": "phone", "sample_text": "0912345678", "label": "語音帶入電話"},
+                    {"type": "voice_input", "target": "mail", "sample_text": "a@b.co", "label": "語音帶入信箱"}]
+        agent.build_poc(spec, project_id="two", store=store, serve=False)
+        cls.url = f"http://127.0.0.1:{cls.srv.port}/preview/two/v1/"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.stop(); cls.tmp.cleanup()
+
+    def test_each_mic_fills_its_own_field_including_tel_and_email(self):
+        r = run_steps(self.url, [
+            {"action": "goto", "value": "#/"},
+            {"action": "click", "selector": "role=button[name=語音帶入姓名]"},
+            {"action": "click", "selector": "role=button[name=語音帶入電話]"},
+            {"action": "click", "selector": "role=button[name=語音帶入信箱]"},
+            {"action": "assert_value", "selector": "input[name=name]", "value": "王大明"},
+            {"action": "assert_value", "selector": "input[name=phone]", "value": "0912345678"},
+            {"action": "assert_value", "selector": "input[name=mail]", "value": "a@b.co"},
+            {"action": "click", "selector": "role=button[name=語音帶入姓名]"},      # again: still its own field (not the last focused one)
+            {"action": "assert_value", "selector": "input[name=phone]", "value": "0912345678"},
+            {"action": "click", "selector": "role=button[name=儲存設定]"}], Path(self.tmp.name) / "s", step_timeout_ms=5000)
+        self.assertEqual([(s["action"], s["error"]) for s in r["steps"] if not s["ok"]], [])
+        self.assertEqual(r["console_errors"], [])
+
+
 class VoiceInput(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -31,6 +72,31 @@ class VoiceInput(unittest.TestCase):
         self.assertEqual([(s["action"], s["error"]) for s in r["steps"] if not s["ok"]], [])
         self.assertEqual(r["console_errors"], [])
         return r
+
+    FAKE_SR = """class FakeSR { start() { this.on = true; setTimeout(() => this.onaudiostart && this.onaudiostart(), 40);
+      setTimeout(() => { if (this.on && this.onresult) this.onresult({ results: [[{ transcript: '我今天頭有點暈' }]] }) }, 120) }
+      stop() { setTimeout(() => { this.on = false; this.onend && this.onend() }, 30) } abort() { this.on = false; this.onend && this.onend() } }
+      window.SpeechRecognition = FakeSR; window.webkitSpeechRecognition = FakeSR"""
+
+    def real(self, steps, tag):
+        """Real-recognition path with a fake engine: navigator.webdriver hidden (fake_media) so the component does not simulate."""
+        r = run_steps(self.url, steps, Path(self.tmp.name) / tag, step_timeout_ms=4000, fake_media=True, init_script=self.FAKE_SR)
+        self.assertEqual([(s["action"], s["error"]) for s in r["steps"] if not s["ok"]], [])
+        return r
+
+    def test_hold_to_talk_releases_to_stop_and_fills(self):
+        r = self.real([{"action": "goto", "value": "#/"}, {"action": "hold", "selector": "testid=voice-btn", "value": "700"},
+                       {"action": "assert_value", "selector": "input[name=title]", "value": "我今天頭有點暈"}], "hold")
+        self.assertIn("按住說話，放開就結束；也可以點一下開始、再點一下結束", r["steps"][0]["visible_text"])     # the text matches the behaviour
+        self.assertIn("語音辨識完成", r["steps"][-1]["visible_text"])
+
+    def test_tap_to_start_tap_again_to_stop(self):
+        r = self.real([{"action": "goto", "value": "#/"}, {"action": "click", "selector": "testid=voice-btn"}, {"action": "wait", "value": "300"},
+                       {"action": "assert_visible", "selector": "[data-listening=true]"},
+                       {"action": "click", "selector": "testid=voice-btn"},
+                       {"action": "assert_value", "selector": "input[name=title]", "value": "我今天頭有點暈"}], "tap")
+        self.assertIn("聆聽中", r["steps"][2]["visible_text"])
+        self.assertEqual(r["steps"][2]["inputs"][0]["value"], "")                      # nothing filled while still listening
 
     def test_builds_without_gap_or_stub(self):
         self.assertEqual(self.b["status"], "success")

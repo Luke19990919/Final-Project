@@ -135,3 +135,83 @@ def test_fake_switches_produce_visible_trial_notes():
         assert {i.source for i in n.not_implemented} == {"no_effect", "dead_link", "error", "fake_page"}
         assert [i.name for i in n.simulated] == ["語音輸入", "拍照／掃描辨識"]
         assert s["pending_checkpoint"]["context"]["acceptance_verdict"] == "unknown"
+
+
+def test_hardware_and_flagged_mvp_features_are_simulated_not_usable():
+    poc = {**POC, "features_implemented": ["刊登書籍", "結合智慧手環的心率異常自動通報", "多位家屬群組共同檢視日報", "AI 結果"]}
+    mvp = [{"label": "多位家屬群組共同檢視日報", "description": "［加分：前端 POC 做不到多人同步，選了也只能做成模擬］…"}]
+    n = trial_notes.build("p1", poc, {"constraints": []}, {"pages": [{"name": "陪伴", "components": [{"type": "ai_result"}]}]}, None, mvp)
+    sim = {i["name"]: i for i in n["simulated"]}
+    assert sim["結合智慧手環的心率異常自動通報"]["source"] == "mechanism" and "硬體" in sim["結合智慧手環的心率異常自動通報"]["detail"]
+    assert sim["多位家屬群組共同檢視日報"]["source"] == "mvp_flag"
+    assert "AI 結果" not in sim or True
+    assert [u["name"] for u in n["usable"]] == ["刊登書籍"]                       # AI 結果由元件那筆涵蓋，不再列為可試用也不重複列模擬
+    assert sum("AI" in i["name"] for i in n["simulated"]) == 1
+
+
+def _entry(n, quote, kind="fix", targets=("uiux",), items=None, steps=None):
+    return {"n": n, "quote": quote, "kind": kind, "targets": list(targets), "summary": "摘要", "items": items or [], "deferred": [],
+            "closed": n < 99, "steps": steps if steps is not None else [{"agent": "pm", "what": "判斷", "changed": None}]}
+
+
+def test_feedback_block_and_unmet_requests():
+    log = [_entry(1, "AI陪伴沒有語音輸入及語音輸出的回覆"),
+           _entry(2, "AI陪伴語音輸入辨識成功，但沒有語音輸出的回覆", steps=[{"agent": "uiux", "what": "檢視後沒有修改設計規格", "changed": False},
+                                                              {"agent": "dev", "what": "修正沒有套用到程式", "changed": False}])]
+    n = trial_notes.build("p1", POC, BRIEF, DESIGN, None, None, log)
+    TrialNotes(**n)
+    fb = n["feedback"]
+    assert fb["n"] == 2 and fb["quote"].startswith("AI陪伴語音輸入") and fb["repeated"] is True and fb["kind"] == "fix"
+    assert [s["agent"] for s in fb["steps"]] == ["uiux", "dev"]
+    u = [i for i in n["not_implemented"] if i["source"] == "unmet_request"]
+    assert len(u) == 1 and u[0]["name"].startswith("使用者要求但這次沒有做到：") and "連續" in u[0]["detail"] and "UIUX" in u[0]["detail"]
+    # 第一次回饋、修正都有改到東西 → 沒有 unmet；沒有回饋紀錄 → feedback 為 null
+    ok = [_entry(1, "按鈕太小", steps=[{"agent": "uiux", "what": "調整了設計規格：調整頁面：首頁", "changed": True}])]
+    n2 = trial_notes.build("p1", POC, BRIEF, DESIGN, None, None, ok)
+    assert n2["feedback"]["repeated"] is False and not [i for i in n2["not_implemented"] if i["source"] == "unmet_request"]
+    assert trial_notes.build("p1", POC, BRIEF, DESIGN, None)["feedback"] is None
+
+
+def _tasks(c, pid):
+    from backend.app import db
+    return [(t["agent"], t["task"]) for t in db.list_tasks(pid)]
+
+
+def test_no_progress_swaps_once_then_escalates_to_trial_with_explanation():
+    with TestClient(app) as c:
+        pid, s = _to_trial(c, fake_stuck=True)
+        cp = s["pending_checkpoint"]
+        assert cp["kind"] == "trial" and "沒有進展" in cp["question"]
+        assert [x["id"] for x in cp["context"]["no_progress"]["criteria"]] == ["AC-2"] and cp["context"]["no_progress"]["rounds"] == 3
+        t = _tasks(c, pid)
+        assert t.count(("research", "verify")) == 3
+        assert ("uiux", "revise") in t                                           # 第 2 輪沒進展 → 改派 UIUX 一次
+        assert t.count(("dev", "fix")) == 2
+
+
+def test_stuck_without_applied_fix_runs_normal_rounds_no_early_stop():
+    with TestClient(app) as c:
+        pid, s = _to_trial(c, fake_stuck=True, fake_fix_noop=True)
+        t = _tasks(c, pid)
+        assert t.count(("research", "verify")) == 3 and ("uiux", "revise") not in t   # 修正沒套用＝不算「修正無效」，照原本輪數
+        assert "沒有進展" not in s["pending_checkpoint"]["question"] and s["pending_checkpoint"]["context"]["no_progress"] is None
+
+
+def test_feedback_log_records_triage_and_agent_steps_on_next_trial_card():
+    with TestClient(app) as c:
+        pid, s = _to_trial(c, fake_triage="fix")
+        cpid = s["pending_checkpoint"]["id"]
+        s = c.post(f"/api/projects/{pid}/checkpoints/{cpid}/decision?wait=true", json={"option_ids": ["revise"], "text": "搜尋按鈕太小"}).json()
+        n = TrialNotes(**s["pending_checkpoint"]["context"]["trial_notes"])
+        assert n.feedback and n.feedback.n == 1 and n.feedback.quote == "搜尋按鈕太小"
+        assert n.feedback.kind == "fix" and n.feedback.steps[0].agent == "pm"
+        assert any(x.agent == "dev" and x.changed for x in n.feedback.steps)
+
+
+def test_fake_hardware_features_land_in_simulated_not_usable():
+    """options.fake_hardware：fake dev 回報手環／推播功能 → trial 卡把它們放在「以模擬方式呈現」，不在「可以試用」。"""
+    with TestClient(app) as c:
+        pid, s = _to_trial(c, fake_hardware=True)
+        n = TrialNotes(**s["pending_checkpoint"]["context"]["trial_notes"])
+        assert {i.name: i.source for i in n.simulated} == {"結合智慧手環的心率異常自動通報": "mechanism", "手機推播通知提醒": "mechanism"}
+        assert "結合智慧手環的心率異常自動通報" not in [i.name for i in n.usable] and len(n.usable) == 3

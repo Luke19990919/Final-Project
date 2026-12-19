@@ -6,7 +6,9 @@
 from __future__ import annotations
 
 import copy
+import json
 import re
+from pathlib import Path
 from typing import Any, Callable, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -123,9 +125,50 @@ def _before_verify(s: dict) -> None:
 
 
 def _after_verify(s: dict) -> None:
-    s["round"] = s["acceptance_report"].get("round", s.get("round", 0) + 1)
-    s["feedback_for"] = {"issues": [r for r in s["acceptance_report"]["results"] if r["status"] == "fail"]}
+    ar = s["acceptance_report"]
+    s["round"] = ar.get("round", s.get("round", 0) + 1)
+    fails = [r for r in ar["results"] if r["status"] == "fail"]
+    s["feedback_for"] = {"issues": fails}
     db.update_project(s["project_id"], round=s["round"])
+    _decide_after_verify(s, ar, fails)
+
+
+def _decide_after_verify(s: dict, ar: dict, fails: list[dict]) -> None:
+    """驗收後的去向（寫進 state 讓路由讀）。除了「有 fail 且還沒滿 MAX_ROUNDS → 退回」之外，加「沒有進展」偵測：
+    這一輪失敗的驗收項目跟上一輪完全相同、而且中間的修正有套用（程式有改或設計規格有變）→ 再派同一方沒有意義：
+    第一次改派另一方（dev→uiux／uiux→dev），改派後還是一樣 → 直接進試用把關點請使用者決定（s["no_progress"]）。
+    AI 工程師的 state["acceptance"]["ineffective_fixes"]（{AC id: {streak, from_version, to_version, same}}，只列這一輪修正無效的）涵蓋所有失敗項目時也視為沒有進展。"""
+    ids = sorted(r["criterion_id"] for r in fails)
+    hist = s.setdefault("fail_hist", [])
+    applied = bool(s.pop("_fix_applied", False))
+    flagged = set((s.get("acceptance") or {}).get("ineffective_fixes") or {})
+    same = bool(ids) and bool(hist) and hist[-1]["ids"] == ids
+    stalled = bool(ids) and ((same and applied) or set(ids) <= flagged)
+    hist.append({"round": s["round"], "ids": ids, "stalled": stalled})
+    s.pop("_verify_next", None)
+    s.pop("no_progress", None)
+    if not fails or ar["verdict"] != "fail":
+        s["_verify_next"] = "gate_trial"
+        return
+    owners = {r.get("owner") for r in fails}
+    if s["round"] >= MAX_ROUNDS:
+        if stalled:
+            s["no_progress"] = {"criteria": ids, "rounds": s["round"]}
+        s["_verify_next"] = "gate_trial"
+        return
+    if not stalled:
+        s.pop("_swapped", None)
+        s["_verify_next"] = "uiux_revise" if "uiux" in owners else "dev_fix"
+        return
+    if s.get("_swapped") or len(owners) != 1:           # 已改派過仍沒進展，或兩方都有問題（改派沒有意義）
+        s["no_progress"] = {"criteria": ids, "rounds": s["round"]}
+        s["_verify_next"] = "gate_trial"
+        return
+    s["_swapped"] = True
+    swap_to = "dev" if owners == {"uiux"} else "uiux"
+    s["_verify_next"] = "uiux_revise" if swap_to == "uiux" else "dev_fix"
+    why = f"（{_WHO[next(iter(owners))]}連續修正沒有效果，請改從{_WHO[swap_to]}這邊檢查：" + ("設計規格是否缺元件、假資料或承諾的動作）" if swap_to == "uiux" else "程式有沒有照設計規格做出來）")
+    s["feedback_for"] = {"issues": [{**r, "owner": swap_to, "note": (r.get("note") or "") + why} for r in fails]}
 
 
 # ---------------------------------------------------------------- 對話等待
@@ -220,13 +263,23 @@ def _build_trial(s: dict) -> dict:
     opts = [_opt("accept", "符合需求，交付" if not esc else "接受現況，交付"),
             _opt("revise", "要調整（請寫明回饋，系統會判斷是修正還是新功能）")]
     q = "請試用 POC 並確認是否符合需求"
+    np_ = s.get("no_progress")
     if esc:
-        q = f"自動驗收 {MAX_ROUNDS} 輪仍未通過，請決定下一步"
+        q = (f"自動修正沒有進展（同樣的驗收項目一再失敗，修正沒有解決），請你決定下一步" if np_
+             else f"自動驗收 {MAX_ROUNDS} 輪仍未通過，請決定下一步")
         opts += [_opt("back_uiux", "退回 UIUX 調整介面"), _opt("back_dev", "退回開發調整功能")]
     return {"question": q, "multi_select": False, "options": opts,
             "context": {"preview_url": s["poc_build"]["preview_url"], "poc_version": s["poc_build"]["version"],
                         "acceptance_verdict": ar["verdict"], "acceptance_round": ar["round"], "escalated": esc,
+                        "no_progress": _no_progress_ctx(s) if np_ else None,
                         "trial_notes": trial_notes.for_state(s)}}
+
+
+def _no_progress_ctx(s: dict) -> dict:
+    desc = {c["id"]: c["description"] for c in (s.get("idea_brief") or {}).get("acceptance_criteria", [])}
+    own = {r["criterion_id"]: r.get("owner") for r in s["acceptance_report"]["results"] if r["status"] == "fail"}
+    return {"rounds": s["no_progress"]["rounds"],
+            "criteria": [{"id": i, "description": desc.get(i, ""), "owner": own.get(i)} for i in s["no_progress"]["criteria"]]}
 
 
 def _apply_trial(s: dict, cp: dict, d: dict) -> None:
@@ -239,6 +292,12 @@ def _apply_trial(s: dict, cp: dict, d: dict) -> None:
                              "user_note": d["text"]}
     if choice != "accept":
         s["round"] = 0
+        for k in ("no_progress", "_swapped", "_fix_applied", "_verify_next"):
+            s.pop(k, None)
+        s["fail_hist"] = []
+    log = s.get("feedback_log") or []
+    if log and choice != "revise":
+        log[-1]["closed"] = True                           # 退回／接受：之後的 Agent 動作不再算進上一則回饋
 
 
 def deliver(gs: GraphState) -> dict:
@@ -282,6 +341,77 @@ def _after_triage(s: dict) -> None:
         text = f"我判斷這是新功能：{t['summary']}。請在下方重新確認 MVP 範圍。"
     s.setdefault("messages", []).append({"role": "assistant", "agent": "pm", "content": text})
     events.emit(s["project_id"], "feedback_triaged", {"kind": t["kind"], "targets": t["targets"], "summary": t["summary"]})
+    _log_feedback(s, quote, t["kind"], t["targets"], t["summary"], items,
+                  [i.get("quote") for i in news] if t["kind"] == "fix" else [])
+
+
+def _log_feedback(s: dict, quote: str, kind: str, targets: list, summary: str, items: list, deferred: list) -> None:
+    """每則使用者回饋留一筆紀錄（試用卡「上次回饋的處理結果」用）：原話、分流結果，之後各 Agent 的動作由 _log_step 補進 steps。"""
+    log = s.setdefault("feedback_log", [])
+    for e in log:
+        e["closed"] = True
+    log.append({"n": len(log) + 1, "quote": quote, "kind": kind, "targets": list(targets), "summary": summary,
+                "items": [{k: i.get(k) for k in ("kind", "targets", "quote", "maps_to", "summary")} for i in items],
+                "deferred": [d for d in deferred if d], "closed": False,
+                "steps": [{"agent": "pm", "what": ("判斷為「修正現有功能」：" if kind == "fix" else "判斷為「新功能」：") + summary
+                           if summary else "已分流", "changed": None}]})
+
+
+def _log_step(s: dict, agent: str, what: str, changed: bool | None) -> None:
+    log = s.get("feedback_log") or []
+    if log and not log[-1].get("closed"):
+        log[-1].setdefault("steps", []).append({"agent": agent, "what": what[:200], "changed": changed})
+
+
+def _spec_diff(before: list | None, spec: dict | None) -> tuple[bool, str]:
+    """設計規格頁面／元件前後差異的白話描述（沒有差異＝UIUX 這次沒有真的改規格）。"""
+    after = (spec or {}).get("pages") or []
+    b = {p.get("name") or p.get("route"): p for p in before or []}
+    a = {p.get("name") or p.get("route"): p for p in after}
+    parts = []
+    if set(a) - set(b):
+        parts.append("新增頁面：" + "、".join(sorted(map(str, set(a) - set(b)))))
+    if set(b) - set(a):
+        parts.append("移除頁面：" + "、".join(sorted(map(str, set(b) - set(a)))))
+    chg = [str(n) for n in a if n in b and json.dumps(a[n], sort_keys=True, ensure_ascii=False) != json.dumps(b[n], sort_keys=True, ensure_ascii=False)]
+    if chg:
+        parts.append("調整頁面：" + "、".join(chg[:6]))
+    return bool(parts), "；".join(parts)
+
+
+def _pre_spec(s: dict) -> None:
+    s["_pages_before"] = _page_sig(s.get("design_spec"))
+    s["_pages_full_before"] = copy.deepcopy((s.get("design_spec") or {}).get("pages") or [])
+
+
+def _post_uiux(s: dict) -> None:
+    changed, text = _spec_diff(s.pop("_pages_full_before", None), s.get("design_spec"))
+    task = s.get("task")
+    if task == "revise":
+        _log_step(s, "uiux", ("調整了設計規格：" + text) if changed else "檢視後沒有修改設計規格（頁面與元件都沒有變）", changed)
+        if changed:
+            s["_fix_applied"] = True
+    else:
+        _log_step(s, "uiux", ("產生設計規格：" + text) if changed else "重新確認設計規格", changed)
+
+
+def _post_dev(s: dict) -> None:
+    pb = s.get("poc_build") or {}
+    if s.get("task") == "build":
+        _log_step(s, "dev", "依最新設計規格重新建置 POC（v%s）" % pb.get("version"), True)
+        s["_fix_applied"] = True
+        return
+    meta = {}
+    try:                                                  # 真 dev 的修改紀錄在版本目錄的 poc_meta.json（交接物 schema 不收這些欄位）
+        meta = json.loads((Path(pb.get("source_path") or "/nonexistent") / "poc_meta.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        pass
+    files = meta.get("fix_patch_files") or []
+    summary = (meta.get("fix_summary") or "").strip()
+    applied = bool(files)
+    _log_step(s, "dev", (summary or f"修改了 {len(files)} 個檔案") if applied else "修正沒有套用到程式（沒有檔案被修改）" + (f"：{summary}" if summary else ""), applied)
+    if applied:
+        s["_fix_applied"] = True
 
 
 def triage_feedback(gs: GraphState) -> dict:
@@ -296,6 +426,7 @@ def triage_feedback(gs: GraphState) -> dict:
                                 "summary": f"自動判斷沒有成功（{type(e).__name__}）"}
         text = "我沒辦法自動判斷你的回饋是修正還是新功能，先依原流程回到 MVP 範圍確認，你可以在那裡一併調整。"
         s.setdefault("messages", []).append({"role": "assistant", "agent": "pm", "content": text})
+        _log_feedback(s, quote, "new_feature", [], s["feedback_triage"]["summary"], [], [])
         rec = db.add_message(s["project_id"], "assistant", text, "pm", None)
         events.emit(s["project_id"], "message", rec)
         events.emit(s["project_id"], "feedback_triaged", {"kind": "new_feature", "targets": [], "fallback": True,
@@ -308,7 +439,7 @@ def _page_sig(spec: dict | None) -> list:
 
 
 def _before_revise(s: dict) -> None:
-    s["_pages_before"] = _page_sig(s.get("design_spec"))
+    _pre_spec(s)
 
 
 # ---------------------------------------------------------------- 路由
@@ -323,6 +454,8 @@ def route_brief(gs: GraphState) -> str:
 def route_verify(gs: GraphState) -> str:
     s = gs["s"]
     ar = s["acceptance_report"]
+    if s.get("_verify_next"):
+        return s["_verify_next"]
     if ar["verdict"] == "fail" and s.get("round", 0) < MAX_ROUNDS:
         owners = {r.get("owner") for r in ar["results"] if r["status"] == "fail"}
         return "uiux_revise" if "uiux" in owners else "dev_fix"
@@ -356,15 +489,15 @@ def build_graph(checkpointer):
     g.add_node("research", agent_node("research", "research", ["research_report"]))
     g.add_node("pm_mvp", agent_node("pm_mvp", "research", []))
     g.add_node("gate_mvp", gate_node("select_mvp", "research", _build_mvp, _apply_mvp))
-    g.add_node("uiux_design", agent_node("uiux", "design", ["design_spec"], task="design"))
+    g.add_node("uiux_design", agent_node("uiux", "design", ["design_spec"], task="design", pre=_pre_spec, post=_post_uiux))
     g.add_node("gate_style", gate_node("select_style", "design", _build_style, _apply_style))
-    g.add_node("uiux_finalize", agent_node("uiux", "design", ["design_spec"], task="finalize"))
-    g.add_node("dev_build", agent_node("dev", "develop", ["poc_build"], task="build"))
+    g.add_node("uiux_finalize", agent_node("uiux", "design", ["design_spec"], task="finalize", pre=_pre_spec, post=_post_uiux))
+    g.add_node("dev_build", agent_node("dev", "develop", ["poc_build"], task="build", post=_post_dev))
     g.add_node("verify", agent_node("verify", "verify", ["acceptance_report"], post=_after_verify, pre=_before_verify))
-    g.add_node("uiux_revise", agent_node("uiux", "design", ["design_spec"], task="revise", pre=_before_revise))
-    g.add_node("dev_rebuild", agent_node("dev", "develop", ["poc_build"], task="build"))
+    g.add_node("uiux_revise", agent_node("uiux", "design", ["design_spec"], task="revise", pre=_before_revise, post=_post_uiux))
+    g.add_node("dev_rebuild", agent_node("dev", "develop", ["poc_build"], task="build", post=_post_dev))
     g.add_node("triage_feedback", triage_feedback)
-    g.add_node("dev_fix", agent_node("dev", "develop", ["poc_build"], task="fix"))
+    g.add_node("dev_fix", agent_node("dev", "develop", ["poc_build"], task="fix", post=_post_dev))
     g.add_node("gate_trial", gate_node("trial", "verify", _build_trial, _apply_trial))
     g.add_node("deliver", deliver)
 

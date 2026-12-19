@@ -80,7 +80,8 @@ def score(spec: dict, state: dict, n_calls: int) -> dict:
                                      "recommended_style": next((o["id"] for o in spec.get("style_options", []) if agent.is_recommended(o)), "clean")})
     acs = (state.get("idea_brief") or {}).get("acceptance_criteria") or []
     problems = design_problems(d, feats, [c["id"] for c in acs], [c["description"] for c in acs],
-                               agent.needs_voice(state.get("idea_brief")), agent.needs_photo(state.get("idea_brief")))
+                               agent.needs_voice(state.get("idea_brief")), agent.needs_photo(state.get("idea_brief")),
+                               ai_talk=agent.needs_ai_talk(state))
     covered = {p.get("maps_to_feature") for p in pages}
     states_ok = sum(1 for p in pages
                     if all(any(s.startswith(z) for s in p.get("states", [])) for z in ("空白", "載入中", "錯誤"))

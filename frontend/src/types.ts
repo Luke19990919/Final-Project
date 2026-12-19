@@ -111,12 +111,22 @@ export type CheckpointKind = 'confirm_brief' | 'select_mvp' | 'select_style' | '
 
 /** 試用前清單（checkpoint.context.trial_notes，shared/schemas TrialNotes） */
 export interface TrialItem { id: string; name: string; detail: string; source: string; page: string | null }
+export interface FeedbackStep { agent: 'pm' | 'uiux' | 'dev'; what: string; changed: boolean | null }
+/** 上一次試用回饋的處理結果 */
+export interface LastFeedback {
+  n: number; quote: string; kind: 'fix' | 'new_feature' | 'unknown'; targets: ('uiux' | 'dev')[]
+  summary: string; steps: FeedbackStep[]; deferred: string[]; repeated: boolean
+}
+/** 自動修正沒有進展時，trial 把關點 context.no_progress */
+export interface NoProgress { rounds: number; criteria: { id: string; description: string; owner?: 'uiux' | 'dev' | null }[] }
+
 export interface TrialNotes {
   version: number
   usable: TrialItem[]
   not_implemented: TrialItem[]
   simulated: TrialItem[]
   smoke: { works: number; total: number } | null
+  feedback?: LastFeedback | null
 }
 
 export interface Checkpoint {

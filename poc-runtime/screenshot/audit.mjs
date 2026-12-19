@@ -154,7 +154,10 @@ async function worker() {
       if (!d.inNav) n++
       used++
       // clean state for every control: fresh load, sample values in all fields (so submit buttons see realistic input), then act
-      await load(p.visit)
+      // "back" buttons use browser history: reach the page by navigating from home so there IS a previous page to go back to
+      const needsHistory = (d.testid === 'nav-back' || /^(返回|回上一頁|上一頁|←)/.test(d.label)) && !d.href && p.visit !== '/'
+      if (needsHistory) { await load('/'); await page.evaluate((h) => { location.hash = h }, `#${p.visit}`); await page.waitForSelector('main, [data-page]', { timeout: 3000 }).catch(() => {}); await page.waitForTimeout(150) }
+      else await load(p.visit)
       errs = []; dls = []; chooser = false
       const cur = await enumerate(page)
       let target = cur.find((x) => x.idx === d.idx && x.label === d.label) || cur.find((x) => x.label === d.label && x.kind === d.kind)

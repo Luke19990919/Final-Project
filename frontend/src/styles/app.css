@@ -330,3 +330,20 @@ table.t.rerun { margin: 0; }
 .smoke-ok summary { cursor: pointer; color: var(--color-text-secondary); }
 
 .verdict-why { margin: -4px 0 12px; font: var(--text-body-sm); color: var(--color-text-secondary); }
+
+/* ===== 試用卡：上次回饋、沒有進展 ===== */
+.tn-fb { border-color: var(--color-brand); background: var(--color-brand-50, #FFF7ED); }
+.tn-fb h4 { color: var(--color-brand-subtle-text, #9A3412); }
+.tn-quote { margin: 4px 0 0; padding: 6px 10px; border-left: 3px solid var(--color-brand); background: #fff; font: var(--text-body-sm); overflow-wrap: anywhere; white-space: pre-wrap; }
+.tn-quote b { margin-right: 4px; }
+.tn-quote.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tn-steps { margin: 8px 0 0; padding-left: 20px; font: var(--text-body-sm); }
+.tn-steps li { margin: 4px 0; overflow-wrap: anywhere; }
+.tn-steps li.nochange { background: var(--color-error-bg); border-radius: 6px; padding: 2px 6px; margin-left: -6px; }
+.tn-steps .badge { margin-left: 8px; vertical-align: 1px; }
+.tn-warn { margin-top: 8px; padding: 6px 10px; border-radius: 6px; background: var(--color-warning-bg); color: var(--color-warning-text); font: var(--text-body-sm); }
+.tn-warn.bad { background: var(--color-error-bg); color: var(--color-error-text); font-weight: 600; }
+.tn-deferred { margin-top: 10px; font: var(--text-body-sm); }
+.tn-deferred .tn-list { margin-top: 4px; }
+.tn-np h4 { margin-bottom: 6px; }
+.tn-np { margin-bottom: 10px; }

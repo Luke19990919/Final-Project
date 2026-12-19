@@ -170,7 +170,7 @@ class TrialItem(Base):
     id: str                                  # 穩定 id：feat-1／gap-1／smoke-3／sim-1（畫面當 key 用）
     name: str                                # 給使用者看的功能名稱
     detail: str = ""                         # 一句白話說明（為什麼尚未實作／怎麼模擬）
-    source: Literal["feature", "vocabulary_gap", "custom_gap", "no_effect", "error", "dead_link", "fake_page", "constraint", "component"] = "feature"
+    source: Literal["feature", "vocabulary_gap", "custom_gap", "no_effect", "error", "dead_link", "fake_page", "unmet_request", "constraint", "component", "mvp_flag", "mechanism"] = "feature"
     page: Optional[str] = None               # 所在頁面（可能沒有）
 
 
@@ -179,12 +179,30 @@ class SmokeSummary(Base):
     total: int = 0                           # 巡檢的全部項目數（可用功能 works/total）
 
 
+class FeedbackStep(Base):
+    agent: Literal["pm", "uiux", "dev"]
+    what: str                                # 這個 Agent 做了什麼（白話一句）
+    changed: Optional[bool] = None           # uiux：設計規格的頁面／元件是否真的有變；dev：修正是否真的套用到程式；pm 為 null
+
+
+class LastFeedback(Base):
+    n: int                                   # 這是使用者第幾次回饋
+    quote: str                               # 使用者原話
+    kind: Literal["fix", "new_feature", "unknown"] = "unknown"      # PM 分流結果
+    targets: list[Literal["uiux", "dev"]] = []
+    summary: str = ""                        # PM 分流的一句摘要
+    steps: list[FeedbackStep] = []           # 之後各 Agent 做了什麼（依時間）
+    deferred: list[str] = []                 # 同一則回饋裡「這一輪不處理」的新功能原話
+    repeated: bool = False                   # 同樣的要求連續兩次回饋都出現
+
+
 class TrialNotes(Base):
-    version: int = 1
+    version: int = 2
     usable: list[TrialItem] = []             # ① 可以試用的功能
     not_implemented: list[TrialItem] = []    # ② 尚未實作（詞彙表缺口、custom 缺口、巡檢 no_effect／error／dead_link）
     simulated: list[TrialItem] = []          # ③ 以模擬方式呈現（brief.constraints 的模擬項、voice_input／photo_capture／ai_result 元件）
     smoke: Optional[SmokeSummary] = None     # 沒有巡檢資料（舊專案、mock）時為 null
+    feedback: Optional[LastFeedback] = None  # 上一次使用者回饋的處理結果；第一次試用（沒有回饋過）為 null
 
 
 # ---------------------------------------------------------------- Checkpoint  (#0 ↔ 使用者)

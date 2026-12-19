@@ -89,6 +89,13 @@ Checkpoint：`{id, stage, kind, seq, question, options:[{id,label,description,re
 trial 把關點的 `context.trial_notes`（schema：`shared/schemas/models.py` 的 `TrialNotes`，`extra=forbid`，`version=1`），對應建立該把關點當時的 POC 版本：
 `{version, usable:[Item], not_implemented:[Item], simulated:[Item], smoke:{works,total}|null}`；`Item={id, name, detail, source, page|null}`。`id` 穩定（feat-n／gap-n／smoke-n／sim-n），可當畫面 key。`source`：`feature`（①可試用）｜`vocabulary_gap`／`custom_gap`／`no_effect`／`error`／`dead_link`／`fake_page`（②尚未實作；fake_page＝巡檢發現的空殼頁面，頁面層級問題，不計入 smoke 的 works/total）｜`constraint`（需求書「POC 以模擬方式呈現：」）／`component`（voice_input／photo_capture／ai_result 元件，③模擬）。`smoke`＝功能巡檢「可用功能 works/total」，沒有巡檢資料時為 null（畫面就不要顯示可用率）。來源：①`poc_build.features_implemented` 扣掉②③已列的名稱；②POC 目錄 `poc_meta.json` 的 `vocabulary_gaps`＋驗收報告 `SMOKE-n` 條目（note 格式 `<outcome>｜<控制項名稱>｜<說明>`，outcome＝works／no_effect／error／dead_link／nav_only_action／fake_page；nav_only_action 計入 total、不算可用、不列入②）；③`idea_brief.constraints` 與設計規格元件。驗收報告的 `SMOKE-n` 不需要在需求書出現（contracts 放行）。deliverable.zip 的 README 有同樣三份清單（「試用前請知道」）。
 
+
+**v2 補充（trial_notes.version=2）**
+- `feedback`（`LastFeedback|null`）：上一次使用者回饋的處理結果＝`{n, quote, kind: fix|new_feature|unknown, targets:["uiux"|"dev"], summary, steps:[{agent: pm|uiux|dev, what, changed: bool|null}], deferred:[原話], repeated}`。`steps[0]` 是 PM 分流；之後 uiux 的 `changed` ＝設計規格頁面／元件是否真的有變、dev 的 `changed` ＝修正是否真的套用到程式（讀版本目錄 poc_meta.json 的 fix_patch_files）；`repeated`＝同樣的要求連續出現在多次回饋。沒回饋過就是 null。
+- `not_implemented` 多一種 `source:"unmet_request"`：「使用者要求但這次沒有做到：<原話>」（同樣要求連續兩次出現，或 UIUX／開發的修正沒有改到東西）。
+- `simulated` 多兩種 source：`mvp_flag`（MVP 選項標了「加分：前端 POC 做不到」）、`mechanism`（功能名稱碰到 PM scope 的硬體／推播／擴充功能／地圖／登入，或 AI／金流等元件模擬的能力）；這類功能不再出現在 `usable`。
+- trial checkpoint 的 `context.no_progress`：`null` 或 `{rounds, criteria:[{id, description, owner}]}`；非 null 時 `question` 會是「自動修正沒有進展…請你決定下一步」。判斷在 graph：同一組驗收項目連續兩輪失敗且中間修正有套用（或 AI 工程師的 `state["acceptance"]["ineffective_fixes"]` 涵蓋所有失敗項目）→ 第一次改派另一方（dev→uiux／uiux→dev），改派後仍沒進展、兩方都有問題或已滿 3 輪 → 進 trial。
+
 ### 試用回饋分流（trial 選「要調整」）
 `gate_trial`（revise）→ `triage_feedback`（`pm.triage`，lite 一次）→
 - **fix**（現有功能壞了／缺了，能對應到現有頁面或已確認的 MVP）：不重選 MVP／風格。若 targets 含 uiux → `uiux_revise`，之後**頁面結構（頁面數／路由）有變 → `dev_rebuild`（task=build，依新規格重產）**，沒變 → `dev_fix`（patch）；targets 只有 dev → 直接 `dev_fix`；接著 `verify`（驗收退回循環與 3 輪上限不變）→ 再回到 trial。使用者原話放在 `state.feedback_for = {issues:[{criterion_id:"USER-FB", status:"fail", owner:"uiux"|"dev", note:<原話（對應：maps_to）>}], user_note:<原話>}`。

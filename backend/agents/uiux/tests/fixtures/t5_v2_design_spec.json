@@ -1,0 +1,832 @@
+{
+ "project_id": "prj_145f3f7bde",
+ "version": 2,
+ "created_by": "uiux",
+ "created_at": "2026-12-19T13:35:18.751770Z",
+ "app_name": "銀齡知心",
+ "nav": [
+  {
+   "label": "首頁",
+   "to": "/"
+  },
+  {
+   "label": "語音輸入",
+   "to": "/voice"
+  },
+  {
+   "label": "提醒設定",
+   "to": "/reminders"
+  },
+  {
+   "label": "AI陪伴",
+   "to": "/ai"
+  },
+  {
+   "label": "緊急求助",
+   "to": "/emergency"
+  },
+  {
+   "label": "匯出報告",
+   "to": "/export"
+  },
+  {
+   "label": "長輩資料",
+   "to": "/profile"
+  },
+  {
+   "label": "手環通報",
+   "to": "/band"
+  },
+  {
+   "label": "家屬群組",
+   "to": "/group"
+  }
+ ],
+ "data_model": {
+  "reminders": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "維他命C",
+     "time": "08:00",
+     "status": "待服用"
+    },
+    {
+     "id": 2,
+     "title": "下午散步",
+     "time": "16:00",
+     "status": "進行中"
+    }
+   ]
+  },
+  "emergencies": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "已發送求助",
+     "time": "2027-06-07 10:30",
+     "status": "已通知家屬"
+    },
+    {
+     "id": 2,
+     "title": "跌倒警報測試",
+     "time": "2027-06-06 14:20",
+     "status": "已處理"
+    }
+   ]
+  },
+  "reports": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "長輩關懷週報",
+     "content": "長輩今日心情平穩，按時服藥",
+     "date": "2027-06-07"
+    },
+    {
+     "id": 2,
+     "title": "長輩健康月報",
+     "content": "心率正常，睡眠品質良好",
+     "date": "2027-06-01"
+    }
+   ]
+  },
+  "profiles": {
+   "rows": [
+    {
+     "id": 1,
+     "name": "陳阿水",
+     "phone": "0987654321",
+     "status": "使用中"
+    },
+    {
+     "id": 2,
+     "name": "林美麗",
+     "phone": "0911223344",
+     "status": "備用"
+    }
+   ]
+  },
+  "elders": {
+   "rows": [
+    {
+     "id": 1,
+     "name": "王大明",
+     "last_interaction": "2027-06-07 09:00",
+     "status": "心情平穩",
+     "mood": "開心",
+     "emoji": "emoji:👴"
+    },
+    {
+     "id": 2,
+     "name": "林阿嬤",
+     "last_interaction": "2027-06-07 08:30",
+     "status": "按時服藥",
+     "mood": "平靜",
+     "emoji": "emoji:👵"
+    }
+   ]
+  },
+  "bands": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "心率異常警告",
+     "time": "2027-06-07 11:00",
+     "status": "已自動通報"
+    },
+    {
+     "id": 2,
+     "title": "低活動量提醒",
+     "time": "2027-06-07 09:15",
+     "status": "已通知家屬"
+    }
+   ]
+  },
+  "groups": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "大明家屬群組",
+     "content": "今日長輩血壓正常，按時服藥",
+     "date": "2027-06-07"
+    },
+    {
+     "id": 2,
+     "title": "社工關懷小組",
+     "content": "志工已完成上午電話問安",
+     "date": "2027-06-06"
+    }
+   ]
+  }
+ },
+ "user_flow": "flowchart LR\n  A[首頁] --> B[語音輸入]\n  A --> C[吃藥和活動提醒]\n  A --> D[AI 結果]\n  A --> E[一鍵緊急求助按鈕]\n  A --> F[匯出下載]\n  A --> G[表單]\n  A --> H[手環通報]\n  A --> I[家屬群組]",
+ "pages": [
+  {
+   "name": "首頁",
+   "route": "/",
+   "purpose": "總覽長輩日常互動狀態與快速導覽各功能",
+   "maps_to_feature": "AI 結果",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "銀齡知心首頁"
+    },
+    {
+     "type": "hero",
+     "title": "陪伴長輩，守護每一刻安穩",
+     "subtitle": "隨時掌握長輩健康提醒與心情動態",
+     "cta": {
+      "label": "開始語音關懷",
+      "to": "/voice"
+     }
+    },
+    {
+     "type": "section_title",
+     "text": "長輩關懷現況"
+    },
+    {
+     "type": "card_grid",
+     "collection": "elders",
+     "title_field": "name",
+     "subtitle_field": "status",
+     "badge_field": "mood",
+     "image_field": "emoji",
+     "meta": [
+      {
+       "field": "last_interaction",
+       "label": "最後互動"
+      }
+     ],
+     "to": "/ai"
+    },
+    {
+     "type": "button",
+     "label": "前往吃藥和活動提醒",
+     "to": "/reminders",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "一鍵緊急求助按鈕",
+     "to": "/emergency",
+     "variant": "primary"
+    },
+    {
+     "type": "button",
+     "label": "智慧手環心率通報",
+     "to": "/band",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "家屬群組日報",
+     "to": "/group",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：目前尚無長輩關懷紀錄",
+    "載入中：正在載入長輩動態...",
+    "錯誤：無法取得長輩資料，請重新整理"
+   ],
+   "copy": {
+    "empty": "目前尚無長輩關懷紀錄",
+    "loading": "正在載入長輩動態...",
+    "error": "無法取得長輩資料，請重新整理",
+    "btn": "開始語音關懷"
+   }
+  },
+  {
+   "name": "語音輸入頁",
+   "route": "/voice",
+   "purpose": "提供長輩口語對話與模擬語音辨識功能",
+   "maps_to_feature": "語音輸入",
+   "components": [
+    {
+     "type": "navbar",
+     "back": true,
+     "title": "語音關懷對話"
+    },
+    {
+     "type": "text",
+     "text": "按下下方麥克風按鈕開始與 AI 進行語音聊天："
+    },
+    {
+     "type": "form",
+     "collection": "reports",
+     "submit_label": "送出對話紀錄",
+     "success_message": "已儲存對話紀錄",
+     "success_to": "/",
+     "default_status": "正常",
+     "fields": [
+      {
+       "name": "content",
+       "label": "聊天輸入框",
+       "type": "text",
+       "required": true,
+       "placeholder": "點擊麥克風或輸入對話"
+      }
+     ]
+    },
+    {
+     "type": "voice_input",
+     "target": "content",
+     "sample_text": "今天身體感覺好一點了嗎",
+     "label": "按住說話",
+     "lang": "zh-TW",
+     "retry_label": "重新講一次",
+     "retry_status": "請重新唸出藥名",
+     "success_text": "模擬語音辨識成功"
+    },
+    {
+     "type": "button",
+     "label": "前往 AI 結果",
+     "to": "/ai",
+     "variant": "primary"
+    }
+   ],
+   "states": [
+    "空白：尚無語音對話輸入",
+    "載入中：語音辨識中...",
+    "錯誤：無法辨識語音，請重試"
+   ],
+   "copy": {
+    "empty": "尚無語音對話輸入",
+    "loading": "語音辨識中...",
+    "error": "無法辨識語音，請重試"
+   }
+  },
+  {
+   "name": "吃藥和活動提醒頁",
+   "route": "/reminders",
+   "purpose": "管理長輩的吃藥與日常活動提醒項目",
+   "maps_to_feature": "吃藥和活動提醒",
+   "components": [
+    {
+     "type": "navbar",
+     "back": true,
+     "title": "吃藥和活動提醒"
+    },
+    {
+     "type": "text",
+     "text": "請新增每日必須的吃藥或活動提醒："
+    },
+    {
+     "type": "form",
+     "collection": "reminders",
+     "submit_label": "新增提醒",
+     "success_message": "新增提醒成功",
+     "success_to": "/export",
+     "default_status": "待服用",
+     "fields": [
+      {
+       "name": "title",
+       "label": "提醒名稱",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：降血壓藥"
+      },
+      {
+       "name": "time",
+       "label": "提醒時間",
+       "type": "time",
+       "required": true,
+       "placeholder": "08:00"
+      }
+     ]
+    },
+    {
+     "type": "section_title",
+     "text": "目前提醒列表"
+    },
+    {
+     "type": "list",
+     "collection": "reminders",
+     "title_field": "title",
+     "subtitle_field": "time",
+     "meta": [
+      {
+       "field": "status",
+       "label": "狀態"
+      }
+     ]
+    },
+    {
+     "type": "button",
+     "label": "前往匯出下載",
+     "to": "/export",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：目前沒有任何提醒紀錄",
+    "載入中：正在讀取提醒...",
+    "錯誤：載入提醒失敗"
+   ],
+   "copy": {
+    "empty": "目前沒有任何提醒紀錄",
+    "loading": "正在讀取提醒...",
+    "error": "載入提醒失敗"
+   }
+  },
+  {
+   "name": "AI 結果頁",
+   "route": "/ai",
+   "purpose": "展示 AI 陪伴分析與關懷摘要生成結果",
+   "maps_to_feature": "AI 結果",
+   "components": [
+    {
+     "type": "navbar",
+     "back": true,
+     "title": "AI 陪伴與摘要"
+    },
+    {
+     "type": "ai_result",
+     "label": "關懷對話分析",
+     "placeholder": "輸入您想了解的長輩狀況...",
+     "button_label": "生成今日關懷摘要",
+     "samples": [
+      "長輩今日心情平穩，按時服藥"
+     ],
+     "replies": [
+      {
+       "keywords": [
+        "心情",
+        "服藥",
+        "長輩"
+       ],
+       "text": "長輩今日心情平穩，按時服藥"
+      }
+     ],
+     "default_reply": "長輩今日情況穩定，陪伴狀況良好。",
+     "save_to": "reports",
+     "save_label": "存為日報",
+     "save_fields": {
+      "input": "title",
+      "output": "content"
+     }
+    },
+    {
+     "type": "section_title",
+     "text": "歷史關懷日報"
+    },
+    {
+     "type": "list",
+     "collection": "reports",
+     "title_field": "title",
+     "subtitle_field": "content"
+    },
+    {
+     "type": "button",
+     "label": "前往一鍵緊急求助",
+     "to": "/emergency",
+     "variant": "primary"
+    }
+   ],
+   "states": [
+    "空白：尚無 AI 分析結果",
+    "載入中：AI 分析中...",
+    "錯誤：AI 分析失敗，請稍後再試"
+   ],
+   "copy": {
+    "empty": "尚無 AI 分析結果",
+    "loading": "AI 分析中...",
+    "error": "AI 分析失敗，請稍後再試"
+   }
+  },
+  {
+   "name": "一鍵緊急求助按鈕頁",
+   "route": "/emergency",
+   "purpose": "提供長輩或家屬緊急求助按鈕與發送紀錄",
+   "maps_to_feature": "一鍵緊急求助按鈕",
+   "components": [
+    {
+     "type": "navbar",
+     "back": true,
+     "title": "一鍵緊急求助"
+    },
+    {
+     "type": "text",
+     "text": "若遇緊急狀況，請點擊下方按鈕立即通知家屬與社工："
+    },
+    {
+     "type": "form",
+     "collection": "emergencies",
+     "submit_label": "發送緊急求助",
+     "success_message": "求助已發送成功",
+     "success_to": "/",
+     "default_status": "已通知家屬",
+     "fields": [
+      {
+       "name": "title",
+       "label": "求助主旨",
+       "type": "text",
+       "required": true,
+       "placeholder": "已發送求助"
+      }
+     ]
+    },
+    {
+     "type": "section_title",
+     "text": "求助紀錄列表"
+    },
+    {
+     "type": "list",
+     "collection": "emergencies",
+     "title_field": "title",
+     "subtitle_field": "time",
+     "meta": [
+      {
+       "field": "status",
+       "label": "狀態"
+      }
+     ]
+    },
+    {
+     "type": "button",
+     "label": "返回首頁",
+     "to": "/",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：尚無緊急求助紀錄",
+    "載入中：檢查求助狀態中...",
+    "錯誤：無法連線至緊急求助中心"
+   ],
+   "copy": {
+    "empty": "尚無緊急求助紀錄",
+    "loading": "檢查求助狀態中...",
+    "error": "無法連線至緊急求助中心"
+   }
+  },
+  {
+   "name": "匯出下載頁",
+   "route": "/export",
+   "purpose": "提供匯出與下載長輩健康與關懷報告功能",
+   "maps_to_feature": "匯出下載",
+   "components": [
+    {
+     "type": "navbar",
+     "back": true,
+     "title": "匯出關懷報告"
+    },
+    {
+     "type": "text",
+     "text": "您可以隨時匯出與下載長輩的關懷與提醒紀錄："
+    },
+    {
+     "type": "export_download",
+     "collection": "reports",
+     "format": "md",
+     "filename": "elder_report.md",
+     "label": "下載關懷報告",
+     "title": "長輩關懷報告匯出",
+     "fields": [
+      {
+       "field": "title",
+       "label": "報告標題"
+      },
+      {
+       "field": "content",
+       "label": "報告內容"
+      }
+     ],
+     "success_text": "檔案下載成功"
+    },
+    {
+     "type": "button",
+     "label": "前往填寫長輩資料表單",
+     "to": "/profile",
+     "variant": "primary"
+    }
+   ],
+   "states": [
+    "空白：無可匯出的報告資料",
+    "載入中：正在準備檔案...",
+    "錯誤：匯出檔案失敗"
+   ],
+   "copy": {
+    "empty": "無可匯出的報告資料",
+    "loading": "正在準備檔案...",
+    "error": "匯出檔案失敗"
+   }
+  },
+  {
+   "name": "表單頁",
+   "route": "/profile",
+   "purpose": "設定與新增長輩基本資料",
+   "maps_to_feature": "表單",
+   "components": [
+    {
+     "type": "navbar",
+     "back": true,
+     "title": "長輩基本資料設定"
+    },
+    {
+     "type": "text",
+     "text": "請填寫長輩姓名王大明與聯絡電話0912345678以完成設定："
+    },
+    {
+     "type": "form",
+     "collection": "profiles",
+     "submit_label": "儲存設定",
+     "success_message": "儲存設定成功",
+     "success_to": "/",
+     "default_status": "使用中",
+     "fields": [
+      {
+       "name": "name",
+       "label": "長輩姓名",
+       "type": "text",
+       "required": true,
+       "placeholder": "請輸入長輩姓名"
+      },
+      {
+       "name": "phone",
+       "label": "聯絡電話",
+       "type": "tel",
+       "required": true,
+       "placeholder": "請輸入聯絡電話"
+      }
+     ]
+    },
+    {
+     "type": "voice_input",
+     "target": "name",
+     "sample_text": "王大明",
+     "label": "語音帶入姓名",
+     "lang": "zh-TW"
+    },
+    {
+     "type": "voice_input",
+     "target": "phone",
+     "sample_text": "0912345678",
+     "label": "語音帶入電話",
+     "lang": "zh-TW"
+    },
+    {
+     "type": "section_title",
+     "text": "已登記資料列表"
+    },
+    {
+     "type": "list",
+     "collection": "profiles",
+     "title_field": "name",
+     "subtitle_field": "phone",
+     "meta": [
+      {
+       "field": "status",
+       "label": "狀態"
+      }
+     ]
+    },
+    {
+     "type": "button",
+     "label": "返回首頁",
+     "to": "/",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：尚無長輩基本資料",
+    "載入中：正在儲存資料...",
+    "錯誤：儲存失敗，請檢查欄位格式"
+   ],
+   "copy": {
+    "empty": "尚無長輩基本資料",
+    "loading": "正在儲存資料...",
+    "error": "儲存失敗，請檢查欄位格式"
+   }
+  },
+  {
+   "name": "智慧手環通報頁",
+   "route": "/band",
+   "purpose": "展示智慧手環心率異常與自動通報紀錄",
+   "maps_to_feature": "結合智慧手環的心率異常自動通報",
+   "components": [
+    {
+     "type": "navbar",
+     "back": true,
+     "title": "智慧手環心率通報"
+    },
+    {
+     "type": "text",
+     "text": "串接智慧手環心率與異常自動通報狀態："
+    },
+    {
+     "type": "list",
+     "collection": "bands",
+     "title_field": "title",
+     "subtitle_field": "time",
+     "meta": [
+      {
+       "field": "status",
+       "label": "通報狀態"
+      }
+     ]
+    },
+    {
+     "type": "button",
+     "label": "返回首頁",
+     "to": "/",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：尚無心率異常紀錄",
+    "載入中：讀取手環狀態中...",
+    "錯誤：無法連線至智慧手環"
+   ],
+   "copy": {
+    "empty": "尚無心率異常紀錄",
+    "loading": "讀取手環狀態中...",
+    "error": "無法連線至智慧手環"
+   }
+  },
+  {
+   "name": "家屬群組頁",
+   "route": "/group",
+   "purpose": "提供多位家屬共同檢視關懷日報與互動記錄",
+   "maps_to_feature": "多位家屬群組共同檢視關懷日報",
+   "components": [
+    {
+     "type": "navbar",
+     "back": true,
+     "title": "家屬群組關懷日報"
+    },
+    {
+     "type": "text",
+     "text": "多位家屬與社工共同同步檢視的長輩日報："
+    },
+    {
+     "type": "list",
+     "collection": "groups",
+     "title_field": "title",
+     "subtitle_field": "content",
+     "meta": [
+      {
+       "field": "date",
+       "label": "日期"
+      }
+     ]
+    },
+    {
+     "type": "button",
+     "label": "返回首頁",
+     "to": "/",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：尚無群組日報紀錄",
+    "載入中：同步群組資料中...",
+    "錯誤：無法載入群組日報"
+   ],
+   "copy": {
+    "empty": "尚無群組日報紀錄",
+    "loading": "同步群組資料中...",
+    "error": "無法載入群組日報"
+   }
+  }
+ ],
+ "style_options": [
+  {
+   "id": "clean",
+   "name": "清爽專業",
+   "rationale": "冷靜專業的風格較適合企業工具，對獨居長輩與家屬而言顯得不夠溫暖親切。",
+   "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+   "recommended": false,
+   "tokens": {
+    "primary": "#2563EB",
+    "primary_fg": "#FFFFFF",
+    "accent": "#0EA5E9",
+    "bg": "#F8FAFC",
+    "surface": "#FFFFFF",
+    "ink": "#0F172A",
+    "muted": "#64748B",
+    "line": "#E2E8F0",
+    "danger": "#DC2626",
+    "success": "#16A34A",
+    "radius": "8px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "shadow": "0 1px 2px rgba(15,23,42,0.06)",
+    "density": "compact"
+   }
+  },
+  {
+   "id": "young",
+   "name": "活潑年輕",
+   "rationale": "活潑年輕風格色彩過於鮮豔，較不符合銀髮長輩族群需要的柔和與安穩感。",
+   "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者",
+   "recommended": false,
+   "tokens": {
+    "primary": "#7C3AED",
+    "primary_fg": "#FFFFFF",
+    "accent": "#FACC15",
+    "bg": "#FAF5FF",
+    "surface": "#FFFFFF",
+    "ink": "#1E1B4B",
+    "muted": "#6B7280",
+    "line": "#E9D5FF",
+    "danger": "#E11D48",
+    "success": "#10B981",
+    "radius": "16px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "shadow": "0 4px 14px rgba(124,58,237,0.12)",
+    "density": "comfortable"
+   }
+  },
+  {
+   "id": "warm",
+   "name": "溫暖生活",
+   "rationale": "溫暖生活風格運用大地色系與柔和背景，完美契合長輩與家屬對安心陪伴與在地人情味的期待。",
+   "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+   "recommended": true,
+   "tokens": {
+    "primary": "#C2410C",
+    "primary_fg": "#FFFFFF",
+    "accent": "#65A30D",
+    "bg": "#FFF7ED",
+    "surface": "#FFFDF9",
+    "ink": "#3F2A1D",
+    "muted": "#8A7060",
+    "line": "#F1DFCC",
+    "danger": "#B91C1C",
+    "success": "#4D7C0F",
+    "radius": "12px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+    "shadow": "0 2px 8px rgba(63,42,29,0.08)",
+    "density": "comfortable"
+   }
+  }
+ ],
+ "chosen_style": {
+  "id": "warm",
+  "name": "溫暖生活",
+  "rationale": "溫暖生活風格運用大地色系與柔和背景，完美契合長輩與家屬對安心陪伴與在地人情味的期待。",
+  "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+  "recommended": true,
+  "tokens": {
+   "primary": "#C2410C",
+   "primary_fg": "#FFFFFF",
+   "accent": "#65A30D",
+   "bg": "#FFF7ED",
+   "surface": "#FFFDF9",
+   "ink": "#3F2A1D",
+   "muted": "#8A7060",
+   "line": "#F1DFCC",
+   "danger": "#B91C1C",
+   "success": "#4D7C0F",
+   "radius": "12px",
+   "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+   "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+   "shadow": "0 2px 8px rgba(63,42,29,0.08)",
+   "density": "comfortable"
+  }
+ }
+}

@@ -30,7 +30,14 @@ COMPONENT_VOCAB = """\
    "save_fields":{"input":"<存輸入的欄位>","output":"<存回覆的欄位>"}(選填)}
    模擬 AI：使用者輸入或按範例→按 button_label→依輸入含哪個 keywords 顯示對應的 text（畫面標示「模擬 AI」，不是真的 AI）。
    AI 分析、摘要、解釋、翻譯、生成、推薦類需求一律用它；samples 至少一段要含某個 keywords；驗收條件寫的回覆文字放在 replies 的 text。
-   save_to 有設就能把「輸入／回覆」存進該集合，再用 list 顯示。
+   save_to 有設就能把「輸入／回覆」存進該集合，再用 list 顯示。輸入框空白就按按鈕時，會用 initial，沒有就用第一段 samples
+   （都沒有就回 default_reply）：驗收條件只寫「點「按鈕」後顯示「X」」時，第一段 samples（或 initial）要命中回覆 X 的關鍵字。
+   跟 AI 說話／聊天／陪伴：加 "mode":"chat"（保留一來一往的對話紀錄）、"voice":{"label":"按住說話","sample_text":"模擬時聽到的話"}
+   （輸入框旁有麥克風，講的話直接填進輸入框）、"speak":true（回覆出現就念出來，有「重新播放」「停止」）。
+   驗收條件寫「點麥克風後就顯示 AI 回覆」（不用再按送出）時，voice 加 "auto_send":true（講完直接送出）；寫「填入後按送出」就不用加。
+- {"type":"action_button","label":"發送緊急求助","create":{"collection":"<集合>","values":{"title":"已發送求助","time":"{today} {now}"}},
+   "success_text":"求助已發送","success_to":"/route(選填)"}
+   一鍵動作：點一下就新增一筆（values 可用 {now}＝時:分、{today}＝年-月-日）並顯示 success_text，不需要任何欄位；再放 list 顯示該集合。
 - {"type":"tag_editor","collection":"<集合>","title_field":"title","tags_field":"tags","subtitle_field":"(選填)","filter":true,"add_label":"新增標籤"}
    標籤：每筆可輸入新標籤、按 × 移除，上方可依標籤篩選；tags_field 的值用陣列（例 ["健康","飲食"]）。新增／編輯標籤類需求一律用它
    （驗收要「新增標籤「X」」時，X 不要先放在資料裡）。同一頁的 search、filter 也會篩選它的列表（搜尋會比對標籤），所以「新增標籤後搜尋只顯示 X」只要同頁放 search＋tag_editor。
@@ -123,6 +130,11 @@ SYSTEM = f"""你是 #2 UIUX Agent，資深 UI/UX 設計師。你把需求（Idea
    只顯示結果的頁（從做動作的那頁連過來）可以不放。按鈕文字寫了動作（立即匯出、開始分析、生成標籤）卻只是換頁＝假按鈕：
    改用上面的元件，或把文字改成「前往…」。驗收條件要匯出、複製、新增標籤時，指定的那一頁要有對應元件。
    詞彙表真的做不到，就在那一頁放 custom 標成缺口，不要用文字和換頁按鈕假裝有。
+20. 需求或回饋提到跟 AI 說話、聊天、對話、陪伴、用說的、AI 用說的回（念出來）：用「一個」ai_result 完成，
+   加 "mode":"chat"、"voice"（麥克風）、"speak"（念出回覆），講、回、念都在同一個元件。不要拆成「語音輸入頁（voice_input＋form）」
+   和「AI 結果頁」兩頁——表單送出的字不會送進 AI。voice_input 只用在把講的話填進一般表單欄位（例：藥名、姓名）。
+21. 驗收條件只寫「點「X」按鈕後就成功／新增一筆」（沒有要填任何東西）：用 action_button（label 照抄 X），不要做成有必填欄位的表單，
+   否則沒填欄位就卡住。驗收條件說「新增一筆「Y」」時，假資料裡不要先有 Y 那筆。
 
 {COMPONENT_VOCAB}
 
@@ -190,6 +202,8 @@ def revise_messages(state: dict, current: dict, issues: list[dict]) -> list[dict
         + "\n\n## #1 驗收退回的介面問題（要逐條修好）\n" + issue_lines
         + ("\n\n## 使用者試用後的回饋\n" + note if (note := (state.get("feedback_for") or {}).get("user_note")) else "")
         + "\n\n請輸出修正後的完整 DesignSpec JSON：只改必要的地方，沒問題的頁面保持原樣；"
+          "回饋或驗收問題提到的頁面一定要真的改：詞彙表做得到就換元件或改設定（例：語音聊天改用 ai_result 的 mode／voice／speak），"
+          "做不到就在那一頁加 custom 標缺口；只調元件順序不算修改，會被退回。"
           "changes 逐條寫「條件 id：改了什麼」。style_notes／recommended_style 照舊填。"
     )
     return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]

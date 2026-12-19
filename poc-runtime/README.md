@@ -201,3 +201,18 @@ PYTHONPATH=. python3 -m unittest backend.agents.dev.tests.test_fix_flow backend.
 - `usable`／`total` 只算 link／button 且實際檢查的；上限預設 60 秒、80 個元素（3 個頁面並行）。fixtures 全部 `usable==total`，test4 v3、test3 v6 這類假頁面會抓到 `nav_only_action`。
 - **導覽連結 vs 承諾動作的按鈕**：標籤是導覽式（以「前往／查看／進入／回到／返回／開啟…」開頭、以「頁／視窗／列表／清單／庫…」結尾、或是 navbar 項目）的連結，導到沒有對應功能的假頁面時，連結本身算 `works`，改在**目的頁**的 `pages[].issues` 記一次 `fake_feature_page: …「<承諾的動作>」…`，並列在結果的 `fake_feature_pages`；只有真正承諾動作的按鈕（「立即匯出」「執行 AI 自動標籤」「複製 Markdown 格式」「開始分析文字」…）才記控制項層級的 `nav_only_action`。`usable`／`total` 規則不變（只算實際檢查的 link／button，`nav_only_action` 算不可用；假頁面另由 `fake_feature_pages` 計）。
 - **輸入模式**：`audit_poc(url, spec=…)` 用設計規格的頁面清單；`audit_poc(url, source=…)` 從 `src/generated/App.jsx` 讀路由（沒有規格或看舊版本時用）。兩者都需要真的預覽網址 `url`。有規格就傳 spec；結果只會因頁面清單不同而略有差異。
+
+## AI 對話（ai_result 升級）與一鍵動作（action_button）
+
+`ai_result` 新增選用鍵（舊規格行為不變，除了「輸入是空的」不再報錯，見下）：
+- `voice: true | {label?(預設「按住說話」), sample_text?, lang?, auto_send?(true＝辨識完直接送出並顯示回覆，預設 false＝只填入輸入框，再按送出)}`：輸入框旁出現麥克風（按鈕名稱＝label，`ai-voice-btn`），辨識結果直接填進 `textarea[name=ai_input]`；真辨識／模擬的判斷與 `voice_input` 共用 `useRecognizer`（automation、沒權限、沒麥克風→模擬並標示「模擬模式」）。
+- `speak: true | {replay_label?(預設「重新播放」), stop_label?(預設「停止」), lang?}`：回覆出現時用 `speechSynthesis`（zh-TW，免費、不呼叫模型）念出；「重新播放」`ai-replay`、「停止」`ai-stop`；狀態文字 `ai-speak-status`：「🔊 正在朗讀…」「朗讀完成」「已停止朗讀」，環境沒有聲音輸出時「這個環境沒有聲音輸出，已顯示文字回覆」，瀏覽器不支援時「這個瀏覽器不支援語音朗讀，請直接閱讀文字回覆」。念過的文字記在 `window.__spoken`，回覆框有 `data-spoken`；截圖工具每步結果的 `spoken` 欄位就是念過的文字清單（含 iframe）。
+- `mode: "chat"`（或 `chat: true`）：保留對話紀錄（你說的 `ai-me`、AI 回的 `ai-reply`，AI 標「AI（模擬）」），送出後輸入框清空；`replies`／`default_reply`／`samples` 用法不變（依最新一句挑回覆）；`save_to` 存最後一組。
+- 輸入框是空的就按按鈕：不擋，自動使用第一段 `samples`（沒有就用 `default_reply`），並顯示「輸入是空的，已使用示範內容」（`ai-demo-note`）。`initial`（預填輸入）仍可用。
+`action_button`：`{type:"action_button", label, create:{collection, values:{欄位:值}}, success_text?, success_to?, variant?}`，一鍵新增一筆（`values` 可用 `{now}`→HH:MM、`{today}`→YYYY-MM-DD）並顯示 `success_text`（`action-status`＋toast），不需要表單；按鈕名稱＝label，testid `action-btn`。
+`voice_input` 可填入的欄位含 text／search／tel／email／url／number 與 textarea；同一頁有 2 個以上不同 target 的麥克風時，各自只填自己的 target（不跟「最後點的欄位」）。
+巡檢：歷史返回鍵（無 `to`）會先從首頁進入該頁再測，不再被判 dead_link。
+
+**麥克風手勢（voice_input、ai_result 的 voice）**：真辨識模式支援兩種操作——按住說話、放開就結束；或點一下開始、再點一下結束（鍵盤 Enter／Space 也是點一下切換）。畫面上有說明文字（`voice-hint`／`ai-voice-hint`），聆聽中按鈕有 `data-listening="true"` 與外框。模擬模式（自動化、沒權限、沒麥克風）則是點一下就填入示範文字。截圖工具新增 `hold` 動作（按住 value 毫秒再放開）。
+
+**fixer 文案護欄**：fix patch 驗證時，規格給的文案（元件的 label／sample_text／success_text／標題等、頁面名稱與說明）與驗收報告裡「」引號內的字串，凡在修正前的原始碼中以「完整字串」出現（字串字面值或 JSX 文字），修正後該檔案不得刪除或改寫（搬到別的檔案可以；加行為如 onClick 不受影響）。違反就整個 patch 被拒、還原，原因（哪個字串、原本在哪個檔案）回饋給下一次嘗試，並記在 `poc_meta.json` 的 `fix_rejections` 與 `fix_attempts`。

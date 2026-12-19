@@ -452,9 +452,13 @@ export function FormView({ collection, fields = [], submitLabel = '送出', succ
 /* Which field does the voice go into? The last eligible field the user focused (tracked with focusin, because pressing
  * the mic button steals focus), else the spec's `target`. Eligible = text/search/no-type input or textarea, enabled,
  * writable, visible, inside the SAME form as the target. After filling, move to the next empty eligible field. */
+// Every mounted VoiceInput registers its target. With 2+ different targets on a page (e.g. one mic per field) each mic fills ITS
+// target and ignores "last focused field", otherwise the second mic would write into whatever the first one just moved focus to.
+const voiceTargets = new Map()
+const strictTargets = () => voiceTargets.size > 1
 const findForm = (target) => document.querySelector(`form [name="${target}"]`)?.closest('form') || document.querySelector('form')
 const eligible = (el, form) => !!el && !!form && el.isConnected && form.contains(el) && !el.disabled && !el.readOnly &&
-  el.getClientRects().length > 0 && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && ['text', 'search'].includes(el.type)))
+  el.getClientRects().length > 0 && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && ['text', 'search', 'tel', 'email', 'url', 'number'].includes(el.type)))
 const eligibleFields = (form) => [...form.querySelectorAll('input, textarea')].filter((el) => eligible(el, form))
 const fieldLabel = (el) => {
   const span = el.closest('label')?.querySelector('span')
@@ -480,18 +484,71 @@ const featureAllowed = (feature) => {
 }
 const isAutomated = () => typeof navigator !== 'undefined' && navigator.webdriver === true
 
-export function VoiceInput({ target, sampleText = '', label = '按住說話', lang = 'zh-TW', retryLabel, retryStatus, successText }) {
+/** Speech-to-text engine shared by VoiceInput and AiResult: real recognition when the browser/permissions allow it, otherwise a
+ *  clearly labelled simulation that "hears" `sampleText`. onText(text, 'real'|'sim') puts the text where the caller wants it. */
+function useRecognizer({ lang = 'zh-TW', sampleText = '', onText }) {
   const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null
   // Real recognition only where it can work: a non-automated browser that supports it AND (top-level page, or an iframe
   // whose parent allowed the microphone). Otherwise (iframe preview without permission, acceptance runs) -> simulation.
-  // This component NEVER navigates; it only fills the field and shows text.
   const framed = typeof window !== 'undefined' && window.self !== window.top
   const [mode, setMode] = useState(SR && !isAutomated() && (!framed || featureAllowed('microphone')) ? 'real' : 'sim')
   const [status, setStatus] = useState('')
-  const [heard, setHeard] = useState('')
-  const [done, setDone] = useState(false)
+  const [listening, setListening] = useState(false)
   const rec = useRef(null)
   const timer = useRef(null)
+  const press0 = useRef(0)
+  const swallow = useRef(false)
+  const heard = (text, kind) => { onText(text, kind); setStatus(kind === 'sim' ? '模擬：已填入示範語音內容（不是真的語音辨識）' : '語音辨識完成，已填入欄位') }
+  const simulate = (why) => { setMode('sim'); setListening(false); heard(sampleText, 'sim'); if (why) setStatus(`模擬：${why}（不是真的語音辨識）`) }
+  const start = () => {
+    if (mode === 'sim' || !SR) return simulate()
+    let gotAudio = false, finished = false, transcript = ''
+    const r = new SR()
+    r.lang = lang; r.interimResults = true; r.maxAlternatives = 1; r.continuous = true     // keep listening until released / tapped again
+    const deliver = () => { if (finished) return; finished = true; clearTimeout(timer.current); setListening(false); if (transcript.trim()) heard(transcript.trim(), 'real'); else setStatus('沒有聽到內容，請再試一次') }
+    r.onaudiostart = () => { gotAudio = true; clearTimeout(timer.current); setListening(true); setStatus('聆聽中…請說話（放開按鈕，或再點一下，就會結束）') }
+    r.onresult = (e) => { transcript = [...e.results].map((x) => x[0].transcript).join(''); if (transcript) setStatus(`聆聽中…${transcript}`) }
+    r.onerror = (e) => {
+      clearTimeout(timer.current); setListening(false)
+      if (finished) return
+      finished = true
+      if (e.error === 'no-speech' || e.error === 'aborted') setStatus('沒有聽到聲音，請再試一次')
+      else if (e.error === 'not-allowed' || e.error === 'service-not-allowed') simulate('沒有麥克風權限，已改用示範文字')
+      else if (e.error === 'audio-capture') simulate('找不到麥克風，已改用示範文字')
+      else simulate('語音辨識服務無法使用（' + (e.error || '未知原因') + '），已改用示範文字')
+    }
+    r.onend = () => deliver()
+    rec.current = r
+    setStatus('正在要求使用麥克風…')
+    timer.current = setTimeout(() => { if (!gotAudio && !finished) { finished = true; try { r.abort() } catch (_) { /* ignore */ } simulate('6 秒內沒有收到聲音，已改用示範文字') } }, 6000)
+    try { r.start() } catch (_) { clearTimeout(timer.current); finished = true; simulate('這個環境無法使用麥克風') }
+    setListening(true)
+  }
+  const stop = () => { try { rec.current?.stop() } catch (_) { /* ignore */ } }
+  const cancel = () => { setListening(false); try { rec.current?.abort() } catch (_) { /* ignore */ } }
+  // Button gestures. Real mode: press-and-hold (release = stop) OR tap to start and tap again to stop. Simulation: one click fills.
+  const buttonProps = {
+    onPointerDown: (e) => {
+      if (mode !== 'real') return
+      if (e.pointerType === 'mouse' && e.button !== 0) return
+      if (listening) { stop(); swallow.current = true; return }             // second tap of "tap to start / tap to stop"
+      press0.current = Date.now(); swallow.current = false; start()
+    },
+    onPointerUp: () => { if (mode === 'real' && !swallow.current && listening && Date.now() - press0.current >= 450) stop(); swallow.current = false },   // held, now released
+    onPointerCancel: () => { if (mode === 'real' && listening && Date.now() - press0.current >= 450) stop() },
+    onClick: (e) => { if (mode !== 'real') start(); else if (e.detail === 0) { if (listening) stop(); else start() } },       // keyboard (Enter/Space) toggles
+    onContextMenu: (e) => e.preventDefault(),
+    style: { touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' },
+  }
+  const hint = mode === 'real' ? '按住說話，放開就結束；也可以點一下開始、再點一下結束' : '模擬模式：點一下就會填入示範文字'
+  useEffect(() => () => { clearTimeout(timer.current); try { rec.current?.abort() } catch (_) { /* ignore */ } }, [])
+  return { mode, status, setStatus, listening, buttonProps, hint, start, cancel }
+}
+
+export function VoiceInput({ target, sampleText = '', label = '按住說話', lang = 'zh-TW', retryLabel, retryStatus, successText }) {
+  // This component NEVER navigates; it only fills the field and shows text.
+  const [heard, setHeard] = useState('')
+  const [done, setDone] = useState(false)
   const cur = useRef(null)
   const last = useRef(null)            // the field we filled last (what "retry" clears)
   const [dest, setDest] = useState('')
@@ -499,21 +556,28 @@ export function VoiceInput({ target, sampleText = '', label = '按住說話', la
   const refresh = (pref) => {
     const form = findForm(target)
     const fields = form ? eligibleFields(form) : []
-    let el = [pref, cur.current].find((x) => eligible(x, form))
-    if (!el) el = fields.find((f) => f.name === target) || fields[0] || null
+    const strict = strictTargets()
+    const named = fields.find((f) => f.name === target)
+    let el = strict ? named : [pref, cur.current].find((x) => eligible(x, form))
+    if (!el) el = named || (strict ? null : fields[0]) || null
     markTarget(el, cur.current)
     cur.current = el
     setDest(el ? fieldLabel(el) : '')
     return el
   }
   useEffect(() => {
+    voiceTargets.set(target, (voiceTargets.get(target) || 0) + 1)
     refresh()
     const onFocus = (e) => { const form = findForm(target); if (eligible(e.target, form)) refresh(e.target) }
     document.addEventListener('focusin', onFocus)
     const poll = setInterval(() => refresh(), 700)            // the form may re-render / appear later
-    return () => { document.removeEventListener('focusin', onFocus); clearInterval(poll); markTarget(null, cur.current) }
+    return () => {
+      document.removeEventListener('focusin', onFocus); clearInterval(poll); markTarget(null, cur.current)
+      const n = (voiceTargets.get(target) || 1) - 1
+      if (n) voiceTargets.set(target, n); else voiceTargets.delete(target)
+    }
   }, [target])
-  const put = (text, kind) => {
+  const put = (text) => {
     const el = refresh()
     if (!el) { setHeard(text) } else {
       setHeard('')
@@ -527,50 +591,27 @@ export function VoiceInput({ target, sampleText = '', label = '按住說話', la
       refresh(to)
     }
     setDone(true)
-    setStatus(kind === 'sim' ? '模擬：已填入示範語音內容（不是真的語音辨識）' : '語音辨識完成，已填入欄位')
   }
-  const simulate = (why) => { setMode('sim'); put(sampleText, 'sim'); if (why) setStatus(`模擬：${why}（不是真的語音辨識）`) }
-  const start = () => {
-    if (mode === 'sim' || !SR) return simulate()
-    let gotAudio = false, finished = false
-    const r = new SR()
-    r.lang = lang; r.interimResults = false; r.maxAlternatives = 1
-    r.onaudiostart = () => { gotAudio = true; clearTimeout(timer.current); setStatus('聆聽中…請說話') }
-    r.onresult = (e) => { finished = true; put(e.results[0][0].transcript, 'real') }
-    r.onerror = (e) => {
-      clearTimeout(timer.current)
-      if (finished) return
-      finished = true
-      if (e.error === 'no-speech' || e.error === 'aborted') setStatus('沒有聽到聲音，請再試一次')
-      else if (e.error === 'not-allowed' || e.error === 'service-not-allowed') simulate('沒有麥克風權限，已改用示範文字')
-      else if (e.error === 'audio-capture') simulate('找不到麥克風，已改用示範文字')
-      else simulate('語音辨識服務無法使用（' + (e.error || '未知原因') + '），已改用示範文字')
-    }
-    r.onend = () => { clearTimeout(timer.current); if (!finished && gotAudio) setStatus('沒有辨識到內容，請再試一次') }
-    rec.current = r
-    setStatus('正在要求使用麥克風…')
-    timer.current = setTimeout(() => { if (!gotAudio && !finished) { finished = true; try { r.abort() } catch (_) { /* ignore */ } simulate('6 秒內沒有收到聲音，已改用示範文字') } }, 6000)
-    try { r.start() } catch (_) { clearTimeout(timer.current); finished = true; simulate('這個環境無法使用麥克風') }
-  }
+  const { mode, status, setStatus, listening, buttonProps, hint, cancel } = useRecognizer({ lang, sampleText, onText: put })
   const retry = () => {
-    try { rec.current?.abort() } catch (_) { /* ignore */ }
+    cancel()
     const el = [last.current, cur.current].find((x) => x && x.isConnected)
     if (el) { setValue(el, ''); el.focus(); refresh(el) }
     setHeard(''); setDone(false)
     setStatus(retryStatus || '已清除，請再說一次')
   }
-  useEffect(() => () => { clearTimeout(timer.current); try { rec.current?.abort() } catch (_) { /* ignore */ } }, [])
   return (
     <div className="flex flex-col items-center gap-2 py-4" data-testid="voice-input">
       {/* the button's accessible name is ALWAYS the spec label; "simulation" is a separate note next to it */}
-      <button type="button" onClick={start} data-testid="voice-btn" aria-label={label}
-        className="rounded-full bg-primary text-primary-fg px-8 py-5 text-lg font-semibold shadow min-w-[12rem]">
+      <button type="button" {...buttonProps} data-testid="voice-btn" aria-label={label} data-listening={listening ? 'true' : 'false'}
+        className={`rounded-full bg-primary text-primary-fg px-8 py-5 text-lg font-semibold shadow min-w-[12rem] ${listening ? 'ring-4 ring-accent' : ''}`}>
         <span aria-hidden="true">🎤 </span>{label}
       </button>
       {retryLabel && (
         <button type="button" onClick={retry} data-testid="voice-retry" aria-label={retryLabel}
           className="rounded-card border border-line bg-surface px-4 py-2 text-sm font-medium">{retryLabel}</button>
       )}
+      <span className="text-xs text-muted" data-testid="voice-hint">{hint}</span>
       {dest && <span className="text-sm font-medium" data-testid="voice-dest">語音將填入：{dest}</span>}
       {mode === 'sim' && <span className="text-xs text-muted" data-testid="voice-mode">模擬模式（此環境不支援語音辨識或沒有麥克風）</span>}
       {mode === 'real' && <span className="text-xs text-muted" data-testid="voice-privacy">語音由瀏覽器（Google）辨識</span>}
@@ -769,6 +810,25 @@ export function ExportDownload({ collection, fields = [], format = 'md', filenam
   )
 }
 
+/** action_button: ONE click creates a record (values from the spec, no form) and confirms it. Tokens in values: {now} -> HH:MM, {today} -> YYYY-MM-DD. */
+const fillTokens = (v) => (typeof v === 'string' ? v.replace(/\{now\}/g, new Date().toTimeString().slice(0, 5)).replace(/\{today\}/g, new Date().toISOString().slice(0, 10)) : v)
+export function ActionButton({ label = '送出', collection, values = {}, successText = '已完成', successTo, variant = 'primary' }) {
+  const { add, notify } = useStore()
+  const nav = useNavigate()
+  const [msg, setMsg] = useState('')
+  const click = () => {
+    if (collection) add(collection, Object.fromEntries(Object.entries(values).map(([k, v]) => [k, fillTokens(v)])))
+    notify(successText); setMsg(successText)
+    if (successTo) nav(successTo)
+  }
+  return (
+    <div className="space-y-2" data-testid="action-button">
+      <Button type="button" variant={variant} data-testid="action-btn" aria-label={label} onClick={click}>{label}</Button>
+      {msg && <p className="text-sm font-medium text-success" role="status" data-testid="action-status">{msg}</p>}
+    </div>
+  )
+}
+
 /** copy_button: copies a fixed text, or a collection field (one per line), or a form field's current value. */
 export function CopyButton({ label = '複製', text, collection, field, target, successText = '已複製', failText = '無法自動複製，請手動選取下方內容' }) {
   const { list } = useStore()
@@ -790,37 +850,105 @@ export function CopyButton({ label = '複製', text, collection, field, target, 
   )
 }
 
-/** ai_result: SIMULATED AI. The reply is written in the spec (picked by keyword), never generated. Can save into a collection. */
-export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel = '產生 AI 回覆', samples = [], replies = [], defaultReply = '（示範回覆）', saveTo, saveLabel = '存起來', saveFields = { input: 'input', output: 'result' }, initial = '' }) {
-  const { add, notify } = useStore()
-  const [text, setText] = useState(initial)
-  const [reply, setReply] = useState('')
-  const [err, setErr] = useState('')
-  const [saved, setSaved] = useState(false)
-  const run = () => {
-    if (!text.trim()) { setErr('請先輸入或選取一段文字'); setReply(''); return }
-    setErr(''); setSaved(false)
-    const hit = replies.find((r) => (r.keywords || []).some((k) => text.includes(k)))
-    setReply(hit ? hit.text : defaultReply)
+/** Speak text with the browser's speechSynthesis (free, no model). Leaves a trace automation can read: window.__spoken (array)
+ *  and the caller's data-spoken attribute. Status texts are always visible. */
+function useSpeaker(lang = 'zh-TW') {
+  const supported = typeof window !== 'undefined' && !!window.speechSynthesis && typeof window.SpeechSynthesisUtterance !== 'undefined'
+  const [status, setStatus] = useState('')
+  const timer = useRef(null)
+  const stop = (msg = '已停止朗讀') => { clearTimeout(timer.current); if (supported) { try { window.speechSynthesis.cancel() } catch (_) { /* ignore */ } } setStatus(msg) }
+  const speak = (text) => {
+    if (!text) return
+    ;(window.__spoken = window.__spoken || []).push(text)
+    if (!supported) { setStatus('這個瀏覽器不支援語音朗讀，請直接閱讀文字回覆'); return }
+    try {
+      window.speechSynthesis.cancel()
+      const u = new window.SpeechSynthesisUtterance(text)
+      u.lang = lang
+      let started = false
+      u.onstart = () => { started = true; setStatus('🔊 正在朗讀…') }
+      u.onend = () => { clearTimeout(timer.current); setStatus('朗讀完成') }
+      u.onerror = (e) => { clearTimeout(timer.current); if (e.error !== 'canceled' && e.error !== 'interrupted') setStatus(`朗讀失敗（${e.error || '未知原因'}），請直接閱讀文字回覆`) }
+      setStatus('🔊 正在朗讀…')
+      timer.current = setTimeout(() => { if (!started) setStatus('這個環境沒有聲音輸出，已顯示文字回覆（朗讀內容已記錄）') }, 2500)
+      window.speechSynthesis.speak(u)
+    } catch (_) { setStatus('朗讀失敗，請直接閱讀文字回覆') }
   }
-  const save = () => { add(saveTo, { [saveFields.input]: text, [saveFields.output]: reply }); setSaved(true); notify('已儲存') }
+  useEffect(() => () => { clearTimeout(timer.current); if (supported) { try { window.speechSynthesis.cancel() } catch (_) { /* ignore */ } } }, [])
+  return { supported, status, speak, stop }
+}
+
+/** ai_result: SIMULATED AI. The reply is written in the spec (picked by keyword), never generated.
+ *  Optional: voice (mic fills the input), speak (read the reply aloud), chat (keep the conversation), save into a collection.
+ *  An empty input never blocks: the first sample (or the default reply) is used and labelled as demo content. */
+export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel = '產生 AI 回覆', samples = [], replies = [], defaultReply = '（示範回覆）', saveTo, saveLabel = '存起來', saveFields = { input: 'input', output: 'result' }, initial = '', voice, speak, chat = false, mode }) {
+  const { add, notify } = useStore()
+  const isChat = chat || mode === 'chat'
+  const v = voice ? (voice === true ? {} : voice) : null
+  const sp = speak ? (speak === true ? {} : speak) : null
+  const [text, setText] = useState(initial)
+  const [log, setLog] = useState([])                  // [{role:'me'|'ai', text}] (chat) — single mode keeps only the latest pair
+  const [demoUsed, setDemoUsed] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const speaker = useSpeaker(sp?.lang || 'zh-TW')
+  const recog = useRecognizer({ lang: v?.lang || 'zh-TW', sampleText: v?.sample_text || samples[0] || '我今天覺得有點不舒服', onText: (s) => { setText(s); if (v?.auto_send) run(s) } })
+  const pick = (input) => (replies.find((r) => (r.keywords || []).some((k) => input.includes(k)))?.text ?? defaultReply)
+  const run = (override) => {
+    let input = (typeof override === 'string' ? override : text).trim(), demo = false
+    if (!input) { input = samples[0] || ''; demo = true; if (input) setText(input) }
+    const reply = pick(input)
+    setDemoUsed(demo); setSaved(false)
+    const pair = [...(input ? [{ role: 'me', text: input }] : []), { role: 'ai', text: reply }]
+    setLog((l) => (isChat ? [...l, ...pair] : pair))
+    if (isChat && !demo) setText('')
+    if (sp) speaker.speak(reply)
+  }
+  const lastAi = [...log].reverse().find((m) => m.role === 'ai')
+  const lastMe = [...log].reverse().find((m) => m.role === 'me')
+  const save = () => { add(saveTo, { [saveFields.input]: lastMe?.text ?? '', [saveFields.output]: lastAi.text }); setSaved(true); notify('已儲存') }
   return (
     <div className="bg-surface border border-line rounded-card p-4 space-y-3" data-testid="ai-result">
       <label className="block">
         <span className="text-sm font-medium">{label}</span>
-        <textarea name="ai_input" rows={4} value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} className="mt-1 w-full border border-line rounded-card px-3 py-2" />
+        <textarea name="ai_input" rows={isChat ? 2 : 4} value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} className="mt-1 w-full border border-line rounded-card px-3 py-2" />
       </label>
-      {samples.length > 0 && (
-        <div className="flex gap-2 flex-wrap" data-testid="ai-samples">
-          {samples.map((s) => <button key={s} type="button" onClick={() => { setText(s); setReply(''); setErr('') }} className="text-sm border border-line rounded-full px-3 py-1 bg-bg" aria-label={`使用範例：${s}`}>{s.length > 14 ? s.slice(0, 14) + '…' : s}</button>)}
+      {v && (
+        <div className="flex flex-wrap items-center gap-3" data-testid="ai-voice">
+          <button type="button" {...recog.buttonProps} data-testid="ai-voice-btn" aria-label={v.label || '按住說話'} data-listening={recog.listening ? 'true' : 'false'}
+            className={`rounded-full bg-primary text-primary-fg px-5 py-3 text-base font-semibold shadow ${recog.listening ? 'ring-4 ring-accent' : ''}`}><span aria-hidden="true">🎤 </span>{v.label || '按住說話'}</button>
+          {recog.mode === 'sim' && <span className="text-xs text-muted" data-testid="ai-voice-mode">模擬模式（此環境不支援語音辨識或沒有麥克風）</span>}
+          <span className="text-xs text-muted" data-testid="ai-voice-hint">{recog.hint}</span>
+          {recog.mode === 'real' && <span className="text-xs text-muted">語音由瀏覽器（Google）辨識</span>}
+          <span className="text-sm text-muted" role="status" data-testid="ai-voice-status">{recog.status}</span>
         </div>
       )}
-      <Button type="button" data-testid="ai-btn" aria-label={buttonLabel} onClick={run}>{buttonLabel}</Button>
-      {err && <p className="text-sm text-danger" role="alert" data-testid="ai-error">{err}</p>}
-      {reply && (
-        <div className="border border-line rounded-card p-3 bg-bg space-y-2" data-testid="ai-reply-box">
+      {samples.length > 0 && (
+        <div className="flex gap-2 flex-wrap" data-testid="ai-samples">
+          {samples.map((s) => <button key={s} type="button" onClick={() => { setText(s) }} className="text-sm border border-line rounded-full px-3 py-1 bg-bg" aria-label={`使用範例：${s}`}>{s.length > 14 ? s.slice(0, 14) + '…' : s}</button>)}
+        </div>
+      )}
+      <Button type="button" data-testid="ai-btn" aria-label={buttonLabel} onClick={() => run()}>{buttonLabel}</Button>
+      {demoUsed && <p className="text-sm text-muted" data-testid="ai-demo-note">輸入是空的，已使用示範內容{samples[0] ? '' : '（沒有範例文字，回覆為預設示範）'}</p>}
+      {log.length > 0 && (
+        <div className="border border-line rounded-card p-3 bg-bg space-y-2" data-testid="ai-reply-box" data-spoken={sp && lastAi ? lastAi.text : undefined}>
           <span className="inline-block text-xs bg-accent/20 px-2 py-0.5 rounded-full" data-testid="ai-sim-badge">模擬 AI：示範回覆，不是真的 AI 產生</span>
-          <p data-testid="ai-reply" className="whitespace-pre-wrap">{reply}</p>
+          {isChat ? (
+            <ul className="space-y-2" data-testid="ai-chat">
+              {log.map((m, i) => (
+                <li key={i} data-testid={m.role === 'ai' ? 'ai-reply' : 'ai-me'} className={m.role === 'ai' ? '' : 'text-right'}>
+                  <span className="block text-xs text-muted">{m.role === 'ai' ? 'AI（模擬）' : '你'}</span>
+                  <span className="inline-block whitespace-pre-wrap rounded-card px-3 py-2 border border-line bg-surface">{m.text}</span>
+                </li>
+              ))}
+            </ul>
+          ) : <p data-testid="ai-reply" className="whitespace-pre-wrap">{lastAi?.text}</p>}
+          {sp && (
+            <div className="flex flex-wrap items-center gap-2" data-testid="ai-speak">
+              <Button type="button" variant="secondary" data-testid="ai-replay" aria-label={sp.replay_label || '重新播放'} onClick={() => speaker.speak(lastAi.text)}>{sp.replay_label || '重新播放'}</Button>
+              <Button type="button" variant="secondary" data-testid="ai-stop" aria-label={sp.stop_label || '停止'} onClick={() => speaker.stop()}>{sp.stop_label || '停止'}</Button>
+              <span className="text-sm font-medium" role="status" data-testid="ai-speak-status">{speaker.status}</span>
+            </div>
+          )}
           {saveTo && <Button type="button" variant="secondary" data-testid="ai-save" aria-label={saveLabel} onClick={save} disabled={saved}>{saved ? '已儲存' : saveLabel}</Button>}
         </div>
       )}

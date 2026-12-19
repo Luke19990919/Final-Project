@@ -38,7 +38,7 @@ def verify(state: dict) -> dict:
     build_v = (state.get("poc_build") or {}).get("version", 1)
     results = []
     for ac in state.get("idea_brief", {}).get("acceptance_criteria", []):
-        failing = rnd <= rejections and ac["id"] == "AC-2"
+        failing = (rnd <= rejections or (state.get("options") or {}).get("fake_stuck")) and ac["id"] == "AC-2"
         results.append({
             "criterion_id": ac["id"], "status": "fail" if failing else "pass",
             "evidence_screenshot": f"screenshots/v{build_v}/{ac['id']}.png",

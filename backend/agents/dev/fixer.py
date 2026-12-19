@@ -22,7 +22,8 @@ SYSTEM = """你是 #3 開發 Agent，負責修正 React＋Vite＋Tailwind 的 PO
 2. 不可新增任何 npm 套件；只能 import 已有的 react、react-dom、react-router-dom，以及專案內相對路徑。
 3. 不可連外：不可 fetch／XHR 外部網址，不可引用外部圖片或字型；資料一律用 mock 假資料。
 4. 只修驗收問題指出的地方，最小改動；不要重寫無關檔案。每個元件請保留既有的 data-testid。
-5. 回覆只能是一個 JSON 物件，不要 markdown：
+5. 規格與驗收引用的文案（按鈕文字、標題、sample_text、驗收條件裡「」內的字串）不可刪除或改寫；要改的是行為，不是文案。違反會整個被拒絕。
+6. 回覆只能是一個 JSON 物件，不要 markdown：
    {"summary": "一句話說明改了什麼", "files": [{"path": "src/...", "content": "<整個檔案的新內容>"}]}
    files 最多 8 個，content 必須是完整檔案內容（不是 diff）。
 模板事實（src/lib/ui.jsx）：
@@ -104,6 +105,75 @@ def parse_patch(text: str) -> dict:
             raise ValueError(f"檔案過大：{f['path']}")
         f["path"] = p
     return patch
+
+
+class CopyGuardError(ValueError):
+    """The patch deleted or rewrote wording that the spec or the acceptance report pins down."""
+
+
+COPY_KEYS = {"label", "sample_text", "success_text", "retry_label", "retry_status", "submit_label", "success_message", "button_label",
+             "save_label", "cta", "secondary_cta", "title", "subtitle", "placeholder", "text", "default_reply", "name", "purpose",
+             "fail_text", "file_label", "shutter_label", "retake_label", "add_label", "replay_label", "stop_label"}
+_QUOTED = re.compile(r"「([^」]{2,60})」|『([^』]{2,60})』|“([^”]{2,60})”|\"([^\"]{2,60})\"")
+
+
+def _walk_copy(node, out: set, key=None):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            _walk_copy(v, out, k)
+    elif isinstance(node, list):
+        for v in node:
+            _walk_copy(v, out, key)
+    elif isinstance(node, str) and key in COPY_KEYS:
+        s = node.strip()
+        if len(s) >= 2 and not s.startswith(("/", "#", "http")):
+            out.add(s)
+
+
+def protected_strings(spec: dict, issues: list[dict]) -> set[str]:
+    """Wording that must survive a fix: copy the spec gives to components/pages, and strings the acceptance report quotes."""
+    out: set[str] = set()
+    for p in spec.get("pages") or []:
+        _walk_copy({k: v for k, v in p.items()}, out)
+    blob = json.dumps(issues, ensure_ascii=False)
+    for m in _QUOTED.finditer(blob.replace('\\"', '"')):
+        s = next(g for g in m.groups() if g).strip()
+        if len(s) >= 2:
+            out.add(s)
+    return out
+
+
+def _src_texts(root: Path) -> dict[str, str]:
+    return {str(f.relative_to(root)): f.read_text(encoding="utf-8", errors="ignore")
+            for f in (root / "src").rglob("*") if f.is_file() and f.suffix in {".jsx", ".js", ".json", ".css"}}
+
+
+def _has(s: str, text: str) -> bool:
+    """s occurs as a WHOLE string literal / JSX text node (so "找書" -> "找書頁" counts as a rewrite, "找書" inside a longer sentence is not protected)."""
+    return (f'"{s}"' in text or f"'{s}'" in text or f"`{s}`" in text
+            or re.search(r">\s*" + re.escape(s) + r"\s*<", text) is not None or re.search(r"(?m)^\s*" + re.escape(s) + r"\s*$", text) is not None)
+
+
+def check_copy_preserved(root: Path, spec: dict, issues: list[dict], patch: dict) -> None:
+    """Reject a patch that makes protected wording disappear from the source (moving it to another file is fine).
+    Changing behaviour (onClick, state, new elements) never trips this; renaming a button the spec labels does."""
+    before = _src_texts(root)
+    prot = protected_strings(spec, issues)
+    new = {f["path"]: f["content"] for f in patch["files"]}
+    lost: dict[str, str] = {}
+    for path, content in new.items():
+        old = before.get(path)
+        if old is None:
+            continue
+        for s in prot:
+            if _has(s, old) and not _has(s, content):
+                # moved elsewhere? (appears in another patched file that did not have it before)
+                if not any(p2 != path and _has(s, c2) and not _has(s, before.get(p2, "")) for p2, c2 in new.items()):
+                    lost.setdefault(s, path)
+    lost = dict(sorted(lost.items()))
+    if lost:
+        raise CopyGuardError("不可刪除或改寫規格／驗收引用的文案：" + "；".join(f"「{s}」（原本在 {pth}）" for s, pth in list(lost.items())[:5])
+                             + "。請保留這些原文，只改行為（例如 onClick、狀態、邏輯）或新增內容；若你認為文案本身有錯，請在 summary 說明但不要改掉。")
 
 
 def apply_patch(store, info, patch: dict) -> dict[str, str | None]:

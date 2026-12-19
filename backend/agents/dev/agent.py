@@ -147,7 +147,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
         idx = info.path / "index.html"
         idx.write_text(idx.read_text(encoding="utf-8").replace("<title>POC</title>", f"<title>{spec.get('app_name', 'POC')}</title>"), encoding="utf-8")
 
-    patch_files, raw_reply, attempts, ok, res, fix_summary = [], None, [], False, None, ""
+    patch_files, raw_reply, attempts, ok, res, fix_summary, rejections = [], None, [], False, None, "", []
     if issues and llm.available():
         # Lite (default tier) gets MAX_FIX_ATTEMPTS tries, each told why the previous one failed (unparseable/unsafe
         # reply, or the build log). Only after all of them fail may ONE strong call run, and only if quota is left.
@@ -163,11 +163,14 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
                 out = clock.ask(prompt, fixer.SYSTEM, state, tier=tier, tag="escalated_from=default" if tier == "strong" else "")
                 raw_reply = out                      # kept in poc_meta.json so a bad patch can be diagnosed afterwards
                 patch = fixer.parse_patch(out)
+                fixer.check_copy_preserved(info.path, spec, issues, patch)
                 undo = fixer.apply_patch(store, info, patch)
             except Exception as e:                   # bad/unsafe LLM reply (or LLM unavailable): nothing applied
                 feedback = f"回覆無法套用：{type(e).__name__}: {str(e)[:300]}"
                 conn = bool(re.search(r"APIConnection|ConnectionError|Connection (?:error|refused|reset)|Timeout", f"{type(e).__name__} {e}", re.I))
                 attempts.append({"tier": tier, "outcome": "connection_error" if conn else feedback[:200]})   # record only; still counts as an attempt
+                if isinstance(e, fixer.CopyGuardError):
+                    rejections.append({"tier": tier, "reason": str(e)[:400]})
                 notes.append(f"LLM 修正未套用（{tier}：{feedback[:160]}）")
                 if isinstance(e, TimeoutError):
                     break
@@ -204,7 +207,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
         "created_by": "dev", "failed_step": failed_step, "spec_sha": sha,
         "vocabulary_gaps": gaps, "fix_patch_files": patch_files, "fix_summary": fix_summary,
         "fix_history": history + ([{"version": info.version, "files": patch_files, "summary": fix_summary}] if patch_files else []),
-        "fix_lost": lost, "fix_attempts": attempts, "fix_escalated": any(x["tier"] == "strong" and x["outcome"] != "skipped（Flash 沒有一般額度或未設定）" for x in attempts), "fix_llm_reply": (raw_reply or "")[:30000],
+        "fix_lost": lost, "fix_rejections": rejections, "fix_attempts": attempts, "fix_escalated": any(x["tier"] == "strong" and x["outcome"] != "skipped（Flash 沒有一般額度或未設定）" for x in attempts), "fix_llm_reply": (raw_reply or "")[:30000],
     }
     store.write_meta(info, build)
     if ok and serve:

@@ -118,6 +118,11 @@ selector 寫法：text=刊登｜role=button[name=刊登]｜role=textbox[name=書
      重試鈕 testid=voice-retry（名稱＝retry_label）：清空剛填的欄位並顯示 retry_status。要測重試：先點 voice-btn、再點 voice-retry，不需要 ?state=error。
    - photo_capture：主鈕 testid=photo-btn（名稱＝規格 label）。點一下立刻用示範照片「辨識」，把 fills 填進同頁表單欄位（assert_value input[name=…]），
      顯示「辨識結果為模擬…」；有 success_to 時約 1.5 秒後導到該頁並預填表單：先 {"action":"wait","value":"2000"} 再 assert_url／assert_value。
+   - ai_result（AI 對話）：輸入框 textarea[name=ai_input]；送出鈕 testid=ai-btn（名稱＝button_label）；回覆 testid=ai-reply。
+     有 voice 時麥克風鈕 testid=ai-voice-btn（名稱＝voice.label，預設「按住說話」），點了立刻把示範句填進 ai_input；
+     有 speak 時回覆會被念出（程式會檢查念過的文字，不必 assert）；輸入是空的就按送出會用示範內容回覆（顯示「輸入是空的，已使用示範內容」）。
+     要測「用說的和 AI 聊天」：click ai-voice-btn → click ai-btn → assert_text 回覆裡的字。
+   - action_button（一鍵動作）：testid=action-btn（名稱＝label），點了立刻新增一筆並顯示 success_text，不用填任何欄位。
    - navbar：返回鍵 testid=nav-back（名稱＝back.label，預設「返回」），頁面標題 testid=nav-title。
    - 任何頁面都可加 ?state=loading|error|empty；voice_input／photo_capture 本身沒有獨立的錯誤狀態。
 
@@ -293,6 +298,7 @@ def judge(crit: dict, plan: dict, run: dict, spec: Optional[dict], state: dict, 
           url_checks: Optional[list[dict]] = None) -> dict:
     steps_txt = "\n".join(
         f"{s.get('index')}. {s.get('action')} {s.get('note') or ''} → {'OK' if s.get('ok') else 'FAIL: ' + str(s.get('error'))[:150]}"
+        + (f"（念出：{json.dumps(s['spoken'][-2:], ensure_ascii=False)[:160]}）" if s.get("spoken") else "")
         for s in run.get("steps", []))
     last_text = next((s.get("visible_text") for s in reversed(run.get("steps", [])) if s.get("visible_text")), "") or ""
     text = (f"## 驗收條件\n{json.dumps(crit, ensure_ascii=False)}\n\n## 預期\n{plan.get('expect', '')}\n\n"
@@ -389,8 +395,17 @@ def preexisting_results(c, tool_steps: list[dict], res: dict) -> list[str]:
     rs = res.get("steps") or []
     if first is None or first + off - 1 < 0 or first + off - 1 >= len(rs):
         return []
-    before = rs[first + off - 1].get("visible_text") or ""
-    return [q for q in results if q in before]
+    before_step = rs[first + off - 1]
+    before = before_step.get("visible_text") or ""
+    here = _route(before_step.get("url", ""))
+
+    def produced(q: str) -> bool:
+        # the same page shows the string MORE times after the action (static copy 「請填寫王大明…」 + the new list row) → the action
+        # produced it (prj_145f3f7bde AC-6: the spec's own text contained the test name, the save really added the row)
+        n0 = before.count(q)
+        return any((st.get("visible_text") or "").count(q) > n0 for st in rs[first + off:] if _route(st.get("url", "")) == here)
+
+    return [q for q in results if q in before and not produced(q)]
 
 
 _CONTROL = re.compile(r"按鈕|按鍵|麥克風|開關|切換鈕")
@@ -570,6 +585,77 @@ def failed_targets(plan: dict, run: dict, build: dict) -> list[str]:
 
 # ------------------------------------------------------------------ program checks (decided without the VLM)
 LOCAL_ACTIONS = {"assert_url", "assert_order", "assert_no_hscroll"}   # handled by acceptance itself; not sent to Dev B's tool
+
+
+# ------------------------------------------------------------------ fewer VLM calls / "fix had no effect" (PM 12/19, prj_145f3f7bde)
+def _css_hash(build_dir: Optional[str]) -> str:
+    """The built CSS (a style-only fix changes how the page looks without touching the DOM)."""
+    import hashlib
+    h = hashlib.md5()
+    for f in sorted(Path(build_dir).glob("dist/assets/*.css")) if build_dir else []:
+        try:
+            h.update(f.read_bytes())
+        except Exception:
+            pass
+    return h.hexdigest()
+
+
+def judge_key(c, steps: list[dict], res: dict, url_checks: list[dict], spec: Optional[dict], theme: Optional[dict],
+              build_dir: Optional[str] = None) -> Optional[str]:
+    """Everything the VLM judge sees for one criterion: criterion, plan, step outcomes, page content per step (the screenshot tool's
+    dom_hash, else the screenshot bytes), URL checks, the spec pages the
+    run visited (+ data model / style). Same key as last round → the judge would see the same thing: reuse its verdict
+    (test5: 37 of 56 VLM calls were on byte-identical screenshots). None when a screenshot cannot be read (→ always ask)."""
+    import hashlib
+    shots = []
+    for st in res.get("steps") or []:
+        if st.get("dom_hash") and c.type != "visual":  # page content: stable, unlike pixels (animations, caret); visual ACs use pixels
+            shots.append(f"dom:{st['dom_hash']}|{st.get('url', '').split('#')[-1]}|{len(st.get('visible_text') or '')}")
+            continue
+        try:
+            shots.append(hashlib.md5(Path(st["screenshot"]).read_bytes()).hexdigest())
+        except Exception:
+            return None
+    routes = {(_route(st.get("url", "")).split("?")[0] or "/") for st in res.get("steps") or []}
+    pages = [p for p in (spec or {}).get("pages") or []
+             if any(re.match("^" + re.sub(r":\w+", r"[^/]+", (p.get("route") or "/").rstrip("/") or "/") + "/?$", r) for r in routes)]
+    blob = {"c": [c.type, c.description], "steps": [[st.get("action"), st.get("selector"), st.get("value")] for st in steps],
+            "ok": [st.get("ok") for st in res.get("steps") or []], "shots": shots, "url": [u.get("ok") for u in url_checks or []],
+            "pages": pages, "spec": {k: (spec or {}).get(k) for k in ("app_name", "nav", "data_model", "chosen_style")},
+            "theme": theme, "css": _css_hash(build_dir)}
+    return hashlib.sha1(json.dumps(blob, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+
+
+_FIX_NOTE = re.compile(r"依驗收問題（([^）]*)）修改\s*(\d+)\s*個檔案")
+
+
+def fixed_criteria(build: dict) -> set[str]:
+    """AC ids the latest applied dev fix targeted (known_limitations 「依驗收問題（AC-3, AC-4）修改 2 個檔案…」; a list or a JSON string)."""
+    kl = build.get("known_limitations") or []
+    if isinstance(kl, str):
+        try:
+            kl = json.loads(kl)
+        except Exception:
+            kl = [kl]
+    hits = [m for line in kl for m in _FIX_NOTE.finditer(str(line)) if int(m.group(2)) > 0]
+    return {x.strip() for x in hits[-1].group(1).split(",")} if hits else set()
+
+
+def failure_signature(steps: list[dict], res: dict, url_checks: list[dict]) -> str:
+    """Where a run failed: the first failed step (action + text), else the first failed URL check, else the last screenshot's bytes."""
+    import hashlib
+    off = 0 if (steps and steps[0].get("action") == "goto") else 1
+    for i, st in enumerate(res.get("steps") or []):
+        if not st.get("ok"):
+            plan_st = steps[i - off] if 0 <= i - off < len(steps) else {}
+            return f"{st.get('action')} {plan_st.get('value') or plan_st.get('selector') or ''}".strip()[:80]
+    for u in url_checks or []:
+        if not u.get("ok"):
+            return f"{u.get('kind', 'assert_url')} {u.get('value') or ''}".strip()
+    try:
+        return "畫面 " + hashlib.md5(Path((res.get("steps") or [{}])[-1]["screenshot"]).read_bytes()).hexdigest()[:10]
+    except Exception:
+        return "?"
 
 
 def _split_local(steps: list[dict]) -> tuple[list[dict], list[dict]]:
@@ -841,6 +927,15 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         log(f"POC 有 {len(degraded)} 個功能是占位頁（{'、'.join(degraded)}），相關條件直接判未通過")
     if theme is not None:
         log("主色與圓角比對：" + ("與選定風格一致" if theme["ok"] else f"{len(theme['diffs'])} 項不一致"))
+    prev_rep = state.get("acceptance_report") or {}
+    prev_res = {r.get("criterion_id"): r for r in prev_rep.get("results") or []}
+    prev_cache, prev_sig, prev_streak = dict(acc.get("judge_cache") or {}), dict(acc.get("fail_sig") or {}), dict(acc.get("fail_streak") or {})
+    acc["judge_cache"], acc["fail_sig"], acc["fail_streak"], acc["ineffective_fixes"] = {}, {}, {}, {}
+    try:
+        fix_applied = prev_rep.get("poc_version") is not None and poc_version > int(prev_rep["poc_version"])
+    except (TypeError, ValueError):
+        fix_applied = False
+    fixed_ids = fixed_criteria(build) if fix_applied else set()
     # same criterion + same spec pages as last round → reuse last round's (repaired) plan, so rounds stay comparable
     prev_plans, prev_keys = dict(acc.get("plans") or {}), dict(acc.get("plan_keys") or {})
     prev_status = {r.get("criterion_id"): r.get("status") for r in (state.get("acceptance_report") or {}).get("results") or []}
@@ -970,26 +1065,44 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
             v = deterministic_verdict(c, plan, res, url_checks, theme)
         if v is None:
             how = "vlm"
-            try:
-                v = judge(c.model_dump(), plan, res, spec, state, theme, url_checks)
-            except Exception as e:
-                return CriterionResult(criterion_id=cid, status="unknown", evidence_screenshot=shots[-1], note=f"判讀失敗：{e}"[:200])
+            key = judge_key(c, steps, res, url_checks, spec, theme, build.get("source_path"))
+            cached = prev_cache.get(cid)
+            if key and cached and cached.get("key") == key:
+                how, v = "cache", dict(cached["verdict"])     # identical screens, plan and spec pages: the VLM would see the same
+                v["note"] = str(v.get("note", "")) + "｜（畫面與上一輪完全相同，沿用上一輪判讀）"
+            else:
+                try:
+                    v = judge(c.model_dump(), plan, res, spec, state, theme, url_checks)
+                except Exception as e:
+                    return CriterionResult(criterion_id=cid, status="unknown", evidence_screenshot=shots[-1], note=f"判讀失敗：{e}"[:200])
+            if key:
+                acc["judge_cache"][cid] = {"key": key, "verdict": cached["verdict"] if how == "cache" else v}
         acc.setdefault("judged_by", {})[cid] = how
         status = v.get("status") if v.get("status") in {"pass", "fail", "unknown"} else "unknown"
         owner = v.get("owner") if v.get("owner") in {"uiux", "dev"} else None
         if status == "fail" and owner is None:
             owner = "dev" if c.type == "functional" else "uiux"
         note = str(v.get("note", ""))
-        if status == "fail" and how in ("vlm", "program") and not (missing or dead or (c.maps_to_feature and c.maps_to_feature in degraded)):
+        if status == "fail" and how in ("vlm", "program", "cache") and not (missing or dead or (c.maps_to_feature and c.maps_to_feature in degraded)):
             d = ownership.decide(c.description, {"steps": steps}, res, {**v, "owner": owner}, spec,
                                  locators._route_at(steps, len(steps)) if steps else "/", plan.get("missing_actions"))
             if d:
                 owner, note = d[0], note + d[1]
                 acc.setdefault("owner_rule", {})[cid] = d[0]
-            elif owner == "dev" and how == "vlm" and plan.get("missing_actions"):
+            elif owner == "dev" and how in ("vlm", "cache") and plan.get("missing_actions"):
                 # the plan never did everything the criterion asks: that is not evidence against the POC
                 status, note = "unknown", note + f"｜驗收計畫漏了 {'、'.join(plan['missing_actions'])}，不判開發的錯（下一輪重新規劃）"
-        if how == "vlm" and _about_theme(c.model_dump(), plan) and theme is not None and not theme["ok"] and "theme.css" not in note:
+        if status == "fail" and owner == "dev" and not stub:
+            sig = failure_signature(steps, res, url_checks)
+            acc["fail_sig"][cid] = sig
+            before = prev_res.get(cid) or {}
+            same = before.get("status") == "fail" and before.get("owner") == "dev" and prev_sig.get(cid) == sig
+            acc["fail_streak"][cid] = (prev_streak.get(cid, 1) + 1) if same else 1
+            if same and fix_applied and cid in fixed_ids:
+                k = acc["fail_streak"][cid]
+                acc["ineffective_fixes"][cid] = {"streak": k, "from_version": int(prev_rep["poc_version"]), "to_version": poc_version, "same": sig}
+                note += f"｜修正無效：v{prev_rep['poc_version']}→v{poc_version} 已依這條修改，失敗處相同（{sig}；連續第 {k} 輪）"
+        if how in ("vlm", "cache") and _about_theme(c.model_dump(), plan) and theme is not None and not theme["ok"] and "theme.css" not in note:
             note += "｜V3 theme.css 與 tokens 不一致：" + "；".join(theme["diffs"][:3])
         if v.get("design_mismatch"):
             note += f"｜與設計規格不符：{v['design_mismatch']}"
@@ -1005,6 +1118,11 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
             log(f"驗收 {k}/{len(crits)}：{r.criterion_id} {_label[r.status]}")
     jb = list(acc.get("judged_by", {}).values())
     acc["stats"] = {k: jb.count(k) for k in ("program", "vlm", "stub")}
+    if jb.count("cache"):
+        acc["stats"]["cache"] = jb.count("cache")
+        log(f"{jb.count('cache')} 條的畫面與上一輪完全相同，沿用上一輪判讀（省下 {jb.count('cache')} 次 VLM 呼叫）")
+    if acc["ineffective_fixes"]:
+        log("修正無效：" + "、".join(f"{k}（{v['same']}）" for k, v in acc["ineffective_fixes"].items()))
     if auditor and not stub:
         results += _smoke(state, acc, spec, build, auditor, log)
     return finish(results)

@@ -45,6 +45,37 @@ class FixFlow(unittest.TestCase):
         self.assertTrue(any("修改 1 個檔案" in n for n in b["known_limitations"]))
         self.assertNotIn("FIXED-MARKER", self.page(self.base))        # v1 untouched
 
+    def _first_label(self):
+        return "找書"                                                           # page 1's title: a whole literal title="找書"
+
+    def test_copy_guard_blocks_renaming_a_spec_label_and_tells_the_model_why(self):
+        label = self._first_label()
+        bad = self.page(self.base).replace(f'title="{label}"', f'title="{label}頁"', 1)
+        self.assertNotIn(f'"{label}"', bad)
+        seen = []
+        def reply(prompt):
+            seen.append(prompt)
+            return json.dumps({"summary": "改文案", "files": [{"path": "src/generated/pages/Page1.jsx", "content": bad}]})
+        b = self.fix(reply)
+        self.assertEqual(b["status"], "success")
+        self.assertEqual(self.page(b), self.page(self.base))                  # rejected: source unchanged
+        self.assertTrue(b["fix_rejections"] and label in b["fix_rejections"][0]["reason"])
+        self.assertTrue(any("不可刪除或改寫規格" in a["outcome"] for a in b["fix_attempts"]))
+        self.assertIn("不可刪除或改寫規格", seen[1])                              # the next attempt is told why
+
+    def test_copy_guard_allows_behaviour_changes_and_moving_text(self):
+        txt = self.page(self.base).replace("</Page>", '<button onClick={() => window.__x = 1}>測試行為</button></Page>')
+        b = self.fix(json.dumps({"summary": "加行為", "files": [{"path": "src/generated/pages/Page1.jsx", "content": txt}]}))
+        self.assertEqual(b["fix_rejections"], [])
+        self.assertIn("window.__x", self.page(b))
+
+    def test_copy_guard_protects_strings_quoted_by_the_acceptance_report(self):
+        label = self._first_label()
+        issue = [{"criterion_id": "AC-9", "status": "fail", "owner": "dev", "note": f"點「{label}」後要顯示結果"}]
+        bad = self.page(self.base).replace(f'title="{label}"', f'title="{label}改"', 1)
+        b = self.fix(json.dumps({"files": [{"path": "src/generated/pages/Page1.jsx", "content": bad}]}), issues=issue)
+        self.assertTrue(b["fix_rejections"])
+
     def test_new_dependency_is_rejected_and_reverted(self):
         txt = "import _ from 'lodash'\n" + self.page(self.base)
         b = self.fix(json.dumps({"files": [{"path": "src/generated/pages/Page1.jsx", "content": txt}]}))
@@ -94,7 +125,9 @@ class FixFlow(unittest.TestCase):
         self.assertLessEqual(seen["timeout"], 120); self.assertGreaterEqual(seen["timeout"], 10)
 
     GOOD = lambda self: json.dumps({"summary": "ok", "files": [{"path": "src/generated/FIXLOG.md", "content": "fixed"}]})
-    BAD = json.dumps({"files": [{"path": "src/generated/pages/Page1.jsx", "content": "export default function ({"}]})
+    @property
+    def BAD(self):   # a syntax error that still keeps all existing wording (so the copy guard does not trip first)
+        return json.dumps({"files": [{"path": "src/generated/pages/Page1.jsx", "content": self.page(self.base) + "\nfunction ({"}]})
 
     def tiered(self, replies):
         """replies: list of (tier->reply) consumed in call order; records (tier, prompt)."""

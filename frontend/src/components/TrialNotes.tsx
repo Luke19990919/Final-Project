@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import type { TrialItem, TrialNotes as Notes } from '../types'
+import type { LastFeedback, NoProgress, TrialItem, TrialNotes as Notes } from '../types'
 
 /** 未實作的原因 → 白話標籤 */
 const GAP_LABEL: Record<string, string> = {
-  vocabulary_gap: '用了不支援的元件', custom_gap: '用了不支援的元件', no_effect: '按了沒反應', error: '操作會出錯', dead_link: '連結沒有對應頁面', fake_page: '只有空殼頁面',
+  vocabulary_gap: '用了不支援的元件', custom_gap: '用了不支援的元件', no_effect: '按了沒反應', error: '操作會出錯', dead_link: '連結沒有對應頁面', unmet_request: '你的要求沒做到', fake_page: '只有空殼頁面',
 }
-const SIM_LABEL: Record<string, string> = { constraint: '需求書指定模擬', component: '元件以模擬呈現' }
+const SIM_LABEL: Record<string, string> = { constraint: '需求書指定模擬', component: '元件以模擬呈現', mvp_flag: '前端 POC 做不到', mechanism: '只能模擬的能力' }
 
 const FOLD = 4 // 超過這個數量就收合，只露出前 FOLD 項
 
@@ -29,11 +29,13 @@ function List({ items, label, render, open }: { items: TrialItem[]; label: strin
  * 清單全空且沒有巡檢資料時整塊不顯示。
  */
 export default function TrialNotes({ notes }: { notes: Notes }) {
-  const { usable, not_implemented: gaps, simulated: sims, smoke } = notes
-  if (!usable.length && !gaps.length && !sims.length && !smoke) return null
+  const { usable, simulated: sims, smoke, feedback } = notes
+  const gaps = [...notes.not_implemented.filter((g) => g.source === 'unmet_request'), ...notes.not_implemented.filter((g) => g.source !== 'unmet_request')] // 使用者要求但沒做到的排最前
+  if (!usable.length && !gaps.length && !sims.length && !smoke && !feedback) return null
   const pct = smoke && smoke.total > 0 ? Math.round((smoke.works / smoke.total) * 100) : 0
   return (
     <div className="tn" data-testid="trial-notes">
+      {feedback && <FeedbackBlock fb={feedback} />}
       {smoke && (
         <div className="tn-smoke" role="group" aria-label="可用功能比例">
           <b>可用功能 {smoke.works}/{smoke.total}</b>
@@ -63,6 +65,76 @@ export default function TrialNotes({ notes }: { notes: Notes }) {
           <List items={usable} label="可試用功能" render={(i) => <b>{i.name}</b>} />
         </section>
       )}
+    </div>
+  )
+}
+
+const AGENT: Record<string, string> = { pm: 'PM', uiux: '介面設計（UIUX）', dev: '開發' }
+const KIND_TEXT: Record<string, string> = { fix: '判斷為「修正現有功能」', new_feature: '判斷為「新功能」（要回到 MVP 範圍重新確認）', unknown: '無法判斷是修正還是新功能' }
+
+/** 原話太長時收合成三行，可展開 */
+function Quote({ text, label }: { text: string; label?: string }) {
+  const [open, setOpen] = useState(false)
+  const long = text.length > 60 || text.includes('\n')
+  return (
+    <>
+      <blockquote className={`tn-quote ${long && !open ? 'clamp' : ''}`}>{label && <b>{label}</b>}{text}</blockquote>
+      {long && <button type="button" className="tn-more" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? '收合' : '展開全文'}</button>}
+    </>
+  )
+}
+
+/** 上一次回饋的處理結果：原話、PM 判斷、各 Agent 做了什麼（沒改到東西要醒目）、這一輪不處理的新功能 */
+function FeedbackBlock({ fb }: { fb: LastFeedback }) {
+  const noChange = fb.steps.filter((s) => s.changed === false).length
+  return (
+    <section className="tn-sec tn-fb" aria-label="上次回饋的處理結果" data-testid="trial-feedback">
+      <h4>↺ 上次回饋的處理結果<span className="cap">（第 {fb.n} 次回饋）</span></h4>
+      <Quote text={fb.quote} label="你說：" />
+      <div className="tn-detail" style={{ marginTop: 6 }}>
+        <b>PM {KIND_TEXT[fb.kind] ?? KIND_TEXT.unknown}</b>
+        {fb.targets.length > 0 && <>，交給 {fb.targets.map((t) => AGENT[t]).join('、')}</>}
+        {fb.summary && <>：{fb.summary}</>}
+      </div>
+      {fb.repeated && <div className="tn-warn" role="status">同樣的要求出現不只一次，代表前面的修正可能沒有解決。</div>}
+      {fb.steps.length > 0 && (
+        <ol className="tn-steps">
+          {fb.steps.map((s, i) => (
+            <li key={i} className={s.changed === false ? 'nochange' : ''}>
+              <b>{AGENT[s.agent] ?? s.agent}</b>：{s.what}
+              {s.changed === true && <span className="badge b-pass">已套用</span>}
+              {s.changed === false && <span className="badge b-fail">沒有改到東西</span>}
+            </li>
+          ))}
+        </ol>
+      )}
+      {noChange > 0 && <div className="tn-warn bad" role="alert">有 {noChange} 個步驟沒有改到東西，這次試用可能看不到你要求的變化。</div>}
+      {fb.deferred.length > 0 && (
+        <div className="tn-deferred">
+          <b>這一輪不處理（屬於新功能，要另外確認）</b>
+          <ul className="tn-list">{fb.deferred.map((d, i) => <li key={i}><Quote text={d} /></li>)}</ul>
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** 自動修正多輪仍沒有進展：列出卡住的驗收項目 */
+export function NoProgressBlock({ np }: { np: NoProgress }) {
+  const [open, setOpen] = useState(np.criteria.length <= 4)
+  const shown = open ? np.criteria : np.criteria.slice(0, 4)
+  return (
+    <div className="tn-sec tn-gap tn-np" role="alert" data-testid="no-progress">
+      <h4><span aria-hidden>⚠ </span>以下驗收項目修正多次仍沒有進展（已修 {np.rounds} 輪）</h4>
+      <ul className="tn-list">
+        {shown.map((c) => (
+          <li key={c.id}>
+            <b>{c.id}</b> {c.description}
+            {c.owner && <span className="badge b-fail">{c.owner === 'uiux' ? '介面' : '功能'}</span>}
+          </li>
+        ))}
+      </ul>
+      {np.criteria.length > 4 && <button type="button" className="tn-more" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? '收合' : `展開全部 ${np.criteria.length} 項`}</button>}
     </div>
   )
 }

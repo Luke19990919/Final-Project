@@ -178,6 +178,87 @@ def failing_items(description: str, plan: dict, res: dict, verdict: dict) -> lis
     return items
 
 
+# Fixed messages of Dev B's shared components (poc-runtime/template/src/lib/ui.jsx). When the failure IS one of them, the component
+# behaved as designed: dev may not edit src/lib, so the spec / criterion combination is what cannot work (prj_145f3f7bde AC-3).
+_FIXED = [
+    ("請先輸入或選取一段文字", "AI 元件沒有輸入時固定顯示「請先輸入或選取一段文字」（共用元件的行為，開發不能改）："
+                       "規格要預先填好輸入內容（initial）或讓條件包含輸入步驟"),
+    ("目前沒有資料可匯出", "匯出元件的資料集合是空的，固定顯示「目前沒有資料可匯出」：規格的假資料要有內容"),
+    ("沒有內容可複製", "複製元件沒有指定內容，固定顯示「沒有內容可複製」：規格要給 text／collection／target"),
+    ("此功能尚未實作", "規格把這個功能標成缺口（custom），畫面固定顯示「此功能尚未實作」：要由 UIUX 換成能做到的元件"),
+]
+_REQUIRED_MSG = re.compile(r"請填寫([^\s，。、]{1,16})")
+
+
+def _run_texts(res: dict, plan_steps: list[dict]) -> tuple[str, str]:
+    """(visible text before the first interaction, visible text from the first interaction on)."""
+    rs = res.get("steps") or []
+    off = 0 if (plan_steps and plan_steps[0].get("action") == "goto") else 1
+    first = next((i for i, st in enumerate(plan_steps) if st.get("action") in ("click", "fill", "select")), None)
+    if first is None:
+        return "", ""
+    k = first + off
+    before = (rs[k - 1].get("visible_text") or "") if 0 < k <= len(rs) else ""
+    return before, "\n".join(st.get("visible_text") or "" for st in rs[k:])
+
+
+def _forms(spec: Optional[dict], route: str) -> list[dict]:
+    path = (route or "/").split("?")[0] or "/"
+    out = []
+    for p in (spec or {}).get("pages") or []:
+        pat = "^" + re.sub(r":\w+", r"[^/]+", (p.get("route") or "/").rstrip("/") or "/") + "/?$"
+        if re.match(pat, path):
+            out += [c for c in p.get("components") or [] if isinstance(c, dict) and c.get("type") == "form"]
+    return out
+
+
+def one_click_vs_form(description: str, spec: Optional[dict], route: str) -> Optional[str]:
+    """「點擊「X」後…」 with nothing to fill, but the spec made X the submit of a form with required fields that have no default:
+    pressing it can only show 「請填寫…」 (prj_145f3f7bde AC-4 「發送緊急求助」 → form with required 「求助主旨」)."""
+    from .coverage import ac_actions
+    acts = ac_actions(description)
+    clicks = [a["target"] for a in acts if a["kind"] == "click"]
+    fills = [a for a in acts if a["kind"] == "fill"]
+    action_part = re.split(r"後[，,、]?", description or "", maxsplit=1)[0]
+    if re.search(r"漏填|未填|沒填|不填|空白|錯誤提示|必填|驗證|防呆", description or ""):
+        return None                                   # the criterion tests the validation itself
+    if not clicks or fills or re.search(r"填入|填寫|輸入|選擇|勾選|填好|寫下|說出|拍", action_part):
+        return None                                   # the criterion does involve filling something in (quoted or not)
+    forms = _forms(spec, route) or [c for p in (spec or {}).get("pages") or [] for c in p.get("components") or []
+                                    if isinstance(c, dict) and c.get("type") == "form"]
+    for f in forms + [c for p in (spec or {}).get("pages") or [] for c in p.get("components") or []
+                      if isinstance(c, dict) and c.get("type") == "form" and c not in forms]:
+        if f.get("submit_label") and any(c in str(f["submit_label"]) or str(f["submit_label"]) in c for c in clicks):
+            req = [fd.get("label") or fd.get("name") for fd in f.get("fields") or []
+                   if isinstance(fd, dict) and fd.get("required") and fd.get("default") in (None, "")]
+            if req:
+                return (f"條件是按「{f['submit_label']}」一鍵完成，但規格把它做成表單、{'、'.join('「' + str(r) + '」' for r in req[:3])}必填，"
+                        f"沒填就送不出去：UIUX 要改成一鍵動作元件（action_button），或把欄位改成非必填並給預設值")
+    return None
+
+
+def component_behaviour(description: str, plan_steps: list[dict], res: dict, spec: Optional[dict], route: str) -> Optional[str]:
+    """Why a failure is the spec's, when the screen after the action shows a shared component's fixed message (or a required-field
+    message the criterion never asked to fill). None when the plan simply skipped an input the criterion does ask for."""
+    from .coverage import ac_actions
+    before, after = _run_texts(res, plan_steps)
+    fills = [a["target"] for a in ac_actions(description) if a["kind"] == "fill"]
+    for msg, why in _FIXED:
+        if msg in after and msg not in before:
+            if msg == "請先輸入或選取一段文字" and fills:
+                return None                            # the criterion does give an input: the plan should have typed it
+            return why
+    if re.search(r"漏填|未填|沒填|不填|空白|錯誤提示|必填|驗證|防呆", description or ""):
+        return None                                   # the criterion is about validation / empty-input messages themselves
+    for m in _REQUIRED_MSG.finditer(after):
+        if m.group(0) in before:
+            continue
+        if not fills:
+            return one_click_vs_form(description, spec, route) or (
+                f"送出時顯示「{m.group(0)}」，但條件沒有要填任何欄位：規格的表單必填欄位跟條件不符，UIUX 要調整")
+    return None
+
+
 def decide(description: str, plan: dict, res: dict, verdict: dict, spec: Optional[dict], route: str,
            missing: Optional[list[str]] = None) -> Optional[tuple[str, str]]:
     """New owner + note suffix for a failed criterion, or None (keep the judge's).
@@ -187,6 +268,9 @@ def decide(description: str, plan: dict, res: dict, verdict: dict, spec: Optiona
     contra = data_contradiction(description, spec)
     if contra:
         return "uiux", "｜" + contra + "（程式判定歸屬）"
+    comp = component_behaviour(description, plan.get("steps") or [], res, spec, route) or one_click_vs_form(description, spec, route)
+    if comp:
+        return "uiux", "｜" + comp + "（程式判定歸屬）"
     blob = spec_text_blob(spec)
     values = spec_values(spec)
     navbar_scope = bool(re.search(r"導覽列|導航列|頂部列|nav", description or "", re.I))

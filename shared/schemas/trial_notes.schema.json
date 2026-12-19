@@ -1,5 +1,108 @@
 {
   "$defs": {
+    "FeedbackStep": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "enum": [
+            "pm",
+            "uiux",
+            "dev"
+          ],
+          "title": "Agent",
+          "type": "string"
+        },
+        "what": {
+          "title": "What",
+          "type": "string"
+        },
+        "changed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Changed"
+        }
+      },
+      "required": [
+        "agent",
+        "what"
+      ],
+      "title": "FeedbackStep",
+      "type": "object"
+    },
+    "LastFeedback": {
+      "additionalProperties": false,
+      "properties": {
+        "n": {
+          "title": "N",
+          "type": "integer"
+        },
+        "quote": {
+          "title": "Quote",
+          "type": "string"
+        },
+        "kind": {
+          "default": "unknown",
+          "enum": [
+            "fix",
+            "new_feature",
+            "unknown"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "targets": {
+          "default": [],
+          "items": {
+            "enum": [
+              "uiux",
+              "dev"
+            ],
+            "type": "string"
+          },
+          "title": "Targets",
+          "type": "array"
+        },
+        "summary": {
+          "default": "",
+          "title": "Summary",
+          "type": "string"
+        },
+        "steps": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/FeedbackStep"
+          },
+          "title": "Steps",
+          "type": "array"
+        },
+        "deferred": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Deferred",
+          "type": "array"
+        },
+        "repeated": {
+          "default": false,
+          "title": "Repeated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "n",
+        "quote"
+      ],
+      "title": "LastFeedback",
+      "type": "object"
+    },
     "SmokeSummary": {
       "additionalProperties": false,
       "properties": {
@@ -43,8 +146,11 @@
             "error",
             "dead_link",
             "fake_page",
+            "unmet_request",
             "constraint",
-            "component"
+            "component",
+            "mvp_flag",
+            "mechanism"
           ],
           "title": "Source",
           "type": "string"
@@ -73,7 +179,7 @@
   "additionalProperties": false,
   "properties": {
     "version": {
-      "default": 1,
+      "default": 2,
       "title": "Version",
       "type": "integer"
     },
@@ -105,6 +211,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/SmokeSummary"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "feedback": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LastFeedback"
         },
         {
           "type": "null"

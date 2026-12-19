@@ -1082,3 +1082,120 @@ def test_acceptance_appends_smoke_results_and_stays_contract_valid(monkeypatch):
     st = acc.run(_acc_state(), None, _fake_tool(), auditor=lambda url, **kw: {"error": "node missing"})
     assert not any(r["criterion_id"].startswith("SMOKE-") for r in st["acceptance_report"]["results"])
     assert st["acceptance_report"]["verdict"] != "fail" and "error" in st["acceptance"]["smoke_summary"]   # report unchanged
+
+
+# ------------------------------------------------------------------ test5 (prj_145f3f7bde): feature names, owner rules, cache, ineffective fixes
+_T5_IDEA = "幫我做一個能夠不定時在特定時間關懷獨居老人，陪他們說說話，關心他們的日常，給他們安心有人陪的感覺的AI Agent應用程式"
+
+
+def test_feature_names_must_be_user_value_not_component_names():
+    from shared.schemas import IdeaBrief
+    from backend.agents.pm.scope import FEATURE_TAG, feature_name_issues, is_component_name
+    from backend.agents.pm.quality import validate_brief
+    assert is_component_name("AI 結果") and is_component_name("表單頁") and is_component_name("匯出下載功能")
+    assert not is_component_name("一鍵緊急求助按鈕") and not is_component_name("語音輸入藥品")
+    acs = [{"id": "AC-1", "type": "functional", "maps_to_feature": "表單", "description": "在表單頁填入「王大明」並按「儲存」後，列表出現「王大明」"}]
+    bad = IdeaBrief.model_validate({**BRIEF, "must_have": ["語音輸入", "吃藥和活動提醒", "AI 結果", "表單"], "acceptance_criteria": acs})
+    issues = feature_name_issues(bad, _T5_IDEA)
+    assert all(i.startswith(FEATURE_TAG) for i in issues)
+    assert sum("是畫面元件的名稱" in i for i in issues) == 3 and any("表單頁" in i for i in issues)
+    assert any("和 AI 對話／陪伴聊天" in i for i in issues)                        # the core intent got lost
+    assert set(issues) <= set(validate_brief(bad, "", _T5_IDEA))
+    good = IdeaBrief.model_validate({**BRIEF, "must_have": ["和 AI 陪伴聊天（用說的，AI 也用說的回）", "吃藥提醒", "一鍵緊急求助"]})
+    assert feature_name_issues(good, _T5_IDEA) == []
+    textbook = IdeaBrief.model_validate(BRIEF)                                     # the shared mock brief stays clean
+    assert feature_name_issues(textbook, "讓大學生可以在校內交換或便宜買到二手教科書，不用再去臉書社團爬文") == []
+
+
+def test_simulated_ai_talk_line_contract():
+    """UIUX's needs_ai_talk() looks for lines starting with this exact text in brief.constraints."""
+    from backend.agents.pm import simulated
+    cons, _ = simulated.annotate([], _T5_IDEA)
+    assert any(c.startswith("POC 以模擬方式呈現：AI 對話") for c in cons)
+
+
+def test_simulated_ai_chat_line_and_scope():
+    from backend.agents.pm import scope, simulated
+    _, added = simulated.annotate([], _T5_IDEA)
+    assert "AI 對話（可說可聽）" in added
+    assert scope.components_for("和 AI 陪伴聊天") == ["ai_result"] and scope.components_for("一鍵緊急求助") == ["action_button"]
+
+
+def _run_with_text(texts):
+    return {"steps": [{"index": i, "action": a, "ok": True, "visible_text": t, "url": "http://x/#/p"} for i, (a, t) in enumerate(texts)]}
+
+
+def test_owner_rule_component_behaviour_and_one_click_form_are_uiux():
+    from backend.agents.research.ownership import decide, one_click_vs_form
+    spec = {"pages": [{"route": "/emergency", "components": [
+        {"type": "form", "collection": "e", "submit_label": "發送緊急求助", "fields": [{"name": "title", "label": "求助主旨", "required": True}]}]},
+        {"route": "/post", "components": [{"type": "form", "collection": "b", "submit_label": "刊登",
+                                           "fields": [{"name": "t", "label": "書名", "required": True}]}]},
+        {"route": "/ai", "components": [{"type": "ai_result", "button_label": "生成摘要"}]}]}
+    ac4 = "在一鍵緊急求助頁點擊「發送緊急求助」按鈕後，畫面上出現求助已發送的成功提示"
+    d = decide(ac4, {"steps": [{"action": "goto", "value": "#/emergency"}, {"action": "click", "selector": "x"}]},
+               _run_with_text([("goto", "x"), ("click", "請填寫求助主旨")]), {"owner": "dev"}, spec, "/emergency")
+    assert d and d[0] == "uiux" and "一鍵" in d[1] and "求助主旨" in d[1]
+    assert one_click_vs_form("刊登頁漏填書名就按「刊登」時，書名欄位附近出現錯誤提示文字", spec, "/post") is None   # tests validation
+    assert one_click_vs_form("在刊登頁填入書名、科系並按「刊登」後，列表出現新書", spec, "/post") is None           # fills, unquoted
+    ac3 = "在摘要頁點擊「生成摘要」按鈕後，畫面上顯示示範結果「長輩今日心情平穩」"
+    d = decide(ac3, {"steps": [{"action": "goto", "value": "#/ai"}, {"action": "click", "selector": "testid=ai-btn"}]},
+               _run_with_text([("goto", "x"), ("click", "請先輸入或選取一段文字")]), {"owner": "dev"}, spec, "/ai")
+    assert d and d[0] == "uiux" and "共用元件" in d[1]
+
+
+def test_result_already_on_screen_but_added_again_counts_as_produced():
+    from types import SimpleNamespace
+    from backend.agents.research.acceptance import preexisting_results
+    c = SimpleNamespace(description="在長輩資料頁填入「王大明」並按「儲存」後，資料列表顯示「王大明」")
+    steps = [{"action": "goto", "value": "#/profile"}, {"action": "fill", "value": "王大明"}, {"action": "click"},
+             {"action": "goto", "value": "#/profile"}, {"action": "assert_text", "value": "王大明"}]
+    page = lambda t, r="/profile": {"visible_text": t, "url": f"http://x/#{r}", "ok": True}
+    res = {"steps": [page("請填寫長輩姓名王大明"), page("請填寫長輩姓名王大明"), page("儲存成功", "/"),
+                     page("請填寫長輩姓名王大明 王大明 0912"), page("請填寫長輩姓名王大明 王大明 0912")]}
+    assert preexisting_results(c, steps, res) == []                                 # 1 → 2 occurrences: the save produced it
+    res["steps"][3] = res["steps"][4] = page("請填寫長輩姓名王大明")
+    assert preexisting_results(c, steps, res) == ["王大明"]
+
+
+def test_coverage_accepts_shared_component_testids():
+    from backend.agents.research.coverage import missing_actions
+    spec = {"pages": [{"route": "/ai", "components": [{"type": "ai_result", "button_label": "生成今日關懷摘要", "voice": {"label": "說給 AI 聽"}}]},
+                      {"route": "/x", "components": [{"type": "action_button", "label": "發送緊急求助"}]}]}
+    d = "在陪伴頁點擊「生成今日關懷摘要」按鈕後，畫面顯示回覆"
+    assert missing_actions(d, [{"action": "goto", "value": "#/ai"}, {"action": "click", "selector": "testid=ai-btn"}], spec) == []
+    assert missing_actions(d, [{"action": "goto", "value": "#/ai"}, {"action": "click", "selector": "testid=export-btn"}], spec)
+    assert missing_actions("點擊「發送緊急求助」後出現提示", [{"action": "click", "selector": "testid=action-btn"}], spec) == []
+
+
+def _dom_tool(texts_ok=False):
+    def tool(url, steps, out_dir, viewport=(1280, 800)):
+        all_steps = steps if steps and steps[0].get("action") == "goto" else [{"action": "goto", "value": ""}] + steps
+        out = [{"index": i, "action": st["action"], "ok": texts_ok or st["action"] != "assert_text", "error": None if texts_ok or st["action"] != "assert_text" else "text not found",
+                "screenshot": f"{out_dir}/s{i}.png", "url": "http://x/#/", "visible_text": "書換書 首頁", "dom_hash": f"h{i}"}
+               for i, st in enumerate(all_steps)]
+        return {"ok": all(s["ok"] for s in out), "steps": out, "console_errors": []}
+    return tool
+
+
+def test_same_screens_reuse_the_verdict_and_ineffective_fix_is_flagged(monkeypatch):
+    acc = _plans(monkeypatch, lambda c: {"criterion_id": c.id, "deterministic": True,
+                                         "steps": [{"action": "goto", "value": "#/"}, *_cover(c), {"action": "assert_text", "value": "不存在"}]})
+    judged = []
+    monkeypatch.setattr(acc, "judge", lambda crit, *a, **k: judged.append(crit["id"]) or {"status": "fail", "owner": "dev", "note": "壞了"})
+    st = acc.run(_acc_state(), None, _dom_tool())
+    n1 = len(judged)
+    assert n1 == 8 and st["acceptance"]["ineffective_fixes"] == {}
+    st["poc_build"] = {**st["poc_build"], "version": 2,
+                       "known_limitations": ["依驗收問題（AC-1, AC-2）修改 2 個檔案（default）：修正"]}
+    st = acc.run(st, None, _dom_tool())
+    visual = {a["id"] for a in BRIEF["acceptance_criteria"] if a["type"] == "visual"}
+    assert sorted(judged[n1:]) == sorted(visual)        # identical pages: functional ACs reuse the verdict; visual ones key on pixels,
+    assert st["acceptance"]["stats"].get("cache") == 8 - len(visual)   # and the fake tool writes no screenshot files → asked again
+    eff = st["acceptance"]["ineffective_fixes"]
+    assert set(eff) == {"AC-1", "AC-2"} and eff["AC-1"]["from_version"] == 1 and eff["AC-1"]["to_version"] == 2
+    note = {r["criterion_id"]: r["note"] for r in st["acceptance_report"]["results"]}
+    assert "修正無效" in note["AC-1"] and "修正無效" not in note["AC-3"]               # AC-3 was not part of the fix
+    st["poc_build"] = {**st["poc_build"], "version": 3, "known_limitations": ["LLM 修正未套用（default：JSONDecodeError）"]}
+    st = acc.run(st, None, _dom_tool())
+    assert st["acceptance"]["ineffective_fixes"] == {}                              # no applied fix → never flagged

@@ -59,7 +59,7 @@ LLM 只呼叫一次（`default` 級模型），輸出不合格時會把問題清
 
 ### 元件詞彙（與 `backend/agents/dev/codegen.py` 一致）
 
-`navbar`、`hero`（可加 `secondary_cta`）、`button`、`section_title`、`text`、`search`、`filter`、`card_grid`、`list`、`detail`、`form`、`cart`、`voice_input`、`photo_capture`、`export_download`、`copy_button`、`ai_result`、`tag_editor`、`custom`；不可用外部網址或圖片（POC 有 CSP），參數見 `prompts.py` 的 `COMPONENT_VOCAB`（欄位細節以 `poc-runtime/README.md` 為準）。
+`navbar`、`hero`（可加 `secondary_cta`）、`button`、`section_title`、`text`、`search`、`filter`、`card_grid`、`list`、`detail`、`form`、`cart`、`voice_input`、`photo_capture`、`export_download`、`copy_button`、`ai_result`、`tag_editor`、`action_button`、`custom`；不可用外部網址或圖片（POC 有 CSP），參數見 `prompts.py` 的 `COMPONENT_VOCAB`（欄位細節以 `poc-runtime/README.md` 為準）。
 
 進階用法（Dev B P1／P2，2026-12 加入）：脈絡傳遞（`to:"/book?ref=:id"`＋form `ref_collection／ref_label／derive`）、購物車（detail `options`（可加 `when` 依品項顯示）`／quantity`＋`add_to_cart`＋`cart` 元件；`cart` 不進 data_model，`orders` 放 2～3 筆）、圖片 `image_field`（只收 `emoji:` 或 `color:`）、列表列動作 `row_actions`（set_field／navigate／delete／adjust＋confirm）、detail `record_id`。
 `voice_input`（Dev B 12/18）：`{"type":"voice_input","target":"<同頁 form 欄位 name>","sample_text":"…","label":"按住說話"}`；瀏覽器支援就真的語音辨識，不支援／沒麥克風時改成「模擬說出」填入 `sample_text`（畫面標示是模擬）。需求或驗收提到語音時一定要用它，驗收條件寫了說出「X」，`sample_text` 就照抄 X。
@@ -106,6 +106,9 @@ LLM 只呼叫一次（`default` 級模型），輸出不合格時會把問題清
 - **導覽列**：AC 提到導覽列的返回鍵／標題（常沒有引號）→ 那一頁 navbar 要有 back／title
 - **禁止假頁面**（12/19 POC 品質加強；回歸 fixtures t4_v2、med3_v3）：頁名或功能名寫了動作（匯出、下載、複製、分析、生成、辨識、拍照、語音、新增、編輯、設定、標籤…）就要有做得到的元件（export_download、copy_button、ai_result、tag_editor、photo_capture、voice_input、form、row_actions）或 custom 缺口；首頁、結果／詳情頁、從有該能力的頁連過來的結果頁不算；列表頁（我的…、…清單）不要求新增。按鈕文字寫動作（立即匯出、開始分析、儲存…）卻只連到做不到的頁＝假按鈕。AC 要匯出／複製／新增標籤（常沒引號）→ 指定的頁要有對應元件
 - **新元件寫法**（對照 poc-runtime/README.md「功能元件」）：export_download 的 fields 欄位要存在、format 只能 md／csv／txt；copy_button 三選一指定內容；ai_result 要有 replies（keywords＋text）與 samples（至少一段含關鍵字）、save_to 在 data_model；tag_editor 的 tags_field／title_field 要存在。覆蓋檢查：ai_result 的回覆文字算畫面文字、button_label／save_label／add_label／匯出鈕算按鈕、samples 算帶入值、tag_editor 新增的標籤算使用者輸入
+- **AI 對話**（12/19 第 4 次實測 test5 prj_145f3f7bde 回歸；fixtures t5_v2～v4、t5_fixed）：需求或使用者回饋提到跟 AI 說話、聊天、對話、陪伴、用說的、AI 用說的回（要有 AI 脈絡；站內真人聊天不算）→ 要有一個 ai_result 同時開 voice（麥克風）與 speak（念出回覆），可加 mode:"chat"；不能拆成 voice_input＋form 頁和 AI 結果頁。開了 voice 的 ai_result 也算麥克風（語音需求、說出「X」、覆蓋檢查的帶入值都認它）
+- **一鍵動作**：AC 只寫「點「X」後成功／新增一筆」（沒有要填東西）→ 不能是有必填欄位的表單，要用 action_button；ai_result 只按按鈕時用 initial 或第一段 samples，那則回覆要是 AC 寫的字；AC 說「新增一筆「Y」」時資料不能先有 Y
+- **修改必須有效**（只在 revise、有使用者回饋時）：回饋提到的頁面（頁名出現在回饋，或含回饋講到的元件）修改前後完全一樣（只調元件順序也算一樣）→ 退回；加新頁、換元件、改設定、改相關資料或加 custom 缺口都算有改。只講外觀的句子（字太小、顏色對比）不算要求新能力；LLM_MOCK 的罐頭回覆不檢查
 - **AC 要能用假資料成立**（12/19 實測 prj_a7a41c5c15 回歸；跟 POC 一樣算：搜尋比對每筆所有欄位、篩選比對欄位值相等）：「搜尋／篩選 X 後只顯示 Y」→ 其他筆任何欄位都不能含 X；「新增／輸入 X 後出現 X」→ X 一開始不能已經在資料裡（搜尋框的輸入不算）；「共 N 筆」→ 假資料（＋新增的 1 筆）要剛好 N 筆。AC 指的頁沒有搜尋框時，看所有有搜尋框的頁
 - 測試：`tests/test_ac_coverage.py`（fixtures：med3_v3＝實測最後一版要被抓、med3_full＝用新元件修好、AC-1～8 全涵蓋要通過、fda_v3/6/9 仍被抓、所有好 spec 0 誤判）
 

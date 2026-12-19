@@ -61,6 +61,12 @@ class Audit(unittest.TestCase):
         self.assertTrue(any("placeholder_text" in i for p in r["pages"] for i in p["issues"]))
         self.assertEqual([c for c in r["controls"] if c["outcome"] not in ("works", "skipped")], [])     # the real components all work
 
+    def test_history_back_button_is_not_a_dead_link(self):
+        """A back button without `to` uses history; the audit opens pages directly, so it must arrive via home first."""
+        r = self.audit_fixture("tools")
+        back = [c for c in r["controls"] if c["testid"] == "nav-back"]
+        self.assertEqual([(c["route"], c["outcome"]) for c in back], [("/export", "works")])
+
     def test_export_page_with_real_export_component_is_not_nav_only(self):
         r = self.audit_fixture("tools")
         self.assertTrue(any("下載 notes.md" in c["detail"] for c in r["controls"]))

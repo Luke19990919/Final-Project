@@ -56,14 +56,14 @@ def _page(spec: Optional[dict], route: str) -> Optional[dict]:
 _DOERS = [
     (re.compile(r"匯出|下載"), {"export_download"}),
     (re.compile(r"複製|分享"), {"copy_button", "export_download"}),
-    (re.compile(r"分析|生成|產生|摘要|翻譯"), {"ai_result"}),
+    (re.compile(r"分析|生成|產生|摘要|翻譯|對話|聊天"), {"ai_result"}),
     (re.compile(r"辨識|拍照|掃描|上傳"), {"photo_capture"}),
     (re.compile(r"語音"), {"voice_input"}),
-    (re.compile(r"儲存|新增|送出|設定|建立|刊登"), {"form", "ai_result", "tag_editor", "photo_capture", "voice_input"}),
+    (re.compile(r"儲存|新增|送出|設定|建立|刊登|發送|求助"), {"form", "ai_result", "tag_editor", "photo_capture", "voice_input", "action_button"}),
     (re.compile(r"標籤"), {"tag_editor"}),
     (re.compile(r"刪除"), {"row_actions"}),
 ]
-_ACTION_TYPES = {"export_download", "copy_button", "ai_result", "photo_capture", "voice_input", "form", "tag_editor", "cart"}
+_ACTION_TYPES = {"export_download", "copy_button", "ai_result", "photo_capture", "voice_input", "form", "tag_editor", "cart", "action_button"}
 
 
 def _doers(label: str, detail: str) -> set[str]:

@@ -52,7 +52,7 @@ def normalize_component(c, spec: dict, warnings: list[str], gaps: list | None = 
             gap("自訂元件", name, desc, c.get("acceptance_ids"))
             return {"type": "custom", "name": name, "description": desc}
         if t in {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart", "voice_input", "photo_capture",
-                 "export_download", "copy_button", "ai_result", "tag_editor"}:
+                 "export_download", "copy_button", "ai_result", "tag_editor", "action_button"}:
             return c
         gap("未知元件類型", str(t), str(c.get("description") or c.get("name") or ""))
         return {"type": "custom", "name": str(c.get("name") or t), "description": str(c.get("description") or "")}
@@ -117,13 +117,18 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
     if t == "export_download":
         return (f'<ExportDownload collection={js(col)} fields={{{js(c.get("fields") or [])}}} format={js(c.get("format") or "md")} '
                 f'filename={at(c.get("filename"))} label={js(c.get("label") or "匯出")} title={at(c.get("title"))} successText={at(c.get("success_text"))} />')
+    if t == "action_button":
+        cr = c.get("create") if isinstance(c.get("create"), dict) else {}
+        return (f'<ActionButton label={js(c.get("label") or "送出")} collection={at(cr.get("collection"))} values={{{js(cr.get("values") or {})}}} '
+                f'successText={js(c.get("success_text") or "已完成")} successTo={at(c.get("success_to"))} variant={js(c.get("variant") or "primary")} />')
     if t == "copy_button":
         return (f'<CopyButton label={js(c.get("label") or "複製")} text={at(c.get("text"))} collection={at(c.get("collection"))} field={at(c.get("field"))} '
                 f'target={at(c.get("target"))} successText={js(c.get("success_text") or "已複製")} failText={js(c.get("fail_text") or "無法自動複製，請手動選取下方內容")} />')
     if t == "ai_result":
         return (f'<AiResult label={js(c.get("label") or "輸入內容")} placeholder={js(c.get("placeholder") or "")} buttonLabel={js(c.get("button_label") or "產生 AI 回覆")} '
                 f'samples={{{js(c.get("samples") or [])}}} replies={{{js(c.get("replies") or [])}}} defaultReply={js(c.get("default_reply") or "（示範回覆）")} '
-                f'saveTo={at(c.get("save_to"))} saveLabel={js(c.get("save_label") or "存起來")} saveFields={{{js(c.get("save_fields") or {"input": "input", "output": "result"})}}} initial={js(c.get("initial") or "")} />')
+                f'saveTo={at(c.get("save_to"))} saveLabel={js(c.get("save_label") or "存起來")} saveFields={{{js(c.get("save_fields") or {"input": "input", "output": "result"})}}} initial={js(c.get("initial") or "")} '
+                f'voice={{{js(c.get("voice") or None)}}} speak={{{js(c.get("speak") or None)}}} chat={{{js(bool(c.get("chat")))}}} mode={at(c.get("mode"))} />')
     if t == "tag_editor":
         return (f'<TagEditor collection={js(col)} titleField={js(c.get("title_field", "title"))} tagsField={js(c.get("tags_field", "tags"))} '
                 f'subtitleField={at(c.get("subtitle_field"))} filter={{{js(c.get("filter", True) is not False)}}} addLabel={js(c.get("add_label") or "新增標籤")} emptyText={{{empty}}} />')
@@ -174,7 +179,7 @@ def gen_page(i: int, page: dict, spec: dict, warnings: list[str], gaps: list | N
         jsx = render_component(c, spec, page.get("copy") or {}, f"{slug}-{n}", {})
         body.append(f'      <div data-testid="{slug}-{c["type"]}-{n}" data-component="{c["type"]}">{jsx}</div>')
     src = f'''import React from 'react'
-import {{ Page, Hero, LinkButton, Cart, CustomPlaceholder, VoiceInput, PhotoCapture, ExportDownload, CopyButton, AiResult, TagEditor, Text, SearchBar, FilterBar, CardGrid, ListView, Detail, FormView, Section }} from '../../lib/ui.jsx'
+import {{ Page, Hero, LinkButton, Cart, CustomPlaceholder, VoiceInput, PhotoCapture, ExportDownload, ActionButton, CopyButton, AiResult, TagEditor, Text, SearchBar, FilterBar, CardGrid, ListView, Detail, FormView, Section }} from '../../lib/ui.jsx'
 
 export default function {name}() {{
   return (

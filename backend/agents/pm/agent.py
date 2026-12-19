@@ -127,7 +127,7 @@ def _make_brief(state: dict, extra_user_msg: str | None = None) -> IdeaBrief:
     brief = complete_json(msgs, IdeaBrief, tier=tier, agent=AGENT, state=state, max_tokens=6000, mock_response=mock.BRIEF)
     # Shared escalation rule: 1st repair stays on the same tier (lite), only the 2nd repair escalates to strong (Flash)
     for fix_no in (1, 2):
-        issues = validate_brief(brief, _user_text(state))
+        issues = validate_brief(brief, _user_text(state), state.get("idea", ""))
         if not issues or time.monotonic() - t0 >= REPAIR_TIME_BUDGET_S:   # only when there is time (orchestrator times pm out)
             break
         fix_tier = tier
@@ -157,7 +157,7 @@ def _finish(state: dict, brief: IdeaBrief) -> dict:
     brief.constraints, added = simulated.annotate(
         brief.constraints, state.get("idea", ""), _transcript(state), brief.one_liner, " ".join(brief.must_have))
     pm["simulated"] = added
-    pm["brief_issues"] = validate_brief(brief, _user_text(state))
+    pm["brief_issues"] = validate_brief(brief, _user_text(state), state.get("idea", ""))
     pm["brief_warnings"] = copy_warnings(brief, _user_text(state)) + scope_warnings(brief)
     state["idea_brief"] = brief.model_dump(mode="json")
     state["awaiting_user"] = False

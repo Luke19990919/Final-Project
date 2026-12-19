@@ -14,6 +14,10 @@
     {
       "label": "匯出",
       "to": "/export"
+    },
+    {
+      "label": "AI 陪伴",
+      "to": "/companion"
     }
   ],
   "style_options": [
@@ -85,6 +89,14 @@
         "summary"
       ],
       "rows": []
+    },
+    "alerts": {
+      "fields": [
+        "id",
+        "title",
+        "time"
+      ],
+      "rows": []
     }
   },
   "pages": [
@@ -107,6 +119,25 @@
           "title_field": "title",
           "subtitle_field": "body",
           "tags_field": "tags"
+        },
+        {
+          "type": "action_button",
+          "label": "發送緊急求助",
+          "create": {
+            "collection": "alerts",
+            "values": {
+              "title": "緊急求助已發送",
+              "time": "{now}"
+            }
+          },
+          "success_text": "緊急求助已發送"
+        },
+        {
+          "type": "list",
+          "collection": "alerts",
+          "title_field": "title",
+          "subtitle_field": "time",
+          "copy": {}
         }
       ]
     },
@@ -166,7 +197,9 @@
       "maps_to_feature": "匯出",
       "components": [
         {
-          "type": "navbar"
+          "type": "navbar",
+          "back": true,
+          "title": "匯出"
         },
         {
           "type": "export_download",
@@ -221,6 +254,81 @@
           "acceptance_ids": [
             "AC-9"
           ]
+        }
+      ]
+    },
+    {
+      "name": "AI 陪伴",
+      "route": "/companion",
+      "purpose": "和 AI 聊聊，可用說的，也會念給你聽",
+      "maps_to_feature": "AI 陪伴",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "ai_result",
+          "mode": "chat",
+          "label": "想跟 AI 說什麼",
+          "button_label": "發送給 AI",
+          "samples": [
+            "今天身體感覺好一點了",
+            "我有點孤單，想聊聊天"
+          ],
+          "voice": {
+            "label": "按住說話",
+            "sample_text": "今天身體感覺好一點了"
+          },
+          "speak": true,
+          "replies": [
+            {
+              "keywords": [
+                "身體",
+                "血壓"
+              ],
+              "text": "聽到您身體好一點了，真好！記得按時吃藥。"
+            },
+            {
+              "keywords": [
+                "孤單",
+                "聊"
+              ],
+              "text": "我在這裡陪您，想聊什麼都可以。"
+            }
+          ],
+          "default_reply": "我聽到了，謝謝您告訴我。"
+        }
+      ]
+    },
+    {
+      "name": "AI 陪伴（語音直送）",
+      "route": "/companion2",
+      "purpose": "講完直接送出",
+      "maps_to_feature": "AI 陪伴",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "ai_result",
+          "mode": "chat",
+          "label": "想跟 AI 說什麼",
+          "button_label": "發送給 AI",
+          "voice": {
+            "label": "按住說話",
+            "sample_text": "今天身體感覺好一點了",
+            "auto_send": true
+          },
+          "speak": true,
+          "replies": [
+            {
+              "keywords": [
+                "身體"
+              ],
+              "text": "聽到您身體好一點了，真好！記得按時吃藥。"
+            }
+          ],
+          "default_reply": "我聽到了。"
         }
       ]
     }

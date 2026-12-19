@@ -30,6 +30,8 @@ MECHANISMS: list[tuple[str, re.Pattern, Optional[str], str]] = [
      "改寫成固定的示範地點與距離列表，或移到 nice_to_have"),
     ("金流／付款", re.compile(r"金流|線上付款|線上支付|刷卡|扣款|收款"), "cart",
      "用購物車＋模擬付款成功畫面呈現，並寫「POC 以模擬方式呈現」"),
+    ("AI 對話（可說可聽）", re.compile(r"(?:和|跟|與|陪)[^，。]{0,6}(?:聊天|說話|對話|談心)|(?:AI|機器人)[^，。]{0,6}(?:聊天|對話|陪伴)|語音對話|聊天機器人|陪聊", re.I),
+     "ai_result", "AI 對話元件（可說可聽，回覆是示範內容），並寫「POC 以模擬方式呈現」"),
     ("AI 分析／生成", re.compile(r"(?<![A-Za-z])AI(?![A-Za-z])|人工智慧|ChatGPT|GPT|OpenAI|LLM|語言模型", re.I), "ai_result",
      "AI 結果元件顯示預先寫好的示範結果，並寫「POC 以模擬方式呈現」"),
     ("語音輸入", re.compile(r"語音|麥克風|口述"), "voice_input", ""),
@@ -47,7 +49,8 @@ FEATURES: list[tuple[re.Pattern, tuple[str, ...]]] = [
     (re.compile(r"新增|刊登|建立|填寫|登記|預約|設定|編輯|修改|輸入|提醒|鬧鐘|記錄|報名|申請|留言|評論|評分|儲存|存到|加入"), ("form",)),
     (re.compile(r"匯出|下載|備份|Markdown|PDF|CSV", re.I), ("export_download",)),
     (re.compile(r"複製|分享"), ("copy_button",)),
-    (re.compile(r"分析|生成|產生|摘要|翻譯|解釋|建議|推薦|彙整|AI", re.I), ("ai_result",)),
+    (re.compile(r"分析|生成|產生|摘要|翻譯|解釋|建議|推薦|彙整|AI|聊天|對話|陪伴|談心|說話", re.I), ("ai_result",)),
+    (re.compile(r"一鍵|求助|打卡|簽到|報平安|呼叫"), ("action_button",)),
     (re.compile(r"語音|麥克風|口述"), ("voice_input",)),
     (re.compile(r"拍照|相機|掃描|辨識|拍攝"), ("photo_capture",)),
     (re.compile(r"購物車|下單|結帳|訂購|購買|付款"), ("cart",)),
@@ -108,3 +111,74 @@ def classify_candidate(title: str, description: str = "") -> tuple[str, str]:
         return "blocked", b[0][0]
     sim = [name for name, comp, _ in mechanisms(title) if comp]
     return ("simulated", sim[0]) if sim else ("ok", "")
+
+
+# ------------------------------------------------------------------ feature names = what the user gets, never a component name
+# prj_145f3f7bde (12/19): must_have became 「語音輸入」「AI 結果」「匯出下載」「表單」 (the component list in the prompt was copied as
+# feature names), pages became 「AI 結果頁」「表單頁」, and the idea's core (an AI that talks with the elder) was split over two
+# unconnected pages. These are hard issues (one repair; may escalate like any other issue).
+FEATURE_TAG = "[功能名]"
+COMPONENT_NAMES = ["語音輸入", "語音", "麥克風", "AI 結果", "AI 回覆", "AI 分析", "AI", "匯出下載", "匯出", "下載", "表單", "表格",
+                   "搜尋", "搜尋框", "列表", "清單", "卡片", "卡片列表", "詳情", "詳情頁", "篩選", "標籤", "標籤編輯", "複製",
+                   "拍照", "拍照辨識", "相機", "購物車", "按鈕", "頁面", "首頁", "導覽列", "文字", "輸入框", "輸入", "設定",
+                   "彈窗", "提示", "通知"]
+_GENERIC_TAIL = re.compile(r"(功能|頁面|頁|按鈕|元件|區塊|畫面|模組|系統|介面|欄位|區)$")
+
+
+def _bare(name: str) -> str:
+    t = re.sub(r"[\s，。、,.／/（）()「」：:]", "", str(name or "")).lower()
+    while True:
+        u = _GENERIC_TAIL.sub("", t)
+        if u == t or not u:
+            return t
+        t = u
+
+
+_COMPONENT_BARE = {_bare(x) for x in COMPONENT_NAMES}
+# page names that only name a component (「語音輸入頁」「拍照辨識頁」「首頁」 are fine page names: they say what the page is for)
+_GENERIC_PAGES = {_bare(x) for x in ("表單", "表格", "AI 結果", "AI 回覆", "AI", "匯出下載", "列表", "清單", "卡片", "按鈕", "輸入框",
+                                     "文字", "彈窗", "結果", "元件")}
+
+
+def is_component_name(feature: str) -> bool:
+    """「AI 結果」「表單頁」「匯出下載功能」 → True; 「一鍵緊急求助按鈕」「語音輸入藥品」 → False (they say what the user gets)."""
+    return _bare(feature) in _COMPONENT_BARE
+
+
+# words that carry no product meaning when comparing the idea with the feature names
+_FILLER = re.compile(r"幫我|我想|想要|想做|做一個|做個|一個|能夠|可以|應用程式|應用|程式|App|平台|系統|工具|軟體|網站|AI\s*Agent|Agent|"
+                     r"(?<![A-Za-z])AI(?![A-Za-z])|他們|她們|我們|感覺|這樣子|這樣|裡面", re.I)
+_STOP = set("的了和與及或在把被讓給我你他她它們個一這那就也都很能會要想做幫用於是有沒不可以到再去來還比較時候什麼樣")
+# a core intent of the idea that must survive as ONE feature (not be split into a voice page + an AI-result page)
+CORE_INTENTS = [
+    ("和 AI 對話／陪伴聊天", re.compile(r"說說話|說話|聊天|對話|講話|談心|陪(?:伴|他|她|長輩|老人)"), re.compile(r"聊天|對話|說話|談心|講話|陪伴|陪聊")),
+]
+
+
+def _content_chars(text: str) -> set[str]:
+    t = _FILLER.sub("", text or "")
+    return {ch for ch in t if "\u4e00" <= ch <= "\u9fff" and ch not in _STOP}
+
+
+def feature_name_issues(brief, idea: str = "") -> list[str]:
+    out = []
+    for f in brief.must_have:
+        if is_component_name(f):
+            out.append(f"{FEATURE_TAG} must_have「{f}」是畫面元件的名稱，不是使用者得到的價值：改成使用者的說法"
+                       f"（例：「和 AI 陪伴聊天（用說的，AI 也用說的回）」「吃藥提醒」「一鍵緊急求助」「長輩基本資料」），"
+                       f"對應驗收條件的 maps_to_feature 和頁面名稱也要一起改")
+    for a in brief.acceptance_criteria:
+        for m in re.finditer(r"在\s*「?([^「」，。、在]{1,10}?)」?\s*頁", a.description or ""):
+            if _bare(m.group(1)) in _GENERIC_PAGES:
+                out.append(f"{FEATURE_TAG} {a.id} 的頁面叫「{m.group(1)}頁」，那是元件名稱：頁面要用功能的名字（使用者看得懂的）")
+                break
+    if idea:
+        core = _content_chars(idea)
+        if core and brief.must_have and not any(len(core & _content_chars(f)) >= 2 for f in brief.must_have):
+            out.append(f"{FEATURE_TAG} 點子的核心「{idea[:40]}」沒有成為任何一項必要功能（必要功能的名稱跟點子幾乎沒有共同的字）："
+                       f"第一項必要功能要用使用者的說法寫出點子最想要的那件事")
+        for name, in_idea, in_feature in CORE_INTENTS:
+            if in_idea.search(idea) and not any(in_feature.search(f) for f in brief.must_have):
+                out.append(f"{FEATURE_TAG} 點子的核心是「{name}」，但必要功能裡沒有這一項：要用一項功能完整寫出來"
+                           f"（例：「和 AI 陪伴聊天：用說的，AI 也用說的回」），不要拆成「語音輸入」和「AI 結果」兩個互不相連的頁面")
+    return list(dict.fromkeys(out))

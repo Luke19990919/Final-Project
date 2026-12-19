@@ -12,6 +12,8 @@ import re
 
 # #2 UIUX (agents/uiux agent.needs_voice) matches the strings 「以模擬方式呈現」 + 「語音輸入」 in brief.constraints to force a
 # voice_input component: keep both, or tell UIUX before changing them (guarded by test_simulated_voice_line_contract).
+# Likewise UIUX's needs_ai_talk matches lines starting 「POC 以模擬方式呈現：AI 對話」 (one ai_result with voice + speak, never split
+# over two pages): keep that start, or tell UIUX first (guarded by test_simulated_ai_talk_line_contract).
 PREFIX = "POC 以模擬方式呈現："
 
 # (name, keyword regex, how the POC presents it)
@@ -22,6 +24,9 @@ CAPABILITIES: list[tuple[str, str, str]] = [
      "拍照／掃描辨識：會開啟相機（或選擇照片）實際拍照，但辨識結果是預設的示範資料"),
     ("瀏覽器擴充功能／右鍵選單", r"擴充功能|擴充套件|外掛|插件|extension|右鍵",
      "瀏覽器擴充功能／右鍵選單：POC 是一般網頁，不會安裝成擴充功能；以頁面裡的示範文章，選取段落後按按鈕代替右鍵選單"),
+    ("AI 對話（可說可聽）", r"(?:和|跟|與|陪)[^，。]{0,6}(?:聊天|說話|說說話|對話|談心)|(?:AI|機器人)[^，。]{0,6}(?:聊天|對話|陪伴)|語音對話|聊天機器人|陪聊",
+     "AI 對話（可說可聽）：可以用說的和 AI 聊天（允許麥克風時真的辨識，否則填入示範內容），AI 的回覆會顯示並念出來（瀏覽器能發聲時），"
+     "但回覆內容是預先寫好的示範，不是真的 AI"),
     ("AI 分析／生成", r"(?<![A-Za-z])AI(?![A-Za-z])|人工智慧|ChatGPT|GPT|OpenAI|LLM|語言模型",
      "AI 分析／生成：不會真的呼叫 AI，按下按鈕後顯示預先寫好的示範結果"),
     ("推播通知", r"推播|通知|鬧鐘|定時提醒|提醒",

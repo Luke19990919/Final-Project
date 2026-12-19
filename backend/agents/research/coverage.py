@@ -22,11 +22,21 @@ _CLICK_Q = re.compile(_CLICK_VERB + r"[^「」，。；、並後]{0,8}?「([^「
 _CLICK_BARE = re.compile(_CLICK_VERB + r"\s*([^「」，。；、\s並和後的]{1,10}?)" + _NOUN)
 _FILL_Q = re.compile(_FILL_VERB + r"[^「」，。；]{0,8}?「([^「」]{1,40})」")
 _SELECT_Q = re.compile(_SELECT_VERB + r"[^「」，。；]{0,6}?「([^「」]{1,30})」")
-_VOICEISH = re.compile(r"麥克風|語音|錄音")
+_VOICEISH = re.compile(r"麥克風|語音|錄音")      # also matches the ai_result voice button (ai-voice-btn) via "voice" in the selector
 _CAMERAISH = re.compile(r"拍照|拍攝|相機")
 
 
 _PASSIVE = re.compile(r"(被|自動|會|已|將|就)$")
+# testids of Dev B's shared component controls → (component type, spec keys holding the button text, default text)
+_COMP_TESTIDS = {
+    "ai-btn": ("ai_result", ("button_label",), "產生 AI 回覆"), "ai-save": ("ai_result", ("save_label",), "存起來"),
+    "export-btn": ("export_download", ("label",), "匯出"), "export-copy": ("export_download", (), "複製內容"),
+    "copy-btn": ("copy_button", ("label",), "複製"), "tag-add": ("tag_editor", ("add_label",), "新增標籤"),
+    "voice-btn": ("voice_input", ("label",), "按住說話"), "voice-retry": ("voice_input", ("retry_label",), "重新講一次"),
+    "photo-btn": ("photo_capture", ("label",), "拍照辨識"), "photo-pick": ("photo_capture", ("file_label",), "從相簿或檔案選擇照片"),
+    "nav-back": ("navbar", (), "返回"), "action-btn": ("action_button", ("label",), ""),
+    "ai-voice-btn": ("ai_result", (), "按住說話"), "ai-replay": ("ai_result", (), "重新播放"), "ai-stop": ("ai_result", (), "停止"),
+}
 
 
 def ac_actions(description: str) -> list[dict]:
@@ -71,6 +81,16 @@ def _click_matches(target: str, st: dict, spec: Optional[dict], route: str) -> b
     if _CAMERAISH.search(target) and (re.search(r"photo", sel) or any(
             c.get("type") == "photo_capture" and lab and lab in _n(c.get("label")) for c in comps_all)):
         return True
+    ct = re.search(r"(?:testid=|data-testid=\"?)(" + "|".join(map(re.escape, _COMP_TESTIDS)) + r")\b", sel)
+    if ct:                                           # a shared component's own control (ai-btn, export-btn…): its label is in the spec
+        ctype, keys, default = _COMP_TESTIDS[ct.group(1)]
+        for c in comps_all:
+            if c.get("type") == ctype:
+                labels = [_n(c.get(k)) for k in keys if c.get(k)] or [_n(default)]
+                if ct.group(1) == "ai-voice-btn" and isinstance(c.get("voice"), dict) and c["voice"].get("label"):
+                    labels = [_n(c["voice"]["label"])]
+                if t and any(x and (t in x or x in t) for x in labels):
+                    return True
     m = re.search(r"data-testid=\"?([\w\-]+)-(\w+)-(\d+)", sel) or re.search(r"^testid=([\w\-]+)-(\w+)-(\d+)$", sel)
     if m and spec:                                   # a click inside a spec component whose texts contain the target
         _, page = spec_page(spec, route)
