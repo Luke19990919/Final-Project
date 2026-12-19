@@ -1,0 +1,120 @@
+{
+  "project_id": "fake-demo",
+  "app_name": "假功能示範",
+  "user_flow": "flowchart LR\n  A[首頁] --> B[找保母]\n  B --> C[保母個人頁]\n  C --> D[送出預約]\n  D --> E[我的預約]",
+  "nav": [
+    {
+      "label": "首頁",
+      "to": "/"
+    },
+    {
+      "label": "匯出",
+      "to": "/export"
+    }
+  ],
+  "style_options": [
+    {
+      "id": "warm",
+      "name": "溫暖生活",
+      "rationale": "飼主要安心，暖色、圓角、親切",
+      "audience": "上班族飼主"
+    }
+  ],
+  "chosen_style": {
+    "id": "warm",
+    "name": "溫暖生活",
+    "rationale": "安心友善",
+    "audience": "上班族飼主",
+    "tokens": {
+      "primary": "#c2410c",
+      "primary_fg": "#ffffff",
+      "accent": "#65a30d",
+      "bg": "#fffaf5",
+      "surface": "#ffffff",
+      "ink": "#292524",
+      "muted": "#78716c",
+      "line": "#e7e5e4",
+      "danger": "#dc2626",
+      "success": "#15803d",
+      "radius": "16px",
+      "font": "system-ui, 'Noto Sans TC', sans-serif"
+    }
+  },
+  "data_model": {
+    "notes": {
+      "fields": [
+        "id",
+        "title"
+      ],
+      "rows": [
+        {
+          "id": 1,
+          "title": "筆記一"
+        },
+        {
+          "id": 2,
+          "title": "筆記二"
+        }
+      ]
+    }
+  },
+  "pages": [
+    {
+      "name": "首頁",
+      "route": "/",
+      "purpose": "入口",
+      "maps_to_feature": "首頁",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "button",
+          "label": "匯出 Markdown",
+          "to": "/export"
+        },
+        {
+          "type": "button",
+          "label": "前往不存在的頁面",
+          "to": "/nowhere"
+        },
+        {
+          "type": "button",
+          "label": "前往匯出頁面",
+          "to": "/export"
+        },
+        {
+          "type": "list",
+          "collection": "notes",
+          "title_field": "title",
+          "row_actions": [
+            {
+              "kind": "export",
+              "label": "收藏到雲端"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "匯出 Markdown 筆記",
+      "route": "/export",
+      "purpose": "匯出筆記",
+      "maps_to_feature": "匯出",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "text",
+          "text": "這裡會顯示匯出的 Markdown 內容。"
+        },
+        {
+          "type": "button",
+          "label": "回首頁",
+          "to": "/"
+        }
+      ]
+    }
+  ]
+}

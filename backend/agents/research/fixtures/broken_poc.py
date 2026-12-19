@@ -133,6 +133,8 @@ def make_state() -> dict:
 def score(report: dict) -> dict:
     rows, hit = [], 0
     for r in report["results"]:
+        if str(r["criterion_id"]).startswith("SMOKE-"):
+            continue                                   # feature-audit entries are not part of this eval (planted AC faults)
         exp = EXPECTED.get(r["criterion_id"])
         got = (r["status"], r.get("owner"))
         ok = exp is not None and got == exp

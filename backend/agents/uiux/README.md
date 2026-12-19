@@ -59,7 +59,7 @@ LLM 只呼叫一次（`default` 級模型），輸出不合格時會把問題清
 
 ### 元件詞彙（與 `backend/agents/dev/codegen.py` 一致）
 
-`navbar`、`hero`（可加 `secondary_cta`）、`button`、`section_title`、`text`、`search`、`filter`、`card_grid`、`list`、`detail`、`form`、`cart`、`voice_input`、`photo_capture`、`custom`；不可用外部網址或圖片（POC 有 CSP），參數見 `prompts.py` 的 `COMPONENT_VOCAB`（欄位細節以 `poc-runtime/README.md` 為準）。
+`navbar`、`hero`（可加 `secondary_cta`）、`button`、`section_title`、`text`、`search`、`filter`、`card_grid`、`list`、`detail`、`form`、`cart`、`voice_input`、`photo_capture`、`export_download`、`copy_button`、`ai_result`、`tag_editor`、`custom`；不可用外部網址或圖片（POC 有 CSP），參數見 `prompts.py` 的 `COMPONENT_VOCAB`（欄位細節以 `poc-runtime/README.md` 為準）。
 
 進階用法（Dev B P1／P2，2026-12 加入）：脈絡傳遞（`to:"/book?ref=:id"`＋form `ref_collection／ref_label／derive`）、購物車（detail `options`（可加 `when` 依品項顯示）`／quantity`＋`add_to_cart`＋`cart` 元件；`cart` 不進 data_model，`orders` 放 2～3 筆）、圖片 `image_field`（只收 `emoji:` 或 `color:`）、列表列動作 `row_actions`（set_field／navigate／delete／adjust＋confirm）、detail `record_id`。
 `voice_input`（Dev B 12/18）：`{"type":"voice_input","target":"<同頁 form 欄位 name>","sample_text":"…","label":"按住說話"}`；瀏覽器支援就真的語音辨識，不支援／沒麥克風時改成「模擬說出」填入 `sample_text`（畫面標示是模擬）。需求或驗收提到語音時一定要用它，驗收條件寫了說出「X」，`sample_text` 就照抄 X。
@@ -67,6 +67,8 @@ LLM 只呼叫一次（`default` 級模型），輸出不合格時會把問題清
 `voice_input` 選填 `retry_label`／`retry_status`／`success_text`（Dev B 12/19）：按麥克風後顯示的字寫 success_text，重試鈕與重試後狀態寫 retry_label／retry_status。
 
 `photo_capture`（Dev B 12/19）：`{"type":"photo_capture","label":"拍照辨識","fills":{"<form 欄位 name>":"值"},"success_to":"/結果頁","success_text":"…"}`；拍照是真的、辨識是模擬，fills 填進同頁 form，有 success_to 就換頁並預填那頁 form 的同名欄位。拍照類需求一律用它。
+
+`export_download`／`copy_button`／`ai_result`／`tag_editor`（Dev B 12/19 品質加強）：匯出／下載（真的下載檔案）、複製到剪貼簿、模擬 AI（回覆寫在 replies、依關鍵字挑，畫面標示「模擬 AI」）、每筆新增／移除標籤。對應類型的需求一律用它們；詞彙表做不到的寫 custom（畫面顯示「此功能尚未實作」並進缺口清單），不要用文字＋換頁按鈕假裝。
 
 `navbar` 選填 `back`（true｜"標籤"｜{label,to}）與 `title`：驗收條件要導覽列有返回鍵／標題時，加在那一頁的 navbar（正規化時會保留）。
 
@@ -102,6 +104,9 @@ LLM 只呼叫一次（`default` 級模型），輸出不合格時會把問題清
 - **語音提示時機**：AC 是「按麥克風／重試後顯示「X」」時，X 要寫在 voice_input 的 success_text／retry_status（寫在送出後的 success_message 時機不對）
 - **拍照**：需求、AC 或 #0 的「POC 以模擬方式呈現：拍照…」→ 要有 photo_capture；AC 要拍照後切到結果頁 → 要 success_to；fills 的 key 要是目的頁 form 的欄位
 - **導覽列**：AC 提到導覽列的返回鍵／標題（常沒有引號）→ 那一頁 navbar 要有 back／title
+- **禁止假頁面**（12/19 POC 品質加強；回歸 fixtures t4_v2、med3_v3）：頁名或功能名寫了動作（匯出、下載、複製、分析、生成、辨識、拍照、語音、新增、編輯、設定、標籤…）就要有做得到的元件（export_download、copy_button、ai_result、tag_editor、photo_capture、voice_input、form、row_actions）或 custom 缺口；首頁、結果／詳情頁、從有該能力的頁連過來的結果頁不算；列表頁（我的…、…清單）不要求新增。按鈕文字寫動作（立即匯出、開始分析、儲存…）卻只連到做不到的頁＝假按鈕。AC 要匯出／複製／新增標籤（常沒引號）→ 指定的頁要有對應元件
+- **新元件寫法**（對照 poc-runtime/README.md「功能元件」）：export_download 的 fields 欄位要存在、format 只能 md／csv／txt；copy_button 三選一指定內容；ai_result 要有 replies（keywords＋text）與 samples（至少一段含關鍵字）、save_to 在 data_model；tag_editor 的 tags_field／title_field 要存在。覆蓋檢查：ai_result 的回覆文字算畫面文字、button_label／save_label／add_label／匯出鈕算按鈕、samples 算帶入值、tag_editor 新增的標籤算使用者輸入
+- **AC 要能用假資料成立**（12/19 實測 prj_a7a41c5c15 回歸；跟 POC 一樣算：搜尋比對每筆所有欄位、篩選比對欄位值相等）：「搜尋／篩選 X 後只顯示 Y」→ 其他筆任何欄位都不能含 X；「新增／輸入 X 後出現 X」→ X 一開始不能已經在資料裡（搜尋框的輸入不算）；「共 N 筆」→ 假資料（＋新增的 1 筆）要剛好 N 筆。AC 指的頁沒有搜尋框時，看所有有搜尋框的頁
 - 測試：`tests/test_ac_coverage.py`（fixtures：med3_v3＝實測最後一版要被抓、med3_full＝用新元件修好、AC-1～8 全涵蓋要通過、fda_v3/6/9 仍被抓、所有好 spec 0 誤判）
 
 ## 3 套風格預設

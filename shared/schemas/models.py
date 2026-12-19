@@ -164,6 +164,29 @@ class AcceptanceReport(ArtifactBase):
     round: int = 1                            # 第幾輪驗收（1 起算）
 
 
+# ---------------------------------------------------------------- TrialNotes  (試用把關：試用前告訴使用者的三份清單)
+# 放在 trial 把關點的 checkpoint.context["trial_notes"]（不是交接物；每個試用把關點一份，對應當時的 POC 版本）。
+class TrialItem(Base):
+    id: str                                  # 穩定 id：feat-1／gap-1／smoke-3／sim-1（畫面當 key 用）
+    name: str                                # 給使用者看的功能名稱
+    detail: str = ""                         # 一句白話說明（為什麼尚未實作／怎麼模擬）
+    source: Literal["feature", "vocabulary_gap", "custom_gap", "no_effect", "error", "dead_link", "fake_page", "constraint", "component"] = "feature"
+    page: Optional[str] = None               # 所在頁面（可能沒有）
+
+
+class SmokeSummary(Base):
+    works: int = 0                           # 巡檢中「操作後正常」的項目數
+    total: int = 0                           # 巡檢的全部項目數（可用功能 works/total）
+
+
+class TrialNotes(Base):
+    version: int = 1
+    usable: list[TrialItem] = []             # ① 可以試用的功能
+    not_implemented: list[TrialItem] = []    # ② 尚未實作（詞彙表缺口、custom 缺口、巡檢 no_effect／error／dead_link）
+    simulated: list[TrialItem] = []          # ③ 以模擬方式呈現（brief.constraints 的模擬項、voice_input／photo_capture／ai_result 元件）
+    smoke: Optional[SmokeSummary] = None     # 沒有巡檢資料（舊專案、mock）時為 null
+
+
 # ---------------------------------------------------------------- Checkpoint  (#0 ↔ 使用者)
 class CheckpointKind(str, Enum):
     confirm_brief = "confirm_brief"    # 把關點 1：確認需求

@@ -51,7 +51,7 @@ export default function PocPage({ id }: { id: string }) {
           </div>
           <div className="stage-box">
             {build
-              ? <iframe data-testid="poc-frame" key={`${build.version}-${nonce}`} title="POC 預覽" src={build.preview_url} sandbox="allow-scripts allow-forms allow-same-origin" allow="microphone; camera" style={{ width: device === 'mobile' ? 375 : '100%', maxWidth: 1280 }} />
+              ? <iframe data-testid="poc-frame" key={`${build.version}-${nonce}`} title="POC 預覽" src={build.preview_url} sandbox="allow-scripts allow-forms allow-same-origin allow-downloads" allow="microphone; camera; clipboard-write" style={{ width: device === 'mobile' ? 375 : '100%', maxWidth: 1280 }} />
               : <p className="muted">POC 還在開發中，完成後會出現在這裡。</p>}
           </div>
         </div>

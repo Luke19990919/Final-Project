@@ -252,3 +252,65 @@ def test_needs_photo_from_pm_constraint_and_honest_photo_copy():
                                          "default_status": "服用中", "fields": [{"name": "name", "label": "藥品", "type": "text"}]})
     ps = design_problems(_design(sp), None, [], [], False, True)
     assert not _hits(ps, "photo_capture") and not _hits(ps, "拍照／掃描辨識")
+
+
+# ---------------------------------------------------------------- AC 能不能用假資料成立（12/19 實測 prj_a7a41c5c15）
+def test_t4_last_spec_is_caught_and_fixed_spec_passes():
+    brief = _brief("readcards")
+    ps = _problems(_fixture("t4_v2"), brief)
+    only = _hits(ps, "要搜尋「科技」後只顯示「人工智慧發展迅速」")
+    assert only and "「區塊鏈技術應用」" in only[0]                                         # 兩筆都是 tag=科技
+    pre = _hits(ps, "要在操作後才出現「科技」")
+    assert pre and "「人工智慧發展迅速」" in pre[0]                                          # 新增前就已經是科技
+    assert _problems(_fixture("t4_fixed"), brief) == []
+
+
+CARDS = {"nav": [{"label": "首頁", "to": "/"}],
+         "data_model": {"cards": {"rows": [{"id": 1, "title": "人工智慧", "tag": "AI"}, {"id": 2, "title": "區塊鏈", "tag": "金融"},
+                                           {"id": 3, "title": "時間管理", "tag": "生活"}]}},
+         "pages": [{"name": "卡片庫", "route": "/", "components": [{"type": "search"}, {"type": "filter", "field": "tag"},
+                                                                  {"type": "list", "collection": "cards", "title_field": "title"}]}]}
+
+
+def _cards(**row_changes):
+    sp = json.loads(json.dumps(CARDS))
+    for rid, ch in row_changes.items():
+        sp["data_model"]["cards"]["rows"][int(rid[1:]) - 1].update(ch)
+    return sp
+
+
+def test_only_shows_uses_all_fields_like_the_poc_search():
+    brief = _ac("AC-4", "在卡片庫搜尋框輸入「金融」時列表僅顯示「區塊鏈」")
+    assert not _hits(_problems(_cards(), brief), "後只顯示")
+    hit = _hits(_problems(_cards(r3={"note": "金融小知識"}), brief), "後只顯示")           # 搜尋比對所有欄位，不只標題
+    assert hit and "「時間管理」" in hit[0]
+
+
+def test_filter_only_shows_uses_field_equality():
+    brief = _ac("AC-5", "在卡片庫篩選「生活」後，列表只顯示「時間管理」")
+    ps = _problems(_cards(r1={"note": "生活化的 AI"}), brief)
+    assert not _hits(ps, "後只顯示") and not _hits(ps, "要能依「時間」篩選"), ps          # 篩選看欄位值；結果裡的「時間」不是篩選條件
+    assert _hits(_problems(_cards(r1={"tag": "生活"}), brief), "後只顯示")
+
+
+def test_count_must_be_reachable_with_the_data():
+    assert not _hits(_problems(_cards(), _ac("AC-6", "搜尋「人」後顯示共 1 筆")), "要顯示")
+    assert _hits(_problems(_cards(), _ac("AC-6", "卡片庫一開始顯示共 5 筆")), "要顯示 5 筆")
+    assert not _hits(_problems(_cards(), _ac("AC-6", "新增一張卡片後，卡片庫顯示共 4 筆")), "要顯示")   # 3 筆＋新增 1 筆
+    assert not _hits(_problems(_cards(), _ac("AC-6", "每張卡片顯示書名、科系、書況 3 個欄位")), "要顯示")
+
+
+def test_value_added_by_the_action_must_not_preexist():
+    brief = _ac("AC-4", "點擊新增標籤按鈕並輸入「科技」後，該卡片顯示「科技」標籤")
+    assert not _hits(_problems(_cards(), brief), "操作後才出現")
+    hit = _hits(_problems(_cards(r2={"tag": "科技"}), brief), "操作後才出現「科技」")
+    assert hit and "「區塊鏈」" in hit[0]
+    # 搜尋框輸入「X」後列表只顯示別的字：結果裡沒有再出現「X」→ 不是「新增 X」，不檢查
+    assert not _hits(_problems(_cards(r2={"tag": "科技"}), _ac("AC-9", "在搜尋框輸入「金融」後，列表顯示「區塊鏈」")), "操作後才出現")
+
+
+
+def test_search_input_is_not_an_added_value():
+    """PM mock 的 AC-2：搜尋框輸入「微積分」後只顯示書名含「微積分」的書——是搜尋，不是新增（slow e2e 回歸）。"""
+    brief = _ac("AC-2", "在卡片庫搜尋框輸入「金融」後，列表只顯示標題包含「金融」的卡片")
+    assert not _hits(_problems(_cards(r2={"tag": "金融"}), brief), "操作後才出現")

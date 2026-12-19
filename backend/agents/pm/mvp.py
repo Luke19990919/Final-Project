@@ -16,6 +16,7 @@ import re
 from typing import Optional
 
 from ..common import complete_json
+from .scope import classify_candidate
 
 AGENT = "pm"
 _PRI = {"must": 0, "should": 1, "could": 2}
@@ -81,13 +82,26 @@ def _from_triage(state: dict, base: list[dict]) -> Optional[list[dict]]:
     return musts + adds + [c for c in current if not c.get("recommended")]
 
 
+def _scoped(c: dict) -> dict:
+    """Front-end POC scope: an option no component can provide is not recommended (it would become a fake page downstream);
+    an option a component only simulates says so."""
+    kind, why = classify_candidate(c["title"], c.get("description", ""))
+    if kind == "blocked":
+        return {**c, "recommended": False, "recommend_reason": None,
+                "description": f"［加分：前端 POC 做不到{why}，選了也只能做成模擬或標成尚未實作］{c.get('description', '')}"}
+    if kind == "simulated" and "模擬" not in c.get("description", ""):
+        return {**c, "description": f"{c.get('description', '')}（{why}以模擬方式呈現）"}
+    return c
+
+
 def _from_report(report: dict) -> list[dict]:
     sugg = sorted(report.get("mvp_suggestions") or [], key=lambda s: _PRI.get(s.get("priority", "should"), 1))
-    return [{"id": s["id"], "title": s["title"],
-             "description": f"［{_PRI_LABEL.get(s.get('priority', 'should'), '建議')}］{s.get('rationale', '')}".strip(),
-             "recommended": s.get("priority") == "must",
-             "recommend_reason": (f"研究建議必做：{s.get('rationale', '')}".strip("：") if s.get("priority") == "must" else None)}
-            for s in sugg]
+    cands = [_scoped({"id": s["id"], "title": s["title"],
+                      "description": f"［{_PRI_LABEL.get(s.get('priority', 'should'), '建議')}］{s.get('rationale', '')}".strip(),
+                      "recommended": s.get("priority") == "must",
+                      "recommend_reason": (f"研究建議必做：{s.get('rationale', '')}".strip("：") if s.get("priority") == "must" else None)})
+             for s in sugg]
+    return [c for c in cands if c["recommended"]] + [c for c in cands if not c["recommended"]]
 
 
 def run(state: dict) -> dict:

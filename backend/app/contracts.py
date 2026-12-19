@@ -120,7 +120,7 @@ def validate(key: str, task: str | None, s: dict, outputs: list[str], prev_round
     elif key == "verify" and "acceptance_report" in ok:
         a = ok["acceptance_report"]
         crit = {c["id"] for c in (s.get("idea_brief") or {}).get("acceptance_criteria", [])}
-        got = [r["criterion_id"] for r in a["results"]]
+        got = [r["criterion_id"] for r in a["results"] if not r["criterion_id"].startswith("SMOKE-")]   # SMOKE-n＝功能巡檢條目，不在需求書的驗收條件裡
         if crit - set(got):
             problems.append(f"acceptance_report 漏掉驗收條件：{sorted(crit - set(got))}")
         if set(got) - crit:

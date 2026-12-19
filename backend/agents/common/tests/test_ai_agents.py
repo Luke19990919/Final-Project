@@ -98,9 +98,13 @@ def _acc_state(**opts):
 
 
 def _cover(c):
-    """assert_text steps for every 「」 string in the AC (program pass needs the plan to cover what the AC asks for)."""
+    """The AC's own actions (click / fill) + assert_text for every 「」 string: a program pass needs the plan to do and check
+    everything the AC asks for."""
     import re as _re
-    return [{"action": "assert_text", "value": q} for q in _re.findall(r"「([^「」]{1,40})」", c.description)]
+    from backend.agents.research.coverage import ac_actions
+    acts = [{"action": "click", "selector": f"text={a['target']}"} if a["kind"] == "click" else
+            {"action": "fill", "selector": "role=textbox", "value": a["target"]} for a in ac_actions(c.description)]
+    return acts + [{"action": "assert_text", "value": q} for q in _re.findall(r"「([^「」]{1,40})」", c.description)]
 
 
 def _plans(monkeypatch, plan_for):
@@ -864,6 +868,49 @@ def test_simulated_voice_line_contract():
     assert added == ["語音輸入"] and "以模擬方式呈現" in cons[0] and "語音輸入" in cons[0]
 
 
+def test_simulated_photo_and_voice_lines_match_component_behaviour():
+    """photo_capture really opens the camera (or a picker), only the recognition result is demo data; voice really recognises
+    when the preview gets the microphone (PM 12/19)."""
+    from backend.agents.pm import simulated
+    cons, _ = simulated.annotate([], "拍照辨識藥袋，也可以用講的")
+    photo = next(c for c in cons if "拍照" in c)
+    voice = next(c for c in cons if "語音輸入" in c)
+    assert "會開啟相機" in photo and "示範資料" in photo and "不會開啟相機" not in photo
+    assert "真的語音辨識" in voice and "示範內容" in voice
+
+
+def test_brief_scope_blocks_browser_only_mechanisms():
+    """prj_a7a41c5c15: must_have「右鍵選單分析文字」 + AC「點擊右鍵選單的…」 became a fake right-click page. Such mechanisms must be
+    rewritten (or moved to nice_to_have); simulated capabilities (voice, photo, AI result, reminders) stay allowed."""
+    from shared.schemas import IdeaBrief
+    from backend.agents.pm import scope, simulated
+    from backend.agents.pm.quality import validate_brief
+    b = IdeaBrief.model_validate({**BRIEF, "must_have": ["右鍵選單分析文字", "知識卡片庫", "標籤分類與搜尋"],
+                                  "acceptance_criteria": [{"id": "AC-1", "type": "functional", "maps_to_feature": "右鍵選單分析文字",
+                                                           "description": "在網頁中選取文字並點擊右鍵選單的「AI 重點分析」後，出現分析視窗"}]})
+    issues = scope.scope_issues(b)
+    assert len(issues) == 2 and all(i.startswith(scope.SCOPE_TAG) for i in issues)
+    assert any("右鍵選單分析文字" in i for i in issues) and any(i.startswith(f"{scope.SCOPE_TAG} AC-1") for i in issues)
+    assert set(issues) <= set(validate_brief(b))
+    _, added = simulated.annotate([], "google擴充功能，用AI幫忙分析選取的文字")
+    assert "瀏覽器擴充功能／右鍵選單" in added and "AI 分析／生成" in added
+    ok = IdeaBrief.model_validate({**BRIEF, "must_have": ["語音輸入藥品", "拍照辨識藥袋", "設定吃藥鬧鐘提醒", "匯出服藥紀錄", "AI 分析文字"]})
+    assert scope.scope_issues(ok) == [] and scope.scope_warnings(ok) == []
+    assert scope.components_for("匯出為 Markdown 筆記") == ["export_download"]
+
+
+def test_mvp_options_not_buildable_are_not_recommended():
+    from backend.agents.pm import mvp
+    st = mvp.run({"research_report": {"mvp_suggestions": [
+        {"id": "mvp-1", "title": "右鍵選單分析文字", "priority": "must", "rationale": "即時分析"},
+        {"id": "mvp-2", "title": "知識卡片庫", "priority": "must", "rationale": "累積"},
+        {"id": "mvp-3", "title": "AI 自動生成標籤", "priority": "could", "rationale": "省力"}]}})
+    c = {x["id"]: x for x in st["mvp_candidates"]}
+    assert [x["id"] for x in st["mvp_candidates"]] == ["mvp-2", "mvp-1", "mvp-3"]
+    assert not c["mvp-1"]["recommended"] and "前端 POC 做不到" in c["mvp-1"]["description"]
+    assert c["mvp-2"]["recommended"] and "模擬" in c["mvp-3"]["description"]
+
+
 # ------------------------------------------------------------------ acceptance: real-page selectors / reuse / ownership (test3)
 import json  # noqa: E402
 _MED_SPEC = {"app_name": "用藥小幫手", "nav": [{"label": "首頁", "to": "/"}],
@@ -879,12 +926,18 @@ _MED_SPEC = {"app_name": "用藥小幫手", "nav": [{"label": "首頁", "to": "/
 def test_selector_syntax_is_checked_and_rewritten():
     from backend.agents.research.locators import syntax_error, normalize, prepare
     bad = "[data-testid=medicines-card_grid-2] role=button[name=降血壓藥]"
-    assert syntax_error(bad) and normalize(bad)[0] == "role=button[name=降血壓藥]"
+    assert syntax_error(bad) and normalize(bad)[0] == ('[data-testid="medicines-card_grid-2"] a:has-text("降血壓藥"), '
+                                                      '[data-testid="medicines-card_grid-2"] button:has-text("降血壓藥")')   # scope kept
+    assert normalize("role=link[name*=人工智慧發展迅速]")[0] == "role=link[name=人工智慧發展迅速]"                      # name kept
+    assert normalize("testid=search-search-3 >> role=textbox")[0] == '[data-testid="search-search-3"] >> role=textbox'
+    assert normalize("role=button[name=a] >> text=b")[0] is None                                                  # cannot keep → unusable
     for ok in ("role=button[name=拍攝藥袋（示範版）]", "testid=voice-btn", '[data-testid="x"] a', '[data-testid="x"] >> text=降血壓藥', "text=刊登@1"):
         assert syntax_error(ok) is None, ok
     assert normalize("[data-testid=home-hero-1]")[0] == "testid=home-hero-1"
     steps, fixes = prepare([{"action": "goto", "value": "#/medicines"}, {"action": "click", "selector": bad}], {})
-    assert steps[1]["selector"] == "role=button[name=降血壓藥]" and fixes[0]["from"] == bad
+    assert "降血壓藥" in steps[1]["selector"] and "medicines-card_grid-2" in steps[1]["selector"] and fixes[0]["from"] == bad
+    steps, _ = prepare([{"action": "goto", "value": "#/popup"}, {"action": "click", "selector": "testid=popup-button-4"}], {})
+    assert steps[1]["selector"].startswith('[data-testid="popup-button-4"] a')                                  # wrapper → inner control
     # with the real page's controls: a spec button with `to` is a link on screen
     inv = {"/medicines": {"controls": [{"role": "link", "name": "💊 降血壓藥 每日一次"}]}}
     steps, fixes = prepare([{"action": "goto", "value": "#/medicines"}, {"action": "click", "selector": "role=button[name=降血壓藥]"}], inv)
@@ -935,19 +988,25 @@ def test_plan_is_reused_when_criterion_and_pages_unchanged(monkeypatch):
     calls = []
     def plan(brief_, spec, build, state, page_info="", prior=None, only=None):
         calls.append(sorted(only or []))
-        return {c.id: {"criterion_id": c.id, "deterministic": True, "steps": [{"action": "goto", "value": "#/voice"},
+        return {c.id: {"criterion_id": c.id, "deterministic": True, "steps": [{"action": "goto", "value": "#/"}, *_cover(c),
                                                                             {"action": "assert_text", "value": "x"}]}
                 for c in brief_.acceptance_criteria if not only or c.id in only}
     monkeypatch.setattr(acceptance, "plan_steps", plan)
-    monkeypatch.setattr(acceptance, "judge", lambda *a, **k: {"status": "fail", "owner": "dev", "note": "n"})
+    verdict = {"status": "pass", "owner": None, "note": "n"}
+    monkeypatch.setattr(acceptance, "judge", lambda *a, **k: dict(verdict))
     st = {"project_id": "reuse", "idea_brief": brief, "design_spec": json.loads(json.dumps(_MED_SPEC)), "round": 0,
           "poc_build": {"version": 1, "preview_url": "http://x/", "source_path": "/nonexistent"}}
     st = acceptance.run(st, None, _fake_tool())
     st = acceptance.run(st, None, _fake_tool())
     assert len(calls) == 1 and all(p.get("reused") for p in st["acceptance"]["plans"].values())
-    st["design_spec"]["pages"][1]["components"][1]["label"] = "按一下說話"                   # the page changed → plan again
+    st["design_spec"]["pages"][0]["components"][1]["title"] = "安心用藥每一天"               # the page changed → plan again
     st = acceptance.run(st, None, _fake_tool())
     assert len(calls) == 2 and calls[-1] == sorted(st["acceptance"]["plans"])
+    verdict.update(status="fail", owner="dev")                                    # failed last round → always plan again
+    st = acceptance.run(st, None, _fake_tool(texts_ok=False))
+    st = acceptance.run(st, None, _fake_tool(texts_ok=False))
+    # run 4 reuses (run 3 passed) and fails; run 5 must plan again because run 4 failed
+    assert len(calls) == 3 and not any(p.get("reused") for p in st["acceptance"]["plans"].values())
 
 
 def test_brief_must_not_invent_ui_elements():
@@ -959,3 +1018,67 @@ def test_brief_must_not_invent_ui_elements():
     assert any("返回鍵" in i and i.startswith(COPY_TAG) for i in iss)
     assert not copy_issues(brief, "我想用語音輸入藥品，每頁上面要有返回鍵")                   # the user asked for it
     assert any("模擬語音辨識成功" in w for w in copy_warnings(brief, "我想用語音把藥品輸入到 App"))
+
+
+# ------------------------------------------------------------------ feature audit → SMOKE-n acceptance results (POC quality item 1)
+_AUDIT = {"usable": 3, "total": 6, "skipped": 1, "truncated": False, "elapsed_sec": 4.2,
+          "pages": [{"route": "/", "visit": "/", "ok": False, "issues": []},
+                    {"route": "/export", "visit": "/export", "ok": False,
+                     "issues": ["fake_feature_page: 這頁被當成「匯出／下載」功能的入口（例如「前往筆記匯出」），但頁面上沒有對應的功能元件"]}],
+          "fake_feature_pages": ["/export"],
+          "controls": [{"route": "/", "label": "找書", "kind": "link", "outcome": "works", "detail": "", "to_route": "/browse"},
+                       {"route": "/", "label": "刊登", "kind": "button", "outcome": "works", "detail": "", "to_route": "/post"},
+                       {"route": "/", "label": "書名", "kind": "field", "outcome": "works", "detail": ""},
+                       {"route": "/", "label": "收藏到雲端", "kind": "button", "outcome": "no_effect", "detail": "點了沒變"},
+                       {"route": "/", "label": "前往不存在", "kind": "link", "outcome": "dead_link", "detail": "/nowhere"},
+                       {"route": "/", "label": "匯出 Markdown", "kind": "button", "outcome": "nav_only_action",
+                        "detail": "承諾「匯出／下載」，但只是換到 /export", "to_route": "/export"},
+                       {"route": "/", "label": "AI 分析", "kind": "button", "outcome": "nav_only_action",
+                        "detail": "承諾「分析／生成」，但只是換到 /ai", "to_route": "/ai"},
+                       {"route": "/", "label": "更多", "kind": "button", "outcome": "skipped", "detail": ""},
+                       {"route": "/", "label": "回首頁", "kind": "link", "outcome": "works", "detail": "", "to_route": "/"}]}
+_AUDIT_SPEC = {"app_name": "x", "nav": [], "pages": [
+    {"name": "首頁", "route": "/", "components": [{"type": "hero", "title": "x"}]},
+    {"name": "匯出", "route": "/export", "components": [{"type": "text", "body": "匯出"}]},
+    {"name": "AI", "route": "/ai", "components": [{"type": "ai_result", "button_label": "產生"}]}]}
+
+
+def test_smoke_results_follow_the_agreed_format():
+    from backend.agents.research import smoke
+    items, summ = smoke.to_results(_AUDIT, _AUDIT_SPEC)
+    got = {r.note.split("｜")[1]: r for r in items}
+    assert [r.criterion_id for r in items] == [f"SMOKE-{i}" for i in range(1, 9)]          # every checked control, works included
+    assert set(got) == {"找書", "刊登", "收藏到雲端", "前往不存在", "匯出 Markdown", "AI 分析", "回首頁", "匯出／下載"}  # no field, no skipped
+    fake = got.pop("匯出／下載")                                                       # page-level: fake feature page
+    assert fake.note.startswith("fake_page｜匯出／下載｜") and (fake.status, fake.owner) == ("fail", "uiux")
+    assert got["找書"].status == "pass" and got["找書"].note.startswith("works｜")
+    assert (got["收藏到雲端"].status, got["收藏到雲端"].owner) == ("fail", "dev")
+    assert (got["前往不存在"].status, got["前往不存在"].owner) == ("fail", "dev")
+    assert (got["匯出 Markdown"].owner, got["AI 分析"].owner) == ("uiux", "dev")   # spec has no export component / has ai_result
+    assert (summ["usable"], summ["total"], summ["fake_pages"]) == (3, 7, 1) and len(summ["issues"]) == 5     # N/M = controls only
+    from backend.app.trial_notes import build, parse_smoke                            # the architect's parser reads it back
+    parsed = parse_smoke([r.model_dump() for r in items])
+    assert [p["outcome"] for p in parsed].count("works") == 3 and {p["label"] for p in parsed} == set(got) | {"匯出／下載"}
+    notes = build("x", None, None, None, {"results": [r.model_dump() for r in items]})
+    assert (notes["smoke"]["works"], notes["smoke"]["total"]) == (3, 7)
+
+
+def test_acceptance_appends_smoke_results_and_stays_contract_valid(monkeypatch):
+    from backend.app.contracts import validate
+    acc = _plans(monkeypatch, lambda c: {"criterion_id": c.id, "deterministic": True,
+                                         "steps": [{"action": "goto", "value": "#/browse"}, *_cover(c), {"action": "assert_url", "value": "#/browse"}]})
+    calls = []
+    st = acc.run(_acc_state(), None, _fake_tool(), auditor=lambda url, **kw: calls.append(kw) or _AUDIT)
+    rep = st["acceptance_report"]
+    smoke_ids = [r["criterion_id"] for r in rep["results"] if r["criterion_id"].startswith("SMOKE-")]
+    assert len(smoke_ids) == 8 and rep["verdict"] == "fail" and calls
+    assert st["acceptance"]["smoke_summary"]["usable"] == 3
+    assert any("可用功能 3/7" in line for line in st["acceptance"]["log"])
+    s = {**_acc_state(), "acceptance_report": rep}
+    validate("verify", None, s, ["acceptance_report"], 0)                             # raises on contract problems
+    # off by option; and a fake screenshot tool without an explicit auditor never starts the real audit
+    st = acc.run({**_acc_state(), "options": {"smoke": False}}, None, _fake_tool())
+    assert not any(r["criterion_id"].startswith("SMOKE-") for r in st["acceptance_report"]["results"])
+    st = acc.run(_acc_state(), None, _fake_tool(), auditor=lambda url, **kw: {"error": "node missing"})
+    assert not any(r["criterion_id"].startswith("SMOKE-") for r in st["acceptance_report"]["results"])
+    assert st["acceptance_report"]["verdict"] != "fail" and "error" in st["acceptance"]["smoke_summary"]   # report unchanged

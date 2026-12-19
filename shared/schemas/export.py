@@ -6,13 +6,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from shared.schemas.models import ARTIFACT_MODELS, SCHEMA_VERSION, Checkpoint  # noqa: E402
+from shared.schemas.models import ARTIFACT_MODELS, SCHEMA_VERSION, Checkpoint, TrialNotes  # noqa: E402
 
 OUT = Path(__file__).parent
 
 
 def main() -> None:
-    items = {**ARTIFACT_MODELS, "checkpoint": Checkpoint}
+    items = {**ARTIFACT_MODELS, "checkpoint": Checkpoint, "trial_notes": TrialNotes}
     for name, model in items.items():
         schema = model.model_json_schema()
         schema["x-schema-version"] = SCHEMA_VERSION

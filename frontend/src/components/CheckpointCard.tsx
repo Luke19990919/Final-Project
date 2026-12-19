@@ -2,6 +2,8 @@ import { useState, type ReactNode } from 'react'
 import MicButton, { appendText } from './MicButton'
 import type { Checkpoint, DesignSpec } from '../types'
 import StyleSample from './StyleSample'
+import TrialNotes from './TrialNotes'
+import type { TrialNotes as TrialNotesT } from '../types'
 
 const SEQ = { confirm_brief: 1, select_mvp: 2, select_style: 3, trial: 4 } as const
 const STAGE = { clarify: '① 釐清需求', research: '② 研究', design: '③ 設計', develop: '④ 開發', verify: '⑤ 驗收' }
@@ -30,6 +32,7 @@ export default function CheckpointCard({ cp, onAnswer, extra, design, previous, 
     <section className={`card checkpoint ${disabled ? 'ro' : ''}`} id="checkpoint-card" role="group" aria-label="把關決策" style={{ marginBottom: 16 }}>
       <div className="cp-head"><span className="badge b-human">{previous ? '修改中' : '需要你決定'}</span><span className="cap">{STAGE[cp.stage]}・把關點 {SEQ[cp.kind]}/4{cp.seq > 1 ? `・第 ${cp.seq} 次` : ''}</span></div>
       <h3>{cp.question}</h3>
+      {cp.kind === 'trial' && (cp.context as { trial_notes?: TrialNotesT } | undefined)?.trial_notes && <TrialNotes notes={(cp.context as { trial_notes: TrialNotesT }).trial_notes} />}
       {cp.multi_select && <p className="muted" style={{ margin: '0 0 12px', font: 'var(--text-body-sm)' }}>可複選</p>}
       <div className={cp.kind === 'select_style' ? 'style-wrap' : undefined}>
       <div className={cp.kind === 'select_style' ? 'style-grid' : undefined}>

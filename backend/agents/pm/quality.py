@@ -5,6 +5,8 @@ import re
 
 from shared.schemas import IdeaBrief
 
+from .scope import scope_issues
+
 VAGUE_WORDS = ["好用", "友善", "直覺", "美觀", "流暢", "快速", "方便", "清楚", "良好", "適當", "簡潔"]
 IMPOSSIBLE_IN_POC = ["寄出 email", "寄送email", "寄信", "簡訊", "真實付款", "金流", "毫秒", "秒內", "QPS"]
 
@@ -65,7 +67,7 @@ def copy_warnings(brief: IdeaBrief, user_text: str) -> list[str]:
 
 def validate_brief(brief: IdeaBrief, user_text: str = "") -> list[str]:
     """Return a list of issues; an empty list means the brief is qualified. With user_text, also check invented copy / elements."""
-    issues: list[str] = copy_issues(brief, user_text)
+    issues: list[str] = copy_issues(brief, user_text) + scope_issues(brief)
     if not brief.title.strip() or not brief.one_liner.strip():
         issues.append("title and one_liner must not be empty")
     if not brief.target_users:

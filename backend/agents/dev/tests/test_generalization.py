@@ -6,6 +6,12 @@ from backend.agents.dev import codegen
 
 ROOT = Path(__file__).resolve().parents[4]
 FIX = ROOT / "poc-runtime/fixtures"
+# fixtures that deliberately contain an honest gap / fake feature (used by test_quality_components and test_audit)
+GAP_FIXTURES = {"tools_design_spec.json", "fake_design_spec.json"}
+
+
+def vocab_specs():
+    return [f for f in sorted(FIX.glob("*_design_spec.json")) if f.name not in GAP_FIXTURES]
 
 
 class Generalization(unittest.TestCase):
@@ -15,7 +21,7 @@ class Generalization(unittest.TestCase):
             self.assertNotIn(word, ui, f"template hardcodes {word!r}")
 
     def test_all_fixtures_generate_without_warnings(self):
-        for f in sorted(FIX.glob("*_design_spec.json")):
+        for f in vocab_specs():
             _, feats, warns = codegen.generate(json.loads(f.read_text(encoding="utf-8")))
             self.assertEqual(warns, [], f.name); self.assertTrue(feats)
 
@@ -76,5 +82,5 @@ class CustomPhase0(unittest.TestCase):
         self.assertEqual(codegen.generate(spec)[2], warns)                    # 3-tuple API unchanged
 
     def test_no_gaps_for_vocabulary_specs(self):
-        for f in FIX.glob("*_design_spec.json"):
+        for f in vocab_specs():
             self.assertEqual(codegen.generate_full(json.loads(f.read_text(encoding="utf-8")))[3], [], f.name)

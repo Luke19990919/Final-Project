@@ -26,7 +26,9 @@ def clarify(state: dict) -> dict:
             "pain_points": ["新書太貴、一學期只用一次", "社團／臉書社團找書雜亂、難比價", "面交時間地點難約"],
             "must_have": ["刊登書籍（ISBN／書名／價格／書況）", "依課程或書名搜尋", "站內訊息與預約面交", "以書換書配對"],
             "nice_to_have": ["校內信箱驗證", "書況照片", "評價系統"],
-            "constraints": ["POC 僅前端＋假資料", "不做登入與金流"],
+            "constraints": ["POC 僅前端＋假資料", "不做登入與金流"]
+            + (["POC 以模擬方式呈現：語音輸入：在預覽畫面允許麥克風時會真的語音辨識；拒絕麥克風或沒有麥克風時，按下麥克風會填入標示「模擬」的示範內容",
+                "POC 以模擬方式呈現：拍照／掃描辨識：會開啟相機實際拍照，辨識結果為示範資料"] if (state.get("options") or {}).get("fake_simulated") else []),
             "acceptance_criteria": [
                 {"id": "AC-1", "description": "可以從首頁進入『刊登書籍』並填寫書名、價格、書況後送出，看到成功提示", "type": "functional", "maps_to_feature": "刊登書籍"},
                 {"id": "AC-2", "description": "在搜尋框輸入課程名稱，列表只顯示相關書籍", "type": "functional", "maps_to_feature": "搜尋"},

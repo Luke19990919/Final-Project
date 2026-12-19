@@ -74,8 +74,40 @@ def syntax_error(sel: Any) -> Optional[str]:
     return None
 
 
+_ROLE_ANY = re.compile(r"^role=(\w+)(?:\[\s*name\s*([*^~$|]?)=\s*[\"']?(.+?)[\"']?\s*\])?$", re.S)
+_CONTROL_TAG = {"link": "a", "button": "button"}
+
+
+def _scope_css(scope: str) -> str:
+    m = re.fullmatch(r"(?:data-)?testid=([\w\-:.]+)", scope.strip()) or re.fullmatch(r"\[\s*data-testid\s*=\s*[\"']?([\w\-:.]+)[\"']?\s*\]", scope.strip())
+    return f'[data-testid="{m.group(1)}"]' if m else scope.strip()
+
+
+def _inner(scope_css: str, inner: str) -> Optional[str]:
+    """A selector for `inner` searched only inside `scope_css`, in a form Dev B's tool resolves (checked on a real POC):
+    css descendants and "css >> text=X" / "css >> role=R" work; "css >> role=R[name=X]" does NOT (exact accessible name)."""
+    inner = inner.strip()
+    m = _ROLE_ANY.match(inner)
+    if m:
+        role, name = m.group(1), (m.group(3) or "").strip()
+        if not name:
+            return f"{scope_css} >> role={role}"
+        if role in _CONTROL_TAG:                          # planners mix up link / button: accept either inside the scope
+            return f'{scope_css} a:has-text("{name}"), {scope_css} button:has-text("{name}")'
+        if role in ("textbox", "searchbox", "combobox", "spinbutton"):
+            return f"{scope_css} >> role={role}"          # scope kept; the name is redundant inside a single component
+        return f"{scope_css} >> text={name}"
+    m = re.fullmatch(r"text=([\"']?)(.+?)\1", inner)
+    if m:
+        return f"{scope_css} >> text={m.group(2)}"
+    if not syntax_error(inner) and not inner.startswith(("testid=", "data-testid=")):
+        return f"{scope_css} {inner}"
+    return None
+
+
 def normalize(sel: Any) -> tuple[Optional[str], Optional[str]]:
-    """Return (selector to use, reason it was rewritten or None). (None, reason) = unusable, the step must be repaired."""
+    """Return (selector to use, reason it was rewritten or None). (None, reason) = cannot be fixed WITHOUT losing what it pointed at
+    (its name or its scope): the criterion must then be judged unknown, never retried with a generic role=link / role=textbox."""
     if not isinstance(sel, str) or not sel.strip():
         return None, "沒有選取器"
     s = sel.strip()
@@ -85,20 +117,51 @@ def normalize(sel: Any) -> tuple[Optional[str], Optional[str]]:
     m = re.fullmatch(r"\[\s*data-testid\s*=\s*[\"']?([\w\-:.]+)[\"']?\s*\]", core)
     if m:                                               # [data-testid=x] → testid=x
         return f"testid={m.group(1)}{suffix}", None
+    m = _ROLE_ANY.match(core)
+    if m and m.group(3) and (m.group(2) or re.search(r"\]\s*\S", m.group(3)) is None and core != f"role={m.group(1)}[name={m.group(3)}]"):
+        new = f"role={m.group(1)}[name={m.group(3).strip()}]"   # name*= / name^= / quoted → name= (getByRole matches a substring)
+        if not syntax_error(new):
+            return new + suffix, (f"「{core}」改寫成「{new}」（保留名稱）" if m.group(2) else None)
+    # scoped forms: "testid=X >> R", "<css> >> R", "<css> role=…", "<css> text=…"
+    m = re.fullmatch(r"(?:data-)?testid=([\w\-:.]+)\s*>>\s*(.+)", core) or re.fullmatch(r"(.+?)\s*>>\s*((?:role|text)=.+)", core) \
+        or re.fullmatch(r"(\[[^\]]+\](?:[^\s>]*)?|[\w.#\-]+\[[^\]]+\])\s+((?:role|text)=.+)", core)
+    if m:
+        scope = m.group(1) if not core.startswith(("testid=", "data-testid=")) else f"testid={m.group(1)}"
+        new = _inner(_scope_css(scope), m.group(2))
+        if new and not syntax_error(new):
+            if new == core:
+                return core + suffix, None
+            return new + suffix, f"「{core}」改寫成「{new}」（保留範圍與名稱）"
+        return None, f"選取器「{core}」無法在保留範圍的情況下修正"
     if not syntax_error(core):
         return core + suffix, None
-    # "<scope> role=R[name=N]" / "<scope> text=X" / "testid=x role=…": keep the specific part
-    m = re.search(r"role=\w+(?:\[name=[^\]]+\])?", core)
-    if m and not syntax_error(m.group(0)):
-        return m.group(0) + suffix, f"選取器語法錯誤（{syntax_error(core)}），改用「{m.group(0)}」"
+    # other broken forms: only rewrites that keep a NAME are allowed
+    m = re.search(r"role=(\w+)\[\s*name\s*[*^~$|]?=\s*[\"']?([^\"'\]]+)", core)
+    if m:
+        new = f"role={m.group(1)}[name={m.group(2).strip()}]"
+        return new + suffix, f"選取器語法錯誤（{syntax_error(core)}），改用「{new}」（保留名稱）"
     m = re.search(r"text=([\"']?)([^\"'\]]+)\1", core)
     if m:
         new = f'text="{m.group(2).strip()}"'
         return new + suffix, f"選取器語法錯誤（{syntax_error(core)}），改用「{new}」"
-    m = re.search(r"(?:data-)?testid\s*=\s*[\"']?([\w\-:.]+)", core)
+    m = re.fullmatch(r"(?:data-)?testid\s*=\s*[\"']?([\w\-:.]+)[\"']?\s*", core)
     if m:
-        return f"testid={m.group(1)}{suffix}", f"選取器語法錯誤（{syntax_error(core)}），改用「testid={m.group(1)}」"
-    return None, f"選取器語法錯誤：{syntax_error(core)}"
+        return f"testid={m.group(1)}{suffix}", None
+    return None, f"選取器語法錯誤且無法安全修正：{syntax_error(core)}"
+
+
+# clicking a component's wrapper <div data-testid="page-type-n"> lands on its centre, often blank space: click the control inside
+_WRAPPER = re.compile(r"^testid=([\w\-]+)-(button|hero|card_grid|list|voice_input|photo_capture|form)-(\d+)$")
+_INNER_CONTROL = {"button": 'a, {w} button', "hero": "a", "card_grid": "a", "list": "a",
+                  "voice_input": '[data-testid="voice-btn"]', "photo_capture": '[data-testid="photo-btn"]', "form": 'button[type=submit], {w} button'}
+
+
+def wrapper_click(sel: str) -> Optional[str]:
+    m = _WRAPPER.match(NTH_RE.sub("", str(sel or "")))
+    if not m:
+        return None
+    w = f'[data-testid="{m.group(1)}-{m.group(2)}-{m.group(3)}"]'
+    return f"{w} " + _INNER_CONTROL[m.group(2)].replace("{w}", w)
 
 
 def label_of(sel: Any) -> str:
@@ -333,7 +396,8 @@ def repair(steps: list[dict], res: dict, spec: Optional[dict], tool: Callable, u
 
 
 def prepare(steps: list[dict], inv: dict[str, dict]) -> tuple[list[dict], list[dict]]:
-    """Before running: normalise every selector (syntax), and use the inventory when it reports controls. Returns (steps, fixes)."""
+    """Before running: normalise every selector (syntax) without losing its target, click the control inside a component wrapper,
+    and use the inventory when it reports controls. A step whose selector cannot be fixed safely gets st["unusable"] = reason."""
     out, fixes = [], []
     for i, st in enumerate(steps):
         st = dict(st)
@@ -343,7 +407,14 @@ def prepare(steps: list[dict], inv: dict[str, dict]) -> tuple[list[dict], list[d
                 fixes.append({"step": i, "from": st.get("selector"), "to": new, "why": why})
             if new:
                 st["selector"] = new
-            r = resolve_with_inventory(st, inv.get(_route_at(steps, i)))
+            else:
+                st["unusable"] = why
+            if new and st.get("action") == "click":
+                inner = wrapper_click(new)
+                if inner:
+                    fixes.append({"step": i, "from": new, "to": inner, "why": "testid 是元件外層的 div，改點裡面的按鈕／連結"})
+                    st["selector"] = inner
+            r = resolve_with_inventory(st, inv.get(_route_at(steps, i))) if new else None
             if r:
                 fixes.append({"step": i, "from": st["selector"], "to": r[0], "why": r[1]})
                 st["selector"] = r[0]

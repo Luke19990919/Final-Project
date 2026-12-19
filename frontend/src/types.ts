@@ -109,6 +109,16 @@ export interface POCBuild extends ArtifactBase {
 
 export type CheckpointKind = 'confirm_brief' | 'select_mvp' | 'select_style' | 'trial'
 
+/** 試用前清單（checkpoint.context.trial_notes，shared/schemas TrialNotes） */
+export interface TrialItem { id: string; name: string; detail: string; source: string; page: string | null }
+export interface TrialNotes {
+  version: number
+  usable: TrialItem[]
+  not_implemented: TrialItem[]
+  simulated: TrialItem[]
+  smoke: { works: number; total: number } | null
+}
+
 export interface Checkpoint {
   id: string
   project_id?: string

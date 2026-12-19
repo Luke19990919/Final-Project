@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from . import bundle, db, files
+from . import bundle, db, files, trial_notes
 
 
 class DeliverableError(ValueError):
@@ -77,10 +77,25 @@ def research_md(r: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def verdict_note(a: dict) -> str:
+    """整體結論的白話說明：需求驗收條件幾條通過、功能巡檢幾項有問題（避免「無法判定」與「全部通過」看起來矛盾）。"""
+    ac = [r for r in a.get("results", []) if not str(r.get("criterion_id", "")).startswith("SMOKE-")]
+    sm = [r for r in a.get("results", []) if str(r.get("criterion_id", "")).startswith("SMOKE-")]
+    bad = sum(r["status"] != "pass" for r in sm)
+    t = f"需求驗收條件 {sum(r['status'] == 'pass' for r in ac)}/{len(ac)} 條通過"
+    if sm:
+        t += f"；功能巡檢 {len(sm)} 項中 {bad} 項有問題" if bad else f"；功能巡檢 {len(sm)} 項都正常"
+    return t + "。整體結論同時看這兩部分，所以條件全過但巡檢有問題時，結論不會是「通過」。"
+
+
 def acceptance_md(a: dict, brief: Optional[dict], shots: dict[str, str]) -> str:
     desc = {c["id"]: c["description"] for c in (brief or {}).get("acceptance_criteria", [])}
-    rows, imgs = [], []
+    rows, imgs, smoke_rows = [], [], []
     for r in a.get("results", []):
+        if str(r.get("criterion_id", "")).startswith("SMOKE-"):    # 功能巡檢條目另列一節，不混在驗收條件裡
+            ps = trial_notes.parse_smoke([r])[0]
+            smoke_rows.append(f"| {ps['label']} | {STATUS_ICON.get(r['status'], r['status'])} | {ps['outcome']} | {ps['detail']} |")
+            continue
         shot = shots.get(r.get("evidence_screenshot") or "")
         link = f"[截圖](screenshots/{shot})" if shot else ("（截圖遺失）" if r.get("evidence_screenshot") else "—")
         owner = {"uiux": "介面", "dev": "功能"}.get(r.get("owner") or "", "")
@@ -88,14 +103,29 @@ def acceptance_md(a: dict, brief: Optional[dict], shots: dict[str, str]) -> str:
                     f"{('（' + owner + '問題）') if owner and r['status'] == 'fail' else ''} | {r.get('note', '') or ''} | {link} |")
         if shot:
             imgs.append(f"### {r['criterion_id']}\n\n![{r['criterion_id']}](screenshots/{shot})\n")
-    return (f"# 驗收報告\n\nPOC 版本：v{a['poc_version']}　第 {a['round']} 輪　結論：**{VERDICT_TEXT.get(a['verdict'], a['verdict'])}**\n\n"
+    return (f"# 驗收報告\n\nPOC 版本：v{a['poc_version']}　第 {a['round']} 輪　結論：**{VERDICT_TEXT.get(a['verdict'], a['verdict'])}**\n\n{verdict_note(a)}\n\n"
             "> 由 AI 依驗收條件自動判定；「無法判定」代表需要人工確認。\n\n"
-            "| 編號 | 驗收條件 | 結果 | 備註 | 證據 |\n|---|---|---|---|---|\n" + "\n".join(rows) + "\n\n## 截圖\n\n" + ("\n".join(imgs) or "（無截圖）\n"))
+            "| 編號 | 驗收條件 | 結果 | 備註 | 證據 |\n|---|---|---|---|---|\n" + "\n".join(rows) + "\n\n## 截圖\n\n" + ("\n".join(imgs) or "（無截圖）\n")
+            + (("\n## 功能巡檢\n\n自動逐一操作畫面上的控制項的結果（不是需求書的驗收條件）。\n\n| 控制項 | 結果 | 狀況 | 說明 |\n|---|---|---|---|\n" + "\n".join(smoke_rows) + "\n") if smoke_rows else ""))
 
 
-def readme_md(p: dict, poc: dict, vdir: str, has_dist: bool, acc: Optional[dict], brief: Optional[dict]) -> str:
+def notes_md(n: dict) -> str:
+    """「試用前請知道」：可以試用／尚未實作／以模擬方式呈現三份清單與巡檢可用率。"""
+    def block(title: str, items: list[dict], empty: str) -> str:
+        if not items:
+            return f"**{title}**\n\n{empty}\n"
+        return f"**{title}**\n\n" + "\n".join(f"- {i['name']}" + (f"（{i['page']}）" if i.get("page") else "") + (f"：{i['detail']}" if i.get("detail") else "") for i in items) + "\n"
+    sm = n.get("smoke")
+    rate = f"功能巡檢：自動逐一操作畫面上的控制項，{sm['works']}/{sm['total']} 項可正常使用。\n\n" if sm and sm.get("total") else ""
+    return ("## 試用前請知道\n\n" + rate
+            + block("可以試用的功能", n["usable"], "（沒有列出）") + "\n"
+            + block("尚未實作的功能", n["not_implemented"], "沒有已知尚未實作的功能。") + "\n"
+            + block("以模擬方式呈現的功能（不是真的功能）", n["simulated"], "沒有。") + "\n")
+
+
+def readme_md(p: dict, poc: dict, vdir: str, has_dist: bool, acc: Optional[dict], brief: Optional[dict], notes: Optional[dict] = None) -> str:
     verdict = (f"v{acc['poc_version']} 第 {acc['round']} 輪驗收：{VERDICT_TEXT.get(acc['verdict'], acc['verdict'])}"
-               f"（{sum(r['status'] == 'pass' for r in acc['results'])}/{len(acc['results'])} 項通過）") if acc else "尚無驗收報告"
+               f"（{sum(r['status'] == 'pass' for r in acc['results'] if not r['criterion_id'].startswith('SMOKE-'))}/{sum(not r['criterion_id'].startswith('SMOKE-') for r in acc['results'])} 項驗收條件通過）。{verdict_note(acc)}") if acc else "尚無驗收報告"
     title = (brief or {}).get("title") or p.get("title") or p["id"]
     dist = ("## 怎麼打開 POC\n\nPOC 是一個純前端的可點擊原型（假資料，沒有後端、沒有登入）。\n\n"
             "1. 打開終端機，進到解壓出來的資料夾：\n   ```\n   cd poc/dist\n   python3 -m http.server 8080\n   ```\n"
@@ -107,7 +137,7 @@ def readme_md(p: dict, poc: dict, vdir: str, has_dist: bool, acc: Optional[dict]
     limits = _bullets(poc.get("known_limitations", []), "（無）")
     return (f"# {title}\n\n這是「Idea → POC」多 Agent 工具為你的點子產出的完整成果包。\n\n"
             f"- 專案：{p['id']}\n- POC 版本：v{poc.get('version', '?')}（目錄 `poc/`，來源 {vdir}）\n- 驗收：{verdict}\n"
-            f"- 打包時間：{datetime.now().strftime('%Y-%m-%d %H:%M')}\n\n{dist}\n"
+            f"- 打包時間：{datetime.now().strftime('%Y-%m-%d %H:%M')}\n\n{notes_md(notes) + chr(10) if notes else ''}{dist}\n"
             "## 檔案說明\n\n| 檔案 | 內容 |\n|---|---|\n| 需求書.md | 你確認過的需求與驗收條件 |\n"
             "| 研究報告.md | 痛點、競品、市場機會與 MVP 建議（含來源；標「AI 推測」的沒有來源） |\n"
             "| 驗收報告.md | 最新一輪的自動驗收結果與截圖連結 |\n| 設計規格.json | 介面設計規格（頁面、元件、風格） |\n"
@@ -166,7 +196,8 @@ def build(pid: str) -> tuple[bytes, str]:
             by_hash[digest] = shots[ev] = name
             members[f"screenshots/{name}"] = data
 
-    members["README.md"] = readme_md(p, poc, vname, has_dist, acc, brief).encode()
+    notes = trial_notes.build(pid, poc, brief, design, acc)
+    members["README.md"] = readme_md(p, poc, vname, has_dist, acc, brief, notes).encode()
     if brief:
         members["需求書.md"] = brief_md(brief).encode()
     if report:

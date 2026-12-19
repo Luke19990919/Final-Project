@@ -1,0 +1,119 @@
+{
+  "$defs": {
+    "SmokeSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "works": {
+          "default": 0,
+          "title": "Works",
+          "type": "integer"
+        },
+        "total": {
+          "default": 0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "title": "SmokeSummary",
+      "type": "object"
+    },
+    "TrialItem": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "source": {
+          "default": "feature",
+          "enum": [
+            "feature",
+            "vocabulary_gap",
+            "custom_gap",
+            "no_effect",
+            "error",
+            "dead_link",
+            "fake_page",
+            "constraint",
+            "component"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "TrialItem",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "usable": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TrialItem"
+      },
+      "title": "Usable",
+      "type": "array"
+    },
+    "not_implemented": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TrialItem"
+      },
+      "title": "Not Implemented",
+      "type": "array"
+    },
+    "simulated": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TrialItem"
+      },
+      "title": "Simulated",
+      "type": "array"
+    },
+    "smoke": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SmokeSummary"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "title": "TrialNotes",
+  "type": "object",
+  "x-schema-version": "0.1.0"
+}

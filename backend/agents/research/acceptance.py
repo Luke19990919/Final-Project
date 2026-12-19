@@ -32,7 +32,7 @@ from typing import Any, Callable, Optional
 from shared.schemas import AcceptanceReport, CriterionResult, IdeaBrief
 
 from ..common import complete_json, progress_handler
-from . import locators, ownership
+from . import coverage, locators, ownership, smoke
 
 AGENT = "research"
 _REPO = Path(__file__).resolve().parents[3]
@@ -109,6 +109,8 @@ selector 寫法：text=刊登｜role=button[name=刊登]｜role=textbox[name=書
    - 不可以把 CSS 和 role=／text=／testid= 寫在同一段（「[data-testid=x] role=button[name=y]」是錯的）。要限定範圍時用 CSS 後代選取器
      （例 [data-testid="medicines-card_grid-2"] a）或串接寫法（例 [data-testid="medicines-card_grid-2"] >> text=降血壓藥）。
    - testid 只能用畫面或原始碼裡真的有的（<頁>-<type>-<n>、voice-btn…），不要自己取名（例如 testid=navbar、testid=nav-back 不存在）。
+10b. 條件裡的「每一個」動作都要有對應步驟：例如「點擊新增標籤按鈕並輸入「科技」後…且在搜尋框輸入「科技」時…」要有
+   click 新增標籤、fill 科技（標籤欄）、fill 科技（搜尋框）三步，少一步程式會退回重做。
 11. 有「上一輪的計畫」時：頁面沒變的部分照抄上一輪的步驟和選取器，只改真的需要改的地方，讓每一輪的結果可以比較。
 12. 模擬元件的行為（驗收環境一律是模擬版）：
    - voice_input：主鈕 testid=voice-btn（名稱＝規格 label）。點一下立刻把 sample_text 填進 target 欄位（用 assert_value，選取器寫 input[name=<target>]），
@@ -238,7 +240,7 @@ def _pick_shots(run: dict) -> list[str]:
 
 # ------------------------------------------------------------------ main flow
 def plan_steps(brief: IdeaBrief, spec: Optional[dict], build: dict, state: dict, page_info: str = "",
-               prior: Optional[dict] = None, only: Optional[set] = None) -> dict[str, dict]:
+               prior: Optional[dict] = None, only: Optional[set] = None, feedback: str = "") -> dict[str, dict]:
     """page_info: what the real pages show (locators.inventory_txt); prior: last round's plans for these criteria (page changed);
     only: plan just these criterion ids."""
     crit = [c.model_dump() for c in brief.acceptance_criteria if not only or c.id in only]
@@ -248,7 +250,8 @@ def plan_steps(brief: IdeaBrief, spec: Optional[dict], build: dict, state: dict,
                      + json.dumps({k: v.get("steps") for k, v in prior.items()}, ensure_ascii=False)[:5000])
     user = (f"## 驗收條件\n{json.dumps(crit, ensure_ascii=False)}\n\n"
             + (f"## 實際畫面（程式先探測過；選取器的名稱以這裡為準）\n{page_info}\n\n" if page_info else "")
-            + f"## DesignSpec\n{_spec_context(spec)}\n\n## POC 原始碼\n{_source_context(build)}{prior_txt}")
+            + f"## DesignSpec\n{_spec_context(spec)}\n\n## POC 原始碼\n{_source_context(build)}{prior_txt}"
+            + (f"\n\n## 上一版計畫的問題（這次一定要補上）\n{feedback}" if feedback else ""))
     mock = {"plans": [{"criterion_id": c["id"], "steps": [{"action": "screenshot"}], "expect": c["description"]} for c in crit]}
     out = complete_json([{"role": "system", "content": PLAN_SYSTEM}, {"role": "user", "content": user}],
                         tier="default", agent=AGENT, state=state, max_tokens=8000, mock_response=mock)
@@ -271,6 +274,9 @@ def _presence_txt(crit: dict, spec: Optional[dict], plan: dict) -> str:
     for name, pat, _ in ownership.ELEMENTS:
         if pat.search(desc):
             rows.append(f"{name}{'（導覽列）' if nav else ''}：{'規格有' if ownership.element_in_spec(name, spec, route, nav) else '規格沒有'}")
+    contra = ownership.data_contradiction(desc, spec)
+    if contra:
+        rows.append("與假資料矛盾：" + contra)
     return "\n".join(rows) or "（條件沒有引號文字或可對照的元素）"
 
 
@@ -298,6 +304,8 @@ def judge(crit: dict, plan: dict, run: dict, spec: Optional[dict], state: dict, 
             f"{chr(10).join(failed_targets(plan, run, state.get('poc_build') or {}))}\n"
             f"## 規格對照（程式檢查：條件提到的文字／元素，DesignSpec 裡有沒有）\n{_presence_txt(crit, spec, plan)}\n"
             + (f"驗收計畫原本用 fill 自己填入預期結果 {plan['removed_fills']}，已移除（結果必須由 POC 產生）\n" if plan.get('removed_fills') else "")
+            + (f"驗收計畫沒有做到條件裡的這些動作：{'、'.join(plan['missing_actions'])}；如果因此看不出結果，判 unknown，不要判 dev\n"
+               if plan.get('missing_actions') else "")
             + (f"預期結果 {plan['preexisting']} 在操作「之前」就已經出現在畫面上（多半是假資料），不能證明是這次操作產生的；"
                f"要看操作後是否出現「新的」對應結果\n" if plan.get('preexisting') else "")
             + "\n"
@@ -645,7 +653,8 @@ def deterministic_verdict(c, plan: dict, res: dict, url_checks: list[dict], them
     has_value = any(s.get("action") == "assert_value" for s in plan.get("steps", []) if isinstance(s, dict))
     if plan.get("deterministic") and (asserts or url_checks) and rs and all(s.get("ok") for s in rs) \
             and all(u["ok"] for u in url_checks) and not uncovered_strings(c, plan) \
-            and not plan.get("removed_fills") and not plan.get("preexisting") and not (needs_value and not has_value):
+            and not plan.get("removed_fills") and not plan.get("preexisting") and not (needs_value and not has_value) \
+            and not plan.get("missing_actions"):
         what = [str(s.get("note") or "") for s in asserts]
         n = len(asserts) + len(url_checks)
         return {"status": "pass", "owner": None,
@@ -768,13 +777,17 @@ def _theme_txt(theme: Optional[dict]) -> str:
     return "V3 theme.css 比對：一致" if theme["ok"] else "V3 theme.css 比對：不一致 → " + "；".join(theme["diffs"][:8])
 
 
-def run(state: dict, on_progress: Callable[[str], None] | None = None, tool: Optional[RunSteps] = None) -> dict:
-    """on_progress must be the 2nd positional parameter: the orchestrator (backend/app/runner.py) passes it positionally."""
+def run(state: dict, on_progress: Callable[[str], None] | None = None, tool: Optional[RunSteps] = None,
+        auditor: Optional[smoke.Auditor] = None) -> dict:
+    """on_progress must be the 2nd positional parameter: the orchestrator (backend/app/runner.py) passes it positionally.
+    auditor: the feature audit (default pocrt.audit.audit_poc, only when the screenshot tool is the default one too, so tests that
+    inject a fake tool never start a browser); options.smoke=false turns it off."""
     with progress_handler(state.get("project_id", ""), on_progress):
-        return _run(state, on_progress, tool)
+        return _run(state, on_progress, tool, auditor)
 
 
-def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[RunSteps]) -> dict:
+def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[RunSteps],
+         auditor: Optional[smoke.Auditor] = None) -> dict:
     t0 = time.perf_counter()
     acc = state.setdefault("acceptance", {"log": []})
 
@@ -791,6 +804,8 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
     build = state["poc_build"]
     round_no = int(state.get("round") or 0) + 1
     poc_version = int(build.get("version") or 1)
+    if auditor is None and tool is None and (state.get("options") or {}).get("smoke", True) is not False:
+        auditor = smoke.default_auditor()
     tool = tool or _default_tool()
     out_dir = OUT_DIR / (state.get("project_id") or "local") / f"v{poc_version}" / f"r{round_no}"
     crits = {c.id: c for c in brief.acceptance_criteria}
@@ -832,13 +847,13 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
     reuse = {}
     for cid, c in crits.items():
         old = prev_plans.get(cid)
-        if old and prev_keys.get(cid) and prev_status.get(cid) in ("pass", "fail") \
+        if old and prev_keys.get(cid) and prev_status.get(cid) == "pass" \
                 and locators.plan_key(c.type, c.description, spec, old.get("steps") or []) == prev_keys[cid]:
             reuse[cid] = {**old, "reused": True}
     to_plan = [cid for cid in crits if cid not in reuse]
     plans = dict(reuse)
     if reuse:
-        log(f"沿用上一輪的驗收計畫 {len(reuse)} 條（條件與頁面結構都沒變）")
+        log(f"沿用上一輪通過的驗收計畫 {len(reuse)} 條（條件與頁面結構都沒變）；未通過或無法判定的一律重新規劃")
     if to_plan:
         inv = {} if stub else locators.page_inventory(tool, build["preview_url"], spec, out_dir)
         acc["inventory_routes"] = sorted(inv)
@@ -846,6 +861,23 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         new = plan_steps(brief, spec, build, state, page_info=locators.inventory_txt(inv),
                          prior={cid: prev_plans[cid] for cid in to_plan if cid in prev_plans}, only=set(to_plan))
         plans.update({cid: p for cid, p in new.items() if cid in to_plan})
+        cov_gaps = {cid: coverage.missing_actions(crits[cid].description, plans[cid].get("steps") or [], spec)
+                for cid in to_plan if cid in plans}
+        cov_gaps = {k: v for k, v in cov_gaps.items() if v}
+        if cov_gaps:
+            log(f"{len(cov_gaps)} 條驗收計畫漏了條件裡的動作，重新規劃一次（{'；'.join(f'{k} 漏 {chr(12289).join(v)}' for k, v in cov_gaps.items())}）")
+            fb = "\n".join(f"- {k}：漏了 {'、'.join(v)}" for k, v in cov_gaps.items())
+            try:
+                again = plan_steps(brief, spec, build, state, page_info=locators.inventory_txt(inv),
+                                   prior={k: plans[k] for k in cov_gaps}, only=set(cov_gaps), feedback=fb)
+            except Exception:
+                again = {}
+            for k in cov_gaps:
+                if k in again and len(coverage.missing_actions(crits[k].description, again[k].get("steps") or [], spec)) < len(cov_gaps[k]):
+                    plans[k] = again[k]
+                left = coverage.missing_actions(crits[k].description, plans[k].get("steps") or [], spec)
+                if left:
+                    plans[k] = {**plans[k], "missing_actions": left}
     acc["plans"] = plans
     acc.setdefault("plan_keys", {})
     inv_for_prepare = {} if not to_plan or stub else inv
@@ -863,7 +895,8 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
                     st["selector"] = f"testid={st.pop('testid')}"
                 elif st.get("role") and st.get("name"):
                     st["selector"] = f"role={st.pop('role')}[name={st.pop('name')}]"
-        steps, sel_fixes = locators.prepare(steps, inv_for_prepare)
+        if "planned_steps" not in plan:
+            plan = {**plan, "planned_steps": [dict(st) for st in plan.get("steps", []) if isinstance(st, dict)]}
         # a fill that types the AC's own expected result would make the check fulfil itself: drop it before running
         removed = self_fulfilling_fills(c, steps)
         if removed:
@@ -874,6 +907,13 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         if extra is not None:
             steps = extra
             plan = {**plan, "steps": steps, "auto_click": True}
+        steps, sel_fixes = locators.prepare(steps, inv_for_prepare)
+        bad_sel = [st for st in steps if st.get("unusable")]
+        if bad_sel:                                        # never guess a generic selector: no verdict on a step we cannot aim
+            plans[cid] = {**plan, "steps": steps, "selector_fixes": sel_fixes}
+            acc.setdefault("judged_by", {})[cid] = "program"
+            return CriterionResult(criterion_id=cid, status="unknown",
+                                   note=f"驗收步驟的選取器無法安全修正（{bad_sel[0]['unusable'][:80]}），不判定；下一輪會重新規劃")
         full_steps = steps
         steps, url_asserts = _split_local(steps)
         try:
@@ -942,10 +982,13 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         note = str(v.get("note", ""))
         if status == "fail" and how in ("vlm", "program") and not (missing or dead or (c.maps_to_feature and c.maps_to_feature in degraded)):
             d = ownership.decide(c.description, {"steps": steps}, res, {**v, "owner": owner}, spec,
-                                 locators._route_at(steps, len(steps)) if steps else "/")
+                                 locators._route_at(steps, len(steps)) if steps else "/", plan.get("missing_actions"))
             if d:
                 owner, note = d[0], note + d[1]
                 acc.setdefault("owner_rule", {})[cid] = d[0]
+            elif owner == "dev" and how == "vlm" and plan.get("missing_actions"):
+                # the plan never did everything the criterion asks: that is not evidence against the POC
+                status, note = "unknown", note + f"｜驗收計畫漏了 {'、'.join(plan['missing_actions'])}，不判開發的錯（下一輪重新規劃）"
         if how == "vlm" and _about_theme(c.model_dump(), plan) and theme is not None and not theme["ok"] and "theme.css" not in note:
             note += "｜V3 theme.css 與 tokens 不一致：" + "；".join(theme["diffs"][:3])
         if v.get("design_mismatch"):
@@ -962,4 +1005,24 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
             log(f"驗收 {k}/{len(crits)}：{r.criterion_id} {_label[r.status]}")
     jb = list(acc.get("judged_by", {}).values())
     acc["stats"] = {k: jb.count(k) for k in ("program", "vlm", "stub")}
+    if auditor and not stub:
+        results += _smoke(state, acc, spec, build, auditor, log)
     return finish(results)
+
+
+def _smoke(state: dict, acc: dict, spec: Optional[dict], build: dict, auditor: smoke.Auditor, log) -> list[CriterionResult]:
+    """Feature audit: every link / button / field of the POC operated once → SMOKE-n results (see smoke.py)."""
+    log("功能巡檢：逐一操作每個按鈕、連結、輸入框…")
+    res = smoke.run_audit(build["preview_url"], spec, build.get("source_path"), auditor)
+    if not res or "error" in res or res.get("controls") is None:
+        acc["smoke_summary"] = {"error": str((res or {}).get("error") or "巡檢沒有輸出")[:300]}
+        log(f"功能巡檢沒有完成，這一輪不列巡檢結果：{acc['smoke_summary']['error'][:120]}")
+        return []
+    items, summary = smoke.to_results(res, spec)
+    acc["smoke_summary"] = summary
+    log(f"功能巡檢：可用功能 {summary['usable']}/{summary['total']}" + (f"，假功能頁 {summary['fake_pages']} 個" if summary["fake_pages"] else "")
+        + (f"；問題 {len(summary['issues'])} 個：" + "、".join("｜".join(i.split("｜")[:2]) for i in summary["issues"][:6]) if summary["issues"] else "")
+        + ("（已達時間或數量上限，部分元件沒檢查）" if summary["truncated"] else ""))
+    if summary["page_issues"]:
+        log("巡檢頁面提醒：" + "；".join(i[:90] for i in summary["page_issues"][:5]))
+    return items

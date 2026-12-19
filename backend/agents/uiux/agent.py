@@ -30,7 +30,8 @@ AGENT = "uiux"
 _HERE = Path(__file__).resolve().parent
 _MOCK_PATH = _HERE / "examples" / "demo_llm_output.json"
 
-COMPONENT_TYPES = {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart", "custom", "voice_input", "photo_capture"}
+COMPONENT_TYPES = {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart", "custom", "voice_input", "photo_capture",
+                   "export_download", "copy_button", "ai_result", "tag_editor"}
 _ROW_ACTION_KINDS = {"set_field", "navigate", "delete", "adjust"}
 _RUNTIME_COLLECTIONS = {"cart"}  # 執行時產生，不寫進 data_model
 _MAX_CUSTOM = 2
@@ -144,6 +145,7 @@ def _starts_empty(d: "LLMDesign", ac_texts: list[str], comps: list[dict]) -> tup
     quotes = [q for x in acs for q in re.findall(r"「([^」]+)」", x)]
     writable = {c.get("collection") for c in comps if c.get("type") == "form"}
     writable |= {a.get("target") for c in comps for a in c.get("actions") or [] if a.get("kind") == "create"}
+    writable |= {c.get("save_to") for c in comps if c.get("type") == "ai_result" and c.get("save_to")}
     exempt = set()
     for pg in d.pages:
         texts = list(pg.copy.values()) + list(pg.states)
@@ -175,6 +177,8 @@ def _written_fields(d: "LLMDesign", col: str) -> set[str]:
                     out.add("status")
                 if c.get("ref_collection"):
                     out |= {"ref_id", "ref_title"}
+            if c.get("type") == "ai_result" and c.get("save_to") == col:
+                out |= set((c.get("save_fields") or {"input": "input", "output": "result"}).values())
             for a in c.get("actions") or []:
                 if a.get("kind") == "create" and a.get("target") == col and a.get("status"):
                     out.add("status")
@@ -191,11 +195,13 @@ _PLACEHOLDER_Q = re.compile(r"(?<![A-Za-z])[NnXx](?![A-Za-z])|\{[^}]*\}")
 _BUTTON_Q = [re.compile(r"(?:點擊?|按下?|點選)\s*" + _Q + r"(?!\s*(?:卡片|項目|那筆|這筆|列|欄位|圖示))"),
              re.compile(_Q + r"\s*(?:按鈕|按鍵|鍵)"), re.compile(r"文字(?:為|是)\s*" + _Q + r"\s*的?\s*(?:按鈕|按鍵|鍵)")]
 _TYPED_Q = re.compile(r"(?:輸入|填寫|填入|鍵入|打入|說出|唸出|講出)(?!框)[^「」，。；]{0,10}(" + _SEQ + ")")
+_TAG_ADD_Q = re.compile(r"(?:新增|加上|加入|輸入|貼上|打上)[^「」，。；]{0,6}標籤[^「」，。；]{0,10}(" + _SEQ + ")")
 _FILL_Q = re.compile(r"(?:輸入框|文字框|欄位|表單)[^「」，。；]{0,10}(?:填入|帶入|代入|帶出|顯示文字|變成)[^「」，。；]{0,4}(" + _SEQ + ")")
 _RENDERED_COPY = ("empty", "loading", "error")        # Page 只顯示這三個 copy；其他 key 畫面上看不到
 _DISPLAY_KEYS = {"label", "text", "title", "subtitle", "placeholder", "submit_label", "success_message", "message", "confirm",
                  "sample_text", "success_text", "retry_label", "retry_text", "status_text", "result_text", "hint", "caption",
-                 "back_label", "capture_label", "retry_status", "shutter_label", "retake_label", "file_label"}
+                 "back_label", "capture_label", "retry_status", "shutter_label", "retake_label", "file_label",
+                 "button_label", "save_label", "add_label", "default_reply", "fail_text"}
 
 
 def _strings(x, keys=_DISPLAY_KEYS) -> list[str]:
@@ -215,13 +221,20 @@ def _strings(x, keys=_DISPLAY_KEYS) -> list[str]:
     return [t for t in out if t]
 
 
+def _tags(v) -> list[str]:
+    """跟 TagEditor 一樣：陣列，或用逗號／頓號／空白分隔的字串。"""
+    return [str(x).strip() for x in (v if isinstance(v, list) else re.split(r"[,，、\s]+", str(v or ""))) if str(x).strip()]
+
+
 def _visible_texts(d: "LLMDesign") -> list[str]:
     out = [n.get("label", "") for n in d.nav] + [str(getattr(d, "app_name", "") or "")]
     for pg in d.pages:
         out += [pg.name, str(getattr(pg, "purpose", "") or "")] + [str(pg.copy.get(k, "")) for k in _RENDERED_COPY]
         out += _strings(pg.components)
+        out += [str(ra.get("value")) for c in pg.components for ra in c.get("row_actions") or [] if ra.get("kind") == "set_field"]
     for col in d.data_model.values():
         out += [str(v) for r in col.rows for v in r.values() if isinstance(v, (str, int, float))]
+        out += [str(x) for r in col.rows for v in r.values() if isinstance(v, list) for x in v]     # tag_editor 的 tags 陣列
     return [t for t in out if t]
 
 
@@ -241,6 +254,19 @@ def _clickable_labels(d: "LLMDesign", pages: list | None = None) -> list[str]:
                 if t == "navbar" and c.get("back"):
                     b = c["back"]
                     out.append(b if isinstance(b, str) else (b.get("label") if isinstance(b, dict) else "") or "返回")
+            elif t == "export_download":
+                out += [c.get("label") or "匯出", "複製內容"]
+            elif t == "copy_button":
+                out.append(c.get("label") or "複製")
+            elif t == "ai_result":
+                out.append(c.get("button_label") or "產生 AI 回覆")
+                if c.get("save_to"):
+                    out.append(c.get("save_label") or "存起來")
+            elif t == "tag_editor":
+                out.append(c.get("add_label") or "新增標籤")
+                if c.get("filter", True) is not False:
+                    col = d.data_model.get(c.get("collection"))
+                    out += ["全部"] + [x for r in (col.rows if col else []) for x in _tags(r.get(c.get("tags_field") or "tags"))]
             if t == "cart":
                 out += [str((c.get("checkout") or {}).get("label", ""))]
             out += [a.get("label", "") for a in (c.get("actions") or []) + (c.get("row_actions") or []) if isinstance(a, dict)]
@@ -256,6 +282,8 @@ def _fill_values(d: "LLMDesign") -> list[str]:
                 out += _strings(c, {"sample_text", "value", "text"})
                 for v in (c.get("fills") or c.get("result") or {}).values() if isinstance(c.get("fills") or c.get("result"), dict) else []:
                     out.append(str(v))
+            if c.get("type") == "ai_result":
+                out += [str(x) for x in c.get("samples") or []] + [str(c.get("initial") or "")]
             if c.get("type") == "form" and (c.get("ref_collection") or c.get("derive")):
                 col = d.data_model.get(c.get("ref_collection") or c.get("collection"))
                 out += [str(v) for r in (col.rows if col else []) for v in r.values()]
@@ -316,6 +344,7 @@ def _ac_coverage_problems(d: "LLMDesign", ac_ids: list[str], ac_texts: list[str]
         if aid in gap_ids:
             continue
         typed = {q for m in _TYPED_Q.finditer(ac) for q in re.findall(_Q, m.group(1))}
+        tagged = {q for m in _TAG_ADD_Q.finditer(ac) for q in re.findall(_Q, m.group(1))}
         filled = {q for m in _FILL_Q.finditer(ac) for q in re.findall(_Q, m.group(1))}
         buttons = {q for pat in _BUTTON_Q for q in pat.findall(ac)}
         scoped = _ac_pages(d, ac)
@@ -328,8 +357,12 @@ def _ac_coverage_problems(d: "LLMDesign", ac_ids: list[str], ac_texts: list[str]
             if ctx and scoped and not any(c.get("type") == comp for pg in scoped for c in pg.components) \
                     and any(c.get("type") == comp for pg in d.pages for c in pg.components):
                 missing.append(f"{comp}（要放在{here}）")
+        tag_ok = any(c.get("type") == "tag_editor" for pg in (scoped or d.pages) for c in pg.components)
         for q in dict.fromkeys(re.findall(_Q, ac)):
-            if _PLACEHOLDER_Q.search(q) or (q in typed and q not in filled):
+            if q in tagged and not tag_ok and not any(q in v for v in visible):
+                missing.append(f"「{q}」（標籤：要讓使用者自己新增，用 tag_editor{'，放在' + here if here else ''}）")
+                continue
+            if _PLACEHOLDER_Q.search(q) or (q in typed and q not in filled) or (q in tagged and tag_ok):
                 continue
             if q in buttons:
                 ok, kind = any(q in lb for lb in clickable), "按鈕"
@@ -352,6 +385,272 @@ def _ac_coverage_problems(d: "LLMDesign", ac_ids: list[str], ac_texts: list[str]
                        "文字放在會顯示的地方（copy 只有 empty／loading／error 會顯示，組合字用 derive）；"
                        f"帶入值用 voice_input 等元件填（placeholder 不算）；做不到就加 custom 標缺口（acceptance_ids 填 {aid}）")
     return out
+
+
+# ---------------------------------------------------------------- AC 能不能用假資料成立（12/19 實測 prj_a7a41c5c15 回歸）
+_SEARCH_Q = re.compile(r"搜尋(?:框|欄)?[^「」，。；]{0,6}" + _Q)
+_FILTER_Q = re.compile(r"(?:篩選|選擇|選取|點選)[^「」，。；]{0,8}" + _Q)
+_ONLY_Q = re.compile(r"(?:只|僅)(?:會)?(?:顯示|出現|剩下?|列出|看到|有)[^「」，。；]{0,6}(" + _SEQ + ")")
+_COUNT_Q = re.compile(r"(?:共|只有|剩下?|顯示|出現)\s*(\d+)\s*(?:筆|則|本|張|個|項)(?!欄|入口|按鈕|頁|字|步|星|分)")
+_ADDED_Q = re.compile(r"(?:新增|加入|加上|建立|輸入|填入|填寫|設定)[^「」，。；]{0,8}" + _Q + r"[^，。；]{0,12}?後")
+_ADD_ACTION = re.compile(r"新增|刊登|送出|儲存|加入|建立|預約|下單")
+
+
+def _hit(row: dict, q: str) -> bool:
+    """跟 POC 搜尋框一樣：不分大小寫，比對這筆每一個欄位的文字。"""
+    return any(q.lower() in str(v).lower() for v in row.values())
+
+
+def _ac_collections(d: "LLMDesign", ac: str, need: str | None) -> list[str]:
+    """AC 指的列表：該頁（或任何頁）有 search／filter 的頁面上 card_grid／list 用的集合。"""
+    def cols_on(pages):
+        out = []
+        for pg in pages:
+            types = {c.get("type") for c in pg.components}
+            if need and need not in types and not (need == "filter" and "tag_editor" in types):
+                continue
+            out += [c.get("collection") for c in pg.components if c.get("collection") in d.data_model
+                    and c.get("type") in ("card_grid", "list", "tag_editor")]     # tag_editor 也吃同頁 search／filter（Dev B 12/19）
+        return list(dict.fromkeys(out))
+    return cols_on(_ac_pages(d, ac)) or cols_on(d.pages)     # AC 指的頁沒有搜尋框（搜尋在別頁）→ 看所有有搜尋框的頁
+
+
+def _ac_data_problems(d: "LLMDesign", ac_ids: list[str], ac_texts: list[str]) -> list[str]:
+    """AC 寫「搜尋／篩選 X 後只顯示 Y」「共 N 筆」「新增 X 後出現 X」：用假資料算算看成不成立（POC 搜尋比對每筆所有欄位，篩選比對欄位值相等）。"""
+    out = []
+    for i, ac in enumerate(ac_texts):
+        aid = ac_ids[i] if i < len(ac_ids) else f"第 {i + 1} 條"
+        term = (_SEARCH_Q.search(ac) or _FILTER_Q.search(ac))
+        is_search = bool(_SEARCH_Q.search(ac))
+        only = [q for m in _ONLY_Q.finditer(ac) for q in re.findall(_Q, m.group(1))]
+        count = _COUNT_Q.search(ac)
+
+        def matched(col: str) -> list[dict]:
+            rows = d.data_model[col].rows
+            if not term:
+                return list(rows)
+            x = term.group(1)
+            if is_search:
+                return [r for r in rows if _hit(r, x)]
+            fields = {c.get("field") for pg in d.pages for c in pg.components if c.get("type") == "filter"}
+            tagf = {c.get("tags_field") or "tags" for pg in d.pages for c in pg.components if c.get("type") == "tag_editor"}
+            return [r for r in rows if any(r.get(f) == x for f in fields) or any(x in _tags(r.get(f)) for f in tagf)] \
+                or [r for r in rows if _hit(r, x)]
+
+        if term and only:
+            cols = _ac_collections(d, ac, "search" if is_search else "filter")
+            bad = {col: [r for r in matched(col) if not any(_hit(r, y) for y in only)] for col in cols}
+            if cols and all(bad.values()):
+                col, extra = next(iter(bad.items()))
+                names = "、".join(f"「{_row_name(r)}」" for r in extra[:3])
+                out.append(f"驗收條件 {aid} 要{'搜尋' if is_search else '篩選'}「{term.group(1)}」後只顯示「{'」「'.join(only)}」，"
+                           f"但假資料 {col} 裡 {names} 也會被{'搜到（搜尋比對每筆所有欄位）' if is_search else '篩到'}：請調整這些筆的資料，"
+                           f"讓它們不含「{term.group(1)}」")
+        if count:
+            n = int(count.group(1))
+            cols = _ac_collections(d, ac, ("search" if is_search else "filter") if term else None)
+            adds = 1 if _ADD_ACTION.search(ac[:count.start()]) else 0
+            got = {col: len(matched(col)) for col in cols}
+            if cols and not any(v == n or (adds and v + 1 == n) for v in got.values()):
+                col, v = next(iter(got.items()))
+                out.append(f"驗收條件 {aid} 要顯示 {n} 筆，但用假資料算 {col} {'搜尋／篩選後' if term else ''}是 {v} 筆"
+                           f"{'（加上新增的 1 筆是 ' + str(v + 1) + ' 筆）' if adds else ''}：請調整假資料筆數")
+        for m in _ADDED_Q.finditer(ac):
+            x, after = m.group(1), ac[m.end():]
+            if f"「{x}」" not in after or _PLACEHOLDER_Q.search(x) or re.search(r"搜尋|篩選|查詢", ac[max(0, m.start() - 10):m.end()]):
+                continue                     # 「搜尋框輸入「X」後只顯示含「X」的」是搜尋，不是新增
+            pre = [(col, r) for col, c in d.data_model.items() for r in c.rows
+                   if any(str(v) == x or (isinstance(v, list) and x in map(str, v)) for v in r.values())]
+            if pre:
+                names = "、".join(f"「{_row_name(r)}」" for _, r in pre[:3])
+                out.append(f"驗收條件 {aid} 要在操作後才出現「{x}」，但假資料裡 {names} 一開始就是「{x}」，看不出操作有沒有成功："
+                           f"請把這些欄位改成別的值")
+    return out
+
+
+# ---------------------------------------------------------------- 禁止假頁面（12/19 POC 品質加強第 3 項）
+# 頁名／按鈕承諾的動作 → 做得到的元件（custom＝明確標成缺口，畫面顯示「此功能尚未實作」）
+_ACTIONS = [
+    ("匯出／下載", re.compile(r"匯出|下載|備份|export", re.I), {"export_download"}),
+    ("複製／分享", re.compile(r"複製|分享"), {"copy_button", "export_download"}),
+    ("AI 分析／生成", re.compile(r"分析|生成|產生|摘要|翻譯|AI\s*解釋"), {"ai_result"}),
+    ("拍照／辨識", re.compile(r"拍照|拍攝|掃描|辨識|上傳照片"), {"photo_capture"}),
+    ("語音", re.compile(r"語音|錄音|口述"), {"voice_input"}),
+    ("標籤", re.compile(r"標籤"), {"tag_editor", "filter", "form", "row_actions"}),
+    ("新增／填寫", re.compile(r"新增|建立|刊登|填寫|登記|預約|輸入"), {"form", "voice_input", "photo_capture", "create"}),
+    ("編輯／設定", re.compile(r"編輯|修改|設定|更新"), {"form", "row_actions", "tag_editor"}),
+    ("搜尋／查詢", re.compile(r"搜尋|查詢|篩選"), {"search", "filter", "form"}),
+]
+# 只看按鈕文字（頁名不看）：按了要存資料，卻只是換頁（Dev B 功能巡檢判 nav_only_action）
+_BUTTON_ONLY_ACTIONS = [("儲存／送出", re.compile(r"儲存|送出|提交|收藏"), {"form", "create", "row_actions", "ai_result", "tag_editor", "cart"})]
+_NAV_LABEL = re.compile(r"^(前往|查看|返回|回到|回|進入|去|看|瀏覽|開啟|打開)")
+_LIST_NAME = re.compile(r"^我的|(紀錄|清單|列表|狀態|總覽)$")
+_DETAIL_NAME = re.compile(r"(結果|詳情|詳細內容|詳細頁)$")      # 「拍照辨識結果」「分析結果」是顯示結果的頁，不承諾動作
+
+
+def _abilities(pg) -> set[str]:
+    out = set()
+    for c in pg.components:
+        out.add(c.get("type"))
+        if c.get("row_actions"):
+            out.add("row_actions")
+        if any(isinstance(a, dict) and a.get("kind") in ("create", "add_to_cart") for a in c.get("actions") or []):
+            out.add("create")
+    return out
+
+
+def _incoming(d: "LLMDesign") -> dict[str, set]:
+    """每一頁「從哪些頁的按鈕／cta／success_to 連過來」的能力聯集：在上一頁做完動作、這一頁顯示結果，不算假頁面。"""
+    out: dict[str, set] = {}
+    for src in d.pages:
+        ab = _abilities(src)
+        for c in src.components:
+            for to in _page_links(c) + [c.get("success_to")]:
+                for q in d.pages:
+                    if to and q is not src and _route_match(q.route, str(to).split("?")[0]):
+                        out.setdefault(q.route, set()).update(ab)
+    return out
+
+
+def _missing_actions(name: str, ab: set) -> list[tuple[str, list[str]]]:
+    out = []
+    for what, pat, caps in _ACTIONS:
+        if what == "新增／填寫" and _LIST_NAME.search(name):
+            continue
+        if pat.search(name) and not (ab & caps):
+            out.append((what, sorted(x for x in caps if x in COMPONENT_TYPES) + (["row_actions"] if "row_actions" in caps else [])))
+    return out
+
+
+def _fake_msg(head: str, missing: list[tuple[str, list[str]]]) -> str:
+    how = "；".join(f"{w}用 {'／'.join(use)}" if use else f"{w}詞彙表沒有元件" for w, use in missing)
+    return f"{head}寫「{'、'.join(w for w, _ in missing)}」，但只有文字／換頁按鈕做不到（假頁面）：{how}；做不到就在該頁放 custom 標缺口"
+
+
+def _fake_page_problems(d: "LLMDesign") -> list[str]:
+    """頁名承諾動作（匯出、分析、生成、辨識、新增…）卻只有文字、列表和換頁按鈕；按鈕承諾動作卻只連到不相干的頁。
+    做不到的要用 custom 標成缺口，不能做成假頁面。看頁名與功能名（purpose 常描述整個 App，會誤判）；
+    首頁和結果／詳情頁不檢查，列表頁（我的…、…清單）不檢查新增類；從有該能力的頁連過來的結果頁也算做到。"""
+    out = []
+    by_route = {pg.route: pg for pg in d.pages}
+    incoming = _incoming(d)
+    page_ab = {pg.route: _abilities(pg) | incoming.get(pg.route, set()) for pg in d.pages}
+    checked = [pg for pg in d.pages if pg.route != "/" and not _DETAIL_NAME.search(pg.name)]
+    reported: set[tuple[str, str]] = set()
+    for pg in checked:
+        if "custom" in page_ab[pg.route]:
+            continue
+        missing = _missing_actions(pg.name, page_ab[pg.route])
+        if missing:
+            out.append(_fake_msg(f"頁面「{pg.name}」名稱", missing))
+            reported |= {(pg.maps_to_feature, w) for w, _ in missing}
+    for feat in dict.fromkeys(pg.maps_to_feature for pg in checked):     # 頁名改掉了動作字，功能名還在
+        pages = [pg for pg in d.pages if pg.maps_to_feature == feat]
+        ab = set().union(*(page_ab[pg.route] for pg in pages))
+        if "custom" in ab or not [pg for pg in pages if pg in checked]:
+            continue
+        missing = [(w, use) for w, use in _missing_actions(feat, ab) if (feat, w) not in reported]
+        if missing:
+            out.append(_fake_msg(f"功能「{feat}」（頁面 {'、'.join(pg.name for pg in pages)}）", missing))
+    for pg in d.pages:
+        for c in pg.components:
+            t = c.get("type")
+            links = [(c.get("label", ""), c.get("to"))] if t == "button" else \
+                [((c.get(k) or {}).get("label", ""), (c.get(k) or {}).get("to")) for k in ("cta", "secondary_cta")] if t == "hero" else []
+            for label, to in links:
+                if not label or not to or _NAV_LABEL.search(label):
+                    continue
+                for what, pat, caps in _ACTIONS + _BUTTON_ONLY_ACTIONS:
+                    if not pat.search(label):
+                        continue
+                    tgt = by_route.get(str(to).split("?")[0]) or next((x for x in d.pages if _route_match(x.route, str(to).split("?")[0])), None)
+                    if tgt is None or not (pat.search(tgt.name) or (_abilities(tgt) & caps)):
+                        out.append(f"頁面「{pg.name}」按鈕「{label}」寫「{what}」卻只連到「{tgt.name if tgt else to}」（假按鈕）："
+                                   "改用做得到的元件、改成「前往…」，或用 custom 標缺口")
+                    break
+    return out
+
+
+# 驗收條件裡要使用者「做」的動作（常沒有引號）→ 那一頁要有做得到的元件
+_AC_ACTIONS = [
+    ("匯出／下載", re.compile(r"匯出|下載"), {"export_download"}),
+    ("複製", re.compile(r"複製"), {"copy_button", "export_download"}),
+    ("新增標籤", re.compile(r"(?:新增|加上|加入|打上|編輯|移除|刪除)[^，。；「」]{0,4}標籤"), {"tag_editor", "tag_set_field"}),
+]
+
+
+def _ac_action_problems(d: "LLMDesign", ac_ids: list[str], ac_texts: list[str]) -> list[str]:
+    gap_ids = {a for pg in d.pages for c in pg.components if c.get("type") == "custom" for a in c.get("acceptance_ids") or []}
+    out = []
+    for i, ac in enumerate(ac_texts):
+        aid = ac_ids[i] if i < len(ac_ids) else f"第 {i + 1} 條"
+        if aid in gap_ids:
+            continue
+        scoped = _ac_pages(d, ac) or d.pages
+        ab = set().union(*(_abilities(pg) for pg in scoped))
+        ab |= {"tag_set_field" for pg in scoped for c in pg.components for ra in c.get("row_actions") or []
+               if ra.get("kind") == "set_field" and re.search(r"tag|標籤", str(ra.get("field")) + str(ra.get("label")), re.I)}
+        for what, pat, caps in _AC_ACTIONS:
+            if pat.search(ac) and not (ab & caps):
+                use = "／".join(sorted(x for x in caps if x in COMPONENT_TYPES) + (["row_actions set_field"] if "tag_set_field" in caps else []))
+                here = f"頁面「{scoped[0].name}」" if len(scoped) < len(d.pages) else "任何一頁"
+                out.append(f"驗收條件 {aid} 要「{what}」，但{here}沒有做得到的元件：用 {use}；做不到就加 custom（acceptance_ids 填 {aid}）")
+    return out
+
+
+def _tool_problems(d: "LLMDesign", pg, c: dict, where: str) -> list[str]:
+    """export_download／copy_button／ai_result／tag_editor 的寫法（對照 poc-runtime/README.md）。"""
+    t, out = c.get("type"), []
+    col = c.get("collection")
+
+    def fields_of(name: str) -> set:
+        rows = d.data_model[name].rows
+        return set().union(*(r.keys() for r in rows)) if rows else _written_fields(d, name)
+
+    if t in ("export_download", "tag_editor"):
+        if col not in d.data_model:
+            return [f"{where} {t} 的 collection={col!r} 不在 data_model（{'要匯出' if t == 'export_download' else '要加標籤'}的集合）"]
+        have = fields_of(col)
+        if t == "export_download":
+            if c.get("format", "md") not in ("md", "csv", "txt"):
+                out.append(f"{where} export_download 的 format 只能是 md、csv、txt")
+            bad = [f for f in c.get("fields") or [] if not (isinstance(f, dict) and f.get("field") in have and f.get("label"))]
+            if bad:
+                out.append(f"{where} export_download 的 fields 要寫成 [{{\"field\":\"<{col} 的欄位>\",\"label\":\"中文欄名\"}}]，"
+                           f"{json.dumps(bad[:2], ensure_ascii=False)} 不對（{col} 有 {sorted(have)}）")
+        else:
+            tf = c.get("tags_field") or "tags"
+            miss = [x for x in (tf, c.get("title_field") or "title") if x not in have]
+            if miss:
+                out.append(f"{where} tag_editor 引用了不存在的欄位 {miss}（{col} 有 {sorted(have)}）；"
+                           "tags_field 的值用陣列（例 [\"健康\",\"飲食\"]）或逗號字串")
+    elif t == "copy_button":
+        names = {f.get("name") for x in pg.components if x.get("type") == "form" for f in x.get("fields") or []}
+        ok = str(c.get("text") or "").strip() or (col in d.data_model and c.get("field") in fields_of(col)) or c.get("target") in names
+        if not ok:
+            out.append(f"{where} copy_button 要指定複製什麼：text（固定文字）、collection＋field（整欄，每筆一行）或 target（同一頁 form 欄位 name）")
+    elif t == "ai_result":
+        replies = c.get("replies")
+        good = isinstance(replies, list) and replies and all(
+            isinstance(r, dict) and str(r.get("text") or "").strip() and isinstance(r.get("keywords"), list) and r["keywords"] for r in replies)
+        if not good:
+            out.append(f"{where} ai_result 要有 replies：[{{\"keywords\":[\"關鍵字\"],\"text\":\"示範回覆\"}}]"
+                       "（依輸入文字含哪個關鍵字挑回覆；畫面會標示「模擬 AI」）")
+        samples = [str(x) for x in c.get("samples") or []]
+        if not samples:
+            out.append(f"{where} ai_result 要有 samples（1～3 段範例文字，按一下就能試）")
+        elif good and not any(k in s_ for s_ in samples for r in replies for k in r["keywords"]):
+            out.append(f"{where} ai_result 的 samples 沒有一段含 replies 的關鍵字，按範例只會看到 default_reply：讓至少一段範例含關鍵字")
+        if c.get("save_to") and c["save_to"] not in d.data_model:
+            out.append(f"{where} ai_result 的 save_to={c['save_to']!r} 不在 data_model（存檔的集合，要有一頁 list 顯示）")
+    return out
+
+
+def _row_name(r: dict) -> str:
+    for k in ("title", "name", "label"):
+        if r.get(k):
+            return str(r[k])
+    return next((str(v) for k, v in r.items() if k != "id" and isinstance(v, str)), str(r.get("id")))
 
 
 def _record_link_problems(d: "LLMDesign") -> list[str]:
@@ -517,11 +816,12 @@ def _filter_ac_problems(d: "LLMDesign", ac_texts: list[str]) -> list[str]:
     for ac in ac_texts:
         if not _FILTER_AC.search(ac) or "輸入" in ac:
             continue
+        scan = _ONLY_Q.sub("", ac)          # 「只顯示「時間管理」」裡的字是結果，不是篩選條件
         for word, (en, zh) in _FILTER_DIMS.items():
             def covers(f: dict) -> bool:
                 label = str(f.get("label", ""))
                 return en in str(f.get("field", "")).lower() or zh in label or bool(label and label + word in ac)  # 「寵物」＋種類
-            if word in ac and not any(covers(f) for f in filters):
+            if word in scan and not any(covers(f) for f in filters):
                 out.append(f"驗收條件「{ac[:40]}」要能依「{word}」篩選，但沒有對應的 filter："
                            f"在列表頁加 {{\"type\":\"filter\",\"field\":\"<{word}欄位>\",\"label\":\"{word}\"}}，資料每筆都要有該欄位")
     return out
@@ -633,8 +933,8 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
                 if not (c.get("name") and c.get("description")):
                     p.append(f"{where} custom 元件要有 name 和 description")
                 ids = c.get("acceptance_ids") or []
-                if not ids:
-                    p.append(f"{where} custom 元件「{c.get('name')}」要填 acceptance_ids（它支援哪幾條驗收條件）")
+                if "acceptance_ids" not in c:     # 頁面功能缺口沒有對應驗收條件時可以明確寫 []
+                    p.append(f"{where} custom 元件「{c.get('name')}」要填 acceptance_ids（它支援哪幾條驗收條件；沒有對應的就寫 []）")
                 elif ac_ids and (bad := [x for x in ids if x not in ac_ids]):
                     p.append(f"{where} custom 元件 acceptance_ids {bad} 不存在（只有 {ac_ids}）")
                 for col in c.get("collections") or []:
@@ -654,6 +954,8 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
                 b = c.get("back")
                 if b is not None and not isinstance(b, (bool, str, dict)):
                     p.append(f"{where} navbar 的 back 只能是 true、\"標籤\" 或 {{\"label\":\"返回\",\"to\":\"/\"}}")
+            if t in ("export_download", "copy_button", "ai_result", "tag_editor"):
+                p += _tool_problems(d, pg, c, where)
             if t == "voice_input":
                 names = {f.get("name") for x in pg.components if x.get("type") == "form" for f in x.get("fields") or []}
                 if c.get("target") not in names:
@@ -737,6 +1039,9 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
     p += _photo_problems(d, ac_texts or [], features or [], needs_photo)
     p += _navbar_problems(d, ac_texts or [])
     p += _ac_coverage_problems(d, ac_ids or [], ac_texts or [])
+    p += _ac_data_problems(d, ac_ids or [], ac_texts or [])
+    p += _fake_page_problems(d)
+    p += _ac_action_problems(d, ac_ids or [], ac_texts or [])
     p += _record_link_problems(d)
     p += _card_image_problems(d, ac_texts or [])
     p += _self_link_problems(d)

@@ -13,7 +13,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from shared.schemas import CheckpointDecision
 
-from . import budget, contracts, db, events, faults, files, runner, usage
+from . import budget, contracts, db, events, faults, files, runner, trial_notes, usage
 from .registry import AGENT_NAME, get_agent
 
 MAX_ROUNDS = 3
@@ -225,7 +225,8 @@ def _build_trial(s: dict) -> dict:
         opts += [_opt("back_uiux", "退回 UIUX 調整介面"), _opt("back_dev", "退回開發調整功能")]
     return {"question": q, "multi_select": False, "options": opts,
             "context": {"preview_url": s["poc_build"]["preview_url"], "poc_version": s["poc_build"]["version"],
-                        "acceptance_verdict": ar["verdict"], "acceptance_round": ar["round"], "escalated": esc}}
+                        "acceptance_verdict": ar["verdict"], "acceptance_round": ar["round"], "escalated": esc,
+                        "trial_notes": trial_notes.for_state(s)}}
 
 
 def _apply_trial(s: dict, cp: dict, d: dict) -> None:

@@ -299,3 +299,34 @@ table.t.rerun { margin: 0; }
 .dl .cap { flex: 1 1 220px; min-width: 0; }
 .dl .btn[aria-disabled='true'] { opacity: .6; cursor: progress; }
 .dl-err { color: var(--color-error-text); }
+
+/* ===== 試用前清單（TrialNotes） ===== */
+.tn { display: flex; flex-direction: column; gap: 10px; margin: 0 0 14px; }
+.tn-smoke { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; border-radius: var(--radius-md); background: var(--color-bg-subtle, #F4F2EF); }
+.tn-bar { flex: 1 1 120px; min-width: 80px; height: 8px; border-radius: 4px; background: #E4E2DF; overflow: hidden; }
+.tn-bar i { display: block; height: 100%; background: var(--color-success); }
+.tn-sec { padding: 10px 12px; border-radius: var(--radius-md); border: 1px solid var(--color-border); background: #fff; }
+.tn-sec h4 { margin: 0 0 6px; font: var(--text-body-sm); font-weight: 700; }
+.tn-sec h4 .cap { font-weight: 400; }
+.tn-gap { border: 2px solid var(--color-error); background: var(--color-error-bg); }
+.tn-gap h4 { color: var(--color-error-text); font-size: 15px; }
+.tn-sim { border-color: var(--color-info); background: var(--color-info-bg); }
+.tn-sim h4 { color: var(--color-info-text); }
+.tn-ok h4 { color: var(--color-success-text); }
+.tn-list { margin: 0; padding-left: 18px; font: var(--text-body-sm); }
+.tn-list li { margin: 4px 0; }
+.tn-list .badge { margin-left: 8px; vertical-align: 1px; }
+.tn-detail { color: var(--color-text-secondary); margin-top: 2px; overflow-wrap: anywhere; }
+.tn-more { border: 0; background: none; padding: 4px 0 0; color: var(--color-link, #B45309); font: var(--text-body-sm); cursor: pointer; text-decoration: underline; }
+
+/* ===== 功能巡檢區（驗收報告） ===== */
+.smoke-sec { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--color-border); }
+.smoke-sec h3 { margin: 0 0 8px; }
+.smoke-h { margin: 12px 0 4px; font: var(--text-body-sm); font-weight: 700; }
+.smoke-h.bad { color: var(--color-error-text); }
+.smoke-list { padding-left: 18px; }
+.smoke-list li { overflow-wrap: anywhere; }
+.smoke-ok { margin-top: 10px; font: var(--text-body-sm); }
+.smoke-ok summary { cursor: pointer; color: var(--color-text-secondary); }
+
+.verdict-why { margin: -4px 0 12px; font: var(--text-body-sm); color: var(--color-text-secondary); }

@@ -27,6 +27,30 @@ function base(page, sel) {
 }
 const locate = (page, sel) => { const { loc, nth } = base(page, sel); return loc.nth(nth) }
 
+// Generated pages put data-testid on a wrapper <div> (data-component=...) around the real <a>/<button>/<input>. Clicking the
+// wrapper's centre can hit empty space (the wrapper is full width). So when the selected element is not itself
+// interactive, act on the first visible interactive element INSIDE it; if there is none, act on the element itself.
+// r.target records what was actually operated on (tag/role/name/testid, redirected, candidates).
+const CLICKABLE = 'a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [tabindex]:not([tabindex="-1"]), summary'
+const FILLABLE = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=file]), textarea, [contenteditable=true]'
+async function resolveTarget(loc, action, r, timeout) {
+  await loc.waitFor({ state: 'attached', timeout })
+  const q = action === 'click' ? CLICKABLE : action === 'select' ? 'select' : FILLABLE
+  const info = await loc.evaluate((el, q) => {
+    const vis = (e) => { const b = e.getBoundingClientRect(), cs = getComputedStyle(e); return b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' }
+    const self = el.matches(q) || (q === 'select' && el.tagName === 'SELECT')
+    const all = [...el.querySelectorAll(q)]
+    const idx = self ? -1 : all.findIndex(vis)
+    const t = self ? el : idx >= 0 ? all[idx] : el
+    return { idx, self, candidates: self ? 0 : all.filter(vis).length, tag: t.tagName.toLowerCase(),
+      role: t.getAttribute('role') || (t.tagName === 'A' ? 'link' : t.tagName === 'BUTTON' ? 'button' : null),
+      name: (t.getAttribute('aria-label') || t.innerText || t.value || '').trim().slice(0, 60),
+      testid: t.getAttribute('data-testid') || t.closest('[data-testid]')?.getAttribute('data-testid') || null }
+  }, q)
+  r.target = { tag: info.tag, role: info.role, name: info.name, testid: info.testid, redirected: info.idx >= 0, candidates: info.candidates }
+  return info.idx >= 0 ? loc.locator(q).nth(info.idx) : loc
+}
+
 // Document-coordinate boxes (y includes scroll offset) of up to `max` matches that have a layout box.
 async function boxesOf(page, sel, max = 50) {
   const { loc } = base(page, sel.replace(/@\d+$/, ''))
@@ -49,9 +73,17 @@ const abs = (base, v) => (/^https?:/.test(v) ? v : new URL(v.replace(/^\//, ''),
 // navigator.webdriver hidden) so the real getUserMedia path of components can be exercised. Default: plain automation.
 const browser = await chromium.launch(input.fake_media
   ? { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-blink-features=AutomationControlled'] } : {})
-const ctx = await browser.newContext({ viewport: { width: viewport[0], height: viewport[1] }, ...(input.fake_media ? { permissions: ['camera', 'microphone'] } : {}) })
+const ctx = await browser.newContext({ viewport: { width: viewport[0], height: viewport[1] }, permissions: input.fake_media ? ['camera', 'microphone', 'clipboard-write'] : ['clipboard-write'] })
 const page = await ctx.newPage()
 const consoleErrors = []
+// Files the page downloads (e.g. export_download): saved under out_dir and attached to the step that caused them (r.downloads).
+const pendingDownloads = [], downloads = []
+page.on('download', (d) => pendingDownloads.push((async () => {
+  const f = path.resolve(out_dir, `dl_${Date.now()}_${d.suggestedFilename()}`)
+  await d.saveAs(f)
+  const buf = fs.readFileSync(f)
+  downloads.push({ filename: d.suggestedFilename(), path: f, size: buf.length, text: buf.toString('utf8').slice(0, 4000) })
+})().catch(() => {})))
 page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()))
 page.on('pageerror', (e) => consoleErrors.push(String(e)))
 
@@ -74,9 +106,9 @@ for (let i = 0; i < all.length; i++) {
         const target = v === '' ? url : v.startsWith('#') ? url.replace(/#.*$/, '') + v : abs(url, v)
         await page.goto(target, { waitUntil: 'load', timeout: 15000 }); break
       }
-      case 'click': await locate(root, sel).click({ timeout: TIMEOUT }); break
-      case 'fill': await locate(root, sel).fill(s.value ?? '', { timeout: TIMEOUT }); break
-      case 'select': await locate(root, sel).selectOption(s.value, { timeout: TIMEOUT }); break
+      case 'click': await (await resolveTarget(locate(root, sel), 'click', r, TIMEOUT)).click({ timeout: TIMEOUT }); break
+      case 'fill': await (await resolveTarget(locate(root, sel), 'fill', r, TIMEOUT)).fill(s.value ?? '', { timeout: TIMEOUT }); break
+      case 'select': await (await resolveTarget(locate(root, sel), 'select', r, TIMEOUT)).selectOption(s.value, { timeout: TIMEOUT }); break
       case 'wait': await (sel ? locate(root, sel).waitFor({ timeout: TIMEOUT }) : page.waitForTimeout(Number(s.value) || 500)); break
       case 'assert_text': {
         const t = await root.locator('body').innerText({ timeout: TIMEOUT })
@@ -122,6 +154,8 @@ for (let i = 0; i < all.length; i++) {
       default: throw new Error(`unknown action: ${s.action}`)
     }
     await page.waitForTimeout(150)
+    await Promise.all(pendingDownloads.splice(0))
+    if (downloads.length) r.downloads = downloads.splice(0)
   } catch (e) { r.ok = false; r.error = String(e.message || e).split('\n')[0] }
   try {
     const f = path.resolve(out_dir, `step_${String(i).padStart(2, '0')}_${s.action}.png`)

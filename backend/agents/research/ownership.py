@@ -113,6 +113,44 @@ def element_in_spec(name: str, spec: Optional[dict], route: str, navbar_scope: b
     return bool(pat_fn(nav, comps))
 
 
+_EXCL = re.compile(r"(?:只|僅)(?:會)?(?:顯示|出現|剩下?|列出|看到|有|找到)[^「，。；]{0,6}((?:「[^「」]+」[、和與及,，]?)+)")
+_TERM = re.compile(r"(?:搜尋|篩選|輸入|查詢|選擇|選取|點選)[^「，。；]{0,8}「([^「」]+)」")
+
+
+def _row_title(row: dict) -> str:
+    for k in ("title", "name", "label"):
+        if isinstance(row.get(k), str):
+            return row[k]
+    return next((str(v) for v in row.values() if isinstance(v, str)), str(row.get("id", "")))
+
+
+def data_contradiction(description: str, spec: Optional[dict]) -> Optional[str]:
+    """「搜尋／篩選「T」…只顯示「X」」 but the spec's own mock data has OTHER rows matching T → the expected result can never hold
+    with this data: a spec problem (uiux). Returns a note explaining the contradiction, or None."""
+    d = description or ""
+    m = _EXCL.search(d)
+    if not m or not spec:
+        return None
+    expected = re.findall(r"「([^「」]+)」", m.group(1))
+    terms = [t for t in _TERM.findall(d[:m.start()]) if t not in expected]
+    if not expected or not terms:
+        return None
+    term = terms[-1]
+    for name, coll in ((spec.get("data_model") or {}).items() if isinstance(spec.get("data_model"), dict) else []):
+        rows = [r for r in ((coll or {}).get("rows") or []) if isinstance(r, dict)] if isinstance(coll, dict) else []
+        if not any(any(e in str(v) for v in r.values()) for r in rows for e in expected):
+            continue                                  # not the collection the criterion is about
+        hits = []
+        for r in rows:
+            fields = [k for k, v in r.items() if isinstance(v, str) and term.lower() in v.lower()]
+            if fields and not any(e in str(v) for v in r.values() for e in expected):
+                hits.append(f"「{_row_title(r)}」（{fields[0]}={str(r[fields[0]])[:20]}）")
+        if hits:
+            return (f"條件要求「{term}」只顯示{'、'.join('「' + e + '」' for e in expected)}，但設計規格的假資料（{name}）裡 "
+                    f"{'、'.join(hits[:3])} 也符合「{term}」，結果不可能只有這一筆 → UIUX 要調整假資料或條件")
+    return None
+
+
 def failing_items(description: str, plan: dict, res: dict, verdict: dict) -> list[tuple[str, str]]:
     """[(kind, item)]: kind ∈ text | value | target | element."""
     items: list[tuple[str, str]] = []
@@ -140,10 +178,15 @@ def failing_items(description: str, plan: dict, res: dict, verdict: dict) -> lis
     return items
 
 
-def decide(description: str, plan: dict, res: dict, verdict: dict, spec: Optional[dict], route: str) -> Optional[tuple[str, str]]:
-    """New owner + note suffix for a failed criterion, or None (keep the judge's)."""
+def decide(description: str, plan: dict, res: dict, verdict: dict, spec: Optional[dict], route: str,
+           missing: Optional[list[str]] = None) -> Optional[tuple[str, str]]:
+    """New owner + note suffix for a failed criterion, or None (keep the judge's).
+    missing: actions the plan could not perform (coverage.missing_actions) — a target the spec lacks is a spec gap too."""
     if not spec:
         return None
+    contra = data_contradiction(description, spec)
+    if contra:
+        return "uiux", "｜" + contra + "（程式判定歸屬）"
     blob = spec_text_blob(spec)
     values = spec_values(spec)
     navbar_scope = bool(re.search(r"導覽列|導航列|頂部列|nav", description or "", re.I))
@@ -156,6 +199,10 @@ def decide(description: str, plan: dict, res: dict, verdict: dict, spec: Optiona
             (present if element_in_spec(item, spec, route, navbar_scope) else gaps).append(item + ("（導覽列）" if navbar_scope else ""))
         else:
             (present if text_in_spec(item, spec, blob) else gaps).append(f"「{item}」")
+    for act in missing or []:                       # e.g. 點擊「新增標籤」 when no spec component offers it
+        m = re.match(r"(點擊|選擇)「(.+)」$", act)
+        if m and not text_in_spec(m.group(2), spec, blob):
+            gaps.append(f"「{m.group(2)}」（要{m.group(1)}的元件）")
     gaps = list(dict.fromkeys(gaps))
     if gaps:
         return "uiux", "｜設計規格沒有：" + "、".join(gaps[:4]) + " → 先由 UIUX 補進 DesignSpec（程式判定歸屬）"

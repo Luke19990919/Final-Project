@@ -129,7 +129,7 @@ export function FilterBar({ field, label, options = [] }) {
     <div className="flex flex-wrap items-center gap-2" data-filter={field}>
       {label && <span className="text-sm text-muted">{label}</span>}
       {['', ...options].map((o) => (
-        <button key={o || 'all'} onClick={() => setFilter(field, o)}
+        <button key={o || 'all'} type="button" aria-pressed={cur === o} onClick={() => setFilter(field, o)}
           className={`px-3 py-1 rounded-full text-sm border ${cur === o ? 'bg-primary text-primary-fg border-primary' : 'bg-surface border-line'}`}>
           {o || '全部'}
         </button>
@@ -699,11 +699,186 @@ export function PhotoCapture({ label = '拍照辨識', fills = {}, successTo, su
 }
 
 export function CustomPlaceholder({ name, description }) {
+  // Honest placeholder: must never look like a working feature.
   return (
-    <div data-testid="custom-placeholder" className="border border-dashed border-line rounded-card p-4 bg-surface">
-      <div className="font-medium">{name}</div>
+    <div data-testid="custom-placeholder" role="note" className="border-2 border-dashed border-danger/50 rounded-card p-4 bg-surface">
+      <div className="font-semibold text-danger" data-testid="not-implemented">此功能尚未實作（POC 未包含）：{name}</div>
       {description && <p className="text-sm text-muted mt-1">{description}</p>}
-      <p className="text-xs text-muted mt-2">（這個區塊的功能尚未支援，需求已記錄）</p>
+      <p className="text-xs text-muted mt-2">這個區塊只是占位，沒有任何功能；需求已記錄在「已知限制」。</p>
+    </div>
+  )
+}
+
+/* ---------- Clipboard / download helpers (work with or without iframe permissions) ---------- */
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true } catch (_) { /* blocked by permissions policy / insecure context */ }
+  try {
+    const ta = document.createElement('textarea')
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0'
+    document.body.appendChild(ta); ta.select()
+    const ok = document.execCommand('copy')
+    ta.remove()
+    return !!ok
+  } catch (_) { return false }
+}
+const cell = (v) => String(v ?? '').replace(/\r?\n/g, ' ')
+function exportContent(rows, fields, format, title) {
+  const cols = fields.length ? fields : Object.keys(rows[0] || {}).filter((k) => k !== 'id').map((k) => ({ field: k, label: k }))
+  if (format === 'csv') {
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`
+    return '\ufeff' + [cols.map((c) => q(c.label)).join(','), ...rows.map((r) => cols.map((c) => q(r[c.field])).join(','))].join('\r\n')
+  }
+  if (format === 'txt') return [title, '', ...rows.map((r, i) => `${i + 1}. ` + cols.map((c) => `${c.label}：${cell(r[c.field])}`).join('　'))].join('\n')
+  return [`# ${title}`, '', ...rows.map((r) => `## ${cell(r[cols[0].field])}\n` + cols.slice(1).map((c) => `- **${c.label}**：${cell(r[c.field])}`).join('\n')), ''].join('\n')
+}
+
+/** export_download: really downloads a Markdown/CSV/TXT file built from a collection. If the browser blocks the download
+ *  (sandboxed iframe without allow-downloads) the content is still shown with a copy button, so it is never a dead button. */
+export function ExportDownload({ collection, fields = [], format = 'md', filename, label = '匯出', title, successText }) {
+  const { list } = useStore()
+  const [out, setOut] = useState(null)
+  const [msg, setMsg] = useState('')
+  const fmt = ['md', 'csv', 'txt'].includes(format) ? format : 'md'
+  const mime = { md: 'text/markdown', csv: 'text/csv', txt: 'text/plain' }[fmt]
+  const click = () => {
+    const rows = list(collection)
+    if (!rows.length) { setOut(null); setMsg('目前沒有資料可匯出'); return }
+    const name = filename || `export.${fmt}`
+    const text = exportContent(rows, fields, fmt, title || collection)
+    setOut({ name, text, count: rows.length })
+    try {
+      const url = URL.createObjectURL(new Blob([text], { type: `${mime};charset=utf-8` }))
+      const a = document.createElement('a')
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 4000)
+      setMsg(successText || `已匯出 ${name}（${rows.length} 筆）。若瀏覽器沒有開始下載，請複製下方內容`)
+    } catch (_) { setMsg(`無法下載檔案，請複製下方內容（${name}）`) }
+  }
+  const copy = async () => setMsg((await copyText(out.text)) ? '已複製到剪貼簿' : '無法自動複製，請手動選取下方內容')
+  return (
+    <div className="bg-surface border border-line rounded-card p-4 space-y-3" data-testid="export-download">
+      <Button type="button" data-testid="export-btn" aria-label={label} onClick={click}>{label}</Button>
+      {msg && <p className="text-sm font-medium" role="status" data-testid="export-status">{msg}</p>}
+      {out && (
+        <div className="space-y-2">
+          <textarea readOnly value={out.text} rows={8} aria-label={`${out.name} 內容`} data-testid="export-preview" className="w-full border border-line rounded-card p-2 font-mono text-sm" />
+          <Button type="button" variant="secondary" data-testid="export-copy" aria-label="複製內容" onClick={copy}>複製內容</Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** copy_button: copies a fixed text, or a collection field (one per line), or a form field's current value. */
+export function CopyButton({ label = '複製', text, collection, field, target, successText = '已複製', failText = '無法自動複製，請手動選取下方內容' }) {
+  const { list } = useStore()
+  const [state, setState] = useState('')
+  const [shown, setShown] = useState('')
+  const click = async () => {
+    const v = text ?? (collection ? list(collection).map((r) => r[field]).join('\n') : target ? (document.querySelector(`[name="${target}"]`)?.value ?? '') : '')
+    if (!String(v).trim()) { setState('fail'); setShown(''); return }
+    const ok = await copyText(String(v))
+    setState(ok ? 'ok' : 'fail'); setShown(ok ? '' : String(v))
+  }
+  return (
+    <div className="space-y-2" data-testid="copy-button">
+      <Button type="button" variant="secondary" data-testid="copy-btn" aria-label={label} onClick={click}>{label}</Button>
+      {state === 'ok' && <span className="ml-2 text-sm font-medium text-success" role="status" data-testid="copy-status">{successText}</span>}
+      {state === 'fail' && <p className="text-sm text-danger" role="status" data-testid="copy-status">{shown ? failText : '沒有內容可複製'}</p>}
+      {shown && <textarea readOnly value={shown} rows={4} aria-label="可複製的內容" className="w-full border border-line rounded-card p-2 text-sm" />}
+    </div>
+  )
+}
+
+/** ai_result: SIMULATED AI. The reply is written in the spec (picked by keyword), never generated. Can save into a collection. */
+export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel = '產生 AI 回覆', samples = [], replies = [], defaultReply = '（示範回覆）', saveTo, saveLabel = '存起來', saveFields = { input: 'input', output: 'result' }, initial = '' }) {
+  const { add, notify } = useStore()
+  const [text, setText] = useState(initial)
+  const [reply, setReply] = useState('')
+  const [err, setErr] = useState('')
+  const [saved, setSaved] = useState(false)
+  const run = () => {
+    if (!text.trim()) { setErr('請先輸入或選取一段文字'); setReply(''); return }
+    setErr(''); setSaved(false)
+    const hit = replies.find((r) => (r.keywords || []).some((k) => text.includes(k)))
+    setReply(hit ? hit.text : defaultReply)
+  }
+  const save = () => { add(saveTo, { [saveFields.input]: text, [saveFields.output]: reply }); setSaved(true); notify('已儲存') }
+  return (
+    <div className="bg-surface border border-line rounded-card p-4 space-y-3" data-testid="ai-result">
+      <label className="block">
+        <span className="text-sm font-medium">{label}</span>
+        <textarea name="ai_input" rows={4} value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} className="mt-1 w-full border border-line rounded-card px-3 py-2" />
+      </label>
+      {samples.length > 0 && (
+        <div className="flex gap-2 flex-wrap" data-testid="ai-samples">
+          {samples.map((s) => <button key={s} type="button" onClick={() => { setText(s); setReply(''); setErr('') }} className="text-sm border border-line rounded-full px-3 py-1 bg-bg" aria-label={`使用範例：${s}`}>{s.length > 14 ? s.slice(0, 14) + '…' : s}</button>)}
+        </div>
+      )}
+      <Button type="button" data-testid="ai-btn" aria-label={buttonLabel} onClick={run}>{buttonLabel}</Button>
+      {err && <p className="text-sm text-danger" role="alert" data-testid="ai-error">{err}</p>}
+      {reply && (
+        <div className="border border-line rounded-card p-3 bg-bg space-y-2" data-testid="ai-reply-box">
+          <span className="inline-block text-xs bg-accent/20 px-2 py-0.5 rounded-full" data-testid="ai-sim-badge">模擬 AI：示範回覆，不是真的 AI 產生</span>
+          <p data-testid="ai-reply" className="whitespace-pre-wrap">{reply}</p>
+          {saveTo && <Button type="button" variant="secondary" data-testid="ai-save" aria-label={saveLabel} onClick={save} disabled={saved}>{saved ? '已儲存' : saveLabel}</Button>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** tag_editor: add / remove tags on each record, and filter the list by tag. Tags are stored as an array in `tagsField`. */
+const toTags = (v) => (Array.isArray(v) ? v : String(v || '').split(/[,，、\s]+/)).map((x) => String(x).trim()).filter(Boolean)
+export function TagEditor({ collection, titleField = 'title', tagsField = 'tags', subtitleField, filter = true, addLabel = '新增標籤', emptyText }) {
+  const { list, update } = useStore()
+  const [active, setActive] = useState('')
+  const [draft, setDraft] = useState({})
+  const every = list(collection)
+  const rows = useFiltered(collection)                      // honours the page's search box and filter bar
+  const all = [...new Set(every.flatMap((r) => toTags(r[tagsField])))]
+  const shown = active ? rows.filter((r) => toTags(r[tagsField]).includes(active)) : rows
+  const add = (r) => {
+    const v = (draft[r.id] || '').trim()
+    if (!v) return
+    const cur = toTags(r[tagsField])
+    if (!cur.includes(v)) update(collection, r.id, { [tagsField]: [...cur, v] })
+    setDraft((d) => ({ ...d, [r.id]: '' }))
+  }
+  if (!every.length) return <EmptyState text={emptyText} />
+  return (
+    <div className="space-y-3" data-testid="tag-editor">
+      {filter && (
+        <div className="flex gap-2 flex-wrap" data-testid="tag-filter" role="group" aria-label="依標籤篩選">
+          <button type="button" aria-pressed={!active} onClick={() => setActive('')} className={`text-sm rounded-full px-3 py-1 border ${!active ? 'bg-primary text-primary-fg border-primary' : 'bg-surface border-line'}`}>全部</button>
+          {all.map((tg) => (
+            <button key={tg} type="button" aria-pressed={active === tg} onClick={() => setActive(tg)} className={`text-sm rounded-full px-3 py-1 border ${active === tg ? 'bg-primary text-primary-fg border-primary' : 'bg-surface border-line'}`}>{tg}</button>
+          ))}
+        </div>
+      )}
+      <ul className="space-y-3">
+        {shown.map((r) => (
+          <li key={r.id} data-testid="tag-row" className="bg-surface border border-line rounded-card p-3 space-y-2">
+            <div className="font-medium">{r[titleField]}</div>
+            {subtitleField && <div className="text-sm text-muted">{r[subtitleField]}</div>}
+            <div className="flex gap-2 flex-wrap items-center">
+              {toTags(r[tagsField]).map((tg) => (
+                <span key={tg} data-testid="tag-chip" className="inline-flex items-center gap-1 text-sm bg-accent/20 rounded-full pl-3 pr-1 py-0.5">
+                  {tg}
+                  <button type="button" aria-label={`移除標籤 ${tg}`} onClick={() => update(collection, r.id, { [tagsField]: toTags(r[tagsField]).filter((x) => x !== tg) })} className="w-6 h-6 rounded-full hover:bg-black/10">×</button>
+                </span>
+              ))}
+              {!toTags(r[tagsField]).length && <span className="text-sm text-muted">還沒有標籤</span>}
+            </div>
+            <div className="flex gap-2">
+              <input aria-label={`${r[titleField]} 的新標籤`} value={draft[r.id] || ''} placeholder="輸入標籤" onChange={(e) => setDraft((d) => ({ ...d, [r.id]: e.target.value }))}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(r) } }} className="border border-line rounded-card px-3 py-1.5 flex-1" />
+              <Button type="button" variant="secondary" data-testid="tag-add" aria-label={`${addLabel}：${r[titleField]}`} onClick={() => add(r)}>{addLabel}</Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {!shown.length && <EmptyState text="沒有符合搜尋或標籤的資料" />}
     </div>
   )
 }

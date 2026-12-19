@@ -1,0 +1,228 @@
+{
+  "project_id": "tools-demo",
+  "app_name": "閱讀筆記工具",
+  "user_flow": "flowchart LR\n  A[首頁] --> B[找保母]\n  B --> C[保母個人頁]\n  C --> D[送出預約]\n  D --> E[我的預約]",
+  "nav": [
+    {
+      "label": "筆記",
+      "to": "/"
+    },
+    {
+      "label": "AI 摘要",
+      "to": "/ai"
+    },
+    {
+      "label": "匯出",
+      "to": "/export"
+    }
+  ],
+  "style_options": [
+    {
+      "id": "warm",
+      "name": "溫暖生活",
+      "rationale": "飼主要安心，暖色、圓角、親切",
+      "audience": "上班族飼主"
+    }
+  ],
+  "chosen_style": {
+    "id": "warm",
+    "name": "溫暖生活",
+    "rationale": "安心友善",
+    "audience": "上班族飼主",
+    "tokens": {
+      "primary": "#c2410c",
+      "primary_fg": "#ffffff",
+      "accent": "#65a30d",
+      "bg": "#fffaf5",
+      "surface": "#ffffff",
+      "ink": "#292524",
+      "muted": "#78716c",
+      "line": "#e7e5e4",
+      "danger": "#dc2626",
+      "success": "#15803d",
+      "radius": "16px",
+      "font": "system-ui, 'Noto Sans TC', sans-serif"
+    }
+  },
+  "data_model": {
+    "notes": {
+      "fields": [
+        "id",
+        "title",
+        "body",
+        "tags"
+      ],
+      "rows": [
+        {
+          "id": 1,
+          "title": "間歇性斷食筆記",
+          "body": "16:8 比較容易持續",
+          "tags": [
+            "健康",
+            "飲食"
+          ]
+        },
+        {
+          "id": 2,
+          "title": "React 效能",
+          "body": "先量測再優化",
+          "tags": [
+            "工程"
+          ]
+        },
+        {
+          "id": 3,
+          "title": "讀書心得",
+          "body": "每天 20 分鐘",
+          "tags": []
+        }
+      ]
+    },
+    "summaries": {
+      "fields": [
+        "id",
+        "source",
+        "summary"
+      ],
+      "rows": []
+    }
+  },
+  "pages": [
+    {
+      "name": "筆記",
+      "route": "/",
+      "purpose": "管理標籤",
+      "maps_to_feature": "標籤",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "search",
+          "placeholder": "搜尋筆記或標籤"
+        },
+        {
+          "type": "tag_editor",
+          "collection": "notes",
+          "title_field": "title",
+          "subtitle_field": "body",
+          "tags_field": "tags"
+        }
+      ]
+    },
+    {
+      "name": "AI 摘要",
+      "route": "/ai",
+      "purpose": "貼上文字，看示範摘要",
+      "maps_to_feature": "AI 摘要",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "ai_result",
+          "label": "貼上要摘要的文字",
+          "button_label": "產生摘要",
+          "samples": [
+            "間歇性斷食可以幫助控制體重，但要注意營養均衡。",
+            "React 的 useMemo 只在昂貴計算時才值得使用。"
+          ],
+          "replies": [
+            {
+              "keywords": [
+                "斷食",
+                "飲食"
+              ],
+              "text": "重點：斷食要搭配均衡營養。"
+            },
+            {
+              "keywords": [
+                "React",
+                "useMemo"
+              ],
+              "text": "重點：先量測再優化。"
+            }
+          ],
+          "default_reply": "重點：（示範摘要）",
+          "save_to": "summaries",
+          "save_label": "存成摘要",
+          "save_fields": {
+            "input": "source",
+            "output": "summary"
+          }
+        },
+        {
+          "type": "list",
+          "collection": "summaries",
+          "title_field": "summary",
+          "subtitle_field": "source"
+        }
+      ]
+    },
+    {
+      "name": "匯出",
+      "route": "/export",
+      "purpose": "把筆記匯出成檔案",
+      "maps_to_feature": "匯出",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "export_download",
+          "collection": "notes",
+          "format": "md",
+          "filename": "notes.md",
+          "label": "匯出 Markdown",
+          "title": "我的筆記",
+          "fields": [
+            {
+              "field": "title",
+              "label": "標題"
+            },
+            {
+              "field": "body",
+              "label": "內容"
+            },
+            {
+              "field": "tags",
+              "label": "標籤"
+            }
+          ]
+        },
+        {
+          "type": "export_download",
+          "collection": "notes",
+          "format": "csv",
+          "filename": "notes.csv",
+          "label": "匯出 CSV",
+          "fields": [
+            {
+              "field": "title",
+              "label": "標題"
+            },
+            {
+              "field": "body",
+              "label": "內容"
+            }
+          ]
+        },
+        {
+          "type": "copy_button",
+          "label": "複製所有標題",
+          "collection": "notes",
+          "field": "title",
+          "success_text": "標題已複製"
+        },
+        {
+          "type": "custom",
+          "name": "同步到雲端硬碟",
+          "description": "自動上傳筆記",
+          "acceptance_ids": [
+            "AC-9"
+          ]
+        }
+      ]
+    }
+  ]
+}

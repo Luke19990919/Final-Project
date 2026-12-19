@@ -1,0 +1,339 @@
+{
+ "id": "readcards",
+ "title": "瀏覽器擴充：選取文字 AI 分析＋知識卡片庫（使用者實測 prj_a7a41c5c15）",
+ "note": "12/19 使用者第 4 次實測：AC-4 搜尋「科技」只顯示一筆，但假資料兩筆都是 tag=科技，三輪都判給開發。回歸用：AC 能否用假資料成立。",
+ "state": {
+  "project_id": "eval-readcards",
+  "idea": "想做一個google擴充功能可以在瀏覽器上閱讀文章，然後選取自己想閱讀的文字或是段落，用AI幫忙去分析這段文字的意思並且把選取過的文字儲存在記錄裡，隨時可以進去查閱",
+  "task": "design",
+  "idea_brief": {
+   "project_id": "prj_a7a41c5c15",
+   "version": 1,
+   "created_by": "pm",
+   "created_at": "2026-12-19T11:51:52.041502Z",
+   "title": "AI 閱讀小幫手",
+   "one_liner": "幫一般大眾在瀏覽網頁時快速分析艱澀文字並建立知識卡片庫",
+   "target_users": [
+    "一般大眾"
+   ],
+   "pain_points": [
+    "在網路上看到長篇大論或艱澀文字時，覺得很難快速看懂",
+    "看完文章隔天就忘記內容，沒有好的方式把精華段落存下來",
+    "儲存下來的文字片段雜亂無章，事後很難分類和搜尋"
+   ],
+   "must_have": [
+    "右鍵選單分析文字",
+    "彈出分析視窗",
+    "知識卡片庫",
+    "標籤分類與搜尋"
+   ],
+   "nice_to_have": [
+    "匯出為 Markdown 筆記",
+    "AI 自動生成標籤"
+   ],
+   "constraints": [
+    "假設：使用前端模擬的 AI 分析結果與假資料，不串接真實 OpenAI API",
+    "假設：無需真實登入帳號，所有知識卡片僅儲存在瀏覽器本地端儲存空間"
+   ],
+   "acceptance_criteria": [
+    {
+     "id": "AC-1",
+     "description": "在網頁中選取文字並點擊右鍵選單的「AI 重點分析」後，畫面上出現分析視窗並顯示「人工智慧發展迅速」的模擬白話文解釋與重點懶人包",
+     "type": "functional",
+     "maps_to_feature": "右鍵選單分析文字"
+    },
+    {
+     "id": "AC-2",
+     "description": "在彈出分析視窗中點擊「儲存到卡片庫」按鈕後，畫面上出現成功提示，且知識卡片庫列表出現「人工智慧發展迅速」",
+     "type": "functional",
+     "maps_to_feature": "彈出分析視窗"
+    },
+    {
+     "id": "AC-3",
+     "description": "在知識卡片庫頁面點擊「人工智慧發展迅速」卡片後，畫面上展開顯示完整的原始文字、來源網址與 AI 分析結果",
+     "type": "functional",
+     "maps_to_feature": "知識卡片庫"
+    },
+    {
+     "id": "AC-4",
+     "description": "在知識卡片庫頁面點擊新增標籤按鈕並輸入「科技」後，該卡片顯示「科技」標籤，且在搜尋框輸入「科技」時列表僅顯示「人工智慧發展迅速」",
+     "type": "functional",
+     "maps_to_feature": "標籤分類與搜尋"
+    },
+    {
+     "id": "AC-5",
+     "description": "分析視窗卡片顯示原文、AI 解釋、標籤、來源網址 4 個欄位",
+     "type": "visual",
+     "maps_to_feature": "彈出分析視窗"
+    },
+    {
+     "id": "AC-6",
+     "description": "知識卡片庫的標題字級大於內文字級，且主要按鈕顏色和導覽列一致",
+     "type": "visual",
+     "maps_to_feature": "知識卡片庫"
+    },
+    {
+     "id": "AC-7",
+     "description": "當知識卡片庫沒有任何儲存內容時，畫面顯示空白狀態提示文字與引導按鈕",
+     "type": "visual",
+     "maps_to_feature": "知識卡片庫"
+    },
+    {
+     "id": "AC-8",
+     "description": "右鍵選單與分析彈出視窗中的操作按鈕均顯示明確的文字說明",
+     "type": "visual",
+     "maps_to_feature": "右鍵選單分析文字"
+    }
+   ],
+   "open_questions": [
+    "未來是否需要支援多國語言的自動翻譯功能？"
+   ]
+  },
+  "research_report": {
+   "project_id": "prj_a7a41c5c15",
+   "version": 1,
+   "created_by": "research",
+   "created_at": "2026-12-19T11:52:48.114787Z",
+   "keywords": [
+    "AI 閱讀工具",
+    "網頁文章摘要",
+    "知識卡片管理",
+    "重點摘要軟體"
+   ],
+   "pain_points": [
+    {
+     "summary": "面對網路長篇文章或艱澀文字，覺得很難快速看懂",
+     "frequency": 2,
+     "evidence": [
+      {
+       "url": "https://www.kevinenglishpodcast.com/newsletters/kevin/posts/13",
+       "quote": "打開一篇英文長文，但沒多久就開始焦慮，單字不熟，句子好長，最後默默開啟翻譯工具，乾脆直接看中文……",
+       "source_type": "爬蟲"
+      },
+      {
+       "url": "https://www.jyes.com.tw/news.php?act=view&id=14446",
+       "quote": "在資訊爆炸的時代，面對動輒數百頁的產業報告、學術論文或法律合約，傳統的閱讀方式似乎漸漸力不從心。",
+       "source_type": "爬蟲"
+      }
+     ]
+    },
+    {
+     "summary": "讀完文章或書本後很快就忘記，缺乏整理重點的能力",
+     "frequency": 2,
+     "evidence": [
+      {
+       "url": "https://readbyharry.substack.com/p/evernote-notion-obsidian-heptabase",
+       "quote": "你有想過讀完一本書後，你還記得多少嗎？",
+       "source_type": "爬蟲"
+      },
+      {
+       "url": "https://evolvingvillage.com/take-easy-notes-after-reading",
+       "quote": "讀完書後，你有不想或不懂得整理重點的困擾嗎？",
+       "source_type": "爬蟲"
+      }
+     ]
+    },
+    {
+     "summary": "儲存下來的文字片段雜亂無章，事後很難分類和翻閱",
+     "frequency": 1,
+     "evidence": [
+      {
+       "url": "https://readbyharry.substack.com/p/evernote-notion-obsidian-heptabase",
+       "quote": "卡片的標題用一句話簡潔概括內容，之後我一眼就能知道它在說什麼，不會再翻筆記翻到崩潰。",
+       "source_type": "爬蟲"
+      }
+     ]
+    },
+    {
+     "summary": "App操作常遇到卡頓、當機或網路擁堵問題",
+     "frequency": 1,
+     "evidence": [
+      {
+       "url": "https://apps.apple.com/tw/app/%E6%84%9B%E7%9C%8B%E8%81%BD%E6%9B%B8%E5%B0%8F%E8%AA%AA%E9%96%B1%E8%AE%80%E5%99%A8/id1537253967?uo=4",
+       "quote": "[1★] VIP體驗不佳⋯：又壞了，AI一直提取不到內容，一直重複網路擁堵",
+       "source_type": "爬蟲"
+      }
+     ]
+    },
+    {
+     "summary": "擔心雲端儲存的隱私與資料安全性",
+     "frequency": 0,
+     "evidence": [
+      {
+       "url": null,
+       "quote": "AI 推測：一般大眾使用線上知識管理工具時，普遍對資料遺失或服務倒閉有安全疑慮。",
+       "source_type": "AI推測"
+      }
+     ]
+    }
+   ],
+   "competitors": [
+    {
+     "name": "EasyReadAI - AI伴讀閱讀器",
+     "url": "https://apps.apple.com/us/app/easyreadai-ai%E4%BC%B4%E8%AE%80%E9%96%B1%E8%AE%80%E5%99%A8/id6758877281?l=zh-Hant-TW&platform=watch",
+     "features": [
+      "匯入電子書並在閱讀中劃線",
+      "選取難懂段落直接向AI提問、翻譯與拆解重點",
+      "支援桌面小組件重溫舊書摘與想法"
+     ],
+     "pricing": "免費（含 App 內購買）",
+     "strengths": [
+      "不需跳出閱讀器即可互動，使用流程流暢",
+      "專為持續閱讀與筆記重溫設計"
+     ],
+     "weaknesses": [
+      "功能較偏向長篇電子書，對零散網頁瀏覽的即時支援可能有限",
+      "知名度與生態系規模仍在建立中"
+     ],
+     "user_complaints": [],
+     "sources": [
+      "https://apps.apple.com/us/app/easyreadai-ai%E4%BC%B4%E8%AE%80%E9%96%B1%E8%AE%80%E5%99%A8/id6758877281?l=zh-Hant-TW&platform=watch"
+     ],
+     "ai_inferred": false
+    },
+    {
+     "name": "Speechify",
+     "url": null,
+     "features": [
+      "AI 語音朗讀網頁、文章與文件",
+      "文字高亮追蹤與速度調整"
+     ],
+     "pricing": "提供免費方案；Premium 約每月 $11–$15（採年繳）（推測）",
+     "strengths": [
+      "語音品質極佳，適合忙碌或習慣聽覺吸收的使用者",
+      "跨平台同步支援度高"
+     ],
+     "weaknesses": [
+      "高級功能訂閱費用較高",
+      "缺乏結構化的知識卡片庫累積功能"
+     ],
+     "user_complaints": [],
+     "sources": [],
+     "ai_inferred": true
+    },
+    {
+     "name": "Notion AI",
+     "url": null,
+     "features": [
+      "網頁內容一鍵整理為摘要與重點",
+      "強大的結構化筆記與知識庫管理",
+      "AI 自動生成任務與關聯內容"
+     ],
+     "pricing": "基礎免費，AI 功能需額外付費訂閱（推測）",
+     "strengths": [
+      "知識管理與筆記結構功能極為強大",
+      "生態系完整，適合長期累積個人知識庫"
+     ],
+     "weaknesses": [
+      "學習曲線陡峭，對一般大眾而言操作較複雜",
+      "手機端即時瀏覽網頁並快速卡片化的體驗不如輕量工具"
+     ],
+     "user_complaints": [],
+     "sources": [],
+     "ai_inferred": true
+    },
+    {
+     "name": "愛看聽書小說閱讀器",
+     "url": "https://apps.apple.com/tw/app/%E6%84%9B%E7%9C%8B%E8%81%BD%E6%9B%B8%E5%B0%8F%E8%AA%AA%E9%96%B1%E8%AE%80%E5%99%A8/id1537253967?uo=4",
+     "features": [
+      "支援多種小說網站網頁轉碼閱讀模式",
+      "TXT 與 EPUB 離線電子書匯入",
+      "語音聽書功能"
+     ],
+     "pricing": "免費",
+     "strengths": [
+      "網頁轉碼追更方便，介面專注",
+      "支援離線閱讀與聽書"
+     ],
+     "weaknesses": [
+      "AI 提取內容常不穩定",
+      "伺服器偶有擁堵或卡頓狀況"
+     ],
+     "user_complaints": [
+      "AI一直提取不到內容，常常出現網路擁堵",
+      "聽書暫停後重新播放容易卡住轉圈，需重開App"
+     ],
+     "sources": [
+      "https://apps.apple.com/tw/app/%E6%84%9B%E7%9C%8B%E8%81%BD%E6%9B%B8%E5%B0%8F%E8%AA%AA%E9%96%B1%E8%AE%80%E5%99%A8/id1537253967?uo=4"
+     ],
+     "ai_inferred": false
+    }
+   ],
+   "opportunities": [
+    "現有工具多偏向長文或需跳出頁面 → 我們主打網頁即時右鍵選單分析，流程更輕量直覺。",
+    "競品缺乏輕量且結構化的知識卡片累積 → 我們提供本地端專屬卡片庫，兼顧隱私與好翻閱。",
+    "部分工具常因雲端伺服器導致卡頓與隱私疑慮 → 我們採前端模擬與本地儲存，確保流暢且安全。"
+   ],
+   "mvp_suggestions": [
+    {
+     "id": "mvp-1",
+     "title": "右鍵選單分析文字",
+     "rationale": "回應『面對網路長篇文章或艱澀文字難快速看懂』的痛點，滿足使用者即時選取分析的需求。",
+     "priority": "must"
+    },
+    {
+     "id": "mvp-2",
+     "title": "彈出分析視窗",
+     "rationale": "借鏡競品不需跳出閱讀器的優點，讓使用者選取後直接在彈窗看見前端模擬的 AI 分析結果。",
+     "priority": "must"
+    },
+    {
+     "id": "mvp-3",
+     "title": "知識卡片庫",
+     "rationale": "解決『讀完很快忘記且儲存片段雜亂』的痛點，建立專屬的本地端知識累積空間。",
+     "priority": "must"
+    },
+    {
+     "id": "mvp-4",
+     "title": "標籤分類與搜尋",
+     "rationale": "針對『片段雜亂事後難分類』的痛點，提供標籤與搜尋功能以便快速翻閱與管理。",
+     "priority": "must"
+    },
+    {
+     "id": "mvp-5",
+     "title": "匯出為 Markdown 筆記",
+     "rationale": "滿足進階使用者希望將整理好的知識卡片備份或帶到其他筆記軟體的需求。",
+     "priority": "should"
+    },
+    {
+     "id": "mvp-6",
+     "title": "AI 自動生成標籤",
+     "rationale": "減輕使用者手動分類的負擔，提升知識卡片庫的整理效率。",
+     "priority": "could"
+    }
+   ]
+  },
+  "selected_mvp": [
+   {
+    "id": "mvp-1",
+    "title": "右鍵選單分析文字",
+    "description": "［必要］回應『面對網路長篇文章或艱澀文字難快速看懂』的痛點，滿足使用者即時選取分析的需求。"
+   },
+   {
+    "id": "mvp-2",
+    "title": "彈出分析視窗",
+    "description": "［必要］借鏡競品不需跳出閱讀器的優點，讓使用者選取後直接在彈窗看見前端模擬的 AI 分析結果。"
+   },
+   {
+    "id": "mvp-3",
+    "title": "知識卡片庫",
+    "description": "［必要］解決『讀完很快忘記且儲存片段雜亂』的痛點，建立專屬的本地端知識累積空間。"
+   },
+   {
+    "id": "mvp-4",
+    "title": "標籤分類與搜尋",
+    "description": "［必要］針對『片段雜亂事後難分類』的痛點，提供標籤與搜尋功能以便快速翻閱與管理。"
+   },
+   {
+    "id": "mvp-5",
+    "title": "匯出為 Markdown 筆記",
+    "description": "［建議］滿足進階使用者希望將整理好的知識卡片備份或帶到其他筆記軟體的需求。"
+   },
+   {
+    "id": "mvp-6",
+    "title": "AI 自動生成標籤",
+    "description": "［可選］減輕使用者手動分類的負擔，提升知識卡片庫的整理效率。"
+   }
+  ]
+ }
+}

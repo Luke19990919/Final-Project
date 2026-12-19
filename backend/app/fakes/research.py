@@ -44,7 +44,14 @@ def verify(state: dict) -> dict:
             "evidence_screenshot": f"screenshots/v{build_v}/{ac['id']}.png",
             "owner": "dev" if failing else None,
             "note": "搜尋輸入課程名稱後列表沒有過濾" if failing else "符合"})
+    if (state.get("options") or {}).get("fake_smoke"):      # 展示用：功能巡檢條目（SMOKE-n）；有問題的標 unknown 以免觸發退回
+        for i, (st, note) in enumerate([("pass", "works｜刊登按鈕｜"), ("pass", "works｜搜尋按鈕｜"), ("pass", "works｜預約面交按鈕｜"),
+                                        ("unknown", "no_effect｜匯出清單按鈕｜按了沒有任何變化"), ("unknown", "dead_link｜查看評價連結｜連結沒有對應的頁面"),
+                                        ("unknown", "error｜送出表單｜送出時發生錯誤"),
+                                        ("unknown", "fake_page｜匯出 PDF｜「匯出」頁被當成「匯出 PDF」功能的入口，頁面上卻沒有能做到的元件（/export）")], 1):
+            results.append({"criterion_id": f"SMOKE-{i}", "status": st, "evidence_screenshot": None, "owner": None, "note": note})
     fail = any(r["status"] == "fail" for r in results)
+    unknown = any(r["status"] == "unknown" for r in results)
     state["acceptance_report"] = {"poc_version": build_v, "results": results,
-                                  "verdict": "fail" if fail else "pass", "round": rnd}
+                                  "verdict": "fail" if fail else "unknown" if unknown else "pass", "round": rnd}
     return state

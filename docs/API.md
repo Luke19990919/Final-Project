@@ -85,6 +85,10 @@ Checkpoint：`{id, stage, kind, seq, question, options:[{id,label,description,re
 - `GET /projects/{id}/usage`：`{calls:[…], total:{prompt_tokens,completion_tokens,cost_usd}}`
 - `GET /health`：`{ok, schema_version, mode}`；`mode`＝`live｜replay`（沒有 `mode` 視為 live）。`IDEA2POC_MODE=replay` 時所有寫入端點（新建專案、送訊息、把關決定、retry、reopen）回 **403** `{detail:{code:"replay_mode", message:"回放模式：…"}}`，reopen-preview 的 `blocked_reason` 寫明原因；讀取與 SSE 照常。
 
+### 試用前告訴使用者：`checkpoint.context.trial_notes`（trial 把關點）
+trial 把關點的 `context.trial_notes`（schema：`shared/schemas/models.py` 的 `TrialNotes`，`extra=forbid`，`version=1`），對應建立該把關點當時的 POC 版本：
+`{version, usable:[Item], not_implemented:[Item], simulated:[Item], smoke:{works,total}|null}`；`Item={id, name, detail, source, page|null}`。`id` 穩定（feat-n／gap-n／smoke-n／sim-n），可當畫面 key。`source`：`feature`（①可試用）｜`vocabulary_gap`／`custom_gap`／`no_effect`／`error`／`dead_link`／`fake_page`（②尚未實作；fake_page＝巡檢發現的空殼頁面，頁面層級問題，不計入 smoke 的 works/total）｜`constraint`（需求書「POC 以模擬方式呈現：」）／`component`（voice_input／photo_capture／ai_result 元件，③模擬）。`smoke`＝功能巡檢「可用功能 works/total」，沒有巡檢資料時為 null（畫面就不要顯示可用率）。來源：①`poc_build.features_implemented` 扣掉②③已列的名稱；②POC 目錄 `poc_meta.json` 的 `vocabulary_gaps`＋驗收報告 `SMOKE-n` 條目（note 格式 `<outcome>｜<控制項名稱>｜<說明>`，outcome＝works／no_effect／error／dead_link／nav_only_action／fake_page；nav_only_action 計入 total、不算可用、不列入②）；③`idea_brief.constraints` 與設計規格元件。驗收報告的 `SMOKE-n` 不需要在需求書出現（contracts 放行）。deliverable.zip 的 README 有同樣三份清單（「試用前請知道」）。
+
 ### 試用回饋分流（trial 選「要調整」）
 `gate_trial`（revise）→ `triage_feedback`（`pm.triage`，lite 一次）→
 - **fix**（現有功能壞了／缺了，能對應到現有頁面或已確認的 MVP）：不重選 MVP／風格。若 targets 含 uiux → `uiux_revise`，之後**頁面結構（頁面數／路由）有變 → `dev_rebuild`（task=build，依新規格重產）**，沒變 → `dev_fix`（patch）；targets 只有 dev → 直接 `dev_fix`；接著 `verify`（驗收退回循環與 3 輪上限不變）→ 再回到 trial。使用者原話放在 `state.feedback_for = {issues:[{criterion_id:"USER-FB", status:"fail", owner:"uiux"|"dev", note:<原話（對應：maps_to）>}], user_note:<原話>}`。

@@ -634,10 +634,31 @@
      "to": "/medicines"
     },
     {
-     "type": "button",
-     "label": "立即匯出紀錄（示範版）",
-     "to": "/medicines",
-     "variant": "primary"
+     "type": "export_download",
+     "collection": "medicines",
+     "format": "md",
+     "filename": "服藥紀錄.md",
+     "label": "立即匯出紀錄",
+     "title": "服藥紀錄（給醫師參考）",
+     "fields": [
+      {
+       "field": "name",
+       "label": "藥品"
+      },
+      {
+       "field": "frequency",
+       "label": "服用頻率"
+      },
+      {
+       "field": "usage",
+       "label": "服用方法"
+      },
+      {
+       "field": "days_left",
+       "label": "剩餘天數"
+      }
+     ],
+     "success_text": "已匯出服藥紀錄，就診時可直接給醫師看"
     },
     {
      "type": "button",

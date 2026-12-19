@@ -1,0 +1,110 @@
+"""試用前告訴使用者：可以試用／尚未實作／以模擬方式呈現三份清單＋巡檢可用率（shared.schemas.TrialNotes）。
+
+純函式、不呼叫模型。資料來源（缺的來源就當沒有）：
+  ① usable        poc_build.features_implemented，扣掉下面 ②③ 已列出的名稱
+  ② not_implemented  POC 版本目錄 poc_meta.json 的 vocabulary_gaps（kind=custom 標 custom_gap，其餘 vocabulary_gap）、
+                     驗收報告 SMOKE-n 條目中 outcome 為 no_effect／error／dead_link 的
+  ③ simulated     idea_brief.constraints 裡「POC 以模擬方式呈現：」開頭的行；design_spec 裡 voice_input／photo_capture／ai_result 元件
+  smoke           驗收報告 SMOKE-n 條目：works／total（outcome=works 才算可用；nav_only_action 算在 total、不算可用、也不列入 ②）
+SMOKE-n 條目格式（CriterionResult.note）：「<outcome>｜<控制項名稱>｜<說明>」；找不到 outcome 就依 status（pass→works、fail→no_effect）。
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Optional
+
+from shared.schemas import SmokeSummary, TrialItem, TrialNotes
+
+from . import bundle
+
+SIM_PREFIX = "POC 以模擬方式呈現："
+COMPONENT_SIM = {"voice_input": "語音輸入", "photo_capture": "拍照／掃描辨識", "ai_result": "AI 產生的結果"}
+COMPONENT_DETAIL = {   # 與 agents/pm/simulated.py 的說明一致
+    "voice_input": "在預覽畫面允許麥克風時會真的語音辨識；拒絕麥克風或沒有麥克風時，按下麥克風會填入標示「模擬」的示範內容",
+    "photo_capture": "會開啟相機實際拍照，辨識結果為示範資料",
+}
+SMOKE_OUTCOMES = ("works", "no_effect", "error", "dead_link", "nav_only_action", "fake_page")
+_OUTCOME = re.compile(r"\b(" + "|".join(SMOKE_OUTCOMES) + r")\b")
+BAD_OUTCOME = {"no_effect": "按了沒有反應", "error": "操作時會出錯", "dead_link": "連結沒有對應的頁面", "fake_page": "這個功能目前只有一個換頁的空殼頁面"}
+
+
+def _poc_dir(pid: str, poc: dict) -> Optional[Path]:
+    m = re.search(r"/preview/[^/]+/(v\d+)/?", poc.get("preview_url") or "")
+    for cand in (bundle.versions_dir() / pid / (m.group(1) if m else f"v{poc.get('version', 1)}"), Path(poc.get("source_path") or "")):
+        if cand and cand.is_dir():
+            return cand
+    return None
+
+
+def _meta_gaps(pid: str, poc: dict) -> list[dict]:
+    d = _poc_dir(pid, poc)
+    if not d or not (d / "poc_meta.json").is_file():
+        return []
+    try:
+        return [g for g in (json.loads((d / "poc_meta.json").read_text("utf-8")).get("vocabulary_gaps") or []) if isinstance(g, dict)]
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def parse_smoke(results: list[dict]) -> list[dict]:
+    out = []
+    for r in results or []:
+        if not str(r.get("criterion_id", "")).startswith("SMOKE-"):
+            continue
+        note = str(r.get("note") or "")
+        m = _OUTCOME.search(note)
+        outcome = m.group(1) if m else {"pass": "works", "fail": "no_effect"}.get(r.get("status"), "unknown")
+        parts = [x.strip() for x in note.split("｜")]
+        label = parts[1] if len(parts) >= 2 and parts[1] else (re.sub(_OUTCOME, "", note).strip(" ｜:：") or r["criterion_id"])
+        detail = parts[2] if len(parts) >= 3 else ""
+        out.append({"id": r["criterion_id"], "outcome": outcome, "label": label, "detail": detail})
+    return out
+
+
+def build(pid: str, poc: Optional[dict], brief: Optional[dict], design: Optional[dict], acc: Optional[dict]) -> dict:
+    """回傳 TrialNotes 的 dict（已通過 schema 驗證）。"""
+    not_impl: list[TrialItem] = []
+    simulated: list[TrialItem] = []
+    seen_gap: set[str] = set()
+    for i, g in enumerate(_meta_gaps(pid, poc or {}), 1):
+        name = (g.get("name") or g.get("page") or "").strip()
+        if not name or name in seen_gap:
+            continue
+        seen_gap.add(name)
+        not_impl.append(TrialItem(id=f"gap-{i}", name=name, page=g.get("page") or None,
+                                  source="custom_gap" if g.get("kind") == "custom" else "vocabulary_gap",
+                                  detail=g.get("description") or "這個功能目前只以文字占位，還不能操作"))
+    smoke = parse_smoke((acc or {}).get("results", []))
+    for s in smoke:
+        if s["outcome"] in BAD_OUTCOME:
+            not_impl.append(TrialItem(id=f"smoke-{s['id'].split('-', 1)[1]}", name=s["label"], source=s["outcome"],
+                                      detail=s["detail"] or BAD_OUTCOME[s["outcome"]]))
+    sim_names: set[str] = set()
+    for line in (brief or {}).get("constraints", []) or []:
+        if str(line).startswith(SIM_PREFIX):
+            body = str(line)[len(SIM_PREFIX):]
+            name, _, detail = body.partition("：")
+            name = name.strip()
+            if name and name not in sim_names:
+                sim_names.add(name)
+                simulated.append(TrialItem(id=f"sim-{len(simulated) + 1}", name=name, source="constraint", detail=detail.strip() or body))
+    for page in (design or {}).get("pages", []) or []:
+        for comp in page.get("components", []) or []:
+            if isinstance(comp, dict) and comp.get("type") in COMPONENT_SIM:
+                name = COMPONENT_SIM[comp["type"]]
+                if name not in sim_names:
+                    sim_names.add(name)
+                    simulated.append(TrialItem(id=f"sim-{len(simulated) + 1}", name=name, source="component", page=page.get("name"),
+                                               detail=COMPONENT_DETAIL.get(comp["type"], "以模擬方式呈現，不是真的功能")))
+    hidden = {i.name for i in not_impl} | sim_names
+    usable = [TrialItem(id=f"feat-{i}", name=f, source="feature")
+              for i, f in enumerate([f for f in (poc or {}).get("features_implemented", []) or [] if f not in hidden], 1)]
+    ctl = [s for s in smoke if s["outcome"] != "fake_page"]      # fake_page＝頁面層級問題，不是控制項，不計入 works/total（與 Dev B 的 usable/total 一致）
+    summary = SmokeSummary(works=sum(1 for s in ctl if s["outcome"] == "works"), total=len(ctl)) if ctl else None
+    return TrialNotes(usable=usable, not_implemented=not_impl, simulated=simulated, smoke=summary).model_dump(mode="json")
+
+
+def for_state(s: dict) -> dict:
+    return build(s["project_id"], s.get("poc_build"), s.get("idea_brief"), s.get("design_spec"), s.get("acceptance_report"))

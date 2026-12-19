@@ -20,6 +20,20 @@ COMPONENT_VOCAB = """\
 - {"type":"photo_capture","label":"拍照辨識","fills":{"<form 欄位 name>":"辨識出的值"},"success_to":"/結果頁(選填)","success_text":"辨識完成(選填)"}
    拍照辨識：拍照是真的、辨識是模擬（畫面會寫「辨識結果為模擬」）。fills 填進同一頁的 form；有 success_to 會換到那一頁並預填那頁 form 的同名欄位
    （欄位 name 要和 fills 的 key 一樣）。需求、驗收或限制與假設提到拍照／掃描時一定要用它，fills 的值照抄驗收條件；不要用 button 假裝拍照。
+- {"type":"export_download","collection":"<集合>","format":"md|csv|txt","filename":"服藥紀錄.md","label":"匯出 Markdown",
+   "title":"檔案標題(選填)","fields":[{"field":"<欄位>","label":"中文欄名"}],"success_text":"已匯出(選填)"}
+   匯出／下載：按 label 的按鈕真的下載檔案（內容來自該集合目前的資料），並在頁面顯示內容和「複製內容」按鈕。匯出、下載、備份類需求一律用它。
+- {"type":"copy_button","label":"複製連結","text":"固定文字" 或 "collection":"<集合>","field":"<欄位>" 或 "target":"<同頁 form 欄位 name>","success_text":"已複製(選填)"}
+   複製到剪貼簿（三選一：固定文字、整欄每筆一行、表單欄位目前的值）。複製、分享文字類需求用它。
+- {"type":"ai_result","label":"輸入框標題","placeholder":"…","button_label":"AI 重點分析","samples":["範例文字（按一下就填入）"],
+   "replies":[{"keywords":["關鍵字"],"text":"示範回覆"}],"default_reply":"沒命中關鍵字時的回覆","save_to":"<集合>(選填)","save_label":"存起來(選填)",
+   "save_fields":{"input":"<存輸入的欄位>","output":"<存回覆的欄位>"}(選填)}
+   模擬 AI：使用者輸入或按範例→按 button_label→依輸入含哪個 keywords 顯示對應的 text（畫面標示「模擬 AI」，不是真的 AI）。
+   AI 分析、摘要、解釋、翻譯、生成、推薦類需求一律用它；samples 至少一段要含某個 keywords；驗收條件寫的回覆文字放在 replies 的 text。
+   save_to 有設就能把「輸入／回覆」存進該集合，再用 list 顯示。
+- {"type":"tag_editor","collection":"<集合>","title_field":"title","tags_field":"tags","subtitle_field":"(選填)","filter":true,"add_label":"新增標籤"}
+   標籤：每筆可輸入新標籤、按 × 移除，上方可依標籤篩選；tags_field 的值用陣列（例 ["健康","飲食"]）。新增／編輯標籤類需求一律用它
+   （驗收要「新增標籤「X」」時，X 不要先放在資料裡）。同一頁的 search、filter 也會篩選它的列表（搜尋會比對標籤），所以「新增標籤後搜尋只顯示 X」只要同頁放 search＋tag_editor。
 - {"type":"section_title","text":"…"}
 - {"type":"text","text":"…"}
 - {"type":"search","placeholder":"…"}
@@ -56,10 +70,10 @@ COMPONENT_VOCAB = """\
    "confirm":"確定要…嗎？"(選填，刪除與兌換建議給),"message":"成功提示","error":"失敗提示"}]
   set_field：{"field","value"} 改這一列（例：接受預約 → status=已確認）；navigate：{"to"}；delete：移除這一列；
   adjust：{"target":"<集合>","target_id":1,"field":"points","delta_field":"cost"} 把 target 那列的 field 減去這列的 delta_field（不足會顯示 error；例：點數兌換）。
-- 客製元件（最後手段）：上面的元件（含 row_actions、cart、options、image_field、ref_collection）真的做不到某個驗收需要的畫面時，才用
+- 客製元件（最後手段）：上面的元件（含 row_actions、cart、options、image_field、ref_collection）真的做不到某個驗收或頁面要的功能時，才用
   {"type":"custom","name":"看得出需求的短名稱（例：月曆選日期）","description":"要做什麼，含輸入與輸出","acceptance_ids":["AC-1"],"collections":["…"](選填)}；
-  #3 只會渲染成文字占位並記成「詞彙表缺口」，所以能變通就不要用（例：日期篩選改用單值欄位＋filter、狀態切換改用 row_actions set_field）。
-  每份 spec 最多 2 個，acceptance_ids 必填（填它支援的驗收條件 id）。不要自創其他 type。
+  #3 會把它畫成「此功能尚未實作」的占位並記成「詞彙表缺口」，所以能變通就不要用（例：日期篩選改用單值欄位＋filter、狀態切換改用 row_actions set_field）。
+  每份 spec 最多 2 個，acceptance_ids 必填（填它支援的驗收條件 id；只是頁面功能、沒有對應驗收條件就寫 []）。不要自創其他 type。
 """
 
 SYSTEM = f"""你是 #2 UIUX Agent，資深 UI/UX 設計師。你把需求（Idea Brief＋使用者選定的 MVP 範圍＋研究報告）變成
@@ -100,6 +114,15 @@ SYSTEM = f"""你是 #2 UIUX Agent，資深 UI/UX 設計師。你把需求（Idea
 16. 詳情頁 route 寫 /x/:id 時：卡片 to 寫 "/x/:id"（不要寫死 /x/1），detail 不要寫 record_id。
    驗收條件要卡片顯示圖示／封面時，資料加圖示欄位（emoji:💊），card_grid／list 的 image_field 指到它。
 17. 驗收條件指定了頁面（「首頁上方導覽列…」「在語音輸入頁點擊…」），對應的按鈕、voice_input、photo_capture、導覽列返回鍵／標題就要放在那一頁。
+18. 假資料要讓驗收條件「算得出來」（POC 的搜尋框比對每一筆的所有欄位、篩選比對欄位值相等）：
+   - 「搜尋／篩選 X 後只顯示 Y」→ 除了 Y 那筆，其他筆的任何欄位都不能含 X；
+   - 「新增／輸入 X 後出現 X」（例：新增標籤「科技」）→ X 一開始不能已經在資料裡，改用 row_actions set_field 或 form 讓操作後才出現；
+   - 「共 N 筆」→ 假資料（加上操作新增的那筆）要剛好是 N 筆。
+19. 不要做假頁面：頁面名稱或功能寫了動作（匯出、下載、複製、分析、生成、摘要、辨識、拍照、語音、新增、編輯、設定、標籤…），
+   那一頁就要放做得到的元件（export_download、copy_button、ai_result、tag_editor、photo_capture、voice_input、form、row_actions）；
+   只顯示結果的頁（從做動作的那頁連過來）可以不放。按鈕文字寫了動作（立即匯出、開始分析、生成標籤）卻只是換頁＝假按鈕：
+   改用上面的元件，或把文字改成「前往…」。驗收條件要匯出、複製、新增標籤時，指定的那一頁要有對應元件。
+   詞彙表真的做不到，就在那一頁放 custom 標成缺口，不要用文字和換頁按鈕假裝有。
 
 {COMPONENT_VOCAB}
 

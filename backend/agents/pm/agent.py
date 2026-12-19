@@ -30,6 +30,7 @@ from shared.schemas import ChatQuestion, IdeaBrief
 from ..common import can_use, complete_json, notify
 from . import mock, prompts, simulated
 from .quality import COPY_TAG, copy_warnings, validate_brief
+from .scope import SCOPE_TAG, scope_warnings
 
 AGENT = "pm"
 MAX_QUESTIONS_PER_ROUND = 3
@@ -130,8 +131,8 @@ def _make_brief(state: dict, extra_user_msg: str | None = None) -> IdeaBrief:
         if not issues or time.monotonic() - t0 >= REPAIR_TIME_BUDGET_S:   # only when there is time (orchestrator times pm out)
             break
         fix_tier = tier
-        if fix_no == 2 and all(i.startswith(COPY_TAG) for i in issues):
-            break                                           # invented copy alone is not worth a strong-model call
+        if fix_no == 2 and all(i.startswith((COPY_TAG, SCOPE_TAG)) for i in issues):
+            break                                           # invented copy / scope alone is not worth a strong-model call
         if fix_no == 2:
             if tier != "cheap":
                 break                                       # PM_TIER=default: old behaviour, a single repair
@@ -157,7 +158,7 @@ def _finish(state: dict, brief: IdeaBrief) -> dict:
         brief.constraints, state.get("idea", ""), _transcript(state), brief.one_liner, " ".join(brief.must_have))
     pm["simulated"] = added
     pm["brief_issues"] = validate_brief(brief, _user_text(state))
-    pm["brief_warnings"] = copy_warnings(brief, _user_text(state))
+    pm["brief_warnings"] = copy_warnings(brief, _user_text(state)) + scope_warnings(brief)
     state["idea_brief"] = brief.model_dump(mode="json")
     state["awaiting_user"] = False
     return state

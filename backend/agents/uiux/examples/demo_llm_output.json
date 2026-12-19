@@ -1,12 +1,12 @@
 {
   "app_name": "書換書",
-  "summary": "我依你選的 4 項 MVP 設計了 6 個頁面，主流程是：首頁 → 找書（依課程或書名搜尋）→ 書籍詳情 → 預約面交或提出以書換書 → 在「我的交易」看到結果；賣書的人則從「刊登書籍」四個欄位就能上架。目標客群是同校大學生，我建議用「活潑年輕」風格。",
-  "user_flow": "flowchart LR\n  A[首頁] -->|開始找書| B[找書]\n  A -->|我要賣書| E[刊登書籍]\n  B -->|點書籍卡片| C[書籍詳情]\n  C -->|預約面交| D[預約面交]\n  C -->|用書換這本| F[我的交易]\n  D -->|送出| F\n  E -->|刊登成功| B",
+  "summary": "我依你選的 4 項 MVP 設計了 6 個頁面，主流程是：首頁 → 找書（依課程或書名搜尋）→ 書籍詳情 → 預約面交或提出以書換書 → 在「我的交換」看到結果；賣書的人則從「刊登書籍」四個欄位就能上架。目標客群是同校大學生，我建議用「活潑年輕」風格。",
+  "user_flow": "flowchart LR\n  A[首頁] -->|開始找書| B[找書]\n  A -->|我要賣書| E[刊登書籍]\n  B -->|點書籍卡片| C[書籍詳情]\n  C -->|預約面交| D[預約面交]\n  C -->|用書換這本| F[我的交換]\n  D -->|送出| F\n  E -->|刊登成功| B",
   "nav": [
     {"label": "首頁", "to": "/"},
     {"label": "找書", "to": "/browse"},
     {"label": "刊登書籍", "to": "/post"},
-    {"label": "我的交易", "to": "/my"}
+    {"label": "我的交換", "to": "/my"}
   ],
   "data_model": {
     "books": {
@@ -82,7 +82,7 @@
       "components": [
         {"type": "navbar"},
         {"type": "section_title", "text": "預約面交"},
-        {"type": "text", "text": "選一個你方便的時間和地點，賣家確認後會出現在「我的交易」。"},
+        {"type": "text", "text": "選一個你方便的時間和地點，賣家確認後會出現在「我的交換」。"},
         {"type": "form", "collection": "trades", "submit_label": "送出預約", "success_message": "預約已送出！等賣家確認", "success_to": "/my", "default_status": "等對方確認",
          "fields": [
            {"name": "title", "label": "要預約的書", "type": "text", "required": true, "placeholder": "例：微積分（第八版）"},
@@ -115,12 +115,12 @@
       "copy": {"empty": "填好四個欄位就能上架", "loading": "刊登中…", "error": "刊登失敗，請檢查欄位後再試一次", "required": "這個欄位必填"}
     },
     {
-      "name": "我的交易", "route": "/my",
+      "name": "我的交換", "route": "/my",
       "purpose": "追蹤自己送出的預約面交與以書換書狀態",
       "maps_to_feature": "以書換書配對",
       "components": [
         {"type": "navbar"},
-        {"type": "section_title", "text": "我的交易"},
+        {"type": "section_title", "text": "我的交換"},
         {"type": "list", "collection": "trades", "title_field": "title", "subtitle_field": "when",
          "meta": [{"field": "kind", "label": "類型"}, {"field": "status", "label": "狀態"}]},
         {"type": "button", "label": "再去找書", "to": "/browse", "variant": "secondary"}

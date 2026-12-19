@@ -175,3 +175,29 @@ PYTHONPATH=. python3 -m unittest backend.agents.dev.tests.test_fix_flow backend.
 **LLM 修正護欄**：fix patch 只能改 `src/generated/**`；`src/lib/**`（共用元件）唯讀，違規 patch 被拒、原因回饋給下一次嘗試。規格改變而重新產碼時，先前版本的 LLM 修正會記在 `known_limitations` 與 `poc_meta.json` 的 `fix_lost`／`fix_history`。
 
 截圖工具新增：每步回傳 `controls`（可見按鈕／連結的 role、name、testid、scope）、`upload` 動作、`frame`（步驟可指定 iframe 選擇器）、`fake_media`（假相機麥克風，模擬真人瀏覽器）。
+
+**click／fill／select 的實際目標**：生成頁的 `data-testid` 在外層 `<div data-component=…>`（整行寬）上，真正的 `<a>`／`<button>`／`<input>` 在裡面。截圖工具對 click 若選到的元素本身不可互動（a[href]、button、input、select、textarea、[role=button]、[role=link]、[tabindex]、summary），改操作它裡面第一個可見的可互動元素；fill 找第一個文字輸入／textarea，select 找 select；找不到才操作元素本身。每步結果的 `target` 欄位寫明實際操作的元素：`{tag, role, name, testid, redirected, candidates}`（`candidates`＝容器內可見的可互動元素數，>1 代表容器有多個，取的是第一個）。已是可互動元素或 `text=`／`role=` 選取器不受影響。
+
+## 功能元件（匯出、複製、示範 AI、標籤）與誠實缺口
+
+| 元件 | 規格寫法 | 無障礙名稱／testid | 行為 |
+|---|---|---|---|
+| `export_download` | `{type, collection, format:"md｜csv｜txt", filename?, label?(預設「匯出」), title?, fields?:[{field,label}], success_text?}` | 按鈕名稱＝`label`，`export-btn`；預覽 `export-preview`（textarea）；「複製內容」`export-copy`；狀態 `export-status` | 真的下載檔案（blob＋`<a download>`）。iframe 需 `sandbox` 含 `allow-downloads`；若下載被擋，頁面仍顯示完整內容＋「複製內容」鈕，不會是死按鈕。集合是空的會顯示「目前沒有資料可匯出」 |
+| `copy_button` | `{type, label?(預設「複製」), text? ｜ collection+field ｜ target(表單欄位 name), success_text?, fail_text?}` | 按鈕名稱＝`label`，`copy-btn`；狀態 `copy-status` | 先 `navigator.clipboard.writeText`（iframe 需 `allow="clipboard-write"`），失敗退回 `execCommand('copy')`，再失敗顯示 `fail_text` 並把內容放在可選取的文字框；沒有內容顯示「沒有內容可複製」 |
+| `ai_result` | `{type, label?, placeholder?, button_label?(預設「產生 AI 回覆」), samples?:[文字], replies?:[{keywords:[..], text}], default_reply?, save_to?(集合名), save_label?, save_fields?:{input,output}}` | 輸入框 `textarea[name=ai_input]`；按鈕名稱＝`button_label`，`ai-btn`；範例鈕名稱「使用範例：…」；回覆 `ai-reply`；標示 `ai-sim-badge`＝「模擬 AI：示範回覆，不是真的 AI 產生」；存檔鈕名稱＝`save_label`，`ai-save` | 輸入空白→「請先輸入或選取一段文字」；否則依 `replies` 的關鍵字（文字含任一關鍵字）挑回覆，沒命中用 `default_reply`；`save_to` 有設就可把「輸入／回覆」存進該集合（欄位名由 `save_fields`），可接 `list` 元件顯示 |
+| `tag_editor` | `{type, collection, title_field?, tags_field?(預設 tags，陣列或逗號字串), subtitle_field?, filter?(預設 true), add_label?(預設「新增標籤」)}` | 標籤 `tag-chip`；移除鈕名稱「移除標籤 <標籤>」；輸入框 aria-label「<標題> 的新標籤」；新增鈕名稱「新增標籤：<標題>」`tag-add`；篩選鈕＝各標籤名與「全部」（`aria-pressed`）；列 `tag-row` | 每筆資料可新增／刪除標籤（Enter 也可新增）；上方依標籤篩選；列表同時受同頁 `search`／`filter` 元件影響（標籤陣列可被搜尋命中），所以「新增標籤後搜尋該標籤只剩該筆」一個 tag_editor＋一個 search 就能做到 |
+
+**收藏／切換狀態**：不用新元件，用 `list`／`card_grid` 的 `row_actions` 的 `set_field` 搭配 `when` 成對寫：
+`[{"kind":"set_field","field":"favorite","value":true,"label":"收藏","when":{"field":"favorite","equals":false}},{"kind":"set_field","field":"favorite","value":false,"label":"取消收藏","when":{"field":"favorite","equals":true}}]`，並在 `meta` 或 `badge_field` 顯示 `favorite` 欄位即可看到狀態。
+
+**誠實缺口**：`custom`（詞彙表放不下的需求）現在會顯示紅色虛線框與「此功能尚未實作（POC 未包含）：<功能名>」（`data-testid="not-implemented"`），同時寫入 `vocabulary_gaps` 與 `known_limitations`；絕不會看起來像能用。
+
+## 功能巡檢（pocrt.audit）
+
+`python -m pocrt.audit <預覽網址> [<POC 原始碼目錄>]` 或 `audit_poc(url, routes|spec|source, time_limit=60, max_controls=80)`：build 後逐頁、逐一操作每個可互動元素（每個元素都重新載入頁面；只填「該元素所屬表單／列」的欄位，不動頁面的搜尋框），回傳：
+`{usable, total, skipped, pages:[{route, visit, ok, issues:[str]}], controls:[{route, label, kind(link|button|field), testid, scope, outcome, detail, to_route}], elapsed_sec, truncated}`
+- 元素結果 `outcome`：`works`（含：換到有效頁面、畫面／欄位／提示改變、下載、開檔案視窗、確認視窗、已選取的篩選鈕、數量已在下限）、`no_effect`（網址、畫面、提示都沒變）、`error`（console／page error 或點不了）、`dead_link`（連結目標不是任何路由，或導到不存在／空白頁）、`nav_only_action`（按鈕文字承諾「匯出／下載、分析／生成／辨識、儲存／新增／送出／設定／上傳、複製／分享、刪除」，卻只是換到沒有對應功能元件的頁面；目的頁有對應按鈕，或（儲存類）有表單欄位就算兌現）、`skipped`（超過數量或時間上限）。欄位只有 `works`／`error`。
+- 頁面 `issues` 代碼開頭：`route_redirected`、`blank_page`、`placeholder_text`（含「占位／尚未實作／尚未支援…」）、`horizontal_overflow`、`console_error`、`not_audited`。頁面 `ok` = 沒有頁面問題且該頁沒有壞掉的元素。
+- `usable`／`total` 只算 link／button 且實際檢查的；上限預設 60 秒、80 個元素（3 個頁面並行）。fixtures 全部 `usable==total`，test4 v3、test3 v6 這類假頁面會抓到 `nav_only_action`。
+- **導覽連結 vs 承諾動作的按鈕**：標籤是導覽式（以「前往／查看／進入／回到／返回／開啟…」開頭、以「頁／視窗／列表／清單／庫…」結尾、或是 navbar 項目）的連結，導到沒有對應功能的假頁面時，連結本身算 `works`，改在**目的頁**的 `pages[].issues` 記一次 `fake_feature_page: …「<承諾的動作>」…`，並列在結果的 `fake_feature_pages`；只有真正承諾動作的按鈕（「立即匯出」「執行 AI 自動標籤」「複製 Markdown 格式」「開始分析文字」…）才記控制項層級的 `nav_only_action`。`usable`／`total` 規則不變（只算實際檢查的 link／button，`nav_only_action` 算不可用；假頁面另由 `fake_feature_pages` 計）。
+- **輸入模式**：`audit_poc(url, spec=…)` 用設計規格的頁面清單；`audit_poc(url, source=…)` 從 `src/generated/App.jsx` 讀路由（沒有規格或看舊版本時用）。兩者都需要真的預覽網址 `url`。有規格就傳 spec；結果只會因頁面清單不同而略有差異。

@@ -87,7 +87,10 @@ def test_inner_full_flow_real_agents_to_delivery(monkeypatch):
         usage = ok(c.get(f"/api/projects/{pid}/usage"))
         assert usage["budget"]["exceeded"] is False
         criteria = {x["id"] for x in art("idea_brief")["acceptance_criteria"]}
-        assert {r["criterion_id"] for r in rep["results"]} == criteria
+        assert {r["criterion_id"] for r in rep["results"] if not r["criterion_id"].startswith("SMOKE-")} == criteria
+        # feature audit (SMOKE-n, one per checked control, works included): the good textbook POC has no broken control
+        smoke = [r for r in rep["results"] if r["criterion_id"].startswith("SMOKE-")]
+        assert smoke and all(r["status"] == "pass" and r["note"].startswith("works｜") for r in smoke), smoke
         # acceptance really took screenshots, and the architect's evidence route can serve them
         shots = [r["evidence_screenshot"] for r in rep["results"] if r.get("evidence_screenshot")]
         assert len(shots) == len(criteria), rep
