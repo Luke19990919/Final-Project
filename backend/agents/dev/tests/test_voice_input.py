@@ -47,7 +47,7 @@ class VoiceInput(unittest.TestCase):
             {"action": "screenshot", "value": "filled"},
         ], "fallback")
         self.assertIn("不是真的語音辨識", r["steps"][2]["visible_text"])
-        self.assertIn("模擬說出", r["steps"][2]["visible_text"])
+        self.assertIn("模擬模式", r["steps"][2]["visible_text"])        # the note sits NEXT to the button, not in its name
 
     def test_webdriver_click_fills_within_one_second(self):
         """Acceptance runs are automated (navigator.webdriver): the simulation must be immediate, not after a 6 s timer."""

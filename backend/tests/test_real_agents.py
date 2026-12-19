@@ -20,7 +20,7 @@ pytestmark = pytest.mark.slow
 @pytest.mark.skipif(not shutil.which("node") or not (REPO / "poc-runtime" / ".deps").exists(),
                     reason="needs node + poc-runtime/.deps (Dev B's build environment)")
 @pytest.mark.parametrize("name", ["real_agents_e2e.py", "real_agents_reject_loop_e2e.py", "real_agents_demo_bundle_e2e.py",
-                                  "real_agents_reject_once_e2e.py", "real_agents_triage_e2e.py"])
+                                  "real_agents_reject_once_e2e.py", "real_agents_triage_e2e.py", "real_agents_deliverable_e2e.py"])
 def test_real_agents_e2e_in_subprocess(name):
     """real_agents_e2e：4 隻真 Agent 跑到 delivered；reject_loop：驗收退回（dev／uiux）與 3 輪升級給使用者。"""
     inner = Path(__file__).with_name(name)

@@ -45,13 +45,13 @@ export default function PocPage({ id }: { id: string }) {
               <button className="chip" style={device === 'mobile' ? { background: 'var(--color-bg-inverse)', color: '#fff' } : undefined} onClick={() => setDevice('mobile')}>📱 手機</button>
               <button className="chip" style={device === 'desktop' ? { background: 'var(--color-bg-inverse)', color: '#fff' } : undefined} onClick={() => setDevice('desktop')}>💻 桌面</button>
             </div>
-            {build && <span className="cap poc-tip">需要麥克風等功能時，請在<a href={build.preview_url} target="_blank" rel="noreferrer">新分頁開啟</a></span>}
+            {build && <span className="cap poc-tip">第一次使用麥克風或相機時，Chrome 會詢問是否允許</span>}
             {build && <code className="cap poc-url">{build.preview_url}</code>}
             <button className="btn btn-ghost btn-sm" aria-label="重新整理" onClick={() => setNonce((n) => n + 1)}>⟳</button>
           </div>
           <div className="stage-box">
             {build
-              ? <iframe data-testid="poc-frame" key={`${build.version}-${nonce}`} title="POC 預覽" src={build.preview_url} sandbox="allow-scripts allow-forms" style={{ width: device === 'mobile' ? 375 : '100%', maxWidth: 1280 }} />
+              ? <iframe data-testid="poc-frame" key={`${build.version}-${nonce}`} title="POC 預覽" src={build.preview_url} sandbox="allow-scripts allow-forms allow-same-origin" allow="microphone; camera" style={{ width: device === 'mobile' ? 375 : '100%', maxWidth: 1280 }} />
               : <p className="muted">POC 還在開發中，完成後會出現在這裡。</p>}
           </div>
         </div>

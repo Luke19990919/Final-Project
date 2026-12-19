@@ -106,7 +106,7 @@ def _cover(c):
 def _plans(monkeypatch, plan_for):
     from backend.agents.research import acceptance
     monkeypatch.setattr(acceptance, "plan_steps",
-                        lambda brief, spec, build, state: {c.id: plan_for(c) for c in brief.acceptance_criteria})
+                        lambda brief, spec, build, state, **kw: {c.id: plan_for(c) for c in brief.acceptance_criteria})
     return acceptance
 
 
@@ -703,7 +703,7 @@ def _voice_plans(monkeypatch):
              "AC-2": {"criterion_id": "AC-2", "deterministic": False, "checks": ["V4"], "steps": [
                 {"action": "goto", "value": "#/voice-input"}, {"action": "assert_visible", "selector": "testid=voice-input-button-3"},
                 {"action": "click", "selector": "testid=voice-input-button-3", "expect_change": True}]}}
-    monkeypatch.setattr(acceptance, "plan_steps", lambda brief, spec, build, state: plans)
+    monkeypatch.setattr(acceptance, "plan_steps", lambda brief, spec, build, state, **kw: plans)
     return acceptance
 
 
@@ -862,3 +862,100 @@ def test_simulated_voice_line_contract():
     from backend.agents.pm import simulated
     cons, added = simulated.annotate([], "用講的輸入藥單")
     assert added == ["語音輸入"] and "以模擬方式呈現" in cons[0] and "語音輸入" in cons[0]
+
+
+# ------------------------------------------------------------------ acceptance: real-page selectors / reuse / ownership (test3)
+import json  # noqa: E402
+_MED_SPEC = {"app_name": "用藥小幫手", "nav": [{"label": "首頁", "to": "/"}],
+             "pages": [{"name": "首頁", "route": "/", "components": [{"type": "navbar"}, {"type": "hero", "title": "安心用藥", "cta": {"label": "新增藥品", "to": "/voice"}}]},
+                       {"name": "語音", "route": "/voice", "components": [
+                           {"type": "navbar"}, {"type": "voice_input", "target": "name", "sample_text": "降血壓藥", "label": "按住說話"},
+                           {"type": "form", "collection": "medicines", "fields": [{"name": "name", "label": "藥品名稱", "type": "text"}]}]},
+                       {"name": "拍照結果", "route": "/camera-result", "components": [
+                           {"type": "navbar"}, {"type": "form", "collection": "medicines",
+                                                "fields": [{"name": "name", "label": "藥品名稱", "type": "text", "placeholder": "阿斯匹靈"}]}]}]}
+
+
+def test_selector_syntax_is_checked_and_rewritten():
+    from backend.agents.research.locators import syntax_error, normalize, prepare
+    bad = "[data-testid=medicines-card_grid-2] role=button[name=降血壓藥]"
+    assert syntax_error(bad) and normalize(bad)[0] == "role=button[name=降血壓藥]"
+    for ok in ("role=button[name=拍攝藥袋（示範版）]", "testid=voice-btn", '[data-testid="x"] a', '[data-testid="x"] >> text=降血壓藥', "text=刊登@1"):
+        assert syntax_error(ok) is None, ok
+    assert normalize("[data-testid=home-hero-1]")[0] == "testid=home-hero-1"
+    steps, fixes = prepare([{"action": "goto", "value": "#/medicines"}, {"action": "click", "selector": bad}], {})
+    assert steps[1]["selector"] == "role=button[name=降血壓藥]" and fixes[0]["from"] == bad
+    # with the real page's controls: a spec button with `to` is a link on screen
+    inv = {"/medicines": {"controls": [{"role": "link", "name": "💊 降血壓藥 每日一次"}]}}
+    steps, fixes = prepare([{"action": "goto", "value": "#/medicines"}, {"action": "click", "selector": "role=button[name=降血壓藥]"}], inv)
+    assert steps[1]["selector"] == "role=link[name=降血壓藥]"
+
+
+def test_repair_finds_real_control_when_spec_label_differs():
+    from backend.agents.research.locators import repair
+    exists = {'[data-testid="voice-voice_input-1"] [data-testid="voice-btn"]'}
+    def tool(url, steps, out_dir, viewport=(1280, 800)):
+        out = []
+        for i, st in enumerate(steps):
+            sel, ok, err = st.get("selector"), True, None
+            if st["action"] in ("click", "assert_count") and sel not in exists:
+                ok, err = False, "locator.click: Timeout 5000ms exceeded." if st["action"] == "click" else f"count 0 does not satisfy >=1: {sel}"
+            out.append({"index": i, "action": st["action"], "ok": ok, "error": err, "boxes": [{"visible": True}] if ok else []})
+        return {"ok": all(s["ok"] for s in out), "steps": out}
+    steps = [{"action": "goto", "value": "#/voice"}, {"action": "click", "selector": "role=button[name=按住說話]", "expect_change": True}]
+    res = tool("u", steps, "/tmp")
+    fixed, res2, fixes = repair(steps, res, _MED_SPEC, tool, "u", Path("/tmp/x"))
+    assert fixed[1]["selector"] == '[data-testid="voice-voice_input-1"] [data-testid="voice-btn"]' and res2["ok"] and len(fixes) == 1
+
+
+def test_owner_rule_spec_missing_is_uiux_present_is_dev():
+    from backend.agents.research.ownership import decide
+    # AC-3: the value only exists as a placeholder in the spec → the spec lacks a prefill → uiux
+    plan = {"steps": [{"action": "goto", "value": "#/camera-result"},
+                      {"action": "assert_value", "selector": "input[name=name]", "value": "阿斯匹靈"}]}
+    res = {"steps": [{"ok": True}, {"ok": False, "error": 'value "" != "阿斯匹靈"'}]}
+    d = decide("在拍照辨識頁點擊拍攝按鈕後，藥品欄位自動填入「阿斯匹靈」", plan, res, {"owner": "dev", "note": ""}, _MED_SPEC, "/camera-result")
+    assert d and d[0] == "uiux" and "阿斯匹靈" in d[1]
+    # AC-6: navbar back button / page title never specified → uiux
+    v6 = {"owner": "dev", "note": "/｜V1｜導覽列包含返回鍵與頁面標題｜缺少返回鍵與頁面標題"}
+    d = decide("首頁上方導覽列包含返回鍵、頁面標題", {"steps": [{"action": "goto", "value": "#/"}]}, {"steps": [{"ok": True}]}, v6, _MED_SPEC, "/")
+    assert d and d[0] == "uiux" and "返回鍵" in d[1]
+    spec2 = json.loads(json.dumps(_MED_SPEC))
+    spec2["pages"][0]["components"][0] = {"type": "navbar", "back": {"label": "返回"}, "title": "首頁"}
+    assert decide("首頁上方導覽列包含返回鍵、頁面標題", {"steps": [{"action": "goto", "value": "#/"}]}, {"steps": [{"ok": True}]}, v6, spec2, "/") is None
+    # voice sample_text is a real value source → present → the judge's dev stays
+    plan1 = {"steps": [{"action": "goto", "value": "#/voice"}, {"action": "assert_value", "selector": "input[name=name]", "value": "降血壓藥"}]}
+    assert decide("點擊麥克風後輸入框被填入「降血壓藥」", plan1, {"steps": [{"ok": True}, {"ok": False}]}, {"owner": "dev"}, _MED_SPEC, "/voice") is None
+
+
+def test_plan_is_reused_when_criterion_and_pages_unchanged(monkeypatch):
+    from backend.agents.research import acceptance
+    brief = json.loads(json.dumps(BRIEF))
+    brief["acceptance_criteria"] = brief["acceptance_criteria"][:2]
+    calls = []
+    def plan(brief_, spec, build, state, page_info="", prior=None, only=None):
+        calls.append(sorted(only or []))
+        return {c.id: {"criterion_id": c.id, "deterministic": True, "steps": [{"action": "goto", "value": "#/voice"},
+                                                                            {"action": "assert_text", "value": "x"}]}
+                for c in brief_.acceptance_criteria if not only or c.id in only}
+    monkeypatch.setattr(acceptance, "plan_steps", plan)
+    monkeypatch.setattr(acceptance, "judge", lambda *a, **k: {"status": "fail", "owner": "dev", "note": "n"})
+    st = {"project_id": "reuse", "idea_brief": brief, "design_spec": json.loads(json.dumps(_MED_SPEC)), "round": 0,
+          "poc_build": {"version": 1, "preview_url": "http://x/", "source_path": "/nonexistent"}}
+    st = acceptance.run(st, None, _fake_tool())
+    st = acceptance.run(st, None, _fake_tool())
+    assert len(calls) == 1 and all(p.get("reused") for p in st["acceptance"]["plans"].values())
+    st["design_spec"]["pages"][1]["components"][1]["label"] = "按一下說話"                   # the page changed → plan again
+    st = acceptance.run(st, None, _fake_tool())
+    assert len(calls) == 2 and calls[-1] == sorted(st["acceptance"]["plans"])
+
+
+def test_brief_must_not_invent_ui_elements():
+    from backend.agents.pm.quality import copy_issues, copy_warnings, COPY_TAG
+    b = json.loads(json.dumps(BRIEF))
+    b["acceptance_criteria"][0]["description"] = "首頁上方導覽列包含返回鍵，點擊「新增」按鈕後顯示「模擬語音辨識成功」提示"
+    brief = IdeaBrief.model_validate(b)
+    iss = copy_issues(brief, "我想用語音把藥品輸入到 App")
+    assert any("返回鍵" in i and i.startswith(COPY_TAG) for i in iss)
+    assert not copy_issues(brief, "我想用語音輸入藥品，每頁上面要有返回鍵")                   # the user asked for it
+    assert any("模擬語音辨識成功" in w for w in copy_warnings(brief, "我想用語音把藥品輸入到 App"))

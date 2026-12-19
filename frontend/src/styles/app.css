@@ -293,3 +293,9 @@ table.t.rerun { margin: 0; }
 @media (max-width: 480px) { .other-row { flex-wrap: wrap; } .mic-hint { white-space: normal; } }
 .cp-textrow { display: flex; gap: 8px; align-items: flex-start; }
 .cp-textrow .cp-text { flex: 1; min-width: 0; }
+
+/* ===== 下載完整成果 ===== */
+.dl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.dl .cap { flex: 1 1 220px; min-width: 0; }
+.dl .btn[aria-disabled='true'] { opacity: .6; cursor: progress; }
+.dl-err { color: var(--color-error-text); }

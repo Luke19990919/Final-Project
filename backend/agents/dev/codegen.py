@@ -51,7 +51,7 @@ def normalize_component(c, spec: dict, warnings: list[str], gaps: list | None = 
             desc = str(c.get("description") or "")
             gap("自訂元件", name, desc, c.get("acceptance_ids"))
             return {"type": "custom", "name": name, "description": desc}
-        if t in {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart", "voice_input"}:
+        if t in {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart", "voice_input", "photo_capture"}:
             return c
         gap("未知元件類型", str(t), str(c.get("description") or c.get("name") or ""))
         return {"type": "custom", "name": str(c.get("name") or t), "description": str(c.get("description") or "")}
@@ -63,6 +63,23 @@ def normalize_component(c, spec: dict, warnings: list[str], gaps: list | None = 
             return {"type": t}
     gap("字串元件", s_)
     return {"type": "custom", "name": s_, "description": ""}
+
+
+def navbar_bar(c: dict) -> dict | None:
+    """Per-page navbar extras from a navbar component: {title?, back?:{label,to?}}. back: true | "標籤" | {label,to}
+    (flat back_label/back_to also accepted). None when the component asks for neither."""
+    bar: dict = {}
+    if isinstance(c.get("title"), str) and c["title"].strip():
+        bar["title"] = c["title"].strip()
+    b = c.get("back")
+    if b or c.get("back_label") or c.get("back_to"):
+        b = b if isinstance(b, dict) else {"label": b} if isinstance(b, str) else {}
+        back = {"label": str(b.get("label") or c.get("back_label") or "返回")}
+        to = b.get("to") or c.get("back_to")
+        if to:
+            back["to"] = str(to)
+        bar["back"] = back
+    return bar or None
 
 
 def _first_collection(spec: dict) -> str | None:
@@ -89,7 +106,13 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
         return f'<CustomPlaceholder name={js(c.get("name", ""))} description={js(c.get("description", ""))} />'
     if t == "voice_input":
         return (f'<VoiceInput target={js(c.get("target", ""))} sampleText={js(c.get("sample_text", ""))} '
-                f'label={js(c.get("label", "按住說話"))} lang={js(c.get("lang", "zh-TW"))} />')
+                f'label={js(c.get("label") or "按住說話")} lang={js(c.get("lang", "zh-TW"))} '
+                f'retryLabel={at(c.get("retry_label"))} retryStatus={at(c.get("retry_status"))} successText={at(c.get("success_text"))} />')
+    if t == "photo_capture":
+        fills = c.get("fills") if isinstance(c.get("fills"), dict) else {}
+        return (f'<PhotoCapture label={js(c.get("label") or "拍照辨識")} fills={{{js(fills)}}} successTo={at(c.get("success_to"))} '
+                f'successText={at(c.get("success_text"))} fileLabel={js(c.get("file_label") or "從相簿或檔案選擇照片")} '
+                f'shutterLabel={js(c.get("shutter_label") or "拍下照片")} retakeLabel={js(c.get("retake_label") or "重拍")} />')
     if t == "button":
         return f'<LinkButton label={js(c.get("label", "前往"))} to={js(c.get("to", "/"))} variant={js(c.get("variant", "primary"))} />'
     if t == "search":
@@ -137,7 +160,7 @@ def gen_page(i: int, page: dict, spec: dict, warnings: list[str], gaps: list | N
         jsx = render_component(c, spec, page.get("copy") or {}, f"{slug}-{n}", {})
         body.append(f'      <div data-testid="{slug}-{c["type"]}-{n}" data-component="{c["type"]}">{jsx}</div>')
     src = f'''import React from 'react'
-import {{ Page, Hero, LinkButton, Cart, CustomPlaceholder, VoiceInput, Text, SearchBar, FilterBar, CardGrid, ListView, Detail, FormView, Section }} from '../../lib/ui.jsx'
+import {{ Page, Hero, LinkButton, Cart, CustomPlaceholder, VoiceInput, PhotoCapture, Text, SearchBar, FilterBar, CardGrid, ListView, Detail, FormView, Section }} from '../../lib/ui.jsx'
 
 export default function {name}() {{
   return (
@@ -199,11 +222,14 @@ def generate_full(spec: dict):
     if not pages:
         raise ValueError("DesignSpec.pages is empty")
     files: dict[str, str] = {}
-    imports, routes, features = [], [], []
+    imports, routes, features, bars = [], [], [], {}
     for i, p in enumerate(pages):
         cname, path, src = gen_page(i, p, spec, warnings, gaps)
         files[path] = src
         route = p.get("route") or ("/" if i == 0 else f"/{slugify(p.get('name', ''), i)}")
+        for c in p.get("components") or []:
+            if isinstance(c, dict) and c.get("type") == "navbar" and (bar := navbar_bar(c)):
+                bars[route] = bar
         imports.append(f"import {cname} from './pages/{cname}.jsx'")
         routes.append(f'        <Route path={js(route)} element={{<{cname} />}} />')
         feat = (p.get("maps_to_feature") or "").strip()      # kept verbatim: names may themselves contain "／"
@@ -217,11 +243,12 @@ import {{ Navbar }} from '../lib/ui.jsx'
 
 export const BRAND = {js(spec.get("app_name", "POC"))}
 export const NAV = {js(nav)}
+export const BARS = {js(bars)}
 
 export default function App() {{
   return (
     <>
-      <Navbar brand={{BRAND}} links={{NAV}} />
+      <Navbar brand={{BRAND}} links={{NAV}} bars={{BARS}} />
       <Routes>
 {chr(10).join(routes)}
         <Route path="*" element={{<Navigate to="/" replace />}} />

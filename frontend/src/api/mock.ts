@@ -1,4 +1,5 @@
 import type { Api } from './client'
+import { makeZip, saveBlob } from './download'
 import type { ArtifactKind, Checkpoint, IdeaBrief, Message, Project, ResearchReport, Stage, StageId, StageStatus } from '../types'
 
 // 假資料：共用 Demo 題目「大學生二手教科書交換平台」。
@@ -298,6 +299,18 @@ export const mockApi: Api = {
   },
 
   async getMode() { return 'live' as const },
+
+  /** mock：把目前的假交接物打包成一個小 ZIP（內容是假資料，只為示範下載流程） */
+  async downloadDeliverable(id) {
+    const s = store.get(id); if (!s) throw new Error('找不到專案')
+    const a = s.project.artifacts
+    await new Promise((r) => setTimeout(r, 600))
+    const files: Record<string, string> = { 'README.txt': `Idea→POC mock 模式的示範成果包（假資料）\n專案：${s.project.idea}\n` }
+    if (a.idea_brief) files['idea_brief.json'] = JSON.stringify(a.idea_brief, null, 2)
+    if (a.research_report) files['research_report.json'] = JSON.stringify(a.research_report, null, 2)
+    if (a.design_spec) files['design_spec.json'] = JSON.stringify(a.design_spec, null, 2)
+    saveBlob(makeZip(files), `idea2poc-mock-${id}.zip`)
+  },
 
   async retry() {},
 

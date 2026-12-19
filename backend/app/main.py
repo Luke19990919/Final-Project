@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+from urllib.parse import quote
 from contextlib import asynccontextmanager
 from typing import Any, Optional
 
@@ -15,6 +16,7 @@ from pydantic import BaseModel
 from shared.schemas import ARTIFACT_TYPES, SCHEMA_VERSION, Stage
 
 from . import budget, bundle, db, faults, files, usage
+from . import deliverable as deliverable_pkg
 from .orchestrator import Orchestrator
 
 STAGES = [("clarify", "釐清需求"), ("research", "研究"), ("design", "設計"), ("develop", "開發"), ("verify", "驗收")]
@@ -40,7 +42,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Idea→POC Backend", version=SCHEMA_VERSION, lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
+                   expose_headers=["Content-Disposition"])    # 前端跨來源下載要讀得到檔名
 
 
 # ---------------------------------------------------------------- 請求模型
@@ -152,6 +155,20 @@ def export_project(pid: str):
         raise HTTPException(409, str(e))
     return Response(data, media_type="application/zip",
                     headers={"Content-Disposition": f'attachment; filename="{pid}.i2p.zip"'})
+
+
+@app.get("/api/projects/{pid}/deliverable.zip")
+def deliverable(pid: str):
+    """下載「完整成果包」（給人看的 ZIP：README、需求書、研究報告、驗收報告＋截圖、設計規格、POC 原始碼與 dist）。
+    專案有 POC 就能下載（不必已交付；回放模式也可，因為只讀）。沒有 POC／檔案不見／疑似含金鑰 → 409 {detail}。"""
+    _need(pid)
+    try:
+        data, name = deliverable_pkg.build(pid)
+    except (deliverable_pkg.DeliverableError, bundle.BundleError) as e:
+        raise HTTPException(409, str(e))
+    return Response(data, media_type="application/zip",
+                    headers={"Content-Disposition": f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}",
+                             "Cache-Control": "no-store"})
 
 
 @app.post("/api/projects/import", status_code=201)

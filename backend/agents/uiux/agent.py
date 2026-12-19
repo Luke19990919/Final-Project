@@ -30,7 +30,7 @@ AGENT = "uiux"
 _HERE = Path(__file__).resolve().parent
 _MOCK_PATH = _HERE / "examples" / "demo_llm_output.json"
 
-COMPONENT_TYPES = {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart", "custom", "voice_input"}
+COMPONENT_TYPES = {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart", "custom", "voice_input", "photo_capture"}
 _ROW_ACTION_KINDS = {"set_field", "navigate", "delete", "adjust"}
 _RUNTIME_COLLECTIONS = {"cart"}  # 執行時產生，不寫進 data_model
 _MAX_CUSTOM = 2
@@ -69,10 +69,11 @@ class LLMDesign(BaseModel):
     _ac_ids: ClassVar[list[str]] = []
     _ac_texts: ClassVar[list[str]] = []
     _needs_voice: ClassVar[bool] = False   # brief.constraints 有 #0 寫的「POC 以模擬方式呈現：語音輸入…」
+    _needs_photo: ClassVar[bool] = False   # 同上「…拍照／掃描辨識…」
 
     @model_validator(mode="after")
     def _check(self) -> "LLMDesign":
-        problems = design_problems(self, self._features, self._ac_ids, self._ac_texts, self._needs_voice)
+        problems = design_problems(self, self._features, self._ac_ids, self._ac_texts, self._needs_voice, self._needs_photo)
         if problems:
             raise ValueError(format_problems(problems, [pg.route for pg in self.pages]))
         return self
@@ -183,6 +184,236 @@ def _written_fields(d: "LLMDesign", col: str) -> set[str]:
 _SAID = re.compile(r"說出「([^」]+)」")
 
 
+# ---------------------------------------------------------------- AC 覆蓋（12/19 用藥實測 prj_de182278a6 回歸）
+_Q = r"「([^「」]{1,40})」"
+_SEQ = r"「[^「」]{1,40}」(?:\s*(?:與|和|、|及|以及|或)\s*「[^「」]{1,40}」)*"
+_PLACEHOLDER_Q = re.compile(r"(?<![A-Za-z])[NnXx](?![A-Za-z])|\{[^}]*\}")
+_BUTTON_Q = [re.compile(r"(?:點擊?|按下?|點選)\s*" + _Q + r"(?!\s*(?:卡片|項目|那筆|這筆|列|欄位|圖示))"),
+             re.compile(_Q + r"\s*(?:按鈕|按鍵|鍵)"), re.compile(r"文字(?:為|是)\s*" + _Q + r"\s*的?\s*(?:按鈕|按鍵|鍵)")]
+_TYPED_Q = re.compile(r"(?:輸入|填寫|填入|鍵入|打入|說出|唸出|講出)(?!框)[^「」，。；]{0,10}(" + _SEQ + ")")
+_FILL_Q = re.compile(r"(?:輸入框|文字框|欄位|表單)[^「」，。；]{0,10}(?:填入|帶入|代入|帶出|顯示文字|變成)[^「」，。；]{0,4}(" + _SEQ + ")")
+_RENDERED_COPY = ("empty", "loading", "error")        # Page 只顯示這三個 copy；其他 key 畫面上看不到
+_DISPLAY_KEYS = {"label", "text", "title", "subtitle", "placeholder", "submit_label", "success_message", "message", "confirm",
+                 "sample_text", "success_text", "retry_label", "retry_text", "status_text", "result_text", "hint", "caption",
+                 "back_label", "capture_label", "retry_status", "shutter_label", "retake_label", "file_label"}
+
+
+def _strings(x, keys=_DISPLAY_KEYS) -> list[str]:
+    """元件裡會顯示在畫面上的字（遞迴：cta、fields、actions、meta、row_actions…；options 的字串也算）。"""
+    out: list[str] = []
+    if isinstance(x, dict):
+        for k, v in x.items():
+            if isinstance(v, str) and k in keys:
+                out.append(v)
+            elif k == "options" and isinstance(v, list):
+                out += [o if isinstance(o, str) else str((o or {}).get("label", "")) for o in v]
+            elif isinstance(v, (dict, list)):
+                out += _strings(v, keys)
+    elif isinstance(x, list):
+        for v in x:
+            out += _strings(v, keys)
+    return [t for t in out if t]
+
+
+def _visible_texts(d: "LLMDesign") -> list[str]:
+    out = [n.get("label", "") for n in d.nav] + [str(getattr(d, "app_name", "") or "")]
+    for pg in d.pages:
+        out += [pg.name, str(getattr(pg, "purpose", "") or "")] + [str(pg.copy.get(k, "")) for k in _RENDERED_COPY]
+        out += _strings(pg.components)
+    for col in d.data_model.values():
+        out += [str(v) for r in col.rows for v in r.values() if isinstance(v, (str, int, float))]
+    return [t for t in out if t]
+
+
+def _clickable_labels(d: "LLMDesign", pages: list | None = None) -> list[str]:
+    out = [n.get("label", "") for n in d.nav]          # nav 連結在每一頁的導覽列都看得到
+    for pg in (d.pages if pages is None else pages):
+        for c in pg.components:
+            t = c.get("type")
+            if t == "button":
+                out.append(c.get("label", ""))
+            elif t == "hero":
+                out += [(c.get(k) or {}).get("label", "") for k in ("cta", "secondary_cta")]
+            elif t == "form":
+                out.append(c.get("submit_label", ""))
+            elif t in ("voice_input", "photo_capture", "navbar"):
+                out += [v for k, v in c.items() if k.endswith("label") and isinstance(v, str)]
+                if t == "navbar" and c.get("back"):
+                    b = c["back"]
+                    out.append(b if isinstance(b, str) else (b.get("label") if isinstance(b, dict) else "") or "返回")
+            if t == "cart":
+                out += [str((c.get("checkout") or {}).get("label", ""))]
+            out += [a.get("label", "") for a in (c.get("actions") or []) + (c.get("row_actions") or []) if isinstance(a, dict)]
+    return [t for t in out if t]
+
+
+def _fill_values(d: "LLMDesign") -> list[str]:
+    """真的會把字填進輸入框的來源（placeholder 只是灰色提示字，不算）。"""
+    out: list[str] = []
+    for pg in d.pages:
+        for c in pg.components:
+            if c.get("type") in ("voice_input", "photo_capture"):
+                out += _strings(c, {"sample_text", "value", "text"})
+                for v in (c.get("fills") or c.get("result") or {}).values() if isinstance(c.get("fills") or c.get("result"), dict) else []:
+                    out.append(str(v))
+            if c.get("type") == "form" and (c.get("ref_collection") or c.get("derive")):
+                col = d.data_model.get(c.get("ref_collection") or c.get("collection"))
+                out += [str(v) for r in (col.rows if col else []) for v in r.values()]
+    return [t for t in out if t]
+
+
+def _derive_patterns(d: "LLMDesign") -> list[re.Pattern]:
+    """form.derive 範本（例 "{time}：{drug}"）送出後會產生的字：範本的固定部分照抄、{欄位} 任意。"""
+    out = []
+    for pg in d.pages:
+        for c in pg.components:
+            for tpl in ((c.get("derive") or {}).values() if c.get("type") == "form" else []):
+                parts = re.split(r"\{[^}]+\}", str(tpl))
+                if len(parts) > 1:
+                    out.append(re.compile(".+".join(re.escape(x) for x in parts)))
+    return out
+
+
+def _hidden_texts(d: "LLMDesign") -> list[tuple[str, str]]:
+    """寫了但畫面不會顯示的地方：copy 的其他 key、states、placeholder（當成帶入值時）。"""
+    out = []
+    for pg in d.pages:
+        out += [(str(v), f"頁面「{pg.name}」copy.{k}") for k, v in pg.copy.items() if k not in _RENDERED_COPY]
+        out += [(st, f"頁面「{pg.name}」states") for st in pg.states]
+        out += [(f.get("placeholder", ""), f"頁面「{pg.name}」欄位 {f.get('name')} 的 placeholder（灰色提示字，不是填入的值）")
+                for c in pg.components if c.get("type") == "form" for f in c.get("fields") or []]
+    return out
+
+
+_AC_PAGE = re.compile(r"首頁|在([\u4e00-\u9fffA-Za-z]{2,10}?)頁")
+_VOICE_CTX = re.compile(r"麥克風|重新講|重新說|重新唸|語音辨識")
+_PHOTO_CTX = re.compile(r"拍照|拍攝|相機|掃描|OCR|照片辨識|辨識照片")
+
+
+def _route_match(route: str, to: str) -> bool:
+    return bool(re.fullmatch(re.sub(r":[A-Za-z_]+", r"[^/]+", route), to))
+
+
+def _ac_pages(d: "LLMDesign", ac: str) -> list:
+    """驗收條件第一個提到的頁面（「首頁…」「在語音輸入頁…」）對應到設計裡的哪些頁；對不到就回空（不限定頁面，避免誤判）。"""
+    m = _AC_PAGE.search(ac)
+    if not m:
+        return []
+    if m.group(0) == "首頁":
+        return [pg for pg in d.pages if pg.route == "/"]
+    key = m.group(1)
+    return [pg for pg in d.pages if key in pg.name or (len(pg.name) >= 2 and pg.name in key)]
+
+
+def _ac_coverage_problems(d: "LLMDesign", ac_ids: list[str], ac_texts: list[str]) -> list[str]:
+    """每條 AC 用「」寫明的按鈕文字、畫面文字、帶入值，都要在設計裡找得到；找不到就要求重寫或用 custom 標成詞彙缺口。"""
+    gap_ids = {a for pg in d.pages for c in pg.components if c.get("type") == "custom" for a in c.get("acceptance_ids") or []}
+    visible, clickable, fills, hidden = _visible_texts(d), _clickable_labels(d), _fill_values(d), _hidden_texts(d)
+    derived = _derive_patterns(d)
+    out = []
+    for i, ac in enumerate(ac_texts):
+        aid = ac_ids[i] if i < len(ac_ids) else f"第 {i + 1} 條"
+        if aid in gap_ids:
+            continue
+        typed = {q for m in _TYPED_Q.finditer(ac) for q in re.findall(_Q, m.group(1))}
+        filled = {q for m in _FILL_Q.finditer(ac) for q in re.findall(_Q, m.group(1))}
+        buttons = {q for pat in _BUTTON_Q for q in pat.findall(ac)}
+        scoped = _ac_pages(d, ac)
+        here = f"頁面「{scoped[0].name}」" if scoped else ""
+        voice_ctx = bool(_VOICE_CTX.search(ac))
+        voice_txt = [str(v) for pg in (scoped or d.pages) for c in pg.components if c.get("type") == "voice_input"
+                     for k, v in c.items() if k in ("success_text", "retry_status", "retry_label", "label", "sample_text")]
+        missing = []
+        for comp, ctx in (("voice_input", voice_ctx), ("photo_capture", bool(_PHOTO_CTX.search(ac)))):
+            if ctx and scoped and not any(c.get("type") == comp for pg in scoped for c in pg.components) \
+                    and any(c.get("type") == comp for pg in d.pages for c in pg.components):
+                missing.append(f"{comp}（要放在{here}）")
+        for q in dict.fromkeys(re.findall(_Q, ac)):
+            if _PLACEHOLDER_Q.search(q) or (q in typed and q not in filled):
+                continue
+            if q in buttons:
+                ok, kind = any(q in lb for lb in clickable), "按鈕"
+                if ok and scoped and not any(q in lb for lb in _clickable_labels(d, scoped)):
+                    ok, kind = False, f"按鈕，要放在{here}"
+            elif q in filled:
+                ok, kind = any(q in v for v in fills), "帶入值"
+            else:
+                tokens = [t for t in re.split(r"[\s／/]+", q) if t]
+                ok = any(q in v for v in visible) or any(pt.fullmatch(q) for pt in derived) \
+                    or (len(tokens) > 1 and all(any(t in v for v in visible) or t in typed for t in tokens))
+                kind = "畫面文字"
+                if ok and voice_ctx and voice_txt and not any(q in v for v in voice_txt) and q not in typed:
+                    ok, kind = False, "畫面文字，按麥克風／重試後才出現的字要寫在 voice_input 的 success_text／retry_status"
+            if not ok:
+                where = next((w for txt, w in hidden if q in txt), "")
+                missing.append(f"「{q}」（{kind}{'；目前只寫在' + where if where else ''}）")
+        if missing:
+            out.append(f"驗收條件 {aid} 的 {'、'.join(missing[:4])} 在設計裡找不到：按鈕 label 要一字不差；"
+                       "文字放在會顯示的地方（copy 只有 empty／loading／error 會顯示，組合字用 derive）；"
+                       f"帶入值用 voice_input 等元件填（placeholder 不算）；做不到就加 custom 標缺口（acceptance_ids 填 {aid}）")
+    return out
+
+
+def _record_link_problems(d: "LLMDesign") -> list[str]:
+    """/x/:id 頁面不能寫死 record_id；卡片 to 不能寫死某一筆（/medicines/1）。"""
+    out = []
+    param_routes = [pg.route for pg in d.pages if ":" in pg.route]
+    for pg in d.pages:
+        for c in pg.components:
+            if c.get("type") == "detail" and ":" in pg.route and c.get("record_id") is not None:
+                out.append(f"頁面「{pg.name}」route 有 :id，detail 不能再寫 record_id（會讓每一筆都顯示同一筆）；請拿掉 record_id")
+            to = str(c.get("to") or "").split("?")[0]
+            if c.get("type") in ("card_grid", "list") and to and ":" not in to:
+                for r in param_routes:
+                    if re.fullmatch(re.sub(r":[A-Za-z_]+", r"[^/]+", r), to):
+                        out.append(f"頁面「{pg.name}」{c.get('type')} 的 to={to} 寫死了某一筆，每張卡片都會連到同一筆；請寫成 {r}")
+    return out
+
+
+def _card_image_problems(d: "LLMDesign", ac_texts: list[str]) -> list[str]:
+    """AC 要卡片顯示封面／圖示／圖片 → 要有 card_grid／list 設 image_field。"""
+    need = [x for x in ac_texts if "卡片" in x and re.search(r"封面|圖示|圖片|照片|縮圖", x)]
+    has = any(c.get("type") in ("card_grid", "list") and c.get("image_field") for pg in d.pages for c in pg.components)
+    if need and not has:
+        return [f"驗收條件要卡片顯示圖示／封面（「{need[0][:24]}…」），但沒有任何 card_grid／list 設 image_field："
+                "資料加一個欄位（值用 emoji:💊 或 color:#hex），卡片的 image_field 指到它"]
+    return []
+
+
+def needs_photo(brief: dict | None) -> bool:
+    """#0 偵測到拍照需求時，constraints 會有「POC 以模擬方式呈現：拍照／掃描辨識：…」。"""
+    return any("以模擬方式呈現" in c and "拍照" in c for c in (brief or {}).get("constraints") or [] if isinstance(c, str))
+
+
+def _photo_problems(d: "LLMDesign", ac_texts: list[str], features: list[str], photo_constraint: bool = False) -> list[str]:
+    photos = [c for pg in d.pages for c in pg.components if c.get("type") == "photo_capture"]
+    need = [x for x in list(ac_texts) + list(features) if _PHOTO_CTX.search(x)] + (["限制與假設：拍照辨識以模擬方式呈現"] if photo_constraint else [])
+    if need and not photos:
+        return [f"需求提到拍照／掃描（例：「{need[0][:30]}」），但沒有 photo_capture：在拍照頁加 "
+                '{"type":"photo_capture","label":"拍照辨識","fills":{"<form 欄位 name>":"<驗收條件的值>"},"success_to":"<結果頁>"}，'
+                "不要用 button 假裝拍照"]
+    if photos and any(_PHOTO_CTX.search(x) and re.search(r"(切換|跳轉|導向|導到|進入|前往)[^，。；]{0,8}頁", x) for x in ac_texts) \
+            and not any(c.get("success_to") for c in photos):
+        return ["驗收條件要拍照後切換到結果頁：photo_capture 要設 success_to（結果頁 route），結果頁的 form 欄位 name 要和 fills 的 key 一樣"]
+    return []
+
+
+def _navbar_problems(d: "LLMDesign", ac_texts: list[str]) -> list[str]:
+    """AC 提到導覽列的返回鍵／頁面標題（常沒有引號）→ 那一頁的 navbar 要有 back／title。"""
+    out = []
+    for ac in ac_texts:
+        if "導覽列" not in ac:
+            continue
+        pages = _ac_pages(d, ac) or d.pages
+        navs = [c for pg in pages for c in pg.components if c.get("type") == "navbar"]
+        where = f"頁面「{pages[0].name}」" if len(pages) == 1 else "該頁"
+        if re.search(r"返回(鍵|按鈕|鈕)?", ac) and not any(c.get("back") for c in navs):
+            out.append(f"驗收條件要導覽列有返回鍵：{where}的 navbar 加 \"back\":true（或 {{\"label\":\"返回\",\"to\":\"/\"}}）")
+        if re.search(r"(頁面)?標題", ac) and not any(c.get("title") for c in navs):
+            out.append(f"驗收條件要導覽列有頁面標題：{where}的 navbar 加 \"title\":\"<頁面標題>\"")
+    return out
+
+
 def needs_voice(brief: dict | None) -> bool:
     """#0（agents/pm/simulated.py）偵測到語音需求時，會在 constraints 寫「POC 以模擬方式呈現：語音輸入：…」。"""
     return any("以模擬方式呈現" in c and "語音輸入" in c for c in (brief or {}).get("constraints") or [] if isinstance(c, str))
@@ -225,7 +456,7 @@ def _self_link_problems(d: "LLMDesign") -> list[str]:
 # 文案承諾的行為 → 需要哪些元件才做得到（沒有就要誠實標示示範）
 _PROMISES = [
     (re.compile(r"語音辨識|麥克風|收音|錄音|說出"), ("voice_input",), "語音輸入"),
-    (re.compile(r"拍照|掃描|OCR|照片|相片|上傳圖片"), (), "拍照／掃描辨識"),
+    (re.compile(r"拍照|掃描|OCR|照片|相片|上傳圖片"), ("photo_capture",), "拍照／掃描辨識"),
     (re.compile(r"推播|即時通知|自動通知|簡訊通知|LINE 通知|Email 通知|自動提醒"), (), "推播／即時通知"),
     (re.compile(r"自動帶入|自動填入|自動填寫|自動帶出"), ("voice_input",), "自動帶入"),
 ]
@@ -333,7 +564,7 @@ def _create_then_form_problems(d: "LLMDesign") -> list[str]:
 
 
 def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: list[str] | None = None,
-                    ac_texts: list[str] | None = None, needs_voice: bool = False) -> list[str]:
+                    ac_texts: list[str] | None = None, needs_voice: bool = False, needs_photo: bool = False) -> list[str]:
     """只檢查會讓 #3 做錯或 #1 驗不了的硬問題。features＝功能清單（給了才檢查 maps_to_feature）。"""
     p: list[str] = []
     if features:
@@ -410,6 +641,19 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
                     if col not in d.data_model and col not in _RUNTIME_COLLECTIONS:
                         p.append(f"{where} custom 元件的 collection {col!r} 不在 data_model")
                 continue
+            if t == "photo_capture":
+                fills = c.get("fills")
+                dest = next((x for x in d.pages if c.get("success_to") and _route_match(x.route, str(c["success_to"]).split("?")[0])), pg)
+                names = {f.get("name") for x in dest.components if x.get("type") == "form" for f in x.get("fields") or []}
+                if not isinstance(fills, dict) or not fills:
+                    p.append(f"{where} photo_capture 要有 fills：{{\"<form 欄位 name>\":\"辨識出的值\"}}（照驗收條件寫的值）")
+                elif set(fills) - names:
+                    p.append(f"{where} photo_capture 的 fills 欄位 {sorted(set(fills) - names)} 不在頁面「{dest.name}」的 form 裡"
+                             f"（{'success_to 那一頁' if dest is not pg else '同一頁'}的 form 欄位 name 要和 fills 的 key 一樣；現有 {sorted(n for n in names if n)}）")
+            if t == "navbar":
+                b = c.get("back")
+                if b is not None and not isinstance(b, (bool, str, dict)):
+                    p.append(f"{where} navbar 的 back 只能是 true、\"標籤\" 或 {{\"label\":\"返回\",\"to\":\"/\"}}")
             if t == "voice_input":
                 names = {f.get("name") for x in pg.components if x.get("type") == "form" for f in x.get("fields") or []}
                 if c.get("target") not in names:
@@ -490,6 +734,11 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
                 if to and not _route_exists(to, routes):
                     p.append(f"{where} 連結 {to!r} 指到不存在的 route")
     p += _voice_problems(d, ac_texts or [], features or [], needs_voice)
+    p += _photo_problems(d, ac_texts or [], features or [], needs_photo)
+    p += _navbar_problems(d, ac_texts or [])
+    p += _ac_coverage_problems(d, ac_ids or [], ac_texts or [])
+    p += _record_link_problems(d)
+    p += _card_image_problems(d, ac_texts or [])
     p += _self_link_problems(d)
     p += _overpromise_problems(d)
     p += _filter_ac_problems(d, ac_texts or [])
@@ -561,8 +810,9 @@ def is_recommended(opt: dict) -> bool:
 
 def _normalize_page(pg: dict) -> dict:
     comps = list(pg.get("components") or [])
-    if not comps or comps[0].get("type") != "navbar":
-        comps = [{"type": "navbar"}] + [c for c in comps if c.get("type") != "navbar"]
+    if not comps or comps[0].get("type") != "navbar":   # 保留模型寫的 back／title（Dev B 12/19）
+        nav = next((c for c in comps if c.get("type") == "navbar"), {"type": "navbar"})
+        comps = [nav] + [c for c in comps if c.get("type") != "navbar"]
     for c in comps:  # 詞彙表外但意思明確的寫法 → 正規化（不重試、不花額度）
         for f in c.get("fields") or [] if c.get("type") == "form" else []:
             if f.get("type") in ("datetime-local", "datetime"):
@@ -713,7 +963,8 @@ def _call(messages: list[dict], state: dict) -> LLMDesign:
     acs = [c for c in (state.get("idea_brief") or {}).get("acceptance_criteria") or [] if isinstance(c, dict)]
     model = type("LLMDesignChecked", (LLMDesign,), {"_features": prompts.features(state), "_ac_ids": [c["id"] for c in acs if c.get("id")],
                                                    "_ac_texts": [c.get("description", "") for c in acs],
-                                                   "_needs_voice": needs_voice(state.get("idea_brief"))})
+                                                   "_needs_voice": needs_voice(state.get("idea_brief")),
+                                                   "_needs_photo": needs_photo(state.get("idea_brief"))})
     capped = os.getenv("UIUX_LLM_RETRIES")
     retries = int(capped) if capped else 2
     if "1" in (os.getenv("UIUX_ALLOW_ESCALATE"), os.getenv("UIUX_ESCALATE")):

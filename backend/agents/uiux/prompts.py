@@ -8,11 +8,18 @@ from .styles import presets_for_prompt
 COMPONENT_VOCAB = """\
 元件只能用下列 type（#3 開發 Agent 只認得這些），參數照寫：
 - {"type":"navbar"}                                   每頁第一個放，全站共用導覽
+   選填 "back":true｜"返回"｜{"label":"返回","to":"/"}（返回鍵，沒寫 to 就回上一頁）、"title":"頁面標題"：驗收條件要導覽列有返回鍵／標題時，在那一頁的 navbar 加上
 - {"type":"hero","title":"…","subtitle":"…","cta":{"label":"…","to":"/route"},"secondary_cta":{"label":"…","to":"/route"}(選填)}
 - {"type":"button","label":"…","to":"/route","variant":"primary|secondary"}   站內連結按鈕（讓次要流程不必靠導覽列）
-- {"type":"voice_input","target":"<同一頁 form 的欄位 name>","sample_text":"真實例句（例：降血壓藥和維他命C）","label":"按住說話","lang":"zh-TW"}
-   語音輸入：辨識結果會填進 target 欄位；瀏覽器不支援或沒有麥克風時，會改成「模擬說出」並填入 sample_text（畫面會標示是模擬）。
-   需求、驗收或限制與假設（「POC 以模擬方式呈現：語音輸入…」）提到語音時一定要用它，搭配同頁 form；驗收條件寫了要說出「X」，sample_text 就照抄 X。不要用 button 假裝麥克風（驗收會真的點，點了畫面沒變化就判失敗）。
+- {"type":"voice_input","target":"<同一頁 form 的欄位 name>","sample_text":"真實例句（例：降血壓藥和維他命C）","label":"按住說話","lang":"zh-TW",
+   "retry_label":"重新講一次","retry_status":"請重新唸出藥名","success_text":"模擬語音辨識成功"}（後三個選填）
+   語音輸入：按 label 的按鈕會把結果填進 target 欄位；瀏覽器不支援或沒有麥克風時填入 sample_text（旁邊標示「模擬模式」）。
+   填完顯示 success_text；按 retry_label 的按鈕會清空剛填的欄位並顯示 retry_status。元件不會換頁。
+   需求、驗收或限制與假設（「POC 以模擬方式呈現：語音輸入…」）提到語音時一定要用它，搭配同頁 form；驗收條件寫了要說出「X」，sample_text 就照抄 X；
+   驗收條件寫「按麥克風後顯示「X」」→ success_text＝X；「按「Y」重試後顯示「Z」」→ retry_label＝Y、retry_status＝Z。不要用 button 假裝麥克風（驗收會真的點，點了畫面沒變化就判失敗）。
+- {"type":"photo_capture","label":"拍照辨識","fills":{"<form 欄位 name>":"辨識出的值"},"success_to":"/結果頁(選填)","success_text":"辨識完成(選填)"}
+   拍照辨識：拍照是真的、辨識是模擬（畫面會寫「辨識結果為模擬」）。fills 填進同一頁的 form；有 success_to 會換到那一頁並預填那頁 form 的同名欄位
+   （欄位 name 要和 fills 的 key 一樣）。需求、驗收或限制與假設提到拍照／掃描時一定要用它，fills 的值照抄驗收條件；不要用 button 假裝拍照。
 - {"type":"section_title","text":"…"}
 - {"type":"text","text":"…"}
 - {"type":"search","placeholder":"…"}
@@ -81,9 +88,18 @@ SYSTEM = f"""你是 #2 UIUX Agent，資深 UI/UX 設計師。你把需求（Idea
 10. POC 不能加任何套件：不要設計圖表、地圖、動畫、輪播、上傳檔案、即時聊天等需要額外套件或後端的元件；用下列元件就能表達的才做。
 11. POC 不能連外：不要用外部圖片網址、外部連結或 http(s):// 開頭的任何內容。
 12. 按鈕（button、hero 的 cta）只會「換頁」，而且只能連到其他頁：不會錄音、辨識、填入文字、送出或發通知。
-13. 文案只能描述 POC 真的做得到的事：沒有對應元件時，不要寫「語音辨識、麥克風、拍照／掃描辨識、自動帶入、推播／即時通知」（有 voice_input 的頁面可以寫語音、麥克風）。
+13. 文案只能描述 POC 真的做得到的事：沒有對應元件時，不要寫「語音辨識、麥克風、拍照／掃描辨識、自動帶入、推播／即時通知」（有 voice_input 的頁面可以寫語音、麥克風；有 photo_capture 的頁面可以寫拍照、辨識）。
    想展示這類功能卻沒有元件時，要誠實標示（例：「語音輸入（示範版）：請先在下方輸入，正式版支援語音」），
    需要時用 custom 元件把缺口標出來（填 acceptance_ids）。
+14. 按鈕的 label 就是畫面上的按鈕名稱，驗收會用它找按鈕：驗收條件寫了「X」按鈕、點擊「X」、文字為「X」的按鈕，
+   就要有 label 一字不差是 X 的按鈕（button、hero 的 cta、form 的 submit_label、detail 的動作…）。
+15. 逐條核對驗收條件：每個用「」寫的文字都要出現在畫面上真的會顯示的地方——text、success_message、
+   copy 的 empty／loading／error（copy 其他 key 與 states 畫面上看不到）、資料內容、元件文字；組合字（例「早上八點：降血壓藥」）用 form 的 derive 範本產生；
+   「輸入框／欄位帶入「X」」要由 voice_input 等元件真的填入（placeholder 只是灰色提示字，不算帶入）。
+   詞彙表做不到的，加 custom 元件標成缺口（acceptance_ids 填那條驗收條件），不要假裝做到。
+16. 詳情頁 route 寫 /x/:id 時：卡片 to 寫 "/x/:id"（不要寫死 /x/1），detail 不要寫 record_id。
+   驗收條件要卡片顯示圖示／封面時，資料加圖示欄位（emoji:💊），card_grid／list 的 image_field 指到它。
+17. 驗收條件指定了頁面（「首頁上方導覽列…」「在語音輸入頁點擊…」），對應的按鈕、voice_input、photo_capture、導覽列返回鍵／標題就要放在那一頁。
 
 {COMPONENT_VOCAB}
 

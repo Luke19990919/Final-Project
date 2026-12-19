@@ -1,0 +1,746 @@
+{
+ "project_id": "prj_de182278a6",
+ "version": 3,
+ "created_by": "uiux",
+ "created_at": "2026-12-19T07:28:18.297362Z",
+ "app_name": "長輩用藥小幫手",
+ "nav": [
+  {
+   "label": "首頁",
+   "to": "/"
+  },
+  {
+   "label": "語音輸入",
+   "to": "/voice"
+  },
+  {
+   "label": "拍照辨識",
+   "to": "/camera"
+  },
+  {
+   "label": "鬧鐘設定",
+   "to": "/alarm"
+  },
+  {
+   "label": "藥品清單",
+   "to": "/medicines"
+  },
+  {
+   "label": "副作用查詢",
+   "to": "/side-effects"
+  },
+  {
+   "label": "記錄匯出",
+   "to": "/export"
+  }
+ ],
+ "data_model": {
+  "medicines": {
+   "rows": [
+    {
+     "id": 1,
+     "name": "降血壓藥",
+     "frequency": "每日一次",
+     "days_left": "15天",
+     "usage": "飯後服用",
+     "status": "服用中",
+     "image_field": "emoji:💊"
+    },
+    {
+     "id": 2,
+     "name": "阿斯匹靈",
+     "frequency": "每日一次",
+     "days_left": "30天",
+     "usage": "早晨空腹",
+     "status": "服用中",
+     "image_field": "emoji:🩹"
+    }
+   ]
+  },
+  "alarms": {
+   "rows": [
+    {
+     "id": 1,
+     "time": "08:00",
+     "title": "每日吃藥提醒",
+     "status": "已啟用"
+    },
+    {
+     "id": 2,
+     "time": "20:00",
+     "title": "晚間血壓藥提醒",
+     "status": "已啟用"
+    }
+   ]
+  },
+  "side_effects": {
+   "rows": [
+    {
+     "id": 1,
+     "name": "降血壓藥",
+     "frequency": "可能伴隨頭暈、低血壓（示範版）",
+     "days_left": "注意事項：避免突然站立",
+     "usage": "飯後服用",
+     "status": "常見副作用"
+    },
+    {
+     "id": 2,
+     "name": "阿斯匹靈",
+     "frequency": "可能伴隨胃部不適（示範版）",
+     "days_left": "注意事項：胃潰瘍患者需遵醫囑",
+     "usage": "早晨空腹",
+     "status": "注意事項"
+    }
+   ]
+  },
+  "exports": {
+   "rows": [
+    {
+     "id": 1,
+     "name": "本週服藥完整清單記錄（示範版）",
+     "frequency": "已備妥，可供醫師參考",
+     "days_left": "7天",
+     "usage": "包含降血壓藥與阿斯匹靈",
+     "status": "已匯出"
+    },
+    {
+     "id": 2,
+     "name": "上月服藥回診摘要（示範版）",
+     "frequency": "歷史紀錄",
+     "days_left": "30天",
+     "usage": "規律服藥率 95%",
+     "status": "已存檔"
+    }
+   ]
+  }
+ },
+ "user_flow": "flowchart LR\n  A[首頁] --> B[語音輸入藥品]\n  A --> C[拍照辨識藥袋]\n  C --> D[拍照辨識結果]\n  A --> E[設定吃藥鬧鐘提醒]\n  A --> F[藥品清單與詳情檢視]\n  A --> G[查詢藥品副作用與禁忌]\n  A --> H[匯出服藥紀錄給醫生看]\n  B --> F\n  D --> F\n  E --> F\n  G --> F\n  H --> F",
+ "pages": [
+  {
+   "name": "首頁",
+   "route": "/",
+   "purpose": "提供長輩與看護快速進入各大核心功能的入口與當日提醒總覽",
+   "maps_to_feature": "藥品清單與詳情檢視",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "hero",
+     "title": "安心用藥，健康每一天",
+     "subtitle": "輕鬆記錄藥品、語音輸入與鬧鐘提醒，照顧長輩更簡單",
+     "cta": {
+      "label": "新增藥品",
+      "to": "/voice"
+     },
+     "secondary_cta": {
+      "label": "查看藥品清單",
+      "to": "/medicines"
+     }
+    },
+    {
+     "type": "button",
+     "label": "語音輸入藥品",
+     "to": "/voice",
+     "variant": "primary"
+    },
+    {
+     "type": "button",
+     "label": "拍照辨識藥袋（示範版）",
+     "to": "/camera",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "設定吃藥鬧鐘",
+     "to": "/alarm",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "查詢副作用與禁忌",
+     "to": "/side-effects",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "匯出服藥紀錄",
+     "to": "/export",
+     "variant": "secondary"
+    },
+    {
+     "type": "section_title",
+     "text": "今日用藥提醒"
+    },
+    {
+     "type": "card_grid",
+     "collection": "alarms",
+     "title_field": "title",
+     "subtitle_field": "time",
+     "badge_field": "status",
+     "to": "/alarm"
+    }
+   ],
+   "states": [
+    "空白：目前尚無鬧鐘與提醒，請前往設定鬧鐘",
+    "載入中：正在讀取提醒資料...",
+    "錯誤：無法載入提醒資料，請重新整理頁面"
+   ],
+   "copy": {
+    "empty": "目前尚無鬧鐘與提醒，請前往設定鬧鐘",
+    "loading": "正在讀取提醒資料...",
+    "error": "無法載入提醒資料，請重新整理頁面",
+    "title": "長輩用藥小幫手首頁"
+   }
+  },
+  {
+   "name": "語音輸入藥品",
+   "route": "/voice",
+   "purpose": "針對長輩手動輸入困難的痛點，提供語音識別與模擬代入快速新增藥品",
+   "maps_to_feature": "語音輸入藥品",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "text",
+     "text": "請點擊麥克風按鈕說出藥品名稱，或於下方直接填寫"
+    },
+    {
+     "type": "voice_input",
+     "target": "name",
+     "sample_text": "降血壓藥",
+     "label": "按住說話",
+     "lang": "zh-TW"
+    },
+    {
+     "type": "form",
+     "collection": "medicines",
+     "submit_label": "儲存藥品",
+     "success_message": "模擬語音辨識成功，藥品已新增",
+     "success_to": "/medicines",
+     "default_status": "服用中",
+     "fields": [
+      {
+       "name": "name",
+       "label": "藥品名稱",
+       "type": "text",
+       "required": true,
+       "placeholder": "請說出或輸入藥名"
+      },
+      {
+       "name": "frequency",
+       "label": "服用頻率",
+       "type": "text",
+       "required": true,
+       "placeholder": "例如：每日一次"
+      },
+      {
+       "name": "days_left",
+       "label": "剩餘天數",
+       "type": "text",
+       "required": true,
+       "placeholder": "例如：15天"
+      },
+      {
+       "name": "usage",
+       "label": "服用方法",
+       "type": "text",
+       "required": true,
+       "placeholder": "例如：飯後服用"
+      }
+     ]
+    },
+    {
+     "type": "button",
+     "label": "前往藥品清單",
+     "to": "/medicines",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：請開始說出藥品名稱",
+    "載入中：正在辨識語音...",
+    "錯誤：必填欄位未填寫或格式錯誤，請檢查後重新送出"
+   ],
+   "copy": {
+    "empty": "請開始說出藥品名稱",
+    "loading": "正在辨識語音...",
+    "error": "必填欄位未填寫或格式錯誤，請檢查後重新送出",
+    "reset_prompt": "請重新唸出藥名"
+   }
+  },
+  {
+   "name": "拍照辨識藥袋",
+   "route": "/camera",
+   "purpose": "解決藥袋字體太小看不懂的痛點，以模擬拍照快速進入辨識結果",
+   "maps_to_feature": "拍照辨識藥袋",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "text",
+     "text": "點擊下方按鈕模擬拍攝藥袋（示範版，正式版支援拍照）"
+    },
+    {
+     "type": "button",
+     "label": "拍攝藥袋（示範版）",
+     "to": "/camera-result",
+     "variant": "primary"
+    },
+    {
+     "type": "button",
+     "label": "返回藥品清單",
+     "to": "/medicines",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：請點擊按鈕模擬拍攝（示範版）",
+    "載入中：正在載入（示範版）...",
+    "錯誤：無法載入，請手動輸入"
+   ],
+   "copy": {
+    "empty": "請點擊按鈕模擬拍攝（示範版）",
+    "loading": "正在載入（示範版）...",
+    "error": "無法載入，請手動輸入"
+   }
+  },
+  {
+   "name": "拍照辨識結果",
+   "route": "/camera-result",
+   "purpose": "顯示藥袋拍照辨識後的結果與確認表單",
+   "maps_to_feature": "拍照辨識藥袋",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "text",
+     "text": "已成功模擬辨識藥袋資訊（示範版），請確認或修改下方資料後儲存"
+    },
+    {
+     "type": "form",
+     "collection": "medicines",
+     "submit_label": "確認並儲存辨識結果",
+     "success_message": "辨識結果已確認並儲存",
+     "success_to": "/medicines",
+     "default_status": "服用中",
+     "fields": [
+      {
+       "name": "name",
+       "label": "藥品名稱",
+       "type": "text",
+       "required": true,
+       "placeholder": "阿斯匹靈"
+      },
+      {
+       "name": "frequency",
+       "label": "服用頻率",
+       "type": "text",
+       "required": true,
+       "placeholder": "每日一次"
+      },
+      {
+       "name": "days_left",
+       "label": "剩餘天數",
+       "type": "text",
+       "required": true,
+       "placeholder": "30天"
+      },
+      {
+       "name": "usage",
+       "label": "服用方法",
+       "type": "text",
+       "required": true,
+       "placeholder": "早晨空腹"
+      }
+     ]
+    },
+    {
+     "type": "button",
+     "label": "重新拍攝（示範版）",
+     "to": "/camera",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：目前尚無辨識結果",
+    "載入中：正在讀取辨識結果...",
+    "錯誤：無法取得辨識資料，請重新操作"
+   ],
+   "copy": {
+    "empty": "目前尚無辨識結果",
+    "loading": "正在讀取辨識結果...",
+    "error": "無法取得辨識資料，請重新操作"
+   }
+  },
+  {
+   "name": "鬧鐘設定",
+   "route": "/alarm",
+   "purpose": "對應慢性病藥物時間各異易漏服的痛點，設定吃藥提醒鬧鐘",
+   "maps_to_feature": "設定吃藥鬧鐘提醒",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "text",
+     "text": "設定每日吃藥時間，系統將以清單與提示代替推播提醒（示範版）"
+    },
+    {
+     "type": "form",
+     "collection": "alarms",
+     "submit_label": "儲存鬧鐘",
+     "success_message": "鬧鐘設定成功",
+     "success_to": "/alarm",
+     "default_status": "已啟用",
+     "fields": [
+      {
+       "name": "time",
+       "label": "鬧鐘時間",
+       "type": "text",
+       "required": true,
+       "placeholder": "08:00"
+      },
+      {
+       "name": "title",
+       "label": "提醒標題",
+       "type": "text",
+       "required": true,
+       "placeholder": "每日吃藥提醒"
+      }
+     ]
+    },
+    {
+     "type": "section_title",
+     "text": "已設定的鬧鐘清單"
+    },
+    {
+     "type": "card_grid",
+     "collection": "alarms",
+     "title_field": "title",
+     "subtitle_field": "time",
+     "badge_field": "status",
+     "to": "/medicines"
+    }
+   ],
+   "states": [
+    "空白：目前尚無設定鬧鐘",
+    "載入中：正在載入鬧鐘資料...",
+    "錯誤：請輸入正確的時間格式（如 08:00）"
+   ],
+   "copy": {
+    "empty": "目前尚無設定鬧鐘",
+    "loading": "正在載入鬧鐘資料...",
+    "error": "請輸入正確的時間格式（如 08:00）"
+   }
+  },
+  {
+   "name": "藥品清單",
+   "route": "/medicines",
+   "purpose": "提供穩定、大字體且清晰的藥品清單與詳情檢視，方便長輩與家屬隨時查看",
+   "maps_to_feature": "藥品清單與詳情檢視",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "search",
+     "placeholder": "搜尋藥品名稱..."
+    },
+    {
+     "type": "card_grid",
+     "collection": "medicines",
+     "title_field": "name",
+     "subtitle_field": "frequency",
+     "badge_field": "status",
+     "meta": [
+      {
+       "field": "days_left",
+       "label": "剩餘天數"
+      }
+     ],
+     "to": "/medicines/1"
+    },
+    {
+     "type": "button",
+     "label": "新增藥品",
+     "to": "/voice",
+     "variant": "primary"
+    }
+   ],
+   "states": [
+    "空白：目前尚無藥品資料，請點擊下方按鈕新增",
+    "載入中：正在載入藥品清單...",
+    "錯誤：無法載入藥品清單，請稍後再試"
+   ],
+   "copy": {
+    "empty": "目前尚無藥品資料，請點擊下方按鈕新增",
+    "loading": "正在載入藥品清單...",
+    "error": "無法載入藥品清單，請稍後再試"
+   }
+  },
+  {
+   "name": "藥品詳情",
+   "route": "/medicines/:id",
+   "purpose": "檢視特定藥品的詳細用法、頻率與注意事項",
+   "maps_to_feature": "藥品清單與詳情檢視",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "detail",
+     "collection": "medicines",
+     "title_field": "name",
+     "fields": [
+      {
+       "field": "name",
+       "label": "藥品名稱"
+      },
+      {
+       "field": "frequency",
+       "label": "服用頻率"
+      },
+      {
+       "field": "usage",
+       "label": "服用方法"
+      },
+      {
+       "field": "days_left",
+       "label": "剩餘天數"
+      },
+      {
+       "field": "status",
+       "label": "目前狀態"
+      }
+     ],
+     "image_field": "image_field",
+     "record_id": 1,
+     "actions": [
+      {
+       "label": "返回藥品清單",
+       "to": "/medicines"
+      }
+     ]
+    },
+    {
+     "type": "button",
+     "label": "返回首頁",
+     "to": "/",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：找不到此藥品詳細資料",
+    "載入中：正在載入藥品詳情...",
+    "錯誤：無法讀取藥品詳細資料"
+   ],
+   "copy": {
+    "empty": "找不到此藥品詳細資料",
+    "loading": "正在載入藥品詳情...",
+    "error": "無法讀取藥品詳細資料"
+   }
+  },
+  {
+   "name": "查詢藥品副作用與禁忌",
+   "route": "/side-effects",
+   "purpose": "因應多科就診交互作用風險高的痛點，提供常見副作用與禁忌查詢以降低用藥疑慮",
+   "maps_to_feature": "查詢藥品副作用與禁忌",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "text",
+     "text": "查詢常用藥品之常見副作用與注意事項（示範版）"
+    },
+    {
+     "type": "search",
+     "placeholder": "搜尋藥品或副作用..."
+    },
+    {
+     "type": "card_grid",
+     "collection": "side_effects",
+     "title_field": "name",
+     "subtitle_field": "frequency",
+     "badge_field": "status",
+     "meta": [
+      {
+       "field": "days_left",
+       "label": "注意事項"
+      }
+     ],
+     "to": "/medicines"
+    },
+    {
+     "type": "button",
+     "label": "返回首頁",
+     "to": "/",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：目前尚無副作用查詢資料",
+    "載入中：正在讀取副作用資料...",
+    "錯誤：無法載入副作用資料"
+   ],
+   "copy": {
+    "empty": "目前尚無副作用查詢資料",
+    "loading": "正在讀取副作用資料...",
+    "error": "無法載入副作用資料"
+   }
+  },
+  {
+   "name": "匯出服藥紀錄給醫生看",
+   "route": "/export",
+   "purpose": "解決家屬追蹤困難與就醫時無法完整提供回診資訊的痛點，方便一鍵匯出紀錄",
+   "maps_to_feature": "匯出服藥紀錄給醫生看",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "text",
+     "text": "一鍵匯出近期服藥紀錄摘要，方便就診時提供醫師參考（示範版）"
+    },
+    {
+     "type": "card_grid",
+     "collection": "exports",
+     "title_field": "name",
+     "subtitle_field": "frequency",
+     "badge_field": "status",
+     "meta": [
+      {
+       "field": "days_left",
+       "label": "區間"
+      }
+     ],
+     "to": "/medicines"
+    },
+    {
+     "type": "button",
+     "label": "立即匯出紀錄（示範版）",
+     "to": "/medicines",
+     "variant": "primary"
+    },
+    {
+     "type": "button",
+     "label": "返回首頁",
+     "to": "/",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：目前尚無可匯出的服藥紀錄",
+    "載入中：正在準備匯出檔案...",
+    "錯誤：無法匯出紀錄，請稍後再試"
+   ],
+   "copy": {
+    "empty": "目前尚無可匯出的服藥紀錄",
+    "loading": "正在準備匯出檔案...",
+    "error": "無法匯出紀錄，請稍後再試"
+   }
+  }
+ ],
+ "style_options": [
+  {
+   "id": "clean",
+   "name": "清爽專業",
+   "rationale": "冷靜專業，適合工具型查詢，但對長輩族群可能稍顯冷淡與嚴肅。",
+   "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+   "recommended": false,
+   "tokens": {
+    "primary": "#2563EB",
+    "primary_fg": "#FFFFFF",
+    "accent": "#0EA5E9",
+    "bg": "#F8FAFC",
+    "surface": "#FFFFFF",
+    "ink": "#0F172A",
+    "muted": "#64748B",
+    "line": "#E2E8F0",
+    "danger": "#DC2626",
+    "success": "#16A34A",
+    "radius": "8px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "shadow": "0 1px 2px rgba(15,23,42,0.06)",
+    "density": "compact"
+   }
+  },
+  {
+   "id": "young",
+   "name": "活潑年輕",
+   "rationale": "高彩度且有社群感，適合年輕族群，但不符合長輩與醫療情境的權威與舒適感。",
+   "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者",
+   "recommended": false,
+   "tokens": {
+    "primary": "#7C3AED",
+    "primary_fg": "#FFFFFF",
+    "accent": "#FACC15",
+    "bg": "#FAF5FF",
+    "surface": "#FFFFFF",
+    "ink": "#1E1B4B",
+    "muted": "#6B7280",
+    "line": "#E9D5FF",
+    "danger": "#E11D48",
+    "success": "#10B981",
+    "radius": "16px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "shadow": "0 4px 14px rgba(124,58,237,0.12)",
+    "density": "comfortable"
+   }
+  },
+  {
+   "id": "warm",
+   "name": "溫暖生活",
+   "rationale": "溫暖生活風格採用大地色系與柔和背景，帶有親切感與在地連結，非常適合長期服藥的長輩與家屬看護使用。",
+   "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+   "recommended": true,
+   "tokens": {
+    "primary": "#C2410C",
+    "primary_fg": "#FFFFFF",
+    "accent": "#65A30D",
+    "bg": "#FFF7ED",
+    "surface": "#FFFDF9",
+    "ink": "#3F2A1D",
+    "muted": "#8A7060",
+    "line": "#F1DFCC",
+    "danger": "#B91C1C",
+    "success": "#4D7C0F",
+    "radius": "12px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+    "shadow": "0 2px 8px rgba(63,42,29,0.08)",
+    "density": "comfortable"
+   }
+  }
+ ],
+ "chosen_style": {
+  "id": "clean",
+  "name": "清爽專業",
+  "rationale": "冷靜專業，適合工具型查詢，但對長輩族群可能稍顯冷淡與嚴肅。",
+  "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+  "recommended": false,
+  "tokens": {
+   "primary": "#2563EB",
+   "primary_fg": "#FFFFFF",
+   "accent": "#0EA5E9",
+   "bg": "#F8FAFC",
+   "surface": "#FFFFFF",
+   "ink": "#0F172A",
+   "muted": "#64748B",
+   "line": "#E2E8F0",
+   "danger": "#DC2626",
+   "success": "#16A34A",
+   "radius": "8px",
+   "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+   "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+   "shadow": "0 1px 2px rgba(15,23,42,0.06)",
+   "density": "compact"
+  }
+ }
+}

@@ -1,4 +1,5 @@
 import type { Api } from './client'
+import { filenameFrom, saveBlob } from './download'
 import type { ArtifactRef as ArtifactRefT, AcceptanceReport, ArtifactKind, DesignSpec, Checkpoint, IdeaBrief, Message, POCBuild, Project, ResearchReport, Stage } from '../types'
 
 // 真後端（docs/API.md）。後端把狀態拆成多個端點，這裡抓完後合成前端用的 Project：
@@ -147,6 +148,15 @@ export const httpApi: Api = {
   },
   async getArtifact(id, kind, version) {
     return req(`/projects/${id}/artifacts/${kind}?version=${version}`)
+  },
+  async downloadDeliverable(id) {
+    const r = await fetch(`${BASE}/projects/${id}/deliverable.zip`)
+    if (!r.ok) {
+      let msg = ''
+      try { const j = await r.json(); const d = j?.detail; msg = typeof d === 'string' ? d : d?.message ?? '' } catch { /* 非 JSON */ }
+      throw new Error(r.status === 404 ? '還沒有可下載的成果' : `${r.status} ${msg || r.statusText}`)
+    }
+    saveBlob(await r.blob(), filenameFrom(r.headers.get('content-disposition'), `idea2poc-${id}.zip`))
   },
   async getMode() {
     // 假設 /health 會帶 mode（待架構師確認）；沒有欄位或取不到都視為 live

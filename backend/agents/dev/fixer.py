@@ -2,7 +2,7 @@
 
 Flow: dev_issues() -> build_prompt() -> llm.complete() -> parse_patch() -> apply_patch() (returns undo info)
 The caller (agent.build_poc) rebuilds; if the build fails it calls undo_patch() so a bad patch never ships.
-Safety: patches may only touch src/** (not src/main.jsx); pocrt.VersionStore.write_file blocks path escapes /
+Safety: patches may only touch src/generated/** (shared components in src/lib/** are read-only); pocrt.VersionStore.write_file blocks path escapes /
 package.json / configs; the dependency allowlist runs again at build time (new npm imports are rejected).
 """
 from __future__ import annotations
@@ -12,12 +12,13 @@ from pathlib import Path
 MAX_FILES = 8
 MAX_FILE_CHARS = 60_000
 CONTEXT_CHARS = 70_000
-ALLOWED_PREFIX = "src/"
+ALLOWED_PREFIX = "src/generated/"
+SHARED_PREFIX = "src/lib/"       # shared components (ui.jsx, store.jsx): read-only for the LLM
 FORBIDDEN = {"src/main.jsx"}
 
 SYSTEM = """你是 #3 開發 Agent，負責修正 React＋Vite＋Tailwind 的 POC 原始碼。
 規則（違反會被拒絕）：
-1. 只能修改 src/ 底下的檔案（不可改 src/main.jsx、package.json、設定檔、index.html）。
+1. 只能修改或新增 src/generated/ 底下的檔案。src/lib/（ui.jsx、store.jsx 等共用元件）是唯讀的，改了會被拒絕；src/main.jsx、package.json、設定檔、index.html 也不可改。
 2. 不可新增任何 npm 套件；只能 import 已有的 react、react-dom、react-router-dom，以及專案內相對路徑。
 3. 不可連外：不可 fetch／XHR 外部網址，不可引用外部圖片或字型；資料一律用 mock 假資料。
 4. 只修驗收問題指出的地方，最小改動；不要重寫無關檔案。每個元件請保留既有的 data-testid。
@@ -26,7 +27,8 @@ SYSTEM = """你是 #3 開發 Agent，負責修正 React＋Vite＋Tailwind 的 PO
    files 最多 8 個，content 必須是完整檔案內容（不是 diff）。
 模板事實（src/lib/ui.jsx）：
 - 搜尋／篩選狀態只存在 <Page> 的子樹內（usePage() 回傳 {query, filters}）。頁面元件本體（例如 Page1 函式）在 <Page> 之外，在那裡呼叫 usePage／useFiltered 讀到的是空的預設值，不會隨搜尋變動。
-- 要顯示「隨搜尋或篩選變動」的內容（例如筆數），請在 ui.jsx 新增一個子元件（內部呼叫 useFiltered(collection)，它會套用目前的搜尋與篩選），再放進 <Page> 的 children；或直接改 CardGrid／ListView 讓它輸出該內容。
+- 要顯示「隨搜尋或篩選變動」的內容（例如筆數），請在 src/generated/components/ 新增一個子元件檔（例如 ResultCount.jsx：從 '../../lib/ui.jsx' 匯入 { useFiltered }，內部呼叫 useFiltered(collection) 取得套用搜尋與篩選後的列），再在頁面檔 import 並放進 <Page> 的 children。不要改 ui.jsx。
+- 共用元件（VoiceInput、PhotoCapture、FormView、Navbar…）的行為不可為了湊驗收文字而更改：例如語音／拍照元件只負責填欄位，不可導頁；要顯示驗收要的文字，請在 src/generated/ 的頁面檔裡另外加 <Text> 或自己的小元件。
 - 頁面導覽列由 Navbar 依 src/generated/App.jsx 的路由表產生；新增頁面要同時加路由與導覽項目。主題色在 src/generated/theme.css（CSS 變數 --c-*）。"""
 
 
@@ -94,8 +96,10 @@ def parse_patch(text: str) -> dict:
         if not isinstance(f, dict) or not isinstance(f.get("path"), str) or not isinstance(f.get("content"), str):
             raise ValueError("patch.files 格式錯誤")
         p = f["path"].replace("\\", "/")
+        if p.startswith(SHARED_PREFIX):
+            raise ValueError(f"不允許修改共用元件 {f['path']}（src/lib/ 唯讀）；請改為在 src/generated/ 底下修改頁面或新增自己的元件檔")
         if not p.startswith(ALLOWED_PREFIX) or ".." in p.split("/") or p in FORBIDDEN:
-            raise ValueError(f"不允許修改：{f['path']}")
+            raise ValueError(f"不允許修改：{f['path']}（只能改 src/generated/ 底下的檔案）")
         if len(f["content"]) > MAX_FILE_CHARS:
             raise ValueError(f"檔案過大：{f['path']}")
         f["path"] = p

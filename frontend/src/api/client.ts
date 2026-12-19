@@ -14,6 +14,8 @@ export interface Api {
   getArtifact(id: string, kind: ArtifactKind, version: number): Promise<unknown>
   /** 後端模式：回放模式下所有寫入都被擋（見 docs；health.mode） */
   getMode(): Promise<'live' | 'replay'>
+  /** 下載完整成果 ZIP（需求書、研究報告、設計規格、驗收報告與截圖、POC 原始碼）；失敗丟 Error */
+  downloadDeliverable(id: string): Promise<void>
   /** 僅 failed 專案：從失敗節點重跑 */
   retry(id: string): Promise<void>
   /** 訂閱專案進度（真後端＝SSE）。回傳取消訂閱函式。 */

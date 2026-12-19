@@ -16,9 +16,11 @@ _DIR = Path(__file__).resolve().parent.parent / "screenshot"
 
 
 def run_steps(url: str, steps: list[dict], out_dir: str, viewport=(1280, 800), timeout: int = 120,
-              step_timeout_ms: int | None = None) -> dict:
+              step_timeout_ms: int | None = None, fake_media: bool = False) -> dict:
     """step_timeout_ms: how long one click/fill/assert waits for its element (tool default 5000). Offline tests may shorten it."""
     payload = {"url": url, "steps": steps, "out_dir": str(Path(out_dir).resolve()), "viewport": list(viewport)}
+    if fake_media:
+        payload["fake_media"] = True      # fake camera/mic + webdriver hidden: exercises the real getUserMedia path
     if step_timeout_ms:
         payload["step_timeout_ms"] = step_timeout_ms
     p = subprocess.run(["node", str(_DIR / "shot.mjs")], input=json.dumps(payload), capture_output=True,

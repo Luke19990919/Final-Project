@@ -59,10 +59,16 @@ LLM 只呼叫一次（`default` 級模型），輸出不合格時會把問題清
 
 ### 元件詞彙（與 `backend/agents/dev/codegen.py` 一致）
 
-`navbar`、`hero`（可加 `secondary_cta`）、`button`、`section_title`、`text`、`search`、`filter`、`card_grid`、`list`、`detail`、`form`、`cart`、`voice_input`、`custom`；不可用外部網址或圖片（POC 有 CSP），參數見 `prompts.py` 的 `COMPONENT_VOCAB`（欄位細節以 `poc-runtime/README.md` 為準）。
+`navbar`、`hero`（可加 `secondary_cta`）、`button`、`section_title`、`text`、`search`、`filter`、`card_grid`、`list`、`detail`、`form`、`cart`、`voice_input`、`photo_capture`、`custom`；不可用外部網址或圖片（POC 有 CSP），參數見 `prompts.py` 的 `COMPONENT_VOCAB`（欄位細節以 `poc-runtime/README.md` 為準）。
 
 進階用法（Dev B P1／P2，2026-12 加入）：脈絡傳遞（`to:"/book?ref=:id"`＋form `ref_collection／ref_label／derive`）、購物車（detail `options`（可加 `when` 依品項顯示）`／quantity`＋`add_to_cart`＋`cart` 元件；`cart` 不進 data_model，`orders` 放 2～3 筆）、圖片 `image_field`（只收 `emoji:` 或 `color:`）、列表列動作 `row_actions`（set_field／navigate／delete／adjust＋confirm）、detail `record_id`。
 `voice_input`（Dev B 12/18）：`{"type":"voice_input","target":"<同頁 form 欄位 name>","sample_text":"…","label":"按住說話"}`；瀏覽器支援就真的語音辨識，不支援／沒麥克風時改成「模擬說出」填入 `sample_text`（畫面標示是模擬）。需求或驗收提到語音時一定要用它，驗收條件寫了說出「X」，`sample_text` 就照抄 X。
+
+`voice_input` 選填 `retry_label`／`retry_status`／`success_text`（Dev B 12/19）：按麥克風後顯示的字寫 success_text，重試鈕與重試後狀態寫 retry_label／retry_status。
+
+`photo_capture`（Dev B 12/19）：`{"type":"photo_capture","label":"拍照辨識","fills":{"<form 欄位 name>":"值"},"success_to":"/結果頁","success_text":"…"}`；拍照是真的、辨識是模擬，fills 填進同頁 form，有 success_to 就換頁並預填那頁 form 的同名欄位。拍照類需求一律用它。
+
+`navbar` 選填 `back`（true｜"標籤"｜{label,to}）與 `title`：驗收條件要導覽列有返回鍵／標題時，加在那一頁的 navbar（正規化時會保留）。
 
 `custom`（階段 0）：詞彙表放不下時才用，#3 渲染成占位；每份最多 2 個，`acceptance_ids` 必填。新元件一律等 Dev B 做完才加進 prompt。
 
@@ -90,6 +96,13 @@ LLM 只呼叫一次（`default` 級模型），輸出不合格時會把問題清
 - **誠實 UI**（12/18 使用者實測 prj_fda46e421d 回歸）：button／hero cta 的 `to` 不能是自己這一頁（點了沒反應）；文案寫「語音辨識／麥克風／錄音／說出」要有 `voice_input`，「拍照／掃描／照片」「推播／即時通知／自動提醒」一律做不到，「自動帶入」要有 ref_collection／derive 或 voice_input；有標示「模擬／示範／Demo／正式版」的文案放行；每頁每類合併成一條訊息
 - `voice_input` 的 target 是同頁 form 欄位、要有 sample_text；需求或驗收提到「語音」就必須有 voice_input；放 voice_input 的頁面要在 nav
 - 測試：`backend/agents/uiux/tests/test_honest_ui.py`（離線，含教科書／寵物／咖啡與 Dev B fixtures 不誤判）
+- **AC 覆蓋**（12/19 使用者實測 prj_de182278a6 回歸）：每條 AC 用「」寫的字依上下文分三種——按鈕（「X」按鈕／點擊「X」／文字為「X」的按鈕）要有 label 含 X 的可點元件；帶入值（輸入框／欄位…填入「X」）要由 voice_input／photo_capture 等真的填（placeholder 不算）；其他畫面文字要出現在會顯示的地方（頁名、copy 的 empty／loading／error、元件文字、資料，或 form derive 範本產生）。使用者自己輸入／說出的值、「共 N 筆」這類範本略過；AC 被 custom 的 acceptance_ids 列為缺口就不擋。找不到時會指出字目前寫在哪個看不到的地方（copy 其他 key、states、placeholder）
+- /x/:id 頁面的 detail 不能寫死 record_id；卡片 to 不能寫死某一筆（/x/1）；AC 要卡片顯示圖示／封面 → card_grid／list 要有 image_field
+- **頁面位置**：AC 指定頁面（「首頁…」「在語音輸入頁…」）時，AC 裡的按鈕、voice_input、photo_capture 要在那一頁；對不到頁名就不限定（避免誤判）
+- **語音提示時機**：AC 是「按麥克風／重試後顯示「X」」時，X 要寫在 voice_input 的 success_text／retry_status（寫在送出後的 success_message 時機不對）
+- **拍照**：需求、AC 或 #0 的「POC 以模擬方式呈現：拍照…」→ 要有 photo_capture；AC 要拍照後切到結果頁 → 要 success_to；fills 的 key 要是目的頁 form 的欄位
+- **導覽列**：AC 提到導覽列的返回鍵／標題（常沒有引號）→ 那一頁 navbar 要有 back／title
+- 測試：`tests/test_ac_coverage.py`（fixtures：med3_v3＝實測最後一版要被抓、med3_full＝用新元件修好、AC-1～8 全涵蓋要通過、fda_v3/6/9 仍被抓、所有好 spec 0 誤判）
 
 ## 3 套風格預設
 

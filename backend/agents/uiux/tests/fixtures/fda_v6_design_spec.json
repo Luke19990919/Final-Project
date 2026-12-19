@@ -1,0 +1,486 @@
+{
+ "project_id": "prj_fda46e421d",
+ "version": 6,
+ "created_by": "uiux",
+ "created_at": "2026-12-18T12:20:34.946171Z",
+ "app_name": "安心服藥幫手",
+ "nav": [
+  {
+   "label": "首頁",
+   "to": "/"
+  },
+  {
+   "label": "語音輸入",
+   "to": "/voice"
+  },
+  {
+   "label": "提醒設定",
+   "to": "/remind"
+  },
+  {
+   "label": "衝突查詢",
+   "to": "/conflict"
+  }
+ ],
+ "data_model": {
+  "records": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "降血壓藥和維他命C",
+     "status": "已新增"
+    },
+    {
+     "id": 2,
+     "title": "降血糖藥與魚油",
+     "status": "已新增"
+    },
+    {
+     "id": 3,
+     "title": "骨質疏鬆鈣片",
+     "status": "已新增"
+    },
+    {
+     "id": 4,
+     "title": "慢性關節炎止痛藥",
+     "status": "已新增"
+    },
+    {
+     "id": 5,
+     "title": "綜合維他命與降膽固醇藥",
+     "status": "已新增"
+    }
+   ]
+  },
+  "reminders": {
+   "rows": [
+    {
+     "id": 1,
+     "time": "早上八點",
+     "title": "降血壓藥",
+     "status": "已排定"
+    },
+    {
+     "id": 2,
+     "time": "中午十二點",
+     "title": "降血糖藥",
+     "status": "已排定"
+    },
+    {
+     "id": 3,
+     "time": "晚上六點",
+     "title": "骨質疏鬆鈣片",
+     "status": "已排定"
+    }
+   ]
+  },
+  "conflicts": {
+   "rows": [
+    {
+     "id": 1,
+     "drug": "斯斯",
+     "supplement": "B群",
+     "severity": "可能產生輕微交互作用",
+     "description": "同時服用可能增加肝臟代謝負擔，建議間隔兩小時。",
+     "status": "已查詢"
+    },
+    {
+     "id": 2,
+     "drug": "抗凝血劑",
+     "supplement": "銀杏",
+     "severity": "嚴重交互作用風險",
+     "description": "同時服用可能增加異常出血風險，應避免同時食用。",
+     "status": "已查詢"
+    }
+   ]
+  }
+ },
+ "user_flow": "flowchart LR\n  A[首頁] --> B[語音輸入頁]\n  A --> C[提醒設定頁]\n  A --> D[衝突查詢頁]\n  B --> A\n  C --> A\n  D --> A",
+ "pages": [
+  {
+   "name": "首頁",
+   "route": "/",
+   "purpose": "展示目前用藥紀錄列表與快速導覽入口。",
+   "maps_to_feature": "雙向即時語音對話",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "hero",
+     "title": "守護家中長者健康",
+     "subtitle": "輕鬆記錄藥單、設定提醒與查詢衝突",
+     "cta": {
+      "label": "開始語音輸入",
+      "to": "/voice"
+     },
+     "secondary_cta": {
+      "label": "衝突查詢",
+      "to": "/conflict"
+     }
+    },
+    {
+     "type": "section_title",
+     "text": "目前用藥紀錄"
+    },
+    {
+     "type": "card_grid",
+     "collection": "records",
+     "title_field": "title",
+     "badge_field": "status",
+     "meta": [
+      {
+       "field": "status",
+       "label": "狀態"
+      }
+     ],
+     "to": "/voice"
+    },
+    {
+     "type": "button",
+     "label": "前往設定提醒",
+     "to": "/remind",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "前往衝突查詢",
+     "to": "/conflict",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：尚無用藥紀錄，請點擊下方語音按鈕新增",
+    "載入中：正在載入用藥紀錄...",
+    "錯誤：無法載入用藥紀錄，請重新整理"
+   ],
+   "copy": {
+    "empty": "尚無用藥紀錄，請點擊下方語音按鈕新增",
+    "loading": "正在載入用藥紀錄...",
+    "error": "無法載入用藥紀錄，請重新整理"
+   }
+  },
+  {
+   "name": "語音輸入頁",
+   "route": "/voice",
+   "purpose": "透過語音輸入藥單與健保卡紀錄。",
+   "maps_to_feature": "語音輸入藥單與健保卡紀錄",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "section_title",
+     "text": "語音輸入藥單與健保卡"
+    },
+    {
+     "type": "text",
+     "text": "請點擊下方大麥克風按鈕並說出「降血壓藥和維他命C」"
+    },
+    {
+     "type": "button",
+     "label": "🎙️ 點擊開始語音輸入",
+     "to": "/voice",
+     "variant": "primary"
+    },
+    {
+     "type": "form",
+     "collection": "records",
+     "submit_label": "確認新增紀錄",
+     "success_message": "成功新增用藥紀錄",
+     "success_to": "/",
+     "default_status": "已新增",
+     "fields": [
+      {
+       "name": "title",
+       "label": "辨識結果",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：降血壓藥和維他命C"
+      }
+     ]
+    },
+    {
+     "type": "button",
+     "label": "返回首頁",
+     "to": "/",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：請點擊麥克風開始說話",
+    "載入中：語音辨識處理中...",
+    "錯誤：語音辨識失敗，請再試一次"
+   ],
+   "copy": {
+    "empty": "請點擊麥克風開始說話",
+    "loading": "語音辨識處理中...",
+    "error": "語音辨識失敗，請再試一次"
+   }
+  },
+  {
+   "name": "提醒設定頁",
+   "route": "/remind",
+   "purpose": "設定用藥時間提醒通知。",
+   "maps_to_feature": "用藥時間提醒通知",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "section_title",
+     "text": "用藥時間提醒"
+    },
+    {
+     "type": "form",
+     "collection": "reminders",
+     "submit_label": "新增提醒",
+     "success_message": "成功新增提醒",
+     "success_to": "/remind",
+     "default_status": "已排定",
+     "fields": [
+      {
+       "name": "time",
+       "label": "提醒時間",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：早上八點"
+      },
+      {
+       "name": "title",
+       "label": "藥品名稱",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：降血壓藥"
+      }
+     ]
+    },
+    {
+     "type": "section_title",
+     "text": "目前提醒列表"
+    },
+    {
+     "type": "card_grid",
+     "collection": "reminders",
+     "title_field": "time",
+     "subtitle_field": "title",
+     "badge_field": "status",
+     "meta": [
+      {
+       "field": "title",
+       "label": "藥品"
+      }
+     ]
+    },
+    {
+     "type": "button",
+     "label": "返回首頁",
+     "to": "/",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：目前尚無提醒設定",
+    "載入中：正在載入提醒設定...",
+    "錯誤：載入提醒失敗"
+   ],
+   "copy": {
+    "empty": "目前尚無提醒設定",
+    "loading": "正在載入提醒設定...",
+    "error": "載入提醒失敗"
+   }
+  },
+  {
+   "name": "衝突查詢頁",
+   "route": "/conflict",
+   "purpose": "查詢藥物與保健食品是否有衝突。",
+   "maps_to_feature": "藥物與保健食品衝突查詢",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "section_title",
+     "text": "藥物與保健食品衝突查詢"
+    },
+    {
+     "type": "form",
+     "collection": "conflicts",
+     "submit_label": "開始查詢",
+     "success_message": "查詢完成",
+     "success_to": "/conflict",
+     "default_status": "已查詢",
+     "fields": [
+      {
+       "name": "drug",
+       "label": "藥品名稱",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：斯斯"
+      },
+      {
+       "name": "supplement",
+       "label": "保健食品",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：B群"
+      },
+      {
+       "name": "severity",
+       "label": "嚴重程度",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：可能產生輕微交互作用"
+      },
+      {
+       "name": "description",
+       "label": "副作用說明",
+       "type": "textarea",
+       "required": true,
+       "placeholder": "例：同時服用可能增加肝臟代謝負擔..."
+      }
+     ]
+    },
+    {
+     "type": "section_title",
+     "text": "查詢結果與紀錄"
+    },
+    {
+     "type": "card_grid",
+     "collection": "conflicts",
+     "title_field": "drug",
+     "subtitle_field": "severity",
+     "badge_field": "status",
+     "meta": [
+      {
+       "field": "supplement",
+       "label": "保健食品"
+      },
+      {
+       "field": "description",
+       "label": "副作用說明"
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "text": "目前未發現明顯衝突，建議仍向醫師確認"
+    },
+    {
+     "type": "button",
+     "label": "返回首頁",
+     "to": "/",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：請輸入藥品與保健食品進行查詢",
+    "載入中：正在查詢衝突資料...",
+    "錯誤：查詢失敗，請稍後再試"
+   ],
+   "copy": {
+    "empty": "請輸入藥品與保健食品進行查詢",
+    "loading": "正在查詢衝突資料...",
+    "error": "查詢失敗，請稍後再試"
+   }
+  }
+ ],
+ "style_options": [
+  {
+   "id": "clean",
+   "name": "清爽專業",
+   "rationale": "冷靜專業，但對於照顧長者的家屬族群來說可能稍顯冰冷。",
+   "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+   "recommended": false,
+   "tokens": {
+    "primary": "#2563EB",
+    "primary_fg": "#FFFFFF",
+    "accent": "#0EA5E9",
+    "bg": "#F8FAFC",
+    "surface": "#FFFFFF",
+    "ink": "#0F172A",
+    "muted": "#64748B",
+    "line": "#E2E8F0",
+    "danger": "#DC2626",
+    "success": "#16A34A",
+    "radius": "8px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "shadow": "0 1px 2px rgba(15,23,42,0.06)",
+    "density": "compact"
+   }
+  },
+  {
+   "id": "young",
+   "name": "活潑年輕",
+   "rationale": "活潑年輕，但不太符合長者健康照護的嚴肅與信任感需求。",
+   "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者",
+   "recommended": false,
+   "tokens": {
+    "primary": "#7C3AED",
+    "primary_fg": "#FFFFFF",
+    "accent": "#FACC15",
+    "bg": "#FAF5FF",
+    "surface": "#FFFFFF",
+    "ink": "#1E1B4B",
+    "muted": "#6B7280",
+    "line": "#E9D5FF",
+    "danger": "#E11D48",
+    "success": "#10B981",
+    "radius": "16px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "shadow": "0 4px 14px rgba(124,58,237,0.12)",
+    "density": "comfortable"
+   }
+  },
+  {
+   "id": "warm",
+   "name": "溫暖生活",
+   "rationale": "親切、有人情味、生活感的大地色系，非常適合照顧長者的家屬使用，營造安心信任的氛圍。",
+   "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+   "recommended": true,
+   "tokens": {
+    "primary": "#C2410C",
+    "primary_fg": "#FFFFFF",
+    "accent": "#65A30D",
+    "bg": "#FFF7ED",
+    "surface": "#FFFDF9",
+    "ink": "#3F2A1D",
+    "muted": "#8A7060",
+    "line": "#F1DFCC",
+    "danger": "#B91C1C",
+    "success": "#4D7C0F",
+    "radius": "12px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+    "shadow": "0 2px 8px rgba(63,42,29,0.08)",
+    "density": "comfortable"
+   }
+  }
+ ],
+ "chosen_style": {
+  "id": "young",
+  "name": "活潑年輕",
+  "rationale": "活潑年輕，但不太符合長者健康照護的嚴肅與信任感需求。",
+  "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者",
+  "recommended": false,
+  "tokens": {
+   "primary": "#7C3AED",
+   "primary_fg": "#FFFFFF",
+   "accent": "#FACC15",
+   "bg": "#FAF5FF",
+   "surface": "#FFFFFF",
+   "ink": "#1E1B4B",
+   "muted": "#6B7280",
+   "line": "#E9D5FF",
+   "danger": "#E11D48",
+   "success": "#10B981",
+   "radius": "16px",
+   "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+   "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+   "shadow": "0 4px 14px rgba(124,58,237,0.12)",
+   "density": "comfortable"
+  }
+ }
+}

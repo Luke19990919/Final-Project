@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, NavLink, matchPath, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useStore } from './store.jsx'
 
 /* ---------- Page shell: supports ?state=empty|loading|error for state preview ---------- */
@@ -55,12 +55,25 @@ const Card = ({ children, className = '' }) => (
 )
 
 /* ---------- Components (referenced by generated pages) ---------- */
-export function Navbar({ brand, links = [] }) {
+/** `bars` = per-page extras from the spec's navbar component: { "<route>": { title, back: { label, to } } }.
+ *  back.to missing -> browser history back (or home when there is none). */
+export function Navbar({ brand, links = [], bars = {} }) {
   const { list } = useStore()
+  const { pathname } = useLocation()
+  const go = useNavigate()
+  const bar = Object.entries(bars).find(([route]) => matchPath({ path: route, end: true }, pathname))?.[1] || {}
   const badge = (l) => (l.badge_collection ? list(l.badge_collection).reduce((n, r) => n + Number(r.qty ?? 1), 0) : 0)
   return (
     <nav className="bg-surface border-b border-line sticky top-0 z-40" data-testid="navbar">
       <div className="max-w-5xl mx-auto px-4 h-14 flex items-center gap-6">
+        {bar.back && (
+          <button type="button" data-testid="nav-back" aria-label={bar.back.label || '返回'}
+            onClick={() => (bar.back.to ? go(bar.back.to) : window.history.length > 1 ? go(-1) : go('/'))}
+            className="px-3 py-1.5 rounded-card border border-line bg-surface font-medium whitespace-nowrap">
+            <span aria-hidden="true">← </span>{bar.back.label || '返回'}
+          </button>
+        )}
+        {bar.title && <span data-testid="nav-title" className="font-semibold whitespace-nowrap">{bar.title}</span>}
         <Link to="/" className="font-bold text-primary text-lg">{brand}</Link>
         <div className="flex gap-4 text-sm overflow-x-auto">
           {links.map((l) => (
@@ -125,7 +138,7 @@ export function FilterBar({ field, label, options = [] }) {
   )
 }
 
-function useFiltered(collection, searchFields) {
+export function useFiltered(collection, searchFields) {
   const { list } = useStore()
   const { query, filters, forced } = usePage()
   if (forced === 'empty') return []
@@ -383,7 +396,8 @@ export function FormView({ collection, fields = [], submitLabel = '送出', succ
   const { add, get, notify } = useStore()
   const nav = useNavigate()
   const [sp] = useSearchParams()
-  const [v, setV] = useState({})
+  // Fields can be pre-filled from the URL (?name=阿斯匹靈&frequency=每日一次), e.g. by PhotoCapture's successTo.
+  const [v, setV] = useState(() => Object.fromEntries(fields.filter((f) => !['ref', 'state'].includes(f.name) && sp.get(f.name) != null).map((f) => [f.name, sp.get(f.name)])))
   const [err, setErr] = useState({})
   const { forced } = usePage()
   const refId = sp.get('ref')
@@ -410,17 +424,17 @@ export function FormView({ collection, fields = [], submitLabel = '送出', succ
         <label key={f.name} className="block">
           <span className="text-sm font-medium">{f.label}{f.required && <span className="text-danger"> *</span>}</span>
           {f.type === 'select' ? (
-            <select name={f.name} value={v[f.name] ?? ''} onChange={(e) => setV({ ...v, [f.name]: e.target.value })}
+            <select name={f.name} value={v[f.name] ?? ''} onChange={(e) => setV((p) => ({ ...p, [f.name]: e.target.value }))}
               className="mt-1 w-full border border-line rounded-card px-3 py-2 bg-surface">
               <option value="">請選擇</option>
               {(f.options || []).map((o) => <option key={o}>{o}</option>)}
             </select>
           ) : f.type === 'textarea' ? (
-            <textarea name={f.name} rows={3} value={v[f.name] ?? ''} onChange={(e) => setV({ ...v, [f.name]: e.target.value })}
+            <textarea name={f.name} rows={3} value={v[f.name] ?? ''} onChange={(e) => setV((p) => ({ ...p, [f.name]: e.target.value }))}
               className="mt-1 w-full border border-line rounded-card px-3 py-2" />
           ) : (
             <input name={f.name} type={['number', 'date', 'time', 'email', 'tel'].includes(f.type) ? f.type : 'text'} placeholder={f.placeholder || ''} value={v[f.name] ?? ''}
-              onChange={(e) => setV({ ...v, [f.name]: e.target.value })} className="mt-1 w-full border border-line rounded-card px-3 py-2" />
+              onChange={(e) => setV((p) => ({ ...p, [f.name]: e.target.value }))} className="mt-1 w-full border border-line rounded-card px-3 py-2" />
           )}
           {err[f.name] && <span className="text-danger text-sm" role="alert">{err[f.name]}</span>}
         </label>
@@ -456,18 +470,30 @@ function markTarget(el, prev) {
   if (el) { el.style.outline = '3px solid var(--c-primary, #2563eb)'; el.style.outlineOffset = '2px' }
 }
 
-export function VoiceInput({ target, sampleText = '', label = '按住說話', lang = 'zh-TW' }) {
+/** Does the embedding page allow this browser feature for us? Top-level pages always do; an iframe only when the parent
+ *  gave it `allow="microphone"` / `allow="camera"` (Permissions-Policy). Unknown API -> assume yes (top level). */
+const featureAllowed = (feature) => {
+  try {
+    const p = document.permissionsPolicy || document.featurePolicy
+    return p ? p.allowsFeature(feature) : window.self === window.top
+  } catch (_) { return false }
+}
+const isAutomated = () => typeof navigator !== 'undefined' && navigator.webdriver === true
+
+export function VoiceInput({ target, sampleText = '', label = '按住說話', lang = 'zh-TW', retryLabel, retryStatus, successText }) {
   const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null
-  // Real recognition only in a top-level window of a non-automated browser that supports it; iframe previews and
-  // automated/acceptance runs (navigator.webdriver) go straight to the simulation so they react immediately.
+  // Real recognition only where it can work: a non-automated browser that supports it AND (top-level page, or an iframe
+  // whose parent allowed the microphone). Otherwise (iframe preview without permission, acceptance runs) -> simulation.
+  // This component NEVER navigates; it only fills the field and shows text.
   const framed = typeof window !== 'undefined' && window.self !== window.top
-  const automated = typeof navigator !== 'undefined' && navigator.webdriver === true
-  const [mode, setMode] = useState(SR && !framed && !automated ? 'real' : 'sim')
+  const [mode, setMode] = useState(SR && !isAutomated() && (!framed || featureAllowed('microphone')) ? 'real' : 'sim')
   const [status, setStatus] = useState('')
   const [heard, setHeard] = useState('')
+  const [done, setDone] = useState(false)
   const rec = useRef(null)
   const timer = useRef(null)
   const cur = useRef(null)
+  const last = useRef(null)            // the field we filled last (what "retry" clears)
   const [dest, setDest] = useState('')
   // pick the current destination (validate the remembered field, else the spec target, else the first eligible field)
   const refresh = (pref) => {
@@ -492,6 +518,7 @@ export function VoiceInput({ target, sampleText = '', label = '按住說話', la
     if (!el) { setHeard(text) } else {
       setHeard('')
       setValue(el, el.tagName === 'TEXTAREA' && el.value ? `${el.value}\n${text}` : text)
+      last.current = el
       const fields = eligibleFields(findForm(target))
       const i = fields.indexOf(el)
       const next = [...fields.slice(i + 1), ...fields.slice(0, i)].find((f) => !f.value)    // next empty one, wrapping around
@@ -499,41 +526,174 @@ export function VoiceInput({ target, sampleText = '', label = '按住說話', la
       to.focus()                                              // user can type right away; focusin updates the destination
       refresh(to)
     }
+    setDone(true)
     setStatus(kind === 'sim' ? '模擬：已填入示範語音內容（不是真的語音辨識）' : '語音辨識完成，已填入欄位')
   }
-  const simulate = (why) => { setMode('sim'); put(sampleText, 'sim'); if (why) setStatus(`模擬：${why}，已填入示範語音內容（不是真的語音辨識）`) }
+  const simulate = (why) => { setMode('sim'); put(sampleText, 'sim'); if (why) setStatus(`模擬：${why}（不是真的語音辨識）`) }
   const start = () => {
     if (mode === 'sim' || !SR) return simulate()
-    let gotAudio = false, done = false
+    let gotAudio = false, finished = false
     const r = new SR()
     r.lang = lang; r.interimResults = false; r.maxAlternatives = 1
     r.onaudiostart = () => { gotAudio = true; clearTimeout(timer.current); setStatus('聆聽中…請說話') }
-    r.onresult = (e) => { done = true; put(e.results[0][0].transcript, 'real') }
+    r.onresult = (e) => { finished = true; put(e.results[0][0].transcript, 'real') }
     r.onerror = (e) => {
       clearTimeout(timer.current)
-      if (done) return
-      done = true
+      if (finished) return
+      finished = true
       if (e.error === 'no-speech' || e.error === 'aborted') setStatus('沒有聽到聲音，請再試一次')
-      else simulate('這個環境無法使用麥克風')
+      else if (e.error === 'not-allowed' || e.error === 'service-not-allowed') simulate('沒有麥克風權限，已改用示範文字')
+      else if (e.error === 'audio-capture') simulate('找不到麥克風，已改用示範文字')
+      else simulate('語音辨識服務無法使用（' + (e.error || '未知原因') + '），已改用示範文字')
     }
-    r.onend = () => { clearTimeout(timer.current); if (!done && gotAudio) setStatus('沒有辨識到內容，請再試一次') }
+    r.onend = () => { clearTimeout(timer.current); if (!finished && gotAudio) setStatus('沒有辨識到內容，請再試一次') }
     rec.current = r
     setStatus('正在要求使用麥克風…')
-    timer.current = setTimeout(() => { if (!gotAudio && !done) { done = true; try { r.abort() } catch (_) { /* ignore */ } simulate('麥克風沒有回應') } }, 6000)
-    try { r.start() } catch (_) { clearTimeout(timer.current); done = true; simulate('這個環境無法使用麥克風') }
+    timer.current = setTimeout(() => { if (!gotAudio && !finished) { finished = true; try { r.abort() } catch (_) { /* ignore */ } simulate('6 秒內沒有收到聲音，已改用示範文字') } }, 6000)
+    try { r.start() } catch (_) { clearTimeout(timer.current); finished = true; simulate('這個環境無法使用麥克風') }
+  }
+  const retry = () => {
+    try { rec.current?.abort() } catch (_) { /* ignore */ }
+    const el = [last.current, cur.current].find((x) => x && x.isConnected)
+    if (el) { setValue(el, ''); el.focus(); refresh(el) }
+    setHeard(''); setDone(false)
+    setStatus(retryStatus || '已清除，請再說一次')
   }
   useEffect(() => () => { clearTimeout(timer.current); try { rec.current?.abort() } catch (_) { /* ignore */ } }, [])
   return (
     <div className="flex flex-col items-center gap-2 py-4" data-testid="voice-input">
-      <button type="button" onClick={start} data-testid="voice-btn" aria-label={mode === 'sim' ? '模擬說出' : label}
+      {/* the button's accessible name is ALWAYS the spec label; "simulation" is a separate note next to it */}
+      <button type="button" onClick={start} data-testid="voice-btn" aria-label={label}
         className="rounded-full bg-primary text-primary-fg px-8 py-5 text-lg font-semibold shadow min-w-[12rem]">
-        <span aria-hidden="true">🎤 </span>{mode === 'sim' ? '模擬說出' : label}
+        <span aria-hidden="true">🎤 </span>{label}
       </button>
+      {retryLabel && (
+        <button type="button" onClick={retry} data-testid="voice-retry" aria-label={retryLabel}
+          className="rounded-card border border-line bg-surface px-4 py-2 text-sm font-medium">{retryLabel}</button>
+      )}
       {dest && <span className="text-sm font-medium" data-testid="voice-dest">語音將填入：{dest}</span>}
       {mode === 'sim' && <span className="text-xs text-muted" data-testid="voice-mode">模擬模式（此環境不支援語音辨識或沒有麥克風）</span>}
       {mode === 'real' && <span className="text-xs text-muted" data-testid="voice-privacy">語音由瀏覽器（Google）辨識</span>}
       <p className="text-sm text-muted" role="status" data-testid="voice-status">{status}</p>
+      {done && successText && <p className="text-base font-medium text-success" data-testid="voice-success">{successText}</p>}
       {heard && <p className="text-base" data-testid="voice-heard">{heard}</p>}
+    </div>
+  )
+}
+
+/* ---------- PhotoCapture: the photo is REAL, the "recognition" is a simulation ---------- */
+// Fill a same-page form field by name (input / textarea / select) the way a user would, so React sees it.
+function setFieldByName(name, text) {
+  const el = document.querySelector(`form [name="${name}"]`)
+  if (!el) return false
+  const proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : el.tagName === 'SELECT' ? window.HTMLSelectElement.prototype : window.HTMLInputElement.prototype
+  Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, text)
+  el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
+  return true
+}
+// Built-in sample picture (a pill box drawn on a canvas) used when automated or when nothing else is available.
+function demoPhoto() {
+  try {
+    const c = document.createElement('canvas'); c.width = 320; c.height = 200
+    const g = c.getContext('2d')
+    g.fillStyle = '#f5f5f4'; g.fillRect(0, 0, 320, 200)
+    g.fillStyle = '#ffffff'; g.fillRect(70, 40, 180, 120); g.strokeStyle = '#a8a29e'; g.lineWidth = 3; g.strokeRect(70, 40, 180, 120)
+    g.fillStyle = '#c2410c'; g.fillRect(70, 40, 180, 28)
+    g.fillStyle = '#292524'; g.font = 'bold 20px sans-serif'; g.fillText('示範藥盒', 105, 110); g.font = '14px sans-serif'; g.fillText('（內建示範圖）', 108, 138)
+    return c.toDataURL('image/png')
+  } catch (_) { return 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }
+}
+
+export function PhotoCapture({ label = '拍照辨識', fills = {}, successTo, successText, fileLabel = '從相簿或檔案選擇照片', shutterLabel = '拍下照片', retakeLabel = '重拍' }) {
+  const nav = useNavigate()
+  const framed = typeof window !== 'undefined' && window.self !== window.top
+  const [stage, setStage] = useState('idle')          // idle | camera | done
+  const [photo, setPhoto] = useState('')
+  const [source, setSource] = useState('')
+  const [note, setNote] = useState('')
+  const videoRef = useRef(null)
+  const streamRef = useRef(null)
+  const camFile = useRef(null)
+  const anyFile = useRef(null)
+  const timer = useRef(null)
+  const stop = () => { streamRef.current?.getTracks().forEach((tr) => tr.stop()); streamRef.current = null }
+  useEffect(() => () => { stop(); clearTimeout(timer.current) }, [])
+  useEffect(() => { if (stage === 'camera' && videoRef.current && streamRef.current) videoRef.current.srcObject = streamRef.current }, [stage])
+  const finish = (dataUrl, src) => {
+    stop()
+    setPhoto(dataUrl); setSource(src); setStage('done')
+    const filled = Object.entries(fills).filter(([k, v]) => setFieldByName(k, String(v))).map(([k]) => k)
+    if (successTo) {
+      setNote('辨識結果為模擬，正在帶入下一頁…')
+      const qs = new URLSearchParams(Object.entries(fills).map(([k, v]) => [k, String(v)])).toString()
+      timer.current = setTimeout(() => nav(`${successTo}${successTo.includes('?') ? '&' : '?'}${qs}`), 1500)
+    } else setNote(filled.length ? '已把辨識結果填入下方表單，請確認後再送出' : '')
+  }
+  const click = async () => {
+    setNote('')
+    if (isAutomated()) return finish(demoPhoto(), '內建示範圖（自動化環境）')
+    const canCam = !!navigator.mediaDevices?.getUserMedia && (!framed || featureAllowed('camera'))
+    if (canCam) {
+      try {
+        streamRef.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+        setStage('camera')
+        return
+      } catch (e) { setNote(e?.name === 'NotAllowedError' ? '沒有相機權限，請改選一張照片' : e?.name === 'SecurityError' ? '預覽框的安全設定不允許使用相機，請改選一張照片' : e?.name === 'NotFoundError' ? '找不到相機，請改選一張照片' : `無法使用相機（${e?.name || '錯誤'}），請改選一張照片`) }
+    } else setNote(framed ? '預覽框沒有授權相機，請改選一張照片（手機會直接開相機）' : '')
+    camFile.current?.click()
+  }
+  const shoot = () => {
+    const v = videoRef.current
+    if (!v || !v.videoWidth) { setNote('相機還沒準備好，請稍候再按一次'); return }
+    const c = document.createElement('canvas'); c.width = Math.min(v.videoWidth, 960); c.height = Math.round(c.width * v.videoHeight / v.videoWidth)
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height)
+    finish(c.toDataURL('image/jpeg', 0.85), '相機拍攝')
+  }
+  const onFile = (e) => {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    if (!/^image\//.test(f.type)) { setNote('請選擇圖片檔'); return }
+    if (f.size > 8 * 1024 * 1024) { setNote('圖片太大（上限 8 MB），請換一張'); return }
+    const fr = new FileReader()
+    fr.onload = () => finish(String(fr.result), `選取的照片：${f.name}`)
+    fr.onerror = () => setNote('讀取照片失敗，請再試一次')
+    fr.readAsDataURL(f)
+  }
+  const reset = () => { clearTimeout(timer.current); stop(); setPhoto(''); setStage('idle'); setNote('') }
+  return (
+    <div className="bg-surface border border-line rounded-card p-4 space-y-3" data-testid="photo-capture">
+      {stage === 'camera' && (
+        <div className="space-y-2">
+          <video ref={videoRef} autoPlay playsInline muted data-testid="photo-video" className="w-full max-h-80 rounded-card bg-black" />
+          <div className="flex gap-2">
+            <Button type="button" data-testid="photo-shutter" aria-label={shutterLabel} onClick={shoot}>{shutterLabel}</Button>
+            <Button type="button" variant="secondary" onClick={reset}>取消</Button>
+          </div>
+        </div>
+      )}
+      {stage !== 'camera' && (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" data-testid="photo-btn" aria-label={label} onClick={click}><span aria-hidden="true">📷 </span>{label}</Button>
+          <Button type="button" variant="secondary" data-testid="photo-pick" aria-label={fileLabel} onClick={() => anyFile.current?.click()}>{fileLabel}</Button>
+          {stage === 'done' && <Button type="button" variant="secondary" data-testid="photo-retake" aria-label={retakeLabel} onClick={reset}>{retakeLabel}</Button>}
+        </div>
+      )}
+      <input ref={camFile} type="file" accept="image/*" capture="environment" onChange={onFile} className="hidden" data-testid="photo-file-camera" aria-hidden="true" tabIndex={-1} />
+      <input ref={anyFile} type="file" accept="image/*" onChange={onFile} className="hidden" data-testid="photo-file" aria-hidden="true" tabIndex={-1} />
+      {photo && (
+        <figure className="space-y-1" data-testid="photo-result">
+          <img src={photo} alt="拍到的照片縮圖" data-testid="photo-thumb" className="h-32 w-auto rounded-card border border-line" />
+          <figcaption className="text-xs text-muted">來源：{source}</figcaption>
+        </figure>
+      )}
+      {stage === 'done' && (
+        <p className="text-sm font-medium" data-testid="photo-sim-note" role="status">
+          辨識結果為模擬：不是真的辨識照片內容，只是示範帶入「{Object.values(fills).join('、')}」。
+        </p>
+      )}
+      {stage === 'done' && successText && <p className="text-base font-medium text-success" data-testid="photo-success">{successText}</p>}
+      {note && <p className="text-sm text-muted" role="status" data-testid="photo-note">{note}</p>}
     </div>
   )
 }

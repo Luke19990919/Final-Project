@@ -160,3 +160,18 @@ PYTHONPATH=. python3 -m unittest backend.agents.dev.tests.test_fix_flow backend.
 - 填值用原生 setter＋input 事件，React 受控欄位會收到；驗收用 `assert_value`（截圖工具新動作）或每步結果的 `inputs[].value` 驗證。
 - 不新增 npm 依賴、不發出任何網路請求（Chrome 的語音辨識由瀏覽器自己處理）。
 - 截圖工具每步新增唯讀欄位：`inputs`（可見 input/textarea/select，最多 20 個：testid、label、value、placeholder、type；判讀內容一律讀 value）與 `dom_hash`（body.innerHTML 的長度＋djb2，用來判斷點擊前後 DOM 有沒有變）。
+
+## 語音、拍照、導覽列（規格寫法與無障礙名稱）
+
+| 元件 | 規格寫法 | 按鈕無障礙名稱／testid | 行為 |
+|---|---|---|---|
+| `voice_input` | `{type, target, sample_text, label, lang?, retry_label?, retry_status?, success_text?}` | 主鈕名稱＝`label`（預設「按住說話」），`voice-btn`；重試鈕名稱＝`retry_label`，`voice-retry` | 填入 `target`（或使用者最後點過的同表單文字欄）；`success_text` 填完後顯示（`voice-success`）；重試＝清空剛填的欄位並顯示 `retry_status`。**元件絕不導頁**。「模擬模式」是按鈕旁的獨立標示（`voice-mode`），不在按鈕名稱裡 |
+| `photo_capture` | `{type, label?, fills:{欄位名:值}, success_to?, success_text?, file_label?, shutter_label?, retake_label?}` | 主鈕＝`label`（預設「拍照辨識」）`photo-btn`；「從相簿或檔案選擇照片」`photo-pick`（可由 `file_label` 改）；快門「拍下照片」`photo-shutter`；「重拍」`photo-retake`；縮圖 `photo-thumb`；「辨識結果為模擬…」`photo-sim-note` | 拍照是真的、辨識是模擬：把 `fills` 填進同頁表單（欄位 `name`）；有 `success_to` 則 1.5 秒後導到該頁並帶 `?name=值&…`，該頁的 form 會自動預填同名欄位 |
+| `navbar`（頁面內） | `{type:"navbar", back?: true｜"標籤"｜{label,to?}, title?}` | 返回鍵名稱＝label（預設「返回」）`nav-back`；標題 `nav-title` | 該頁導覽列左側顯示返回鍵（無 `to` 則回上一頁）與標題 |
+
+環境判斷：`navigator.webdriver`（自動化／驗收）→ 立刻用內建示範圖／示範文字模擬。其餘依 `document.permissionsPolicy ?? document.featurePolicy` 判斷父頁是否授權 microphone／camera；有授權且瀏覽器支援→真的（相機即時畫面＋快門；語音辨識）；被拒、沒裝置、6 秒沒聲音→退回示範文字／選檔並顯示原因。選檔用 `<input type=file accept=image/* capture=environment>`（手機直接開相機）。
+**iframe 結論**：`sandbox` 不含 `allow-same-origin` 時 getUserMedia 一律 SecurityError（即使有 `allow="camera"`），元件會提示並改選檔（選檔在 `allow-scripts allow-forms` 下可用，已測）；要真相機／麥克風需 `sandbox="allow-scripts allow-forms allow-same-origin" allow="microphone; camera"`。
+
+**LLM 修正護欄**：fix patch 只能改 `src/generated/**`；`src/lib/**`（共用元件）唯讀，違規 patch 被拒、原因回饋給下一次嘗試。規格改變而重新產碼時，先前版本的 LLM 修正會記在 `known_limitations` 與 `poc_meta.json` 的 `fix_lost`／`fix_history`。
+
+截圖工具新增：每步回傳 `controls`（可見按鈕／連結的 role、name、testid、scope）、`upload` 動作、`frame`（步驟可指定 iframe 選擇器）、`fake_media`（假相機麥克風，模擬真人瀏覽器）。

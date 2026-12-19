@@ -112,7 +112,8 @@ def _build_loop(info, store, spec, files, log, notes, repair=True, state=None, c
 
 
 def build_poc(spec, project_id: str | None = None, store: VersionStore | None = None,
-              base_version: str | None = None, acceptance_feedback=None, serve: bool = True, state=None) -> dict:
+              base_version: str | None = None, acceptance_feedback=None, serve: bool = True, state=None,
+              prev_version: str | None = None) -> dict:
     spec = _plain(spec)
     project_id = project_id or spec.get("project_id") or "poc"
     store = store or VersionStore()
@@ -125,6 +126,19 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
     # Spec changed (e.g. UIUX revised) or no base -> regenerate from the spec.
     base_meta = store.read_meta(store.get(project_id, base_version)) if base_version else {}
     keep_base = bool(base_version and base_meta.get("spec_sha") == sha and issues and llm.available())
+    # Regenerating from the spec throws earlier LLM patches away. Record that (never silently): which version, which files.
+    # prev_version = the latest existing version when the caller is NOT patching it (e.g. dev_rebuild after a UIUX revision).
+    old_ver = base_version or prev_version
+    old_meta = base_meta if base_version else (store.read_meta(store.get(project_id, old_ver)) if old_ver else {})
+    history = list(old_meta.get("fix_history") or [])
+    if old_meta.get("fix_patch_files") and not any(h.get("version") == old_meta.get("version") for h in history):
+        history.append({"version": old_meta.get("version", old_ver), "files": old_meta["fix_patch_files"], "summary": old_meta.get("fix_summary", "")})
+    lost = [] if keep_base else [h for h in history if not h.get("lost")]      # report each loss once
+    if lost:
+        history = [{**h, "lost": True} if h in lost else h for h in history]
+    if lost:
+        notes.append("規格或頁面已變更，POC 依規格重新產生：先前版本的 LLM 修正沒有保留（" + "；".join(
+            f"{h['version']}：{', '.join(h['files'])}" + (f"（{h['summary']}）" if h.get("summary") else "") for h in lost) + "）；相關驗收問題可能再次出現")
     info = store.create(project_id, copy_from=base_version if keep_base else None)
     files, features, warnings, gaps = codegen.generate_full(spec)
     if not keep_base:
@@ -133,7 +147,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
         idx = info.path / "index.html"
         idx.write_text(idx.read_text(encoding="utf-8").replace("<title>POC</title>", f"<title>{spec.get('app_name', 'POC')}</title>"), encoding="utf-8")
 
-    patch_files, raw_reply, attempts, ok, res = [], None, [], False, None
+    patch_files, raw_reply, attempts, ok, res, fix_summary = [], None, [], False, None, ""
     if issues and llm.available():
         # Lite (default tier) gets MAX_FIX_ATTEMPTS tries, each told why the previous one failed (unparseable/unsafe
         # reply, or the build log). Only after all of them fail may ONE strong call run, and only if quota is left.
@@ -161,6 +175,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
             ok, res = _build_loop(info, store, spec, files, log, notes, repair=False, state=state, clock=clock)
             if ok:
                 patch_files = [f["path"] for f in patch["files"]]
+                fix_summary = str(patch.get("summary", ""))[:200]
                 attempts.append({"tier": tier, "outcome": "ok", "files": patch_files})
                 notes.append(f"依驗收問題（{', '.join(str(i.get('criterion_id')) for i in issues)}）修改 {len(patch_files)} 個檔案（{tier}）：{patch.get('summary', '')}")
                 break
@@ -187,7 +202,9 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
         "source_path": str(info.path), "features_implemented": features if ok else [],
         "known_limitations": limits, "build_log": "\n".join(log)[-8000:],
         "created_by": "dev", "failed_step": failed_step, "spec_sha": sha,
-        "vocabulary_gaps": gaps, "fix_patch_files": patch_files, "fix_attempts": attempts, "fix_escalated": any(x["tier"] == "strong" and x["outcome"] != "skipped（Flash 沒有一般額度或未設定）" for x in attempts), "fix_llm_reply": (raw_reply or "")[:30000],
+        "vocabulary_gaps": gaps, "fix_patch_files": patch_files, "fix_summary": fix_summary,
+        "fix_history": history + ([{"version": info.version, "files": patch_files, "summary": fix_summary}] if patch_files else []),
+        "fix_lost": lost, "fix_attempts": attempts, "fix_escalated": any(x["tier"] == "strong" and x["outcome"] != "skipped（Flash 沒有一般額度或未設定）" for x in attempts), "fix_llm_reply": (raw_reply or "")[:30000],
     }
     store.write_meta(info, build)
     if ok and serve:
@@ -215,7 +232,8 @@ def run(state):
     fix = _get(state, "task") == "fix"
     issues = (_plain(_get(state, "feedback_for")) or {}).get("issues") if fix else None
     base = (store.list_versions(pid) or [None])[-1] if fix else None
-    build = build_poc(spec, project_id=pid, store=store, base_version=base, acceptance_feedback=issues, state=state if isinstance(state, dict) else None)
+    prev = (store.list_versions(pid) or [None])[-1]
+    build = build_poc(spec, project_id=pid, store=store, base_version=base, acceptance_feedback=issues, state=state if isinstance(state, dict) else None, prev_version=prev)
     if build["status"] != "success":
         raise RuntimeError(f"[dev] POC build 失敗（{build['failed_step']}），專案 {pid}。最後的 build log：\n{build['build_log'][-1500:]}")
     _set(state, "poc_build", {k: build[k] for k in _POC_FIELDS})

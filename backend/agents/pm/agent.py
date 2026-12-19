@@ -29,7 +29,7 @@ from shared.schemas import ChatQuestion, IdeaBrief
 
 from ..common import can_use, complete_json, notify
 from . import mock, prompts, simulated
-from .quality import validate_brief
+from .quality import COPY_TAG, copy_warnings, validate_brief
 
 AGENT = "pm"
 MAX_QUESTIONS_PER_ROUND = 3
@@ -70,6 +70,16 @@ def _transcript(state: dict) -> str:
             if k not in qids and str(v).strip():
                 lines.append(f"使用者補充：{v}")
     return "\n".join(lines)
+
+
+def _user_text(state: dict) -> str:
+    """Only what the user said or chose: the idea, answers / free text, feedback on the brief (not the PM's own questions)."""
+    pm = _pm(state)
+    parts = [state.get("idea", "")]
+    for h in pm.get("history") or []:
+        parts += [str(v) for v in (h.get("answers") or {}).values()]
+    parts += [str(pm.get("feedback") or ""), str(state.get("user_feedback") or "")]
+    return "\n".join(p for p in parts if p)
 
 
 def _sanitize_questions(raw: list[dict], round_no: int) -> list[dict]:
@@ -116,10 +126,12 @@ def _make_brief(state: dict, extra_user_msg: str | None = None) -> IdeaBrief:
     brief = complete_json(msgs, IdeaBrief, tier=tier, agent=AGENT, state=state, max_tokens=6000, mock_response=mock.BRIEF)
     # Shared escalation rule: 1st repair stays on the same tier (lite), only the 2nd repair escalates to strong (Flash)
     for fix_no in (1, 2):
-        issues = validate_brief(brief)
+        issues = validate_brief(brief, _user_text(state))
         if not issues or time.monotonic() - t0 >= REPAIR_TIME_BUDGET_S:   # only when there is time (orchestrator times pm out)
             break
         fix_tier = tier
+        if fix_no == 2 and all(i.startswith(COPY_TAG) for i in issues):
+            break                                           # invented copy alone is not worth a strong-model call
         if fix_no == 2:
             if tier != "cheap":
                 break                                       # PM_TIER=default: old behaviour, a single repair
@@ -144,7 +156,8 @@ def _finish(state: dict, brief: IdeaBrief) -> dict:
     brief.constraints, added = simulated.annotate(
         brief.constraints, state.get("idea", ""), _transcript(state), brief.one_liner, " ".join(brief.must_have))
     pm["simulated"] = added
-    pm["brief_issues"] = validate_brief(brief)
+    pm["brief_issues"] = validate_brief(brief, _user_text(state))
+    pm["brief_warnings"] = copy_warnings(brief, _user_text(state))
     state["idea_brief"] = brief.model_dump(mode="json")
     state["awaiting_user"] = False
     return state

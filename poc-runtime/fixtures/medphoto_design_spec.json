@@ -1,0 +1,191 @@
+{
+  "project_id": "medphoto-demo",
+  "app_name": "長輩用藥記錄",
+  "user_flow": "flowchart LR\n  A[首頁] --> B[找保母]\n  B --> C[保母個人頁]\n  C --> D[送出預約]\n  D --> E[我的預約]",
+  "nav": [
+    {
+      "label": "語音新增",
+      "to": "/"
+    },
+    {
+      "label": "拍照辨識",
+      "to": "/camera"
+    },
+    {
+      "label": "藥品清單",
+      "to": "/medicines"
+    }
+  ],
+  "style_options": [
+    {
+      "id": "warm",
+      "name": "溫暖生活",
+      "rationale": "飼主要安心，暖色、圓角、親切",
+      "audience": "上班族飼主"
+    }
+  ],
+  "chosen_style": {
+    "id": "warm",
+    "name": "溫暖生活",
+    "rationale": "安心友善",
+    "audience": "上班族飼主",
+    "tokens": {
+      "primary": "#c2410c",
+      "primary_fg": "#ffffff",
+      "accent": "#65a30d",
+      "bg": "#fffaf5",
+      "surface": "#ffffff",
+      "ink": "#292524",
+      "muted": "#78716c",
+      "line": "#e7e5e4",
+      "danger": "#dc2626",
+      "success": "#15803d",
+      "radius": "16px",
+      "font": "system-ui, 'Noto Sans TC', sans-serif"
+    }
+  },
+  "data_model": {
+    "medicines": {
+      "fields": [
+        "id",
+        "name",
+        "frequency",
+        "note"
+      ],
+      "rows": [
+        {
+          "id": 1,
+          "name": "血壓藥",
+          "frequency": "每日一次",
+          "note": "早餐後"
+        }
+      ]
+    }
+  },
+  "pages": [
+    {
+      "name": "語音新增藥品",
+      "route": "/",
+      "purpose": "用說的新增藥品",
+      "maps_to_feature": "語音輸入",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "voice_input",
+          "target": "name",
+          "sample_text": "阿斯匹靈",
+          "label": "按住說話",
+          "retry_label": "重新講一次",
+          "retry_status": "已清除，請再說一次",
+          "success_text": "已聽到：請確認藥品名稱"
+        },
+        {
+          "type": "form",
+          "collection": "medicines",
+          "submit_label": "儲存藥品",
+          "success_message": "藥品已新增",
+          "success_to": "/medicines",
+          "fields": [
+            {
+              "name": "name",
+              "label": "藥品名稱",
+              "type": "text",
+              "required": true
+            },
+            {
+              "name": "frequency",
+              "label": "服用頻率",
+              "type": "text"
+            },
+            {
+              "name": "note",
+              "label": "備註",
+              "type": "textarea"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "拍照辨識",
+      "route": "/camera",
+      "purpose": "拍藥盒，自動帶入藥名與頻率",
+      "maps_to_feature": "拍照辨識",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "photo_capture",
+          "label": "拍照辨識",
+          "fills": {
+            "name": "阿斯匹靈",
+            "frequency": "每日一次"
+          },
+          "success_to": "/camera-result",
+          "success_text": "照片已讀取"
+        }
+      ]
+    },
+    {
+      "name": "辨識結果",
+      "route": "/camera-result",
+      "purpose": "確認辨識出的藥品",
+      "maps_to_feature": "拍照辨識",
+      "components": [
+        {
+          "type": "navbar",
+          "back": {
+            "label": "返回",
+            "to": "/camera"
+          },
+          "title": "辨識結果"
+        },
+        {
+          "type": "form",
+          "collection": "medicines",
+          "submit_label": "儲存藥品",
+          "success_message": "藥品已新增",
+          "success_to": "/medicines",
+          "fields": [
+            {
+              "name": "name",
+              "label": "藥品名稱",
+              "type": "text",
+              "required": true
+            },
+            {
+              "name": "frequency",
+              "label": "服用頻率",
+              "type": "text"
+            },
+            {
+              "name": "note",
+              "label": "備註",
+              "type": "textarea"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "藥品清單",
+      "route": "/medicines",
+      "purpose": "已記錄的藥品",
+      "maps_to_feature": "藥品清單",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "list",
+          "collection": "medicines",
+          "title_field": "name",
+          "subtitle_field": "frequency"
+        }
+      ]
+    }
+  ]
+}

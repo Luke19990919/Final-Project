@@ -1,0 +1,345 @@
+{
+ "id": "medphoto",
+ "title": "長者用藥：語音＋拍照辨識＋鬧鐘＋清單（使用者實測 prj_de182278a6）",
+ "note": "12/19 使用者第 3 次實測：修正 6 輪未過。AC 指定的按鈕文字、提示、帶入值設計沒涵蓋；拍照頁只是連結。回歸用：AC 覆蓋、photo_capture、navbar 返回鍵。",
+ "state": {
+  "project_id": "eval-medphoto",
+  "idea": "想要用語音輸入方式把藥品輸入到應用程式裡面這樣子這樣長輩跟長輩的看護者可以好好的把藥品輸入到應用程式裡面",
+  "task": "design",
+  "idea_brief": {
+   "project_id": "prj_de182278a6",
+   "version": 1,
+   "created_by": "pm",
+   "created_at": "2026-12-19T07:21:29.613308Z",
+   "title": "長輩用藥小幫手",
+   "one_liner": "協助長輩與看護透過語音與拍照輕鬆記錄日常藥品與服藥時間",
+   "target_users": [
+    "需長期服藥的長輩",
+    "照顧長輩的家屬與外籍看護"
+   ],
+   "pain_points": [
+    "藥品名稱太長或太生難，手動打字輸入非常困難",
+    "藥袋上的字太小，看不清楚藥品名稱和用法",
+    "容易忘記吃藥時間或重複服藥"
+   ],
+   "must_have": [
+    "語音輸入藥品",
+    "拍照辨識藥袋",
+    "設定吃藥鬧鐘提醒",
+    "藥品清單與詳情檢視"
+   ],
+   "nice_to_have": [
+    "查詢藥品副作用與禁忌",
+    "匯出服藥紀錄給醫生看"
+   ],
+   "constraints": [
+    "假設：採用前端可點原型與假資料，語音與拍照功能為模擬互動，點擊後自動代入示範資料",
+    "假設：不包含真實登入功能，開啟即為預設使用者首頁",
+    "POC 以模擬方式呈現：語音輸入：瀏覽器支援且允許麥克風時會嘗試真的語音辨識；不支援或未授權時，按下麥克風會填入標示「模擬」的示範內容",
+    "POC 以模擬方式呈現：拍照／掃描辨識：不會開啟相機，按下後以預設的示範照片與辨識結果代替",
+    "POC 以模擬方式呈現：推播通知：不會真的發送手機通知，以畫面上的提醒列表與彈窗代替"
+   ],
+   "acceptance_criteria": [
+    {
+     "id": "AC-1",
+     "description": "在語音輸入頁點擊麥克風按鈕後，藥品名稱輸入框被填入「降血壓藥」，並顯示「模擬語音辨識成功」提示",
+     "type": "functional",
+     "maps_to_feature": "語音輸入藥品"
+    },
+    {
+     "id": "AC-2",
+     "description": "在語音辨識錯誤點擊「重新講一次」按鈕後，藥品名稱輸入框被清空，並顯示「請重新唸出藥名」狀態",
+     "type": "functional",
+     "maps_to_feature": "語音輸入藥品"
+    },
+    {
+     "id": "AC-3",
+     "description": "在拍照辨識頁點擊拍攝按鈕後，畫面切換至辨識結果頁，且藥品欄位自動填入「阿斯匹靈」與「每日一次」",
+     "type": "functional",
+     "maps_to_feature": "拍照辨識藥袋"
+    },
+    {
+     "id": "AC-4",
+     "description": "在鬧鐘設定頁輸入鬧鐘時間「08:00」並點擊「儲存鬧鐘」按鈕後，列表出現「08:00 每日吃藥提醒」卡片",
+     "type": "functional",
+     "maps_to_feature": "設定吃藥鬧鐘提醒"
+    },
+    {
+     "id": "AC-5",
+     "description": "在藥品清單頁點擊「降血壓藥」卡片後，畫面跳轉至詳情頁，且標題顯示「降血壓藥」及服用方法「飯後服用」",
+     "type": "functional",
+     "maps_to_feature": "藥品清單與詳情檢視"
+    },
+    {
+     "id": "AC-6",
+     "description": "首頁上方導覽列包含返回鍵、頁面標題與文字為「新增藥品」的按鈕，且主要按鈕尺寸大於次要按鈕",
+     "type": "visual",
+     "maps_to_feature": null
+    },
+    {
+     "id": "AC-7",
+     "description": "藥品卡片固定顯示封面圖示、藥品名稱、服用頻率與剩餘天數 4 個欄位",
+     "type": "visual",
+     "maps_to_feature": null
+    },
+    {
+     "id": "AC-8",
+     "description": "當藥品清單無資料時，列表區域顯示「目前尚無藥品資料，請點擊下方按鈕新增」文案與圖示",
+     "type": "visual",
+     "maps_to_feature": null
+    }
+   ],
+   "open_questions": [
+    "未來是否需要支援多國語言（如印尼語、越語）以利外籍看護操作？"
+   ]
+  },
+  "research_report": {
+   "project_id": "prj_de182278a6",
+   "version": 1,
+   "created_by": "research",
+   "created_at": "2026-12-19T07:22:29.480544Z",
+   "keywords": [
+    "長輩吃藥提醒",
+    "老人家忘記吃藥",
+    "藥袋拍照辨識",
+    "慢性病用藥 app"
+   ],
+   "pain_points": [
+    {
+     "summary": "慢性病藥物種類繁多且時間各異，長輩常漏服、重複服藥或搞混",
+     "frequency": 5,
+     "evidence": [
+      {
+       "url": "https://www.commonhealth.com.tw/blog/4798",
+       "quote": "曾先生心想：哇！爸爸的藥怎麼愈吃愈多，吃藥的時間也愈來愈複雜？若沒有一直待在他身邊，很怕老人家哪一天或何時不小心吃錯或忘記吃藥怎麼辦？",
+       "source_type": "爬蟲"
+      },
+      {
+       "url": "https://www.goodgoodbuddy.com/post/chronic-disease-medication-management-elderly",
+       "quote": "漏服或錯服：藥物種類多、服用時間各異，容易混亂；長者健康服務提醒，不可隨便加減服藥的次數或藥物的份量，因過量可能引致中毒，藥量不夠則不能治療病情。",
+       "source_type": "爬蟲"
+      },
+      {
+       "url": "https://edh.tw/articles/WGA7iBo",
+       "quote": "不只罹患慢性病的人數多，隨著人口老化、平均餘命逐年增長，生理機能逐漸退化，自身免疫能力跟著降低，許多長者身兼數個「高值」，包含高血壓、高血糖、高血脂等，導致三多現象——多次就醫、多個科別、多種藥物的狀況越來越普遍，根據統計，超過90％的65歲以上老人，長期服用多種藥物。",
+       "source_type": "爬蟲"
+      }
+     ]
+    },
+    {
+     "summary": "與外籍看護語言不通，導致交辦用藥指示困難且容易餵錯藥",
+     "frequency": 4,
+     "evidence": [
+      {
+       "url": "https://cfimc.com.tw/foreign-caregiver-communication-tools",
+       "quote": "尤其長輩只會說台語或客語，跟看護根本無法溝通！",
+       "source_type": "爬蟲"
+      },
+      {
+       "url": "https://migrant.tw/archives/3478",
+       "quote": "當家屬與外籍看護沒有共同的語言，口頭交班容易在「吃藥、翻身、喝水、散步、回診」這些每天重複的事上出現落差。",
+       "source_type": "爬蟲"
+      },
+      {
+       "url": "https://echonora.com/post/foreign-caregiver-communication-guide-tw",
+       "quote": "印尼看護 Siti 拿出藥盒，卻不確定今天該吃哪一格 — 昨天家人換了新的藥物，但交代時用的中文她只聽懂一半。",
+       "source_type": "爬蟲"
+      }
+     ]
+    },
+    {
+     "summary": "藥袋字體太小或資訊複雜看不懂，且生難藥名手動輸入很困難",
+     "frequency": 2,
+     "evidence": [
+      {
+       "url": "https://taipei.tzuchi.com.tw/%E8%A1%9B%E6%95%99%E6%96%B0%E8%A8%8A%E5%A6%82%E4%BD%95%E6%AD%A3%E7%A2%BA%E9%96%B1%E8%AE%80%E8%97%A5%E5%93%81%E8%B3%87%E8%A8%8A%E5%BF%AB%E9%80%9F%E6%8E%8C%E6%8F%A1%E5%AE%89%E5%85%A8%E7%94%A8%E8%97%A5",
+       "quote": "雖然藥師在交付藥品時，會對藥品進行說明及衛教，但有時因為醫院處方量大或是等候病人較多，無法確保每位病人都有充足的時間來消化說明的內容。因此，在藥局諮詢櫃台，偶爾會有民眾因為看不懂藥袋上的資訊，拿著藥袋來詢問藥品的作用或是注意事項等訊息。",
+       "source_type": "爬蟲"
+      },
+      {
+       "url": "https://www.uho.com.tw/article-54027.html",
+       "quote": "尤其部分長者可能無法對自身服用的多項藥品進行分類管理，若原本已有餘藥問題，碰上醫師換藥或加減藥品，反更易加深用藥的複雜度。",
+       "source_type": "爬蟲"
+      }
+     ]
+    },
+    {
+     "summary": "用藥App功能不夠完善，常發生紀錄消失、提醒異常或無法追蹤庫存",
+     "frequency": 1,
+     "evidence": [
+      {
+       "url": "https://apps.apple.com/tw/app/max-%E9%A6%AC%E5%85%8B%E6%96%AF-%E5%90%83%E8%97%A5%E6%8F%90%E9%86%92/id1502063556?uo=4",
+       "quote": "[1★] 忽然所有記錄不見了：用了幾天，一陣有問題。直到今天晚上打開app，發現所有的用藥記錄沒有了，要重新輸入。",
+       "source_type": "爬蟲"
+      }
+     ]
+    },
+    {
+     "summary": "長輩常因吞嚥困難或排斥感而抗拒服藥",
+     "frequency": 0,
+     "evidence": [
+      {
+       "url": null,
+       "quote": "AI 推測：雖然部分抱怨提到吞藥不適與膠囊危險，但缺乏針對「長輩抗拒吞藥」整體心理與生理抗拒的直接歸類。",
+       "source_type": "AI推測"
+      }
+     ]
+    },
+    {
+     "summary": "多科就診時藥品交互作用風險高，家屬難以即時察覺",
+     "frequency": 0,
+     "evidence": [
+      {
+       "url": null,
+       "quote": "AI 推測：多數抱怨集中於藥品繁雜難管理，但未明確點出跨科就診產生的藥物衝突隱憂。",
+       "source_type": "AI推測"
+      }
+     ]
+    }
+   ],
+   "competitors": [
+    {
+     "name": "Max(馬克斯) - 吃藥提醒",
+     "url": null,
+     "features": [
+      "設定多種健康數據追蹤",
+      "服藥時間汪汪提醒",
+      "電話語音提醒功能"
+     ],
+     "pricing": "免費",
+     "strengths": [
+      "介面互動生動有特色",
+      "結合多項健康指標記錄"
+     ],
+     "weaknesses": [
+      "偶有資料突然消失的問題",
+      "缺乏藥品庫存與剩餘量設定"
+     ],
+     "user_complaints": [],
+     "sources": [],
+     "ai_inferred": true
+    },
+    {
+     "name": "藥安心",
+     "url": "https://apps.apple.com/tw/app/%E8%97%A5%E5%AE%89%E5%BF%83/id6810241027?uo=4",
+     "features": [
+      "拍下藥袋自動辨識藥名",
+      "家人連結與逾時通知",
+      "每日服藥與回診行事曆"
+     ],
+     "pricing": "免費（首月試用，之後每月 NT$60）",
+     "strengths": [
+      "支援藥袋拍照辨識",
+      "提供家人遠端關心與逾時提醒"
+     ],
+     "weaknesses": [
+      "完整版需要訂閱付費"
+     ],
+     "user_complaints": [],
+     "sources": [
+      "https://apps.apple.com/tw/app/%E8%97%A5%E5%AE%89%E5%BF%83/id6810241027?uo=4"
+     ],
+     "ai_inferred": false
+    },
+    {
+     "name": "AI記藥王",
+     "url": "https://apps.apple.com/tw/app/ai%E8%A8%98%E8%97%A5%E7%8E%8B/id6754591635?uo=4",
+     "features": [
+      "藥袋 AI 拍照即建檔",
+      "長輩友善大字體大按鈕",
+      "一鍵匯出 PDF 報表"
+     ],
+     "pricing": "免費（推測）",
+     "strengths": [
+      "專為台灣長輩設計",
+      "具備高對比與大字體介面",
+      "隱私優先資料存於本機"
+     ],
+     "weaknesses": [
+      "未提及遠端家屬同步功能"
+     ],
+     "user_complaints": [],
+     "sources": [
+      "https://apps.apple.com/tw/app/ai%E8%A8%98%E8%97%A5%E7%8E%8B/id6754591635?uo=4"
+     ],
+     "ai_inferred": false
+    }
+   ],
+   "opportunities": [
+    "競品多需訂閱付費或有資料遺失風險 → 我們提供穩定且免付費的前端輕量體驗，減輕長輩經濟負擔。",
+    "現有App介面字體不夠親善且手動輸入困難 → 我們結合語音與拍照模擬，徹底解決長輩手動輸入生難藥名的痛點。",
+    "外籍看護與長輩常因語言不通導致餵錯藥 → 我們提供直覺大圖與雙語對照的藥品清單，方便跨語言交辦用藥指示。"
+   ],
+   "mvp_suggestions": [
+    {
+     "id": "mvp-1",
+     "title": "語音輸入藥品",
+     "rationale": "針對長輩手動輸入困難的痛點，提供語音識別與模擬代入，簡化藥品新增流程。",
+     "priority": "must"
+    },
+    {
+     "id": "mvp-2",
+     "title": "拍照辨識藥袋",
+     "rationale": "解決藥袋字體太小看不懂的痛點，以模擬拍照與辨識結果快速帶入藥品資訊。",
+     "priority": "must"
+    },
+    {
+     "id": "mvp-3",
+     "title": "設定吃藥鬧鐘提醒",
+     "rationale": "對應慢性病藥物時間各異易漏服的痛點，透過畫面彈窗與提醒列表模擬推播通知。",
+     "priority": "must"
+    },
+    {
+     "id": "mvp-4",
+     "title": "藥品清單與詳情檢視",
+     "rationale": "針對競品偶有資料消失與資訊複雜的問題，提供穩定、大字體且清晰的藥品詳情檢視。",
+     "priority": "must"
+    },
+    {
+     "id": "mvp-5",
+     "title": "查詢藥品副作用與禁忌",
+     "rationale": "因應多科就診交互作用風險高的痛點，提供常見副作用與禁忌查詢以降低用藥疑慮。",
+     "priority": "should"
+    },
+    {
+     "id": "mvp-6",
+     "title": "匯出服藥紀錄給醫生看",
+     "rationale": "解決家屬追蹤困難與就醫時無法完整提供回診資訊的痛點，方便一鍵匯出紀錄。",
+     "priority": "could"
+    }
+   ]
+  },
+  "selected_mvp": [
+   {
+    "id": "mvp-1",
+    "title": "語音輸入藥品",
+    "description": "［必要］針對長輩手動輸入困難的痛點，提供語音識別與模擬代入，簡化藥品新增流程。"
+   },
+   {
+    "id": "mvp-2",
+    "title": "拍照辨識藥袋",
+    "description": "［必要］解決藥袋字體太小看不懂的痛點，以模擬拍照與辨識結果快速帶入藥品資訊。"
+   },
+   {
+    "id": "mvp-3",
+    "title": "設定吃藥鬧鐘提醒",
+    "description": "［必要］對應慢性病藥物時間各異易漏服的痛點，透過畫面彈窗與提醒列表模擬推播通知。"
+   },
+   {
+    "id": "mvp-4",
+    "title": "藥品清單與詳情檢視",
+    "description": "［必要］針對競品偶有資料消失與資訊複雜的問題，提供穩定、大字體且清晰的藥品詳情檢視。"
+   },
+   {
+    "id": "mvp-5",
+    "title": "查詢藥品副作用與禁忌",
+    "description": "［建議］因應多科就診交互作用風險高的痛點，提供常見副作用與禁忌查詢以降低用藥疑慮。"
+   },
+   {
+    "id": "mvp-6",
+    "title": "匯出服藥紀錄給醫生看",
+    "description": "［可選］解決家屬追蹤困難與就醫時無法完整提供回診資訊的痛點，方便一鍵匯出紀錄。"
+   }
+  ]
+ }
+}

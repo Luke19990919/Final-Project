@@ -1,3 +1,4 @@
+import DownloadButton from './DownloadButton'
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import type { AcceptanceReport, ArtifactKind, IdeaBrief, Project, ResearchReport } from '../types'
@@ -80,6 +81,12 @@ export default function ArtifactDrawer({ p, kind, onClose, onPick }: { p: Projec
                   <b style={{ flex: 1 }}>POC（{p.poc_builds.length} 個版本）</b>
                   {staleTypes.has('poc_build') && <span className="badge b-stale">最新版已過期</span>}
                   <a className="btn btn-secondary btn-sm" href={`#/projects/${p.id}/poc`}>開啟</a>
+                </div>
+              )}
+              {p.poc_builds.length > 0 && (
+                <div style={{ marginTop: 16 }}>
+                  <div className="cap" style={{ marginBottom: 6 }}>完整成果</div>
+                  <DownloadButton id={p.id} variant="secondary" />
                 </div>
               )}
               {!a.idea_brief && <p className="muted">還沒有交接物。</p>}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ArtifactKind, Checkpoint, Message, Project, Question } from '../types'
 import CheckpointCard from './CheckpointCard'
+import DownloadButton from './DownloadButton'
 import MicButton, { appendText } from './MicButton'
 import ReopenDialog, { runningReason } from './ReopenDialog'
 import { REPLAY_TEXT } from '../useMode'
@@ -138,7 +139,12 @@ export default function Flow({ p, replay, onSend, onAnswer, onOpen }: Props) {
           {typing && running && (
             <div className="msg agent"><span className={`avatar ${AV[RUNNING_AGENT[running.id]][1]}`}>{AV[RUNNING_AGENT[running.id]][0]}</span><span className="typing" aria-label="Agent 處理中"><i /><i /><i /></span></div>
           )}
-          {p.delivered && <div className="card banner-ok" data-testid="delivered-banner">🎉 已交付：POC 連結＋需求書＋研究報告都在「交接物」裡。</div>}
+          {p.delivered && (
+            <div className="card banner-ok" data-testid="delivered-banner">
+              🎉 已交付：POC 連結＋需求書＋研究報告都在「交接物」裡。
+              <div style={{ marginTop: 12 }}><DownloadButton id={p.id} /></div>
+            </div>
+          )}
           <div ref={end} />
         </div>
       </div>

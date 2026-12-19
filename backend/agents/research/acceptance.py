@@ -32,6 +32,7 @@ from typing import Any, Callable, Optional
 from shared.schemas import AcceptanceReport, CriterionResult, IdeaBrief
 
 from ..common import complete_json, progress_handler
+from . import locators, ownership
 
 AGENT = "research"
 _REPO = Path(__file__).resolve().parents[3]
@@ -102,6 +103,21 @@ selector 寫法：text=刊登｜role=button[name=刊登]｜role=textbox[name=書
    說出、唸、錄音、拍照、掃描、讀卡、定位這類瀏覽器自動化做不到的動作：只 click 觸發元件（麥克風、相機鈕…），看 POC 是否自己產生結果（模擬），不要替它 fill。
 9. 條件提到按鈕、麥克風、開關、連結等可操作元件時（visual 條件也一樣），一定要 click 它一次並標 "expect_change": true，確認不是點了沒反應的假按鈕；
    要看外觀的話，先截圖或 assert_visible，再 click。
+10. 選取器的名稱一律以「實際畫面」區塊為準（程式先打開每一頁看過）：
+   - 規格的 label 和畫面上的名稱不同時，用畫面上的（「可點的元素」列出的 role 與名稱就是 role=…[name=…] 要用的）。
+   - DesignSpec 裡有 to 的 button、hero 的 cta、可點的卡片，畫面上是「連結」：用 role=link[name=…] 或 text=…，不是 role=button。
+   - 不可以把 CSS 和 role=／text=／testid= 寫在同一段（「[data-testid=x] role=button[name=y]」是錯的）。要限定範圍時用 CSS 後代選取器
+     （例 [data-testid="medicines-card_grid-2"] a）或串接寫法（例 [data-testid="medicines-card_grid-2"] >> text=降血壓藥）。
+   - testid 只能用畫面或原始碼裡真的有的（<頁>-<type>-<n>、voice-btn…），不要自己取名（例如 testid=navbar、testid=nav-back 不存在）。
+11. 有「上一輪的計畫」時：頁面沒變的部分照抄上一輪的步驟和選取器，只改真的需要改的地方，讓每一輪的結果可以比較。
+12. 模擬元件的行為（驗收環境一律是模擬版）：
+   - voice_input：主鈕 testid=voice-btn（名稱＝規格 label）。點一下立刻把 sample_text 填進 target 欄位（用 assert_value，選取器寫 input[name=<target>]），
+     顯示「模擬：已填入示範語音內容（不是真的語音辨識）」，有 success_text 會顯示；不會導頁。
+     重試鈕 testid=voice-retry（名稱＝retry_label）：清空剛填的欄位並顯示 retry_status。要測重試：先點 voice-btn、再點 voice-retry，不需要 ?state=error。
+   - photo_capture：主鈕 testid=photo-btn（名稱＝規格 label）。點一下立刻用示範照片「辨識」，把 fills 填進同頁表單欄位（assert_value input[name=…]），
+     顯示「辨識結果為模擬…」；有 success_to 時約 1.5 秒後導到該頁並預填表單：先 {"action":"wait","value":"2000"} 再 assert_url／assert_value。
+   - navbar：返回鍵 testid=nav-back（名稱＝back.label，預設「返回」），頁面標題 testid=nav-title。
+   - 任何頁面都可加 ?state=loading|error|empty；voice_input／photo_capture 本身沒有獨立的錯誤狀態。
 
 只輸出 JSON：{"plans": [{"criterion_id": "AC-1", "checks": [], "deterministic": false, "steps": [...], "expect": ""}]}"""
 
@@ -133,6 +149,7 @@ visual 條件的判定依據一律是 DesignSpec，不是「好不好看」：
 fail 時判斷問題歸屬 owner：
 - spec 有寫，但 POC 沒做到或做錯（功能壞掉、元件少了、文案不同、theme.css 色碼不等於 tokens）→ "dev"
 - POC 照 spec 做了，但 spec 本身漏了（少頁、少元件、少狀態文案、條件要求的東西 spec 沒有）→ "uiux"
+  看「規格對照」區塊：條件要求的元素或文字標示「規格沒有」而畫面上也沒有 → 一律 "uiux"（開發照規格做不出規格沒寫的東西）
 - 條件要求的感受與選定風格衝突（例如選了清爽專業但條件要活潑）→ "uiux"，note 寫明衝突
 - console errors 含 "Content Security Policy"（POC 想連外或載入外部圖片）而影響畫面／功能 → "dev"
 - 看不出來時：functional 條件 → "dev"，visual 條件 → "uiux"
@@ -220,15 +237,41 @@ def _pick_shots(run: dict) -> list[str]:
 
 
 # ------------------------------------------------------------------ main flow
-def plan_steps(brief: IdeaBrief, spec: Optional[dict], build: dict, state: dict) -> dict[str, dict]:
-    crit = [c.model_dump() for c in brief.acceptance_criteria]
-    user = (f"## 驗收條件\n{json.dumps(crit, ensure_ascii=False)}\n\n## DesignSpec\n{_spec_context(spec)}\n\n"
-            f"## POC 原始碼\n{_source_context(build)}")
+def plan_steps(brief: IdeaBrief, spec: Optional[dict], build: dict, state: dict, page_info: str = "",
+               prior: Optional[dict] = None, only: Optional[set] = None) -> dict[str, dict]:
+    """page_info: what the real pages show (locators.inventory_txt); prior: last round's plans for these criteria (page changed);
+    only: plan just these criterion ids."""
+    crit = [c.model_dump() for c in brief.acceptance_criteria if not only or c.id in only]
+    prior_txt = ""
+    if prior:
+        prior_txt = ("\n\n## 上一輪的計畫（頁面有改；沒變的部分請沿用步驟和選取器）\n"
+                     + json.dumps({k: v.get("steps") for k, v in prior.items()}, ensure_ascii=False)[:5000])
+    user = (f"## 驗收條件\n{json.dumps(crit, ensure_ascii=False)}\n\n"
+            + (f"## 實際畫面（程式先探測過；選取器的名稱以這裡為準）\n{page_info}\n\n" if page_info else "")
+            + f"## DesignSpec\n{_spec_context(spec)}\n\n## POC 原始碼\n{_source_context(build)}{prior_txt}")
     mock = {"plans": [{"criterion_id": c["id"], "steps": [{"action": "screenshot"}], "expect": c["description"]} for c in crit]}
     out = complete_json([{"role": "system", "content": PLAN_SYSTEM}, {"role": "user", "content": user}],
                         tier="default", agent=AGENT, state=state, max_tokens=8000, mock_response=mock)
     plans = {p["criterion_id"]: p for p in out.get("plans", []) if p.get("criterion_id")}
     return plans
+
+
+def _presence_txt(crit: dict, spec: Optional[dict], plan: dict) -> str:
+    desc = crit.get("description") or ""
+    if not spec:
+        return "（沒有 DesignSpec）"
+    blob, values = ownership.spec_text_blob(spec), ownership.spec_values(spec)
+    steps = plan.get("steps") or []
+    route = locators._route_at(steps, len(steps)) if steps else "/"
+    nav = bool(re.search(r"導覽列|導航列|nav", desc, re.I))
+    rows = []
+    for q in _QUOTED.findall(desc):
+        has = ownership.text_in_spec(q, spec, blob) or ownership._norm(q) in values
+        rows.append(f"「{q}」：{'規格有' if has else '規格沒有'}")
+    for name, pat, _ in ownership.ELEMENTS:
+        if pat.search(desc):
+            rows.append(f"{name}{'（導覽列）' if nav else ''}：{'規格有' if ownership.element_in_spec(name, spec, route, nav) else '規格沒有'}")
+    return "\n".join(rows) or "（條件沒有引號文字或可對照的元素）"
 
 
 def _inputs_txt(run: dict) -> str:
@@ -253,6 +296,7 @@ def judge(crit: dict, plan: dict, run: dict, spec: Optional[dict], state: dict, 
             f"## 檢查項\n{plan.get('checks') or ('F' if crit.get('type') == 'functional' else '未指定')}\n\n"
             f"## 程式檢查（確定的事實）\n{_theme_txt(theme) if _about_theme(crit, plan) else ''}\n{_local_txt(url_checks)}\n"
             f"{chr(10).join(failed_targets(plan, run, state.get('poc_build') or {}))}\n"
+            f"## 規格對照（程式檢查：條件提到的文字／元素，DesignSpec 裡有沒有）\n{_presence_txt(crit, spec, plan)}\n"
             + (f"驗收計畫原本用 fill 自己填入預期結果 {plan['removed_fills']}，已移除（結果必須由 POC 產生）\n" if plan.get('removed_fills') else "")
             + (f"預期結果 {plan['preexisting']} 在操作「之前」就已經出現在畫面上（多半是假資料），不能證明是這次操作產生的；"
                f"要看操作後是否出現「新的」對應結果\n" if plan.get('preexisting') else "")
@@ -782,9 +826,29 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         log(f"POC 有 {len(degraded)} 個功能是占位頁（{'、'.join(degraded)}），相關條件直接判未通過")
     if theme is not None:
         log("主色與圓角比對：" + ("與選定風格一致" if theme["ok"] else f"{len(theme['diffs'])} 項不一致"))
-    log(f"規劃 {len(crits)} 條驗收條件的操作步驟")
-    plans = plan_steps(brief, spec, build, state)
+    # same criterion + same spec pages as last round → reuse last round's (repaired) plan, so rounds stay comparable
+    prev_plans, prev_keys = dict(acc.get("plans") or {}), dict(acc.get("plan_keys") or {})
+    prev_status = {r.get("criterion_id"): r.get("status") for r in (state.get("acceptance_report") or {}).get("results") or []}
+    reuse = {}
+    for cid, c in crits.items():
+        old = prev_plans.get(cid)
+        if old and prev_keys.get(cid) and prev_status.get(cid) in ("pass", "fail") \
+                and locators.plan_key(c.type, c.description, spec, old.get("steps") or []) == prev_keys[cid]:
+            reuse[cid] = {**old, "reused": True}
+    to_plan = [cid for cid in crits if cid not in reuse]
+    plans = dict(reuse)
+    if reuse:
+        log(f"沿用上一輪的驗收計畫 {len(reuse)} 條（條件與頁面結構都沒變）")
+    if to_plan:
+        inv = {} if stub else locators.page_inventory(tool, build["preview_url"], spec, out_dir)
+        acc["inventory_routes"] = sorted(inv)
+        log(f"規劃 {len(to_plan)} 條驗收條件的操作步驟（先探測了 {len(inv)} 個頁面的實際畫面）")
+        new = plan_steps(brief, spec, build, state, page_info=locators.inventory_txt(inv),
+                         prior={cid: prev_plans[cid] for cid in to_plan if cid in prev_plans}, only=set(to_plan))
+        plans.update({cid: p for cid, p in new.items() if cid in to_plan})
     acc["plans"] = plans
+    acc.setdefault("plan_keys", {})
+    inv_for_prepare = {} if not to_plan or stub else inv
     log(f"開始操作 POC 並截圖（{len(plans)}/{len(crits)} 條已規劃）")
 
     def one(cid: str) -> CriterionResult:
@@ -799,6 +863,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
                     st["selector"] = f"testid={st.pop('testid')}"
                 elif st.get("role") and st.get("name"):
                     st["selector"] = f"role={st.pop('role')}[name={st.pop('name')}]"
+        steps, sel_fixes = locators.prepare(steps, inv_for_prepare)
         # a fill that types the AC's own expected result would make the check fulfil itself: drop it before running
         removed = self_fulfilling_fills(c, steps)
         if removed:
@@ -809,11 +874,22 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         if extra is not None:
             steps = extra
             plan = {**plan, "steps": steps, "auto_click": True}
+        full_steps = steps
         steps, url_asserts = _split_local(steps)
         try:
             res = tool(build["preview_url"], steps, str(out_dir / cid))
         except Exception as e:
             res = {"ok": False, "steps": [], "console_errors": [], "error": f"{type(e).__name__}: {e}"}
+        if not stub and res.get("steps"):
+            fixed_steps, res, rep_fixes = locators.repair(steps, res, spec, tool, build["preview_url"], out_dir / cid)
+            for f in rep_fixes:                            # steps are the same dicts as in the full plan → patch in place
+                steps[f["step"]]["selector"] = f["to"]
+            sel_fixes += rep_fixes
+        if sel_fixes:
+            plan = {**plan, "selector_fixes": sel_fixes}
+        # the final (normalised + repaired) plan is what next round reuses
+        plans[cid] = {**plan, "steps": full_steps}
+        acc["plan_keys"][cid] = locators.plan_key(c.type, c.description, spec, full_steps)
         acc.setdefault("runs", {})[cid] = {"ok": res.get("ok"), "error": res.get("error"),
                                           "steps": [{k: s.get(k) for k in ("index", "action", "ok", "error", "screenshot", "url")}
                                                     for s in res.get("steps", [])]}
@@ -864,6 +940,12 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         if status == "fail" and owner is None:
             owner = "dev" if c.type == "functional" else "uiux"
         note = str(v.get("note", ""))
+        if status == "fail" and how in ("vlm", "program") and not (missing or dead or (c.maps_to_feature and c.maps_to_feature in degraded)):
+            d = ownership.decide(c.description, {"steps": steps}, res, {**v, "owner": owner}, spec,
+                                 locators._route_at(steps, len(steps)) if steps else "/")
+            if d:
+                owner, note = d[0], note + d[1]
+                acc.setdefault("owner_rule", {})[cid] = d[0]
         if how == "vlm" and _about_theme(c.model_dump(), plan) and theme is not None and not theme["ok"] and "theme.css" not in note:
             note += "｜V3 theme.css 與 tokens 不一致：" + "；".join(theme["diffs"][:3])
         if v.get("design_mismatch"):

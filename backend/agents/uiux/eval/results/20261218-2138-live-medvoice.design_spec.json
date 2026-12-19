@@ -29,13 +29,15 @@
      "id": 1,
      "time": "早上八點",
      "drug": "降血壓藥",
-     "status": "已啟用"
+     "status": "已啟用",
+     "title": "早上八點：降血壓藥"
     },
     {
      "id": 2,
      "time": "晚上九點",
      "drug": "維他命C",
-     "status": "已啟用"
+     "status": "已啟用",
+     "title": "晚上九點：維他命C"
     }
    ]
   },
@@ -177,8 +179,7 @@
     {
      "type": "list",
      "collection": "reminders",
-     "title_field": "time",
-     "subtitle_field": "drug",
+     "title_field": "title",
      "badge_field": "status"
     },
     {
@@ -203,7 +204,10 @@
        "required": true,
        "placeholder": "例如：降血壓藥"
       }
-     ]
+     ],
+     "derive": {
+      "title": "{time}：{drug}"
+     }
     }
    ],
    "states": [
@@ -234,7 +238,7 @@
      "type": "form",
      "collection": "conflicts",
      "submit_label": "開始查詢",
-     "success_message": "查詢完成",
+     "success_message": "目前未發現明顯衝突，建議仍向醫師確認",
      "success_to": "/conflicts",
      "default_status": "查詢完畢",
      "fields": [
