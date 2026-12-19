@@ -182,6 +182,7 @@ uv run --project backend python -m pytest -m slow
 | --- | --- |
 | [`docs/PM_計畫書.md`](docs/PM_計畫書.md) | 專案規劃、Agent 流程圖、分工、時程、決策紀錄 |
 | [`docs/TESTER_GUIDE.md`](docs/TESTER_GUIDE.md) | 給測試者：安裝、測試重點、回報方式 |
+| [`docs/生產流程與技術說明.md`](docs/生產流程與技術說明.md) | 白話版：生產流程、用了哪些技術、遇到的問題；含 SRS、SAD、SDS |
 | [`docs/API.md`](docs/API.md) | 後端 API 與事件格式 |
 | [`docs/DEMO_RUNBOOK.md`](docs/DEMO_RUNBOOK.md) | Demo 當天操作步驟與出狀況時的處理 |
 | [`poc-runtime/README.md`](poc-runtime/README.md) | POC 執行環境與元件清單 |

@@ -408,4 +408,6 @@ Final Project/
 | 2026-12-18 | ✅ 整合驗收（全程 mock）：預設 pytest 117 passed（PM 複跑）、slow 6 passed；真 triage 模組 e2e 的 fix／new_feature 兩路徑皆正確。✅ voice_input 填寫規則（PM 自動測試逐條確認；點不可填欄位時沿用最後合格欄位，避免覆蓋，保留）。待：使用者以真模型用同一點子重測 fix 路徑；commit | PM |
 | 2026-12-18 | ✅ Cursor 重開實測：6 個 session 同時自動叫回。commit 6b169f5（57 檔）。使用者第二次實測開始（test2.db）。新需求（Dev A）：首頁點子框、composer、試用回饋框加麥克風（Web Speech，不支援則隱藏）；PM 每題加「其他（自己輸入）」含麥克風。實作於複本，使用者測完才套回 frontend/（避免 HMR 干擾） | PM |
 | 2026-12-18 | ✅ 前端語音輸入（Dev A，已套回）：首頁點子框、composer、試用回饋框麥克風（continuous、接在原文後、不支援則隱藏、首次顯示 Google 辨識說明）；PM 每題「其他（自己輸入）」。PM 用使用者專案頁實看確認（3 題各有「其他」、composer 麥克風、無錯誤）。Dev A 無殘留程序 | PM |
+| 2026-12-18 | commit 822277d（前端語音輸入＋「其他」自填、TESTER_GUIDE／README 補麥克風說明）已推送。使用者第二次實測只看了新介面（2 個咖啡店專案停在第 1 輪提問，各用 lite 1 次），尚未用真模型走完 fix 路徑；系統已關。下次待辦：用藥點子完整重測 → 架構師重錄 3 個 Demo bundle | PM |
+| 2026-12-19 | ✅ 驗收 Dev B《生產流程與技術說明》（使用者直接在 Dev B session 要求：全專案生產流程、技術、問題的白話 markdown，含 SRS／SAD／SDS）。PM 對照程式碼修正 32 處（前端無 Tailwind、CSP、PM 每輪 3 題最多 4 輪、MVP 把關點、triage 修正／新功能路由、3 套風格、API 清單、預算等），補 5.6 全專案問題，移到 docs/ 並連到 README。⚠️ 12/19 第二次用藥實測（test3.db prj_de182278a6，lite 67／Flash 0）：驗收如實 fail、triage 正確判 fix，但 dev 修正 6 輪仍未過，待分析 | PM |
 | 2026-12-13 | ⚠️ `backend/demo_bundles/` 3 個檔是 LLM_MOCK 佔位（寵物、咖啡內容實為教科書），金鑰到位後須用真 LLM 重錄（預算 3 USD） | PM |
