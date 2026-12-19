@@ -32,3 +32,6 @@ poc-runtime/screenshot/node_modules/
 # Demo 備用影片（大檔，用 scripts/record_demo_video.py 重新產生）
 recordings/
 .team/
+
+# TypeScript 增量建置快取（每次 build 都會變）
+*.tsbuildinfo
