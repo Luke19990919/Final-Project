@@ -17,6 +17,7 @@ if str(_RT) not in sys.path:
 
 from pocrt import VersionStore, build_workspace, ensure_preview_server   # noqa: E402
 from pocrt.preview import preview_url                                       # noqa: E402
+from pocrt import tts                                                       # noqa: E402
 from . import codegen, fixer, llm                                                  # noqa: E402
 
 MAX_FIX_ATTEMPTS = 3
@@ -93,6 +94,38 @@ def _fix(info, store, spec, build_log, files, attempt, notes, state=None, clock=
     return False
 
 
+# ---------------------------------------------------------------- pre-synthesised speech
+TTS_TIME_LIMIT_SEC = 60
+
+
+def _add_speech(info, spec, notes) -> dict:
+    """Pre-synthesise every spoken ai_result reply (Breeze2-VITS) into public/assets/tts + a manifest the runtime plays first.
+    Never fails the build: no engine / error / timeout only means those replies fall back to the browser voice (noted in limitations)."""
+    meta = {"requested": 0, "synthesized": 0, "skipped": {}, "note": None}
+    try:
+        texts = tts.reply_texts(spec)
+        meta["requested"] = len(texts)
+        if not texts:
+            return meta
+        r = tts.synthesize(texts, None, info.path / "public", time_limit=TTS_TIME_LIMIT_SEC)
+        meta.update(synthesized=len(r.files), skipped=r.skipped, note=r.note)
+        if r.files:
+            idx = info.path / "index.html"
+            h = idx.read_text(encoding="utf-8")
+            if 'name="tts-manifest"' not in h:
+                idx.write_text(h.replace("</head>", '    <meta name="tts-manifest" content="assets/tts/manifest.json" />\n  </head>', 1), encoding="utf-8")
+        if r.note:
+            notes.append(f"朗讀使用瀏覽器語音（{r.note}）")
+        elif r.skipped:
+            notes.append(f"朗讀：{len(r.files)} 則回覆使用預錄語音，{len(r.skipped)} 則改用瀏覽器語音（" + "；".join(sorted(set(r.skipped.values()))) + "）")
+        else:
+            notes.append(f"朗讀：{len(r.files)} 則回覆使用預錄的繁體中文語音（Breeze2-VITS，僅供 Demo）")
+    except Exception as e:                           # noqa: BLE001 - never break a build
+        meta["note"] = f"語音合成失敗：{str(e)[:100]}"
+        notes.append(f"朗讀使用瀏覽器語音（{meta['note']}）")
+    return meta
+
+
 # ---------------------------------------------------------------- main
 def _spec_sha(spec: dict) -> str:
     return hashlib.sha256(json.dumps(spec, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
@@ -120,7 +153,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
     sha = _spec_sha(spec)
     clock = _LLMClock(LLM_TIME_BUDGET_SEC)
     issues = fixer.dev_issues(acceptance_feedback) if acceptance_feedback else []
-    log, notes = [], []
+    log, notes, speech_notes = [], [], []
 
     # Same spec as the base version -> keep its source (incl. earlier fixes) and patch it.
     # Spec changed (e.g. UIUX revised) or no base -> regenerate from the spec.
@@ -146,6 +179,9 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
             store.write_file(info, rel, src)
         idx = info.path / "index.html"
         idx.write_text(idx.read_text(encoding="utf-8").replace("<title>POC</title>", f"<title>{spec.get('app_name', 'POC')}</title>"), encoding="utf-8")
+        speech = _add_speech(info, spec, speech_notes)
+    else:
+        speech = base_meta.get("speech") or {}
 
     patch_files, raw_reply, attempts, ok, res, fix_summary, rejections = [], None, [], False, None, "", []
     if issues and llm.available():
@@ -193,7 +229,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
     if not ok:
         failed_step = ("依賴檢查未通過（不得新增 npm 套件，不會重試）" if res.fatal
                        else f"vite build 失敗，已自動修正 {len(notes)} 次仍無法通過" if notes else "vite build 失敗，且無法自動修正")
-    limits = ["POC 為前端＋假資料：資料存在瀏覽器記憶體，重新整理會重置", "無登入／無真實後端"] + notes + warnings
+    limits = ["POC 為前端＋假資料：資料存在瀏覽器記憶體，重新整理會重置", "無登入／無真實後端"] + notes + speech_notes + warnings
     if acceptance_feedback and not issues:
         limits.append("收到的驗收回饋中沒有 owner=dev 的問題，未改動程式碼")
     elif issues and not llm.available():
@@ -207,7 +243,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
         "created_by": "dev", "failed_step": failed_step, "spec_sha": sha,
         "vocabulary_gaps": gaps, "fix_patch_files": patch_files, "fix_summary": fix_summary,
         "fix_history": history + ([{"version": info.version, "files": patch_files, "summary": fix_summary}] if patch_files else []),
-        "fix_lost": lost, "fix_rejections": rejections, "fix_attempts": attempts, "fix_escalated": any(x["tier"] == "strong" and x["outcome"] != "skipped（Flash 沒有一般額度或未設定）" for x in attempts), "fix_llm_reply": (raw_reply or "")[:30000],
+        "speech": speech, "fix_lost": lost, "fix_rejections": rejections, "fix_attempts": attempts, "fix_escalated": any(x["tier"] == "strong" and x["outcome"] != "skipped（Flash 沒有一般額度或未設定）" for x in attempts), "fix_llm_reply": (raw_reply or "")[:30000],
     }
     store.write_meta(info, build)
     if ok and serve:

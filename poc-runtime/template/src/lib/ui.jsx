@@ -923,6 +923,7 @@ function useSpeaker(lang = 'zh-TW') {
     if (url) {                                                                   // pre-synthesised audio
       try {
         const a = new Audio(url); audio.current = a
+        setStatus('🔊 正在朗讀…（聯發科語音）')
         a.onended = () => { if (my === seq.current) setStatus('朗讀完成') }
         a.onerror = () => { if (my === seq.current) setStatus('音檔播放失敗，請直接閱讀文字回覆') }
         await a.play()
@@ -942,7 +943,7 @@ function useSpeaker(lang = 'zh-TW') {
       u.lang = voice?.lang || lang
       u.rate = 0.9
       let started = false
-      u.onstart = () => { started = true; setStatus('🔊 正在朗讀…') }
+      u.onstart = () => { started = true; setStatus('🔊 正在朗讀…（瀏覽器語音）') }
       u.onend = () => { clearTimeout(timer.current); setStatus('朗讀完成') }
       u.onerror = (e) => { clearTimeout(timer.current); if (e.error !== 'canceled' && e.error !== 'interrupted') setStatus(`朗讀失敗（${e.error || '未知原因'}），請直接閱讀文字回覆`) }
       timer.current = setTimeout(() => { if (!started) setStatus('這個環境沒有聲音輸出，已顯示文字回覆（朗讀內容已記錄）') }, 2500)

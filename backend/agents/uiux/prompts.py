@@ -35,6 +35,8 @@ COMPONENT_VOCAB = """\
    跟 AI 說話／聊天／陪伴：加 "mode":"chat"（保留一來一往的對話紀錄）、"voice":{"label":"按住說話","sample_text":"模擬時聽到的話"}
    （輸入框旁有麥克風，講的話直接填進輸入框）、"speak":true（回覆出現就念出來，有「重新播放」「停止」）。
    驗收條件寫「點麥克風後就顯示 AI 回覆」（不用再按送出）時，voice 加 "auto_send":true（講完直接送出）；寫「填入後按送出」就不用加。
+   replies 的 text 和 default_reply 會被念出來（朗讀只念中文字，英文字母會整段跳過；數字照寫就好）：回覆不要用英文單字和縮寫，改用中文說法
+   （App→應用程式、AI→人工智慧、OK→好、MacBook→筆電、500ml→500 毫升）；驗收條件引用的原文照抄。語言學習、翻譯類（回覆本身要教英文）不受此限。
 - {"type":"action_button","label":"發送緊急求助","create":{"collection":"<集合>","values":{"title":"已發送求助","time":"{today} {now}"}},
    "success_text":"求助已發送","success_to":"/route(選填)"}
    一鍵動作：點一下就新增一筆（values 可用 {now}＝時:分、{today}＝年-月-日）並顯示 success_text，不需要任何欄位；再放 list 顯示該集合。

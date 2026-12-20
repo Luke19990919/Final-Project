@@ -49,33 +49,48 @@ cd poc-runtime/screenshot && npm install && npx playwright install chromium && c
 ./backend/demo_up.sh
 ```
 
-打開 <http://localhost:5173>，看到「Demo 已就緒」就能用了。這個模式只播放 3 個預錄好的專案，不需要金鑰。按 `Ctrl-C` 全部關掉。
+打開 <http://localhost:5173>，看到「Demo 已就緒」就能用了。按 `Ctrl-C` 全部關掉。
+
+這個指令只能看 3 個事先做好的範例專案，不會用到 AI，所以什麼都不用申請。想用 AI 做自己的專案，要先準備一組「金鑰」。
+
+**什麼是金鑰？** 這個工具靠 Google 的 AI（Gemini）來思考。金鑰是一串像密碼的文字，證明「這個人可以使用 Google 的 AI」。用 Google 帳號到 [Google AI Studio](https://aistudio.google.com/apikey) 按一下就能免費拿到，每天的免費次數足夠做好幾個專案。
 
 <details>
-<summary>想從零做一個新專案（需要金鑰）</summary>
+<summary>用 AI 做自己的新專案（要先拿到免費金鑰）</summary>
 
 ```bash
 cp backend/agents/common/.env.example .env
 ```
 
-打開根目錄的 `.env`，填入 `GEMINI_API_KEY`（到 [Google AI Studio](https://aistudio.google.com/) 申請，免費額度就夠）。`TAVILY_API_KEY` 可以不填。
+用文字編輯器打開資料夾裡的 `.env` 檔，把金鑰貼在 `GEMINI_API_KEY=` 後面，存檔。`TAVILY_API_KEY` 是搜尋用的，可以不填。
 
 ```bash
 MODE=live ./backend/demo_up.sh
 ```
 
-`.env` 已經在 `.gitignore` 裡，不會被 commit。
+金鑰只存在你自己的電腦，`.env` 不會被上傳到 GitHub。請不要把金鑰貼給別人。
 
 </details>
 
 <details>
-<summary>沒有金鑰，但想走一遍完整流程</summary>
+<summary>不想申請金鑰，只想先熟悉操作流程</summary>
 
 ```bash
 LLM_MOCK=1 MODE=live ./backend/demo_up.sh
 ```
 
-所有 Agent 會用內建的模擬回答，不花任何額度。
+可以從輸入想法一路點到交付，但 AI 不會真的思考，每一步的回答都是事先寫好的假內容。適合先熟悉畫面和流程。
+
+</details>
+
+<details>
+<summary>讓 AI 回覆用聯發科的語音念（選用）</summary>
+
+```bash
+bash poc-runtime/scripts/install_tts.sh
+```
+
+大約下載 150 MB。裝好之後，新產生的原型會用聯發科的語音念 AI 回覆，畫面會顯示「（聯發科語音）」。沒裝也能用，會改用瀏覽器的中文語音。
 
 </details>
 
@@ -154,7 +169,8 @@ LLM_MOCK=1 MODE=live ./backend/demo_up.sh
 - **網路搜尋**：有金鑰時用 [Tavily](https://tavily.com/) 或 Brave，沒有就用免金鑰的 [ddgs](https://pypi.org/project/ddgs/)。
 - **原型範本：React + Vite + [Tailwind CSS 3](https://tailwindcss.com/) + React Router**：原型只能用範本內建的元件，不能自己加套件，所以 build 穩定又安全。
 - **[Playwright](https://playwright.dev/)（Chromium）**：自動開瀏覽器點按鈕、截圖，給驗收和功能巡檢用。
-- **Web Speech API**：語音輸入和朗讀。瀏覽器內建、免費、不用另外安裝。
+- **[Breeze2-VITS](https://huggingface.co/MediaTek-Research/Breeze2-VITS-onnx)（聯發科）＋ [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)**：把 AI 回覆念出來的台灣華語語音。產生原型時就先把回覆念成音檔，按下去馬上播；一句不到 2 秒，只用 CPU。模型卡沒有寫授權（同系列是 Apache-2.0），只用於 Demo。
+- **Web Speech API**：瀏覽器內建的語音輸入（說話轉文字），也是沒安裝聯發科語音時的備用朗讀。免費、不用另外安裝。
 - **[uv](https://docs.astral.sh/uv/)**：管理 Python 套件，一個指令就裝好。
 
 ### 測試

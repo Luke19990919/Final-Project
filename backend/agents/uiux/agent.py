@@ -846,6 +846,99 @@ def _auto_send_problems(d: "LLMDesign", ac_ids: list[str], ac_texts: list[str]) 
     return out
 
 
+# ---------------------------------------------------------------- 朗讀：ai_result 的回覆不要有英文（PM 12/20：Breeze2-VITS 只念中文字）
+# 英文字母會被整段跳過（「記得帶 MacBook」只念「記得帶」；Dev B 的 tts_text 遇到英文就整句退回瀏覽器語音）。數字、NT$ 由 Dev B 轉讀法。
+# 本地先把常見的英文說法改成中文（不佔重寫次數）；改不了的只在「本來就要重寫」時順便請模型改，不會讓規格失敗。
+_ZH_SAY = {"AI": "人工智慧", "App": "應用程式", "Apps": "應用程式", "OK": "好", "Okay": "好", "E-mail": "電子郵件", "Email": "電子郵件",
+           "Wi-Fi": "無線網路", "WiFi": "無線網路", "QR Code": "行動條碼", "QRCode": "行動條碼", "GPS": "衛星定位",
+           "Hi": "嗨", "Hello": "哈囉", "Bye": "掰掰", "Thank you": "謝謝", "Thanks": "謝謝", "Sorry": "抱歉",
+           "iPhone": "蘋果手機", "MacBook": "筆電", "Android": "安卓", "Facebook": "臉書", "VIP": "貴賓", "DIY": "自己動手做",
+           "FAQ": "常見問題", "Q&A": "問答", "BMI": "身體質量指數", "SOP": "標準流程", "DM": "私訊", "TV": "電視", "CEO": "執行長",
+           "vs": "對上", "etc": "等等"}
+_ZH_SAY_RE = [(re.compile(r"([ \t]*)(?<![A-Za-z0-9])" + re.escape(en).replace(r"\ ", r"\s*") + r"(?![A-Za-z0-9])\.?([ \t]*)"
+                          if en in ("etc", "vs") else
+                          r"([ \t]*)(?<![A-Za-z0-9])" + re.escape(en).replace(r"\ ", r"\s*") + r"(?![A-Za-z0-9&])([ \t]*)", re.I), zh)
+              for en, zh in sorted(_ZH_SAY.items(), key=lambda x: -len(x[0]))]
+_ZH_UNIT = [(re.compile(r"(\d)\s*(?:ml|mL|ML|c\.c\.|cc)(?![A-Za-z])"), "毫升"), (re.compile(r"(\d)\s*kg(?![A-Za-z])", re.I), "公斤"),
+            (re.compile(r"(\d)\s*km(?![A-Za-z])", re.I), "公里"), (re.compile(r"(\d)\s*cm(?![A-Za-z])", re.I), "公分"),
+            (re.compile(r"(\d)\s*mm(?![A-Za-z])"), "毫米"), (re.compile(r"(\d)\s*mg(?![A-Za-z])"), "毫克"),
+            (re.compile(r"(\d)\s*kcal(?![A-Za-z])", re.I), "大卡"), (re.compile(r"(\d)\s*cal(?![A-Za-z])", re.I), "卡"),
+            (re.compile(r"(\d)\s*g(?![A-Za-z])"), "公克"), (re.compile(r"(\d)\s*(?:mins?|minutes?)(?![A-Za-z])"), "分鐘"),
+            (re.compile(r"(\d)\s*(?:hrs?|hours?|h)(?![A-Za-z])"), "小時"), (re.compile(r"(\d)\s*°\s*C(?![A-Za-z])"), "度")]
+_AMPM = re.compile(r"(?<![\d:：])(\d{1,2}(?:[:：]\d{2})?)\s*([AaPp])\.?\s*[Mm]\.?(?![A-Za-z])")
+_LATIN_WORD = re.compile(r"[A-Za-z][A-Za-z0-9'’&.\-]*[A-Za-z0-9]|[A-Za-z]")
+_MONEY = re.compile(r"(?:NT\$|NTD|TWD)\s*(?=\d)")           # Dev B 的 tts_text 會轉成「…元」
+_FOREIGN_LANG = re.compile(r"英文|英語|單字|外語|外文|日文|日語|韓文|韓語|法文|德文|西班牙文|翻譯|多益|托福|雅思|發音|English|TOEIC|IELTS", re.I)
+_CJKISH = re.compile(r"[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]")
+
+
+def _say_zh(text: str, keep: list[str]) -> str:
+    """把常見英文說法換成中文；keep（驗收條件引用的字、已通過測試會找的值）原樣保留。"""
+    hold = [k for k in sorted(set(keep), key=len, reverse=True) if k and k in text and _LATIN_WORD.search(k)][:200]
+    for i, k in enumerate(hold):
+        text = text.replace(k, chr(0xE000 + i))
+
+    def put(zh: str):
+        def sub(m: re.Match) -> str:
+            s, a, b = m.string, m.start(), m.end()
+            left = (m.group(1) and a > 0 and not _CJKISH.match(s[a - 1])) and " " or ""
+            right = (m.group(2) and b < len(s) and not _CJKISH.match(s[b])) and " " or ""
+            return left + zh + right
+        return sub
+    for pat, zh in _ZH_SAY_RE:
+        text = pat.sub(put(zh), text)
+    for pat, zh in _ZH_UNIT:
+        text = pat.sub(lambda m, zh=zh: m.group(1) + zh, text)
+    text = _AMPM.sub(lambda m: ("" if re.search(r"(?:早上|上午|中午|下午|晚上|凌晨)\s*$", m.string[:m.start()]) else "上午" if m.group(2) in "Aa" else "下午")
+                     + m.group(1) + ("" if re.search("[:：]", m.group(1)) else "點"), text)
+    for i, k in enumerate(hold):
+        text = text.replace(chr(0xE000 + i), k)
+    return text
+
+
+def _english_left(text: str, keep: list[str]) -> list[str]:
+    for k in sorted(set(keep), key=len, reverse=True):
+        if k:
+            text = text.replace(k, " ")
+    return list(dict.fromkeys(_LATIN_WORD.findall(_MONEY.sub("", text))))
+
+
+def _spoken_english_fix(d: "LLMDesign", context: str, keep: list[str], before: dict | None) -> list[tuple[str, str]]:
+    """ai_result 的 replies[].text、default_reply（會被念出來）：常見英文就地改中文，回傳改不了的 (頁面, 英文字)。
+    跳過：語言學習／翻譯類（回覆本身就要教英文）、範例輸入是英文的元件、revise 時上一版就有的回覆（已測過，不動）。"""
+    if _FOREIGN_LANG.search(context):
+        return []
+    old = set()
+    for pg in (_expand(before).get("pages") or []) if before else []:
+        for c in pg.get("components") or []:
+            if isinstance(c, dict) and c.get("type") == "ai_result":
+                old |= {str(r.get("text") or "") for r in c.get("replies") or [] if isinstance(r, dict)} | {str(c.get("default_reply") or "")}
+    left: list[tuple[str, str]] = []
+    for pg in d.pages:
+        for c in pg.components:
+            if c.get("type") != "ai_result":
+                continue
+            inputs = " ".join(str(x) for x in (c.get("samples") or []) + [c.get("initial") or "", _mic_sample(c)])
+            if _FOREIGN_LANG.search(f"{c.get('label') or ''} {c.get('placeholder') or ''} {c.get('button_label') or ''}") \
+                    or _english_left(_say_zh(inputs, keep), keep):
+                continue                                           # 使用者輸入就是英文（查詞、翻譯）：回覆會講到那些字
+            for r in c.get("replies") or []:
+                if isinstance(r, dict) and isinstance(r.get("text"), str) and r["text"] not in old:
+                    r["text"] = _say_zh(r["text"], keep)
+                    left += [(pg.name, w) for w in _english_left(r["text"], keep)]
+            if isinstance(c.get("default_reply"), str) and c["default_reply"] not in old:
+                c["default_reply"] = _say_zh(c["default_reply"], keep)
+                left += [(pg.name, w) for w in _english_left(c["default_reply"], keep)]
+    return list(dict.fromkeys(left))
+
+
+def _spoken_english_note(left: list[tuple[str, str]]) -> str:
+    words = "、".join(dict.fromkeys(f"「{w}」" for _, w in left[:6]))
+    pages = "、".join(dict.fromkeys(f"「{n}」" for n, _ in left))
+    return (f"頁面 {pages} 的 ai_result 回覆（replies 的 text、default_reply）有英文 {words}：朗讀只會念中文字、英文會被跳過，"
+            "請改成中文說法（例：MacBook→筆電、App→應用程式）；驗收條件引用的原文照抄不用改")
+
+
 # ---------------------------------------------------------------- 卡片顯示的欄位（給「不能改壞」比對）
 def _shown_fields(c: dict) -> list[str]:
     """card_grid／list 每張卡片顯示的欄位（標題、副標、徽章、meta；圖示不算欄位）。"""
@@ -1326,6 +1419,10 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
                     keep: list[dict] | None = None, targets: str = "") -> list[str]:
     """只檢查會讓 #3 做錯或 #1 驗不了的硬問題。features＝功能清單（給了才檢查 maps_to_feature）。"""
     p: list[str] = []
+    keep_txt = [q for t in (ac_texts or []) + [feedback or "", targets or ""] for q in re.findall(_Q, t)]
+    keep_txt += [str(v) for k in keep or [] for v in k.get("values") or []]
+    spoken = _spoken_english_fix(d, " ".join((features or []) + (ac_texts or []) + [str(getattr(d, "app_name", "") or ""), d.summary]),
+                                 keep_txt, before)
     if features:
         _fix_feature_map(d, features)
         for pg in d.pages:
@@ -1533,6 +1630,8 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
     for n in d.nav:
         if n.get("to") and not _route_exists(n["to"], routes):
             p.append(f"nav 連結 {n['to']!r} 指到不存在的 route")
+    if p and spoken:                                               # 只在本來就要重寫時順便請模型改，不會因此失敗
+        p.append(_spoken_english_note(spoken))
     return p
 
 

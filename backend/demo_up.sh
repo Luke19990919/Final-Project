@@ -34,7 +34,7 @@ port_open() { (exec 3<>/dev/tcp/127.0.0.1/"$1") 2>/dev/null; }
 if [ -n "$REJECT_ONCE" ]; then
   AC_ID="${REJECT_ONCE%%:*}"; AC_OWNER="${REJECT_ONCE#*:}"; [ "$AC_OWNER" = "$REJECT_ONCE" ] && AC_OWNER=dev
   export ACCEPTANCE_STUB="{\"default\":\"pass\",\"fail\":{\"$AC_ID\":{\"owner\":\"$AC_OWNER\",\"rounds\":[1]}}}"
-  echo "!! 展示用設定：驗收第 1 輪 $AC_ID 會被判不通過（owner=$AC_OWNER）"
+  echo "!! 展示用設定：驗收第 1 輪 $AC_ID 會被判不通過（owner=${AC_OWNER}）"
 fi
 echo "== Demo 模式：$MODE ==  （LLM_USE_RESERVE=${LLM_USE_RESERVE:-未設} LLM_MAX_CONCURRENCY=${LLM_MAX_CONCURRENCY:-見.env} TIMEOUT_SCALE=${IDEA2POC_TIMEOUT_SCALE:-見.env}）"
 # 1) 預覽伺服器

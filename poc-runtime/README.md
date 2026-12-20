@@ -219,3 +219,15 @@ PYTHONPATH=. python3 -m unittest backend.agents.dev.tests.test_fix_flow backend.
 
 **朗讀（ai_result 的 speak）**：優先播放預先合成的音檔——`window.__ttsManifest[回覆全文] = 音檔網址`，或 index.html 內 `<meta name="tts-manifest" content="assets/tts/manifest.json">` 指向的 `{全文: 網址}` JSON（build 時由合成步驟產生；沒宣告就不探測）。沒有音檔才用 speechSynthesis：等 `voiceschanged`（最多 1.5 秒）後明確挑聲音，優先 zh-TW，其次其他 zh-*，並設定 `utterance.voice`、`lang`、`rate=0.9`；找不到中文聲音就顯示「這台裝置沒有中文語音，無法朗讀，請直接閱讀文字回覆」，不用英文聲音念中文。「重新播放／停止／正在朗讀…」兩種模式都有，`window.__spoken` 照舊記錄。自動化瀏覽器（webdriver）不檢查聲音，維持原本行為。
 **標籤膠囊**：陣列欄位（tags）在卡片、列表、詳情一律用圓角外框、有間距、套主題色的膠囊逐個顯示（`testid=chip`），樣式與 tag_editor 一致；非陣列欄位不變。
+
+## 預錄語音（ai_result 的 speak）
+
+dev build 時，會把規格裡 `ai_result`（有 `speak`）的所有回覆（`replies[].text` 與 `default_reply`）預先合成成繁體中文 WAV，放進 POC 的 `assets/tts/<sha1>.wav`，並產生 `assets/tts/manifest.json`（`{回覆全文: 相對網址}`）與 index.html 的 `<meta name="tts-manifest">`；POC 朗讀時優先播這些音檔，沒有才用瀏覽器語音（見上方「朗讀」）。合成結果記在 `poc_meta.json` 的 `speech`（`requested/synthesized/skipped/note`）與 `known_limitations`。
+
+- **模型**：MediaTek-Research/Breeze2-VITS-onnx（由 BreezyVoice 蒸餾的輕量繁中 TTS，sherpa-onnx、純 CPU，每句約 0.5～3 秒）。**模型卡沒有明載授權**（同系列 BreezyVoice 為 Apache-2.0），**僅供 Demo 使用**，對外發佈前請向 MediaTek 確認。
+- **安裝（一個指令）**：`bash poc-runtime/scripts/install_tts.sh`——建獨立 venv、安裝 sherpa-onnx、從 Hugging Face 下載模型（約 150MB），全部放在 `poc-runtime/.deps/tts/`（已 gitignore）；不碰後端依賴。驗證：`cd poc-runtime && python -m pocrt.tts --check`。
+- **設定（都可省略，預設自動偵測）**：`TTS_ENGINE=browser` 停用預錄語音；`TTS_PYTHON`、`TTS_MODEL_DIR`、`TTS_CACHE_DIR`、`TTS_THREADS`（預設 4）。偵測順序：`poc-runtime/.deps/tts/…`，其次 repo 根目錄 `tts/vits-venv`、`tts/breeze2-vits`。
+- **永遠不讓 build 失敗**：沒安裝、停用、合成失敗、超過總時限（60 秒）都只是略過——該則回覆退回瀏覽器朗讀，並在 `known_limitations` 說明；超時只使用已合成好的部分。
+- **文字前處理**（`pocrt/tts_text.py`）：數字、日期（2027/1/10）、時間（3:05、3點）、百分比、金額（NT$1,250、100元）、小數、電話號碼轉成中文讀法；音量統一正規化（模型原始輸出很小聲，峰值 0.9）；以朗讀文字的 SHA1 快取在 `.deps/tts/cache`，同一句不重複合成。
+- **英文字母念不出來**（詞典只有中文字，會被直接丟掉）：含英文字母的回覆**整則**不預錄、改用瀏覽器朗讀，避免念出斷掉的句子。所以 AI 回覆範例請避免英文。
+- 測試一律用假合成器（`tests/test_tts.py`），不跑真模型；dev 測試目錄的 `conftest.py` 預設 `TTS_ENGINE=browser`。
