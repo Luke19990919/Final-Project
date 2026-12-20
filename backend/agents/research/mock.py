@@ -87,9 +87,9 @@ SYNTH = {
     "opportunities": ["社團與拍賣都不能依課名找書 → 以課名／課號為核心的搜尋",
                       "書已售出資訊不同步 → 刊登狀態一鍵切換「已售出」"],
     "mvp_suggestions": [  # same as the 4 must_have in pm/mock.py BRIEF (shared Demo feature names)
-        {"id": "mvp-1", "title": "依課程／書名搜尋", "rationale": "最多來源提到找不到特定課程的書", "priority": "must"},
-        {"id": "mvp-2", "title": "刊登書籍", "rationale": "供給端基本功能", "priority": "must"},
-        {"id": "mvp-3", "title": "預約面交", "rationale": "面交難約、被放鳥是常見抱怨", "priority": "must"},
-        {"id": "mvp-4", "title": "以書換書配對", "rationale": "差異化：不用花錢也能拿到課本", "priority": "should"},
+        {"id": "mvp-1", "title": "依課程／書名搜尋", "rationale": "最多來源提到找不到特定課程的書", "priority": "must", "pain_refs": ["pain-1"]},
+        {"id": "mvp-2", "title": "刊登書籍", "rationale": "供給端基本功能", "priority": "must", "pain_refs": ["pain-2", "pain-3"]},
+        {"id": "mvp-3", "title": "預約面交", "rationale": "面交難約、被放鳥是常見抱怨", "priority": "must", "pain_refs": ["pain-4"]},
+        {"id": "mvp-4", "title": "以書換書配對", "rationale": "差異化：不用花錢也能拿到課本", "priority": "should", "pain_refs": ["pain-2"]},
     ],
 }

@@ -6,7 +6,9 @@ Interface: run(state) -> state (agreed with the architect, backend/app/graph.py 
             "kind": "fix" | "new_feature",          # fix if ANY item is a fix
             "targets": ["uiux", "dev"] subset,      # union of the fix items' targets ([] when there is no fix)
             "summary": one sentence for the user,   # shown as「我判斷這是…：{summary}」
-            "items": [{"kind", "targets", "quote", "maps_to", "summary"}]}
+            "items": [{"kind", "targets", "quote", "maps_to", "summary", "at"}]}
+          at: routes of the existing pages the item's words name as the place (「首頁的地方…」 → ["/"]), for fix AND new_feature,
+              computed here without the model (pm/placement.named_pages); the trial card checks the request really landed there.
 
 Rules (feedback is taken literally; never inflated into a bigger feature):
   - fix  = something inside the confirmed MVP / existing pages is broken or missing (a button, text, a step that does nothing).
@@ -25,6 +27,7 @@ import re
 from typing import Any
 
 from ..common import complete_json, is_mock
+from .placement import named_pages
 
 AGENT = "pm"
 TARGETS = {"uiux", "dev"}
@@ -168,5 +171,9 @@ def run(state: dict) -> dict:
     raw = complete_json([{"role": "system", "content": SYSTEM}, {"role": "user", "content": json.dumps(user, ensure_ascii=False)}],
                         tier="cheap", agent=AGENT, state=state, max_tokens=1500, retries=1, escalate=False,
                         mock_response=_mock(feedback, ctx) if is_mock() else None)
-    state["feedback_triage"] = _finalize(raw if isinstance(raw, dict) else {}, feedback, ctx)
+    out = _finalize(raw if isinstance(raw, dict) else {}, feedback, ctx)
+    spec = state.get("design_spec") or {}
+    for it in out["items"]:
+        it["at"] = named_pages(it["quote"], spec.get("pages") or [], spec.get("nav") or [])
+    state["feedback_triage"] = out
     return state

@@ -115,6 +115,22 @@ LLM 只呼叫一次（`default` 級模型），輸出不合格時會把問題清
   ① 這些條件的引號字或測試步驟會找到的那幾筆資料不能刪掉、改名，被找的字不能改掉（test6：AC-3 搜「Artificial Intelligence」會找到「Machine Learning」，v3 把它換掉）——新條件要資料就新增一筆或在既有資料加值；② 卡片類條件（卡片／欄位／膠囊）看的 card_grid／list 顯示欄位不能變；③ 條件要用的元件種類（搜尋、篩選、匯出…）不能整個消失。失敗條件原文、驗收備註、使用者回饋提到的東西不受限（那就是這次要改的）。LLM_MOCK 不檢查。revise prompt 會列出這些條件，並要求「只改跟問題有關的部分，其他保持原樣」
 - **同一條 AC 先新增標籤再篩選**（Dev B FilterBar 選項執行期動態）：「新增標籤「X」後在篩選點「X」」→ 資料裡沒有 X 也算點得到（要有 tag_editor 和篩選）
 - **功能對應自動修正**：小模型常把 maps_to_feature 寫成頁名（「歷史紀錄列表」）而不是功能原文（「檢視歷史查詢紀錄列表」）。寫的值不在功能清單、且明顯最像某個功能（雙字組重疊 ≥ 0.4、領先第二名 ≥ 0.15）→ 直接改成那個功能；某功能沒頁面、而某頁很像它且原功能還有別頁 → 改過去。只會把原本會失敗的 spec 修好，不改已通過的對應；修不了時訊息指名該改哪頁或新增一頁、要一字不差照抄
+- **不要讓使用者因為用字按重試**（PM 12/20，第六次實測 test7.db prj_c19aad7072：5 次 design failed；fixtures t7_v1／t7_v3_design_spec、t7_brief、t7_mvp；測試 `tests/test_salvage.py`）：
+  ① 文案承諾（拍照辨識、語音…）看「整個 POC」有沒有做得到的元件（首頁「前往拍照辨識」連到有 photo_capture 的 /photo 不算承諾做不到）；
+  ② image_field 的值少了前綴（「💊」「#FFAA00」「Emoji：🍊」）本地補成 emoji:／color:；
+  ③ 最後一次嘗試還沒過時，不多呼叫模型，先本地補救再檢查一次（`_salvage`）：文案承諾做不到的加「（示範）」、假頁名加「（示範）」、假按鈕改成「前往<目的頁>」、指回自己的按鈕拿掉、只能靠導覽列到的頁從首頁加「前往…」、圖示值補不了就拿掉 image_field、回饋指定首頁的元件搬一份到首頁最上面；只剩硬問題（route、欄位、驗收找不到…）才失敗。平常的檢查不放寬（med3 的「立即匯出紀錄（示範版）」仍是假按鈕）；
+  ④ 回饋或選定功能指定首頁（`home_ask`：使用者回饋、selected_mvp 裡含「首頁」且要 AI 對話／ChatGPT／Claude 類介面或某種元件；「回到首頁」不算）→ "/" 本身要有那個元件（對話要 ai_result mode:"chat"＋voice（＋speak）），不能另開新頁、首頁不動。LLM_MOCK 不檢查
+- **依使用者情境調整**（PM 12/20 P2；`user_context`、`core_home`；測試 `tests/test_user_context.py`）：
+  ① 首頁就是核心功能：點子核心（想法、標題、一句話、must_have）是跟 AI 對話／陪伴 → "/" 就是對話頁，ai_result（mode:"chat"＋voice＋speak）要在首頁、而且在 hero／按鈕前面（最後一次嘗試補救：搬到 navbar 下面第一個）；驗收條件寫「在 AI 對話頁…」而首頁就是對話頁時，對到首頁。一般情況（PM 12/20 追加，使用者：「原首頁就不太需要」）：首頁只有 hero／文字＋一排 ≥3 顆按鈕、沒有任何功能元件＝選單式首頁 → 問題（前 2 次請模型重寫）；最後一次補救：把第一項功能（features[0]；首頁自己對應的跳過，再來是選單按鈕連到的頁）那一頁的功能元件複製一份到首頁 navbar 下面（原頁保留，不影響驗收條件），選單按鈕留在下面。核心是對話時交給 core_home。重放所有 DB：85 份只有 test3/40c95e v1～v3 觸發（hero＋6 顆按鈕），補救後首頁＝voice_input＋form＋原本的選單；
+  ② 目標使用者是長輩（「照顧長輩的家屬」不算）或需求提到台語 → 本地直接在首頁 navbar 補 "lang_switch":true（Dev B 的國語／台語選擇頁與切換）；ai_result 回覆缺 text_nan／default_reply_nan 只順便提醒（沒有就顯示國語）；
+  ③ 長輩、視障、雙手不方便（騎車、開車、做菜…）→ 本地直接把每個 ai_result 設成 "speak":{"auto":true}（保留原本的 speak 設定）。
+  ②③ 不需要模型、mock 也照做；都是元件欄位，DesignSpec schema 沒變
+- **需要 AI 對話時由系統補上**（PM 12/20；測試 `tests/test_mock_chat.py`、`tests/test_salvage_chat.py`）：
+  - mock：罐頭範例（教科書）沒有 ai_result；點子要跟 AI 對話時，`_mock_chat` 在 "/" 的 navbar 後面放一個 chat（長輩情境附台語版），第 1 次就過。非聊天點子的輸出逐位元不變（sha256 鎖住）；有 UIUX_MOCK_FILE 不動。
+  - 真模型最後一次（lenient，前 2 次照樣請模型重寫）：整份設計完全沒有 ai_result → "/" 的 navbar 後面補一個 chat，元件上帶 `"added_by":"system"`（架構師 trial_notes 讀它，試用卡寫「由系統補上」；codegen 忽略這個鍵）；已經有 ai_result 只是沒開需要的 voice／speak → 直接打開，不加標記（是真的能用的功能）。兩種都寫進 changes，#2 的對話訊息會說明（design 和 revise 都會）。
+- **台語版回覆要道地**（PM 12/20：台語朗讀用 Meta MMS，text_nan 由程式經 taibun 轉拼音，只認得台語漢字；測試 `tests/test_taigi.py`）：
+  只在長輩／台語情境（user_context 的 lang）要求。prompt 規則 25 要教育部推薦用字和台語講法、不要英文字母、數字照寫阿拉伯數字，附 5 組華語→台語例句（都通過道地檢查與 taigi.leftover，有測試保護）。寫作建議（使用者聽過 5 個版本選的，不擋設計）：口語的藥寫「藥仔」、按時寫「準時」，提醒句句尾可加「喔」，句尾避免入聲字（例：「記得準時食藥仔喔」）；taigi.hints() 的風格建議（「按時」→準時、「食藥」→食藥仔）只在本來就要重寫時順便提（不擋、不多花呼叫）。
+  `_nan_problems`：ai_result 缺 text_nan／default_reply_nan，或 AI 工程師的 `backend.agents.common.taigi.check()` 回報華語用字／念不出來的字（訊息附 `suggest()` 的台語寫法，例「今天」→今仔日）→ 前 2 次請模型重寫；最後一次（lenient）保留原樣，由 Dev B 對那一句退回誠實提示，不讓設計失敗。沒裝 taibun（AVAILABLE=False）只檢查有沒有寫。text_nan 裡常見英文照樣本地改中文，剩下的英文交給道地檢查（不重複報）
 - **AI 回覆不要有英文**（PM 12/20：朗讀改用聯發科 Breeze2-VITS，只念中文字，英文字母整段跳過；數字、NT$ 由 Dev B 轉讀法）：prompt 要求 ai_result 的 replies text、default_reply 用中文說法。本地檢查不會讓規格失敗：常見英文就地改中文（App→應用程式、AI→人工智慧、OK→好、MacBook→筆電、Email→電子郵件、2000ml→2000毫升、3 PM→下午3點…，`_ZH_SAY`／`_ZH_UNIT`）；改不了的（例「LINE」）只在本來就要重寫時排在最後順便請模型改。不動：驗收條件引號字、上一輪已通過測試會找的值、revise 時上一版就有的回覆、語言學習／翻譯類需求（test6 查詞助手）、範例輸入是英文的元件。測試：`tests/test_spoken_reply.py`
 - 測試：`tests/test_ac_coverage.py`（fixtures：med3_v3＝實測最後一版要被抓、med3_full＝用新元件修好、AC-1～8 全涵蓋要通過、fda_v3/6/9 仍被抓、所有好 spec 0 誤判）
 

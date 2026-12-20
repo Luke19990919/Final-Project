@@ -74,6 +74,8 @@ const abs = (base, v) => (/^https?:/.test(v) ? v : new URL(v.replace(/^\//, ''),
 const browser = await chromium.launch(input.fake_media
   ? { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-blink-features=AutomationControlled'] } : {})
 const ctx = await browser.newContext({ viewport: { width: viewport[0], height: viewport[1] }, permissions: input.fake_media ? ['camera', 'microphone', 'clipboard-write'] : ['clipboard-write'] })
+const DEFAULT_LANG = `try { if (!localStorage.getItem('poc.lang')) localStorage.setItem('poc.lang', 'zh') } catch (e) {}`   // automation opens a fresh browser each time: skip the language gate (国語) unless the run is about the gate
+if (!input.no_default_lang) await ctx.addInitScript(DEFAULT_LANG)
 if (input.init_script) await ctx.addInitScript(input.init_script)      // optional JS run before every page script (tests: simulate a missing browser API)
 const page = await ctx.newPage()
 const consoleErrors = []

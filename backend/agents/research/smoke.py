@@ -9,6 +9,9 @@ control becomes one synthetic CriterionResult (no schema change; agreed with the
 One entry per checked control INCLUDING works, so 「可用功能 N/M」 = works / control entries (= the audit's usable / total; a field
 only gets an entry when it errors). Skipped controls get none. Plus one page-level entry per fake feature page (pages[].issues
 fake_feature_page): 「fake_page｜<promised action>｜<explanation>」, fail, uiux (spec page lacks the component) or dev; not in N/M.
+The page's DOM overrules the audit's wording-based guess (test7 /remind): when the page really has a component that can do the
+promised action (pages[].comps = its data-component values, or the testids of controls the audit operated there, see dom_components),
+a fake_feature_page gets no entry and a nav_only_action to it counts as works; both are listed in summary["dismissed"].
 Audit result with an "error" key → no audit happened → no SMOKE entries, the report is unchanged.
 """
 from __future__ import annotations
@@ -87,6 +90,39 @@ def spec_offers(label: str, route: str, to_route: str, spec: Optional[dict], det
     return None
 
 
+# inner testids of the action components (template ui.jsx) → component type: a control the audit operated with one of these
+# testids/scopes proves that component is really on that page (fallback when the audit does not report pages[].comps)
+_INNER = [("ai-", "ai_result"), ("photo-", "photo_capture"), ("voice-", "voice_input"), ("export-", "export_download"),
+          ("copy-", "copy_button"), ("tag-", "tag_editor"), ("action-", "action_button"), ("row-actions", "row_actions"),
+          ("confirm-dialog", "row_actions"), ("cart", "cart"), ("form-", "form")]
+
+
+def dom_components(audit: dict, route: str) -> Optional[set[str]]:
+    """The component types really on the page at `route` (a pattern or a visited path): the audit's pages[].comps
+    (data-component values in the DOM) when reported, plus those proven by the controls it operated there; None = unknown."""
+    path = (route or "/").split("?")[0].split("#")[-1] or "/"
+    found: set[str] = set()
+    known = False
+    for p in audit.get("pages") or []:
+        pat = p.get("route") or "/"
+        if pat == path or _route_re(pat).match(path):
+            if isinstance(p.get("comps"), list):
+                known = True
+                found |= {str(x) for x in p["comps"]}
+            path = pat
+    for c in audit.get("controls") or []:
+        if (c.get("route") or "/") != path:
+            continue
+        for tid in (c.get("testid"), c.get("scope")):
+            t = str(tid or "")
+            m = re.match(r"^.*-([a-z]+(?:_[a-z]+)*)-\d+$", t)   # the page's wrapper testid <route slug>-<type>-<n> (remind-ai_result-1);
+            if m:                                               # never read by prefix: route /export → export-hero-1 is no export_download
+                found.add(m.group(1))
+            else:
+                found |= {comp for pre, comp in _INNER if t.startswith(pre)}
+    return found if (found or known) else None
+
+
 def _clip(t: str, n: int) -> str:
     t = re.sub(r"\s+", " ", str(t or "")).strip()
     return t if len(t) <= n else t[: n - 1] + "…"
@@ -96,6 +132,7 @@ def to_results(audit: dict, spec: Optional[dict]) -> tuple[list[CriterionResult]
     """(SMOKE results, summary {usable, total, issues:[str], page_issues:[str], truncated})."""
     out: list[CriterionResult] = []
     issues: list[str] = []
+    dismissed: list[str] = []                         # audit flags overruled because the page's DOM really has the component
     for c in audit.get("controls") or []:
         outcome = c.get("outcome")
         kind = c.get("kind")
@@ -111,9 +148,15 @@ def to_results(audit: dict, spec: Optional[dict]) -> tuple[list[CriterionResult]
         if outcome in BAD:
             status, owner = "fail", "dev"
         elif outcome == "nav_only_action":
-            has = spec_offers(label, route, c.get("to_route") or "", spec, c.get("detail") or "")
-            status, owner = "fail", ("dev" if has else "uiux")
-            detail += (f"；規格有 {has} 元件，按鈕沒有接上它" if has else "；設計規格沒有能做到這個動作的元件")
+            on_dest = (dom_components(audit, c.get("to_route") or "") or set()) & _doers(label, c.get("detail") or "")
+            if on_dest:                                   # the destination really has the component: it is offered there
+                outcome = "works"
+                detail = f"換到 {c.get('to_route')}，該頁有 {sorted(on_dest)[0]} 元件可以做到"
+                dismissed.append(f"{route}「{label}」")
+            else:
+                has = spec_offers(label, route, c.get("to_route") or "", spec, c.get("detail") or "")
+                status, owner = "fail", ("dev" if has else "uiux")
+                detail += (f"；規格有 {has} 元件，按鈕沒有接上它" if has else "；設計規格沒有能做到這個動作的元件")
         note = f"{outcome}｜{label}｜{detail}{where}"
         out.append(CriterionResult(criterion_id=f"SMOKE-{len(out) + 1}", status=status, owner=owner, note=note[:300]))
         if status == "fail":
@@ -133,9 +176,15 @@ def to_results(audit: dict, spec: Optional[dict]) -> tuple[list[CriterionResult]
             name = _clip((sp or {}).get("name") or route, 20)
             promise = promise or "功能"
             want = _doers(example, f"承諾「{promise}」")
+            dom = dom_components(audit, route)
+            if dom and dom & want:                    # the component is in the DOM (test7 /remind had ai_result): not a fake page
+                dismissed.append(f"{route}「{promise}」")
+                continue
             has = next((c.get("type") for c in (sp or {}).get("components") or [] if isinstance(c, dict) and c.get("type") in want), None)
+            # "not built" only when the audit listed the page's data-components; otherwise say what was actually observed
+            missing = "畫面沒有做出來" if isinstance(p.get("comps"), list) else "巡檢在這頁沒有找到它"
             detail = (f"「{name}」頁被當成「{promise}」功能的入口" + (f"（例如「{example}」）" if example else "") + "，頁面上卻沒有能做到的元件"
-                      + (f"；規格有 {has} 元件，畫面沒有做出來" if has else "；設計規格這頁也沒有對應元件"))
+                      + (f"；規格有 {has} 元件，{missing}" if has else "；設計規格這頁也沒有對應元件"))
             note = f"fake_page｜{promise}｜{detail}（{route}）"
             out.append(CriterionResult(criterion_id=f"SMOKE-{len(out) + 1}", status="fail", owner="dev" if has else "uiux", note=note[:300]))
             issues.append(note)
@@ -143,7 +192,7 @@ def to_results(audit: dict, spec: Optional[dict]) -> tuple[list[CriterionResult]
     page_issues = [f"{p.get('route')}：{i}" for p in audit.get("pages") or [] for i in p.get("issues") or []
                    if not str(i).startswith("fake_feature_page")]
     return out, {"usable": usable, "total": len(controls), "fake_pages": len(out) - len(controls), "issues": issues, "page_issues": page_issues,
-                 "truncated": bool(audit.get("truncated")), "elapsed_sec": audit.get("elapsed_sec")}
+                 "dismissed": dismissed, "truncated": bool(audit.get("truncated")), "elapsed_sec": audit.get("elapsed_sec")}
 
 
 def run_audit(preview_url: str, spec: Optional[dict], source: Optional[str], auditor: Auditor,

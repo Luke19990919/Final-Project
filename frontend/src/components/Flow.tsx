@@ -18,12 +18,25 @@ interface Props {
   onSend: (t: string, answers?: Record<string, string>) => void
   onAnswer: (cpId: string, ids: string[], text: string) => void
   onOpen: (k: ArtifactKind) => void
+  /** 新介面（#/next）用自己的「等你回答」卡取代預設的題目區 */
+  QuestionsView?: React.ComponentType<QuestionsProps>
+  /** 新介面：自訂每則 agent 訊息上方的名稱（回傳 null＝不顯示） */
+  whoLabel?: (m: Message) => string | null
+  /** 外部要把一段字放進輸入框（例如需求表的「改／補」）；n 變了就重新放 */
+  seed?: { text: string; n: number }
+  /** 新介面：某些把關卡用自己的決定卡（回傳 null＝用預設的 CheckpointCard） */
+  CardView?: (cp: Checkpoint) => React.ReactNode
 }
 
-export default function Flow({ p, replay, onSend, onAnswer, onOpen }: Props) {
+export interface QuestionsProps { qs: Question[]; active: boolean; onSubmit: (text: string, answers?: Record<string, string>) => void }
+
+export default function Flow({ p, replay, onSend, onAnswer, onOpen, QuestionsView, whoLabel, seed, CardView }: Props) {
+  const QView = QuestionsView ?? Questions
   const [text, setText] = useState('')
   const [reopening, setReopening] = useState<Checkpoint>()
   const end = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => { if (seed?.n) { setText(seed.text); input.current?.focus() } }, [seed?.n]) // eslint-disable-line react-hooks/exhaustive-deps
   const pending = pendingCheckpoint(p)
   const last = p.messages[p.messages.length - 1]
   const clarifying = p.stages[0].status === 'running'
@@ -89,10 +102,10 @@ export default function Flow({ p, replay, onSend, onAnswer, onOpen }: Props) {
         return (
           <div key={m.id}>
             {cp.reopened_from && <div className="sysline">↺ 你修改了「{p.checkpoints.find((c) => c.id === cp.reopened_from)?.question ?? cp.question}」{p.reopen_reasons?.[cp.reopened_from] ? `・原因：${p.reopen_reasons[cp.reopened_from]}` : ''}</div>}
-          <CheckpointCard cp={cp} design={p.artifacts.design_spec} disabled={replay} previous={p.checkpoints.find((c) => c.id === cp.reopened_from)} onAnswer={(ids, t) => onAnswer(cp.id, ids, t)}
+          {CardView?.(cp) ?? <CheckpointCard cp={cp} design={p.artifacts.design_spec} disabled={replay} previous={p.checkpoints.find((c) => c.id === cp.reopened_from)} onAnswer={(ids, t) => onAnswer(cp.id, ids, t)}
             extra={cp.kind === 'trial' ? <a className="btn btn-ghost" href={`#/projects/${p.id}/poc`}>開啟 POC 試用</a>
               : cp.kind === 'confirm_brief' ? <button className="btn btn-ghost" onClick={() => onOpen('idea_brief')}>查看需求摘要</button>
-              : cp.kind === 'select_mvp' ? <button className="btn btn-ghost" onClick={() => onOpen('research_report')}>查看研究報告</button> : null} />
+              : cp.kind === 'select_mvp' ? <button className="btn btn-ghost" onClick={() => onOpen('research_report')}>查看研究報告</button> : null} />}
           </div>
         )
       return null
@@ -104,7 +117,7 @@ export default function Flow({ p, replay, onSend, onAnswer, onOpen }: Props) {
       <div key={m.id} className="msg agent">
         <span className={`avatar ${cls}`}>{label}</span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="who">{m.role === 'pm' || m.agent === 'pm' ? '#0 PM Agent' : label + ' Agent'}{m.questions && m.questions.length > 1 && `・第 ${p.messages.filter((x) => x.questions && x.questions.length > 1 && x.created_at <= m.created_at).length} 輪（共 ${m.questions.length} 題）`}</div>
+          {whoLabel ? (whoLabel(m) && <div className="who">{whoLabel(m)}</div>) : <div className="who">{m.role === 'pm' || m.agent === 'pm' ? '#0 PM Agent' : label + ' Agent'}{m.questions && m.questions.length > 1 && `・第 ${p.messages.filter((x) => x.questions && x.questions.length > 1 && x.created_at <= m.created_at).length} 輪（共 ${m.questions.length} 題）`}</div>}
           {m.text && !(m.questions?.length && m.questions.every((q) => m.text.includes(q.text))) && <div className="bubble" style={{ maxWidth: '100%' }}>{m.text}</div>}
           {m.artifact && (
             <div className={`card artifact${stale(m) ? ' stale' : ''}`} style={{ padding: 16, marginTop: m.text ? 8 : 0 }}>
@@ -119,7 +132,7 @@ export default function Flow({ p, replay, onSend, onAnswer, onOpen }: Props) {
             </div>
           )}
           {(m.questions ?? (m.options ? [{ id: 'q1', text: '', options: m.options }] : [])).length > 0 && (
-            <Questions
+            <QView
               key={m.id}
               qs={m.questions ?? [{ id: 'q1', text: '', options: m.options! }]}
               active={canReply && m.id === lastId}
@@ -151,7 +164,7 @@ export default function Flow({ p, replay, onSend, onAnswer, onOpen }: Props) {
       <div className="composer-bar">
         <form className="composer" onSubmit={(e) => { e.preventDefault(); sendText(text) }}>
           <textarea
-            rows={1} style={{ minHeight: 24 }} value={text} disabled={!canReply}
+            ref={input} rows={1} style={{ minHeight: 24 }} value={text} disabled={!canReply}
             placeholder={replay ? REPLAY_TEXT : pending ? (pending.reopened_from ? '請先完成上方的修改' : '請先在上方做決定') : canReply ? '回覆 PM，或補充想法…' : 'Agent 工作中…'}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendText(text) } }}
@@ -168,7 +181,7 @@ export default function Flow({ p, replay, onSend, onAnswer, onOpen }: Props) {
 const OTHER = '其他（自己輸入）'
 
 /** PM 提問：單題點選項即送出；多題則逐題選答後「送出回答（n/N）」。每題最後有「其他（自己輸入）」，可打字或語音。 */
-function Questions({ qs, active, onSubmit }: { qs: Question[]; active: boolean; onSubmit: (text: string, answers?: Record<string, string>) => void }) {
+function Questions({ qs, active, onSubmit }: QuestionsProps) {
   const [ans, setAns] = useState<Record<string, string>>({})
   const [other, setOther] = useState<Record<string, boolean>>({})   // 該題是否選了「其他」
   const [custom, setCustom] = useState<Record<string, string>>({})  // 該題自填的文字

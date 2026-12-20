@@ -16,9 +16,11 @@ _DIR = Path(__file__).resolve().parent.parent / "screenshot"
 
 
 def run_steps(url: str, steps: list[dict], out_dir: str, viewport=(1280, 800), timeout: int = 120,
-              step_timeout_ms: int | None = None, fake_media: bool = False, init_script: str | None = None) -> dict:
+              step_timeout_ms: int | None = None, fake_media: bool = False, init_script: str | None = None, default_lang: str | None = "zh") -> dict:
     """step_timeout_ms: how long one click/fill/assert waits for its element (tool default 5000). Offline tests may shorten it."""
     payload = {"url": url, "steps": steps, "out_dir": str(Path(out_dir).resolve()), "viewport": list(viewport)}
+    if default_lang is None:
+        payload["no_default_lang"] = True      # the run is about the 國語／台語 gate itself: do not preset poc.lang
     if init_script:
         payload["init_script"] = init_script
     if fake_media:

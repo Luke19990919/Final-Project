@@ -36,6 +36,9 @@ class ProjectState(TypedDict, total=False):
     messages: list[dict]           # [{role: user|assistant, agent?, content}]
     options: dict                  # 專案選項（demo 用，例 {"fake_rejections": 1}）
     selected_mvp: list[dict]       # 使用者選定的 MVP [{id,title,description}]
+    selected_pain_points: list[str]  # select_pain 關卡採納的痛點摘要（沒有這關或關掉時缺；pm_mvp 只針對這些痛點提 MVP）
+    selected_pain_ids: list[str]   # 同上的 id：["pain-2", …]（順序＝research_report.pain_points，從 1 起），對 MvpSuggestion.pain_refs
+    pain_note: str                 # 使用者勾痛點時的補充文字
     chosen_style: dict             # 使用者選定的 StyleOption 完整 dict（uiux task=finalize 才有）
     user_feedback: str             # 使用者在把關點留的文字（修改需求／試用回饋）
     acceptance_first_run: bool     # verify 專用：True＝還沒出現過試用把關；撤回重做後為 False（展示用的指定退回／stub 此時不得再生效）

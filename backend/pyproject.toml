@@ -16,10 +16,14 @@ dependencies = [
   "beautifulsoup4>=4.12",
   "ddgs>=9.0",
   "playwright==1.66.0",
+  "taibun>=1.1.8",            # 台語漢字→白話字（common/taigi.py），純 Python 1.3MB，MIT
 ]
 
 [tool.pytest.ini_options]
 pythonpath = [".."]
 testpaths = ["tests", "agents/common/tests", "agents/dev/tests", "agents/uiux/tests"]
 addopts = "-m 'not slow'"
-markers = ["slow: 真 Agent（LLM_MOCK）端到端，會真的 build／截圖；用 -m slow 執行"]
+markers = [
+  "slow: 真 Agent（LLM_MOCK）端到端，會真的 build／截圖；用 -m slow 執行",
+  "pain_gate: 測試「研究後採納痛點」關卡（其他測試預設關掉它，見 backend/conftest.py）",
+]

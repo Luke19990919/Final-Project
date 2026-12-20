@@ -52,6 +52,15 @@ class AcceptanceCriterion(Base):
     description: str                         # 必須可被檢查（可操作、可觀察）
     type: Literal["functional", "visual"]    # functional→退回 dev；visual→退回 uiux
     maps_to_feature: Optional[str] = None
+    source: Optional[Literal["feedback"]] = None   # 程式依使用者試用回饋補上的 AC（不是 PM 產生的）；一般 AC 為 null
+
+
+class Assumption(Base):
+    """需求草稿裡 IdeaBrief 原本沒有的幾列：現有替代方案／需求假設／商業假設／研究方法／判定條件。"""
+    id: str
+    kind: Literal["alternative", "demand", "business", "research_method", "decision_rule"]
+    text: str
+    source: Literal["user", "ai_guess"] = "ai_guess"       # 使用者說的，還是 AI 先假設的（略過的題目一律 ai_guess）
 
 
 class IdeaBrief(ArtifactBase):
@@ -64,6 +73,8 @@ class IdeaBrief(ArtifactBase):
     constraints: list[str] = []
     acceptance_criteria: list[AcceptanceCriterion] = []
     open_questions: list[str] = []
+    field_sources: dict[str, Literal["user", "ai_guess"]] = {}   # 上面各欄位（target_users、pain_points、must_have、constraints…）的來源；沒有的欄位＝不知道（畫面不貼標籤）
+    assumptions: list[Assumption] = []                           # 草稿表格多出來的幾列，各自標來源
 
 
 # ---------------------------------------------------------------- ResearchReport  (#1 → #0、#2)
@@ -96,6 +107,7 @@ class MvpSuggestion(Base):
     title: str
     rationale: str = ""
     priority: Literal["must", "should", "could"] = "should"
+    pain_refs: list[str] = []                # 這個功能解決哪些痛點："pain-1"、"pain-2"…＝research_report.pain_points 的順序（從 1 起）；舊報告為空
 
 
 class ResearchReport(ArtifactBase):
@@ -206,19 +218,31 @@ class UnmetCriterion(Base):
     evidence_screenshot: Optional[str] = None
 
 
+class FeatureStatus(Base):
+    """第 9 步「概念書的 MVP 功能，原型都做了嗎」的一列（程式從現有資料組，不用模型）。"""
+    feature: str                             # 功能名稱（已選的 MVP；沒有就用需求書的必做功能）
+    pages: list[str] = []                    # 對應的畫面名稱（design_spec.pages[].maps_to_feature）
+    routes: list[str] = []
+    status: Literal["works", "screen_only", "demo_data", "no_screen"]   # 點得動｜只有畫面還不能點｜用示範資料代替｜沒有對應畫面
+    note: str = ""
+    checked: bool = False                    # 這一列有沒有巡檢資料（audit_controls）支持；False＝只是依可用功能清單判斷
+
+
 class TrialNotes(Base):
-    version: int = 3
+    version: int = 4
     usable: list[TrialItem] = []             # ① 可以試用的功能
     not_implemented: list[TrialItem] = []    # ② 尚未實作（詞彙表缺口、custom 缺口、巡檢 no_effect／error／dead_link）
     simulated: list[TrialItem] = []          # ③ 以模擬方式呈現（brief.constraints 的模擬項、voice_input／photo_capture／ai_result 元件）
     smoke: Optional[SmokeSummary] = None     # 沒有巡檢資料（舊專案、mock）時為 null
     feedback: Optional[LastFeedback] = None  # 上一次使用者回饋的處理結果；第一次試用（沒有回饋過）為 null
+    by_feature: list[FeatureStatus] = []     # v4：依功能整理（同一功能多種狀況取最差：沒有畫面 > 只有畫面 > 示範資料 > 點得動）
     unmet_criteria: list[UnmetCriterion] = []  # v3：驗收整體不是 pass 時，還沒通過的驗收條件（先未通過、後無法判定；依編號排序）
 
 
 # ---------------------------------------------------------------- Checkpoint  (#0 ↔ 使用者)
 class CheckpointKind(str, Enum):
     confirm_brief = "confirm_brief"    # 把關點 1：確認需求
+    select_pain = "select_pain"        # 研究後：勾選要採納哪些痛點往下做（多選；預設關，options.pain_gate=true 可開）
     select_mvp = "select_mvp"          # 把關點 2：選定 MVP 範圍（多選）
     select_style = "select_style"      # 把關點 3：選定介面風格
     trial = "trial"                    # 把關點 4：試用 POC
@@ -258,12 +282,18 @@ class Checkpoint(Base):
 
 
 # ---------------------------------------------------------------- 對話
+class ChatOption(Base):
+    label: str
+    desc: str = ""                           # 選項的第二行說明（例「65 歲以上，自己管藥」）
+
+
 class ChatQuestion(Base):
     """#0 一問一答的單一問題（每輪 ≤3 題，要給選項）。"""
     id: str
     text: str
-    options: list[str] = []
+    options: list[Union[str, ChatOption]] = []   # 舊格式（字串）與新格式 {label, desc} 都收；前端一律當 {label, desc} 讀（字串＝label、desc 空）
     allow_free_text: bool = True
+    field: Optional[str] = None              # 這題在補哪一欄（草稿表格用）：IdeaBrief 的欄位名，或 Assumption.kind（alternative／demand／…）
 
 
 # ---------------------------------------------------------------- 註冊表

@@ -113,7 +113,7 @@ def main(argv: list[str]) -> int:
     show(OK if pw else WARN, "Playwright chromium（驗收截圖用）" + ("" if pw else "：找不到，真 build 驗收可能失敗"))
 
     bundles = sorted((ROOT / "backend" / "demo_bundles").glob("*.i2p.zip"))
-    show(OK if len(bundles) >= 3 else BAD, f"預錄檔：{len(bundles)} 個（需要 3 個）")
+    show(OK if len(bundles) >= 1 else BAD, f"預錄檔：{len(bundles)} 個（需要 1 個）")
     for b in bundles:
         try:
             man = json.loads(zipfile.ZipFile(b).read("manifest.json"))

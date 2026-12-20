@@ -137,6 +137,14 @@
           ],
           "title": "Priority",
           "type": "string"
+        },
+        "pain_refs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Pain Refs",
+          "type": "array"
         }
       },
       "required": [

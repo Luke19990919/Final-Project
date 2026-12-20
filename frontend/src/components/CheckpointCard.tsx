@@ -32,6 +32,9 @@ export default function CheckpointCard({ cp, onAnswer, extra, design, previous, 
     <section className={`card checkpoint ${disabled ? 'ro' : ''}`} id="checkpoint-card" role="group" aria-label="把關決策" style={{ marginBottom: 16 }}>
       <div className="cp-head"><span className="badge b-human">{previous ? '修改中' : '需要你決定'}</span><span className="cap">{STAGE[cp.stage]}・把關點 {SEQ[cp.kind]}/4{cp.seq > 1 ? `・第 ${cp.seq} 次` : ''}</span></div>
       <h3>{cp.question}</h3>
+      {(cp.context as { revision?: { text: string } | null } | undefined)?.revision?.text && (
+        <div className="cp-revision" data-testid="cp-revision"><b>你的補充：</b>{(cp.context as { revision: { text: string } }).revision.text}</div>
+      )}
       {cp.kind === 'trial' && (cp.context as { no_progress?: NoProgress | null } | undefined)?.no_progress && <NoProgressBlock np={(cp.context as { no_progress: NoProgress }).no_progress} covered={((cp.context as { trial_notes?: TrialNotesT }).trial_notes?.unmet_criteria ?? []).map((u) => u.id)} />}
       {cp.kind === 'trial' && (cp.context as { trial_notes?: TrialNotesT } | undefined)?.trial_notes && <TrialNotes notes={(cp.context as { trial_notes: TrialNotesT }).trial_notes} />}
       {cp.multi_select && <p className="muted" style={{ margin: '0 0 12px', font: 'var(--text-body-sm)' }}>可複選</p>}
@@ -75,6 +78,7 @@ export default function CheckpointCard({ cp, onAnswer, extra, design, previous, 
         <details style={{ marginTop: 12, font: 'var(--text-body-sm)' }}>
           <summary className="muted" style={{ cursor: 'pointer' }}>想補充說明？</summary>
           <div className="cp-textrow"><textarea className="cp-text" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="例如：想要更簡潔…" /><MicButton disabled={disabled} onText={(t) => setText((v) => appendText(v, t))} /></div>
+          {cp.kind === 'trial' && <div className="cap" data-testid="trial-text-hint" style={{ marginTop: 4 }}>寫了文字就會當成調整要求處理；只想交付請留空</div>}
         </details>
       )}
       <div className="cp-actions">

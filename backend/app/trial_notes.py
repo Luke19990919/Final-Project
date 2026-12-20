@@ -15,7 +15,7 @@ import re
 from pathlib import Path
 from typing import Optional
 
-from shared.schemas import FeedbackStep, LastFeedback, SmokeSummary, TrialItem, TrialNotes, UnmetCriterion
+from shared.schemas import FeatureStatus, FeedbackStep, LastFeedback, SmokeSummary, TrialItem, TrialNotes, UnmetCriterion
 
 from . import bundle
 
@@ -46,6 +46,65 @@ def _meta_gaps(pid: str, poc: dict) -> list[dict]:
         return [g for g in (json.loads((d / "poc_meta.json").read_text("utf-8")).get("vocabulary_gaps") or []) if isinstance(g, dict)]
     except (OSError, json.JSONDecodeError):
         return []
+
+
+def meta_audit(pid: str, poc: dict) -> tuple[Optional[list[dict]], Optional[dict]]:
+    """該 POC 版本目錄 poc_meta.json 的 audit_controls／audit_summary（Dev B 的 save_audit 存的）；沒有就 (None, None)。"""
+    d = _poc_dir(pid, poc or {})
+    if not d or not (d / "poc_meta.json").is_file():
+        return None, None
+    try:
+        m = json.loads((d / "poc_meta.json").read_text("utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None, None
+    ctl = m.get("audit_controls")
+    return ([c for c in ctl if isinstance(c, dict)] if isinstance(ctl, list) else None), (m.get("audit_summary") if isinstance(m.get("audit_summary"), dict) else None)
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[\s／/、，,。．·（）()：:「」]", "", s or "").lower()
+
+
+def _page_matches(feature: str, mapped: str) -> bool:
+    a, b = _norm(feature), _norm(mapped)
+    return bool(a and b and (a == b or a in b or b in a))
+
+
+_RANK = {"no_screen": 0, "screen_only": 1, "demo_data": 2, "works": 3}
+
+
+def by_feature(features: list[str], pages: list[dict], usable_names: list[str], not_impl_names: set[str], sim_names: set[str],
+               controls: Optional[list[dict]]) -> list[FeatureStatus]:
+    """每個 MVP 功能一列：對應畫面（design_spec.pages[].maps_to_feature）＋狀態。同一功能多種狀況取最差。0 次 LLM。"""
+    bad = ("no_effect", "error", "dead_link")
+    out: list[FeatureStatus] = []
+    for f in features:
+        mine = [p for p in pages if isinstance(p, dict) and _page_matches(f, p.get("maps_to_feature") or "")]
+        names, routes = [p.get("name") or p.get("route") or "" for p in mine], [p.get("route") or "" for p in mine]
+        if not mine:
+            out.append(FeatureStatus(feature=f, status="no_screen", note="沒有任何畫面對應這個功能"))
+            continue
+        cands = []
+        if f in sim_names or any(_page_matches(f, n) for n in sim_names):
+            cands.append(("demo_data", "結果是示範資料，不是真的"))
+        if f in not_impl_names:
+            cands.append(("screen_only", "目前只有畫面，還不能操作"))
+        checked = controls is not None and any(c.get("route") in routes for c in controls)
+        if controls is not None:
+            mine_c = [c for c in controls if c.get("route") in routes and c.get("outcome") != "skipped"]
+            broken = [c for c in mine_c if c.get("outcome") in bad]
+            if broken:
+                cands.append(("screen_only", "這一頁有按鈕按了沒反應或出錯：" + "、".join(str(c.get("label") or "") for c in broken[:3])))
+            elif not mine_c:
+                cands.append(("screen_only", "這個功能的畫面上沒有可以操作的地方"))
+        if f not in usable_names and not cands:
+            cands.append(("screen_only", "目前只有畫面，還不能操作"))
+        if not cands:
+            out.append(FeatureStatus(feature=f, pages=names, routes=routes, status="works", note="可以操作", checked=checked))
+            continue
+        st, note = min(cands, key=lambda c: _RANK[c[0]])
+        out.append(FeatureStatus(feature=f, pages=names, routes=routes, status=st, note=note, checked=checked))
+    return out
 
 
 def parse_smoke(results: list[dict]) -> list[dict]:
@@ -88,7 +147,20 @@ def similar(a: str, b: str) -> bool:
     return len(x & y) / min(len(x), len(y)) >= 0.45
 
 
-def feedback_info(log: list[dict]) -> tuple[Optional[LastFeedback], list[TrialItem]]:
+def _named_pages(item: dict, quote: str, pages: list[dict]) -> list[dict]:
+    """回饋指定的頁面：triage 的 maps_to（route 或頁面名稱）＋原話裡出現的頁面名稱。回傳 [{label, keys}]。"""
+    out, seen = [], set()
+    maps = str(item.get("maps_to") or "")
+    for pg in pages:
+        name, route = str(pg.get("name") or ""), str(pg.get("route") or "")
+        hit = (maps and maps in (name, route)) or (len(name) >= 2 and name in quote)
+        if hit and (name or route) not in seen:
+            seen.add(name or route)
+            out.append({"label": name or route, "keys": [k for k in (name, route) if k]})
+    return out
+
+
+def feedback_info(log: list[dict], pages: Optional[list[dict]] = None) -> tuple[Optional[LastFeedback], list[TrialItem]]:
     """上一則回饋的處理結果＋「使用者要求但這次沒有做到」的項目（連續兩次出現的同一個要求；UIUX／開發的修正沒有真的改到東西）。"""
     if not log:
         return None, []
@@ -113,11 +185,38 @@ def feedback_info(log: list[dict]) -> tuple[Optional[LastFeedback], list[TrialIt
                 reasons.append("UIUX 檢視後沒有修改設計規格")
             if dev_unchanged and "dev" in (it.get("targets") or last.get("targets") or []):
                 reasons.append("開發的修正沒有套用到程式")
+            # 使用者指定了某個頁面（triage 的 maps_to 或原話提到頁面名稱），UIUX 這次卻只動到別的頁面（例如只新增頁面）
+            named = _named_pages(it, q, pages or [])
+            changed_pages = set(last.get("changed_pages") or [])
+            has_pages = "changed_pages" in last                       # 舊紀錄沒有這個欄位：不判斷
+            if named and has_pages and "uiux" in (it.get("targets") or last.get("targets") or []) and not uiux_unchanged \
+                    and any(x.agent == "uiux" for x in steps) and not any(n in changed_pages for p in named for n in p["keys"]):
+                shown = "、".join(p["label"] for p in named)
+                tail = ("這次只動到：" + "、".join(sorted(c for c in changed_pages if not c.startswith("/")))) if changed_pages else ""
+                reasons.append(f"你指定的頁面「{shown}」這次沒有被修改" + (f"（{tail}）" if tail else ""))
             any_repeat = any_repeat or repeated
             if reasons:
                 short = q if len(q) <= 40 else q[:40] + "…"
                 unmet.append(TrialItem(id=f"unmet-{k}", name=f"使用者要求但這次沒有做到：{short}", source="unmet_request",
                                        detail="；".join(reasons) + "。這個要求可能超出前端 POC 做得到的範圍，或需要你換個說法／直接決定要不要接受現況"))
+    # 使用者指定了位置（「首頁要有…」）、需要的元件卻不在指定的頁：fix／new_feature 都檢查（AI 工程師的 pm.placement）
+    placed: list[str] = []
+    try:
+        from backend.agents.pm.placement import placement_gap
+    except Exception:                                    # 還沒有這個模組（或載入失敗）：略過這項檢查，不影響其他
+        placement_gap = None
+    if placement_gap and pages:
+        for k, it in enumerate(last.get("items") or [], 1):
+            try:
+                why = placement_gap(it, pages)
+            except Exception:
+                why = None
+            if why:
+                q = (it.get("quote") or last.get("quote") or "").strip()
+                placed.append(q)
+                short = q if len(q) <= 40 else q[:40] + "…"
+                unmet[:] = [u for u in unmet if u.name != f"使用者要求但這次沒有做到：{short}"]     # 位置檢查比「頁面沒被改」更精確：同一個要求只留這一筆
+                unmet.append(TrialItem(id=f"unmet-place-{k}", name=f"使用者要求但這次沒有做到：{short}", source="unmet_request", detail=why))
     fb = LastFeedback(n=last.get("n", len(log)), quote=last.get("quote") or "", kind=last.get("kind") if last.get("kind") in ("fix", "new_feature") else "unknown",
                       targets=[t for t in last.get("targets") or [] if t in ("uiux", "dev")], summary=last.get("summary") or "",
                       steps=steps, deferred=[d for d in last.get("deferred") or [] if d], repeated=any_repeat)
@@ -179,6 +278,17 @@ def build(pid: str, poc: Optional[dict], brief: Optional[dict], design: Optional
                     sim_names.add(name)
                     simulated.append(TrialItem(id=f"sim-{len(simulated) + 1}", name=name, source="component", page=page.get("name"),
                                                detail=COMPONENT_DETAIL.get(comp["type"], "以模擬方式呈現，不是真的功能")))
+    # 元件帶 "added_by":"system"＝#2 的本地補救補上的（模型沒有產出）：誠實列為模擬，說法固定，卡片與 README 同一份資料
+    for page in (design or {}).get("pages", []) or []:
+        for comp in page.get("components", []) or []:
+            if isinstance(comp, dict) and comp.get("added_by") == "system":
+                label = "AI 對話元件" if comp.get("type") == "ai_result" else f"{COMPONENT_SIM.get(comp.get('type'), comp.get('type') or '元件')}元件"
+                name = f"{label}（由系統補上）"
+                if name in sim_names:
+                    continue
+                sim_names.add(name)
+                simulated.append(TrialItem(id=f"sim-{len(simulated) + 1}", name=name, source="component", page=page.get("name"),
+                                           detail=f"這個{' ' if label[0].isascii() else ''}{label}由系統補上（模型沒有產出）"))
     flagged = {str(c.get("label") or c.get("title") or ""): c for c in (mvp or []) if isinstance(c, dict) and MVP_FLAG in str(c.get("description") or "")}
     covered_comps = {c["type"] for pg in (design or {}).get("pages", []) or [] for c in pg.get("components", []) or []
                      if isinstance(c, dict) and c.get("type") in COMPONENT_SIM}
@@ -202,12 +312,19 @@ def build(pid: str, poc: Optional[dict], brief: Optional[dict], design: Optional
                                        detail="結果是示範資料，不是真的" + soft[0][0]))
             continue
         usable_names.append(f)
+    fb, unmet = feedback_info(feedback_log or [], (design or {}).get("pages") or [])
+    gap_quotes = [i.name.split("：", 1)[-1].rstrip("…") for i in unmet if i.id.startswith("unmet-place")]
+    usable_names = [f for f in usable_names if not any(similar(f, q) for q in gap_quotes)]     # 這個要求沒做到，就不能同時列成「可以試用」
     usable = [TrialItem(id=f"feat-{i}", name=f, source="feature") for i, f in enumerate(usable_names, 1)]
-    fb, unmet = feedback_info(feedback_log or [])
     not_impl.extend(unmet)
     ctl = [s for s in smoke if s["outcome"] != "fake_page"]      # fake_page＝頁面層級問題，不是控制項，不計入 works/total（與 Dev B 的 usable/total 一致）
     summary = SmokeSummary(works=sum(1 for s in ctl if s["outcome"] == "works"), total=len(ctl)) if ctl else None
-    return TrialNotes(usable=usable, not_implemented=not_impl, simulated=simulated, smoke=summary, feedback=fb, unmet_criteria=unmet_criteria(brief, acc)).model_dump(mode="json")
+    feats = [m.get("title") or m.get("label") or "" for m in (mvp or []) if isinstance(m, dict) and not m.get("user_note")] or list((brief or {}).get("must_have") or [])
+    controls, _ = meta_audit(pid, poc or {})
+    feat_rows = by_feature([f for f in feats if f], (design or {}).get("pages") or [], [u.name for u in usable],
+                           {i.name for i in not_impl}, {i.name for i in simulated}, controls)
+    return TrialNotes(usable=usable, not_implemented=not_impl, simulated=simulated, smoke=summary, feedback=fb,
+                      unmet_criteria=unmet_criteria(brief, acc), by_feature=feat_rows).model_dump(mode="json")
 
 
 def for_state(s: dict) -> dict:

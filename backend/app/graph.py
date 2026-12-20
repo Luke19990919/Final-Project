@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import copy
+import os
 import json
 import re
 from pathlib import Path
@@ -15,7 +16,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from shared.schemas import CheckpointDecision
 
-from . import budget, contracts, db, events, faults, files, runner, trial_notes, usage
+from . import brief_draft, budget, bundle, contracts, db, events, faults, files, runner, trial_notes, usage
 from .registry import AGENT_NAME, get_agent
 
 MAX_ROUNDS = 3
@@ -40,15 +41,28 @@ def _persist_new_messages(s: dict, before: int, agent: str) -> None:
             events.emit(s["project_id"], "message", rec)
 
 
+def _say(s: dict, text: str, agent: str = "pm") -> None:
+    """在把關點套用決定時就要說的話：寫進 state 也立刻存檔＋推播（agent_node 只會存「Agent 執行期間」新增的訊息）。"""
+    s.setdefault("messages", []).append({"role": "assistant", "agent": agent, "content": text})
+    rec = db.add_message(s["project_id"], "assistant", text, agent, None)
+    events.emit(s["project_id"], "message", rec)
+
+
 def _questions_message(s: dict, agent: str) -> None:
     qs = s.get("pm", {}).get("pending_questions") or []
     if not (s.get("awaiting_user") and qs):
         return
-    text = "\n".join(f"{i}. {q['text']}" + (f"（{ ' / '.join(q['options']) }）" if q.get("options") else "")
+    def _label(o) -> str:                                  # 選項可以是字串（舊）或 {label, desc}（新）
+        return o if isinstance(o, str) else str((o or {}).get("label", ""))
+    text = "\n".join(f"{i}. {q['text']}" + (f"（{ ' / '.join(_label(o) for o in q['options']) }）" if q.get("options") else "")
                      for i, q in enumerate(qs, 1))
-    m = {"role": "assistant", "agent": agent, "content": text, "meta": {"questions": qs}}
+    meta = {"questions": qs}
+    draft = s.get("pm", {}).get("draft")                    # #0 的草稿表格（brief_draft 格式）；沒有就不放
+    if draft:
+        meta["draft"] = draft
+    m = {"role": "assistant", "agent": agent, "content": text, "meta": meta}
     s.setdefault("messages", []).append(m)
-    rec = db.add_message(s["project_id"], "assistant", text, agent, {"questions": qs})
+    rec = db.add_message(s["project_id"], "assistant", text, agent, meta)
     events.emit(s["project_id"], "message", rec)
 
 
@@ -132,7 +146,28 @@ def _keep_passing(s: dict) -> list[dict]:
             for r in ar.get("results", []) if r.get("status") == "pass" and not str(r.get("criterion_id", "")).startswith("SMOKE-")]
 
 
+def _save_audit(s: dict) -> None:
+    """驗收（#1）把這一輪功能巡檢的完整結果放在 state["acceptance"]["audit_result"]：存進該 POC 版本的 poc_meta.json（audit_controls／
+    audit_summary），之後試用卡的「依功能整理」和第 9 步「這一頁可以點哪裡」讀事實，不重跑巡檢。存完就從 state 拿掉（不留大物件）。沒有就略過。"""
+    acc = s.get("acceptance") or {}
+    res = acc.pop("audit_result", None)
+    if not res:
+        return
+    try:
+        root = str(Path(__file__).resolve().parents[2] / "poc-runtime")
+        import sys
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from pocrt import VersionStore               # type: ignore
+        from pocrt.audit import save_audit           # type: ignore
+        ver = int((s.get("poc_build") or {}).get("version") or 1)
+        save_audit(VersionStore(bundle.versions_dir()), s["project_id"], f"v{ver}", res)
+    except Exception:                                 # 存不到不影響流程（頁面會顯示「這一版沒有巡檢資料」）
+        return
+
+
 def _after_verify(s: dict) -> None:
+    _save_audit(s)
     ar = s["acceptance_report"]
     s["round"] = ar.get("round", s.get("round", 0) + 1)
     fails = [r for r in ar["results"] if r["status"] == "fail"]
@@ -186,8 +221,14 @@ def wait_message(gs: GraphState) -> dict:
     val = interrupt({"type": "message"})
     s.setdefault("messages", []).append({"role": "user", "content": val["content"]})
     qs = s.get("pm", {}).get("pending_questions") or []
-    answers = val.get("answers") or ({qs[0]["id"]: val["content"]} if len(qs) == 1 else {"free_text": val["content"]})
+    skipped = val.get("skipped") or []
+    given = val.get("answers")
+    answers = given if (given or skipped) else ({qs[0]["id"]: val["content"]} if len(qs) == 1 else {"free_text": val["content"]})
     s.setdefault("pm", {})["answers"] = answers
+    qtext = {q.get("id"): q.get("text", "") for q in qs}
+    s["pm"]["skipped"] = [{"id": i, "text": qtext.get(i, "")} for i in skipped]
+    if val.get("start_now"):                          # 「就照這樣開始」：不要再問了，缺的都先假設（標 AI 推測），直接出需求書
+        s["pm"]["start_now"] = True   # 略過＝還沒說；#0 可以假設，但要標 AI 推測，也不要再問同一題
     return {"s": s}
 
 
@@ -221,19 +262,79 @@ def _opt(id_: str, label: str, desc: str = "", recommended: bool = False,
 
 def _build_brief(s: dict) -> dict:
     b = s["idea_brief"]
-    return {"question": f"請確認需求摘要與驗收條件：「{b['title']}」", "multi_select": False,
+    rev = s.get("brief_revision")
+    q = f"請確認需求摘要與驗收條件：「{b['title']}」"
+    if rev:
+        q = f"你的{'補充' if rev.get('source') == 'approve_with_text' else '修改'}已經加進需求書，請再確認一次：「{b['title']}」"
+    return {"question": q, "multi_select": False,
             "options": [_opt("approve", "確認，開始研究", recommended=True, reason="需求與驗收條件已整理完成"), _opt("revise", "需要修改（請寫明修改處）")],
-            "context": {"artifact": "idea_brief", "version": b["version"]}}
+            "context": {"artifact": "idea_brief", "version": b["version"], "revision": rev or None, "draft": brief_draft.build(b)}}
 
 
 def _apply_brief(s: dict, cp: dict, d: dict) -> None:
-    if d["option_ids"] == ["revise"]:
+    text = (d.get("text") or "").strip()
+    approve_with_text = d["option_ids"] != ["revise"] and bool(text)      # 按「確認」但同時寫了補充：不能丟掉，視同要求修改
+    if d["option_ids"] == ["revise"] or approve_with_text:
         s["pm"] = {**s.get("pm", {}), "answers": {"feedback": d["text"]}}
         s["user_feedback"] = d["text"]
         s["awaiting_user"] = False
         s["_brief_revise"] = True
+        s["brief_revision"] = {"text": text, "source": "approve_with_text" if approve_with_text else "revise"}
+        if approve_with_text:
+            _say(s, "你按了「確認」但也寫了補充，我不會直接略過它：先把補充加進需求書，再請你確認一次。")
     else:
         s["_brief_revise"] = False
+        s.pop("brief_revision", None)
+
+
+def pain_gate_on(s: dict) -> bool:
+    """研究後的「採納痛點」關卡。預設關（舊介面不會顯示這一關，開了會卡住使用者；新介面第 3 步驗收後由 PM 決定改預設開）。
+    建立專案時 options.pain_gate=true 或環境變數 IDEA2POC_PAIN_GATE=1 可開。"""
+    o = (s.get("options") or {}).get("pain_gate")
+    if o is not None:
+        return bool(o)
+    return os.environ.get("IDEA2POC_PAIN_GATE", "0").strip().lower() in ("1", "true", "on", "yes")
+
+
+def pain_cards(s: dict) -> list[dict]:
+    """痛點卡片資料：全部由程式從 research_report 算，不用模型。evidence_count＝實際引用則數；frequency 是模型估的，標「AI 估計」。"""
+    out = []
+    for i, pt in enumerate((s.get("research_report") or {}).get("pain_points") or [], 1):
+        ev = [e for e in pt.get("evidence") or [] if isinstance(e, dict)]
+        by = {k: sum(1 for e in ev if e.get("source_type") == k) for k in ("爬蟲", "搜尋", "AI推測")}
+        out.append({"id": f"pain-{i}", "summary": pt.get("summary", ""), "evidence_count": len(ev), "by_source": by,
+                    "quotes": [{"quote": e.get("quote", ""), "url": e.get("url"), "source_type": e.get("source_type", "AI推測")} for e in ev],
+                    "frequency_estimate": int(pt.get("frequency") or 0), "frequency_label": "AI 估計"})
+    return out
+
+
+def _source_desc(card: dict) -> str:
+    if not card["evidence_count"]:
+        return "沒有引用原文（AI 推測）"
+    parts = "、".join(f"{k}{n}" for k, n in card["by_source"].items() if n)
+    return f"{card['evidence_count']} 則引用：{parts}"
+
+
+def _build_pain(s: dict) -> dict:
+    cards = pain_cards(s)
+    return {"question": "用哪些痛點往下做產品？", "multi_select": True, "allow_text": True,
+            "options": [_opt(c["id"], c["summary"], _source_desc(c)) for c in cards],
+            "context": {"artifact": "research_report", "pain_points": cards, "default_selected": [c["id"] for c in cards],
+                        "note": "分群與則數是 AI 依搜尋結果整理的，還沒有用真人驗證。"}}
+
+
+def _apply_pain(s: dict, cp: dict, d: dict) -> None:
+    ids = set(d["option_ids"])
+    cards = pain_cards(s)
+    chosen = [c["summary"] for c in cards if c["id"] in ids]
+    s["selected_pain_points"] = chosen
+    s["selected_pain_ids"] = [c["id"] for c in cards if c["id"] in ids]       # ["pain-2", …]：順序＝research_report.pain_points（從 1 起），給 pm_mvp 對 MvpSuggestion.pain_refs
+    text = (d.get("text") or "").strip()
+    if text:
+        s["pain_note"] = text
+    left = len(cards) - len(chosen)
+    _say(s, f"收到。這次往下做的痛點有 {len(chosen)} 個" + ("，" + f"另外 {left} 個先不做" if left else "") + "：" + "；".join(chosen)
+         + ("。你的補充我也記下了：" + text if text else "。"))
 
 
 def _build_mvp(s: dict) -> dict:
@@ -243,21 +344,91 @@ def _build_mvp(s: dict) -> dict:
             "context": {"artifact": "research_report"}}
 
 
+def _feedback_acs(s: dict) -> None:
+    """使用者回饋的「新功能」被選進 MVP 後，程式為每一項補 1 條 AC（不花模型呼叫）寫進新版 idea_brief，讓驗收一定會檢查到。
+    對應：mvp 候選 id「mvp-new-N」＝feedback_triage 的第 N 個 new_feature 項目（agents/pm/mvp.py）。AC 句子由 agents/pm/feedback_acs.criterion_for 產生；位置不對由驗收的歸屬判斷退給 UIUX。"""
+    brief = s.get("idea_brief")
+    if not brief:
+        return
+    chosen = {c["id"] for c in s.get("selected_mvp", []) if str(c.get("id", "")).startswith("mvp-new-")}
+    items = [i for i in ((s.get("feedback_triage") or {}).get("items") or []) if i.get("kind") == "new_feature" and i.get("quote")][:3]
+    pages = {p.get("route"): p.get("name") or p.get("route") for p in (s.get("design_spec") or {}).get("pages") or [] if isinstance(p, dict)}
+    acs, musts = list(brief.get("acceptance_criteria") or []), list(brief.get("must_have") or [])
+    added = []
+    for k, it in enumerate(items, 1):
+        if f"mvp-new-{k}" not in chosen:
+            continue
+        quote = it["quote"].strip()
+        if any(a.get("source") == "feedback" and a.get("maps_to_feature") == quote[:40] for a in acs):
+            continue
+        try:                                              # AC 文字由 pm/feedback_acs 依需要的元件與位置寫成可操作、可檢查的句子（不呼叫模型）
+            from backend.agents.pm.feedback_acs import criterion_for
+            c = criterion_for(it, (s.get("design_spec") or {}).get("pages") or [], (s.get("design_spec") or {}).get("nav"))
+        except Exception:                                 # 模組不存在／失敗：退回簡單句型（原話不放進「」，避免被當成畫面測試字串）
+            at = [r for r in it.get("at") or [] if r]
+            where = "、".join(f"{pages.get(r, r)}頁" for r in at)
+            c = {"description": f"在{where or '畫面上'}能找到並操作使用者回饋的新功能：{quote}", "type": "functional"}
+        n = 1 + max([int(re.sub(r"\D", "", a["id"]) or 0) for a in acs] or [0])
+        acs.append({"id": f"AC-{n}", "description": c["description"], "type": c["type"], "maps_to_feature": quote[:40], "source": "feedback"})
+        musts.append(quote[:60])
+        added.append(f"AC-{n}")
+    if added:
+        s["idea_brief"] = db.save_artifact(s["project_id"], "idea_brief", {**brief, "acceptance_criteria": acs, "must_have": musts}, "pm")
+        events.emit(s["project_id"], "artifact", {"type": "idea_brief", "version": s["idea_brief"]["version"]})
+        _say(s, f"你提的新功能已經寫進需求書的驗收條件（{'、'.join(added)}），之後驗收一定會檢查它。")
+
+
 def _apply_mvp(s: dict, cp: dict, d: dict) -> None:
     ids = set(d["option_ids"])
     s["selected_mvp"] = [c for c in s.get("mvp_candidates", []) if c["id"] in ids]
+    _feedback_acs(s)
+    text = (d.get("text") or "").strip()
+    if text:                                           # 勾選時寫的補充：當成一條使用者補充的範圍，UIUX／Dev 讀 selected_mvp 就看得到
+        s["selected_mvp"].append({"id": "user-note", "title": "使用者補充：" + text[:24], "description": text, "user_note": True})
+        _say(s, f"你在選範圍時補充了「{text}」，我已經把它加進這次要做的範圍，設計與開發都會看到。")
+
+
+def style_previews_on(s: dict) -> bool:
+    """風格選擇關卡的「真預覽」（每個風格用同一份設計規格真的建一版、截 3 張手機畫面）：要真的建置＋截圖，慢，所以預設關。
+    options.style_previews=true 或環境變數 IDEA2POC_STYLE_PREVIEWS=1 才開；預設何時改開由 PM 決定。"""
+    o = (s.get("options") or {}).get("style_previews")
+    if o is not None:
+        return bool(o)
+    return os.environ.get("IDEA2POC_STYLE_PREVIEWS", "0").strip().lower() in ("1", "true", "on", "yes")
+
+
+def _style_previews(s: dict) -> dict:
+    """Dev B 的 build_style_previews → context.style_previews[option_id]={preview_url, screens:[{route,name,image_url}], metrics, error|null}。
+    永遠不丟例外（失敗的提案帶 error，整個失敗就回 {}），不影響流程；0 次模型呼叫。"""
+    try:
+        from backend.agents.dev.style_previews import build_style_previews      # 延後載入：沒開的時候不碰 poc-runtime／瀏覽器
+        from .bundle import preview_base
+        spec = s["design_spec"]
+        raw = build_style_previews(spec, spec["style_options"], s["project_id"], base_url=preview_base())
+    except Exception:  # noqa: BLE001
+        return {}
+    return {oid: {"preview_url": r.get("preview_url"), "screens": r.get("screens") or [], "metrics": r.get("metrics") or {},
+                  "error": r.get("error")} for oid, r in raw.items()}
 
 
 def _build_style(s: dict) -> dict:
-    return {"question": "請選定介面風格", "multi_select": False, "allow_text": False,
+    ctx = {"artifact": "design_spec", "version": s["design_spec"]["version"]}
+    if style_previews_on(s):
+        ctx["style_previews"] = _style_previews(s)
+    return {"question": "請選定介面風格（可以再寫一句想調整的地方）", "multi_select": False, "allow_text": True,
             "options": [_opt(o["id"], o["name"], o.get("rationale", ""), o.get("recommended", False),
                         o.get("rationale") if o.get("recommended") else None, o.get("tokens") or None)
                         for o in s["design_spec"]["style_options"]],
-            "context": {"artifact": "design_spec", "version": s["design_spec"]["version"]}}
+            "context": ctx}
 
 
 def _apply_style(s: dict, cp: dict, d: dict) -> None:
-    s["chosen_style"] = next(o for o in s["design_spec"]["style_options"] if o["id"] == d["option_ids"][0])
+    chosen = next(o for o in s["design_spec"]["style_options"] if o["id"] == d["option_ids"][0])
+    s["chosen_style"] = chosen
+    note = (d.get("text") or "").strip()
+    s["style_note"] = note                                   # 選風格＋一句調整：沒有新的關卡、不重跑風格提案；uiux finalize 讀它
+    if note:
+        _say(s, f"你選了「{chosen['name']}」，並要求調整：{note}")
 
 
 def _escalated(s: dict) -> bool:
@@ -292,6 +463,9 @@ def _no_progress_ctx(s: dict) -> dict:
 
 def _apply_trial(s: dict, cp: dict, d: dict) -> None:
     choice = d["option_ids"][0]
+    if choice == "accept" and (d.get("text") or "").strip():       # 按「接受」卻寫了補充：不能丟掉，當成調整要求交給分流
+        choice = "revise"
+        _say(s, "你按了「接受」但也寫了補充，我先把它當成調整要求處理。如果那只是備註、不需要改，請在處理完後再按一次接受（不用寫文字）。")
     s["_trial"] = choice
     if choice == "revise":
         s["user_feedback"] = d["text"]
@@ -359,7 +533,7 @@ def _log_feedback(s: dict, quote: str, kind: str, targets: list, summary: str, i
     for e in log:
         e["closed"] = True
     log.append({"n": len(log) + 1, "quote": quote, "kind": kind, "targets": list(targets), "summary": summary,
-                "items": [{k: i.get(k) for k in ("kind", "targets", "quote", "maps_to", "summary")} for i in items],
+                "items": [{k: i.get(k) for k in ("kind", "targets", "quote", "maps_to", "summary", "at")} for i in items],
                 "deferred": [d for d in deferred if d], "closed": False,
                 "steps": [{"agent": "pm", "what": ("判斷為「修正現有功能」：" if kind == "fix" else "判斷為「新功能」：") + summary
                            if summary else "已分流", "changed": None}]})
@@ -387,15 +561,31 @@ def _spec_diff(before: list | None, spec: dict | None) -> tuple[bool, str]:
     return bool(parts), "；".join(parts)
 
 
+def _changed_page_keys(before: list | None, spec: dict | None) -> set[str]:
+    def key(p): return p.get("name") or p.get("route")
+    b = {key(p): p for p in before or []}
+    out: set[str] = set()
+    for p in (spec or {}).get("pages") or []:
+        k = key(p)
+        if k not in b or json.dumps(p, sort_keys=True, ensure_ascii=False) != json.dumps(b[k], sort_keys=True, ensure_ascii=False):
+            out |= {str(x) for x in (p.get("name"), p.get("route")) if x}
+    return out
+
+
 def _pre_spec(s: dict) -> None:
     s["_pages_before"] = _page_sig(s.get("design_spec"))
     s["_pages_full_before"] = copy.deepcopy((s.get("design_spec") or {}).get("pages") or [])
 
 
 def _post_uiux(s: dict) -> None:
-    changed, text = _spec_diff(s.pop("_pages_full_before", None), s.get("design_spec"))
+    before = s.pop("_pages_full_before", None)
+    changed, text = _spec_diff(before, s.get("design_spec"))
     task = s.get("task")
     if task == "revise":
+        log = s.get("feedback_log") or []
+        if log and not log[-1].get("closed"):                      # 這次 UIUX 真的動到的頁面（名稱與 route），用來檢查「使用者指定的頁面有沒有被改」
+            log[-1].setdefault("changed_pages", [])
+            log[-1]["changed_pages"] = sorted(set(log[-1]["changed_pages"]) | _changed_page_keys(before, s.get("design_spec")))
         _log_step(s, "uiux", ("調整了設計規格：" + text) if changed else "檢視後沒有修改設計規格（頁面與元件都沒有變）", changed)
         if changed:
             s["_fix_applied"] = True
@@ -459,6 +649,11 @@ def route_brief(gs: GraphState) -> str:
     return "pm_clarify" if gs["s"].get("_brief_revise") else "research"
 
 
+def route_research(gs: GraphState) -> str:
+    s = gs["s"]
+    return "gate_pain" if pain_gate_on(s) and pain_cards(s) else "pm_mvp"
+
+
 def route_verify(gs: GraphState) -> str:
     s = gs["s"]
     ar = s["acceptance_report"]
@@ -495,6 +690,7 @@ def build_graph(checkpointer):
     g.add_node("wait_message", wait_message)
     g.add_node("gate_brief", gate_node("confirm_brief", "clarify", _build_brief, _apply_brief))
     g.add_node("research", agent_node("research", "research", ["research_report"]))
+    g.add_node("gate_pain", gate_node("select_pain", "research", _build_pain, _apply_pain))
     g.add_node("pm_mvp", agent_node("pm_mvp", "research", []))
     g.add_node("gate_mvp", gate_node("select_mvp", "research", _build_mvp, _apply_mvp))
     g.add_node("uiux_design", agent_node("uiux", "design", ["design_spec"], task="design", pre=_pre_spec, post=_post_uiux))
@@ -513,7 +709,8 @@ def build_graph(checkpointer):
     g.add_conditional_edges("pm_clarify", route_clarify, ["wait_message", "gate_brief"])
     g.add_edge("wait_message", "pm_clarify")
     g.add_conditional_edges("gate_brief", route_brief, ["pm_clarify", "research"])
-    g.add_edge("research", "pm_mvp")
+    g.add_conditional_edges("research", route_research, ["gate_pain", "pm_mvp"])
+    g.add_edge("gate_pain", "pm_mvp")
     g.add_edge("pm_mvp", "gate_mvp")
     g.add_edge("gate_mvp", "uiux_design")
     g.add_edge("uiux_design", "gate_style")

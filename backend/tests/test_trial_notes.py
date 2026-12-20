@@ -264,3 +264,103 @@ def test_keep_passing_is_given_to_fix_agents(monkeypatch):
     with TestClient(app) as c:
         _to_trial(c, fake_stuck=True)
     assert seen and all("AC-2" not in ids and ids for _, ids in seen)         # 已通過的 AC（AC-2 以外）帶給修正方；失敗的不在裡面
+
+
+def test_named_page_not_changed_is_listed_as_unmet_request(monkeypatch):
+    import sys
+    import types
+    stub = types.ModuleType("backend.agents.pm.placement")           # 只測「頁面沒被改」這條規則，位置檢查另有測試
+    stub.placement_gap = lambda item, pages: None
+    monkeypatch.setitem(sys.modules, "backend.agents.pm.placement", stub)
+    design = {"pages": [{"name": "首頁", "route": "/", "components": []}, {"name": "提醒", "route": "/remind", "components": []}]}
+    step = [{"agent": "uiux", "what": "調整了設計規格：新增頁面：提醒", "changed": True}]
+    e = _entry(1, "首頁要像 ChatGPT", items=[{"kind": "fix", "targets": ["uiux"], "quote": "首頁要像 ChatGPT", "maps_to": "/", "summary": "s"}], steps=step)
+    e["targets"] = ["uiux"]
+    e["changed_pages"] = ["/remind", "提醒"]
+    u = [i for i in trial_notes.build("p1", POC, BRIEF, design, None, None, [e])["not_implemented"] if i["source"] == "unmet_request"]
+    assert len(u) == 1 and "首頁要像 ChatGPT" in u[0]["name"] and "「首頁」這次沒有被修改" in u[0]["detail"] and "提醒" in u[0]["detail"]
+    e["changed_pages"] = ["/", "首頁", "/remind", "提醒"]                       # 首頁有被改 → 沒有 unmet
+    assert not [i for i in trial_notes.build("p1", POC, BRIEF, design, None, None, [e])["not_implemented"] if i["source"] == "unmet_request"]
+    del e["changed_pages"]                                                    # 舊紀錄沒有欄位 → 不判斷
+    assert not [i for i in trial_notes.build("p1", POC, BRIEF, design, None, None, [e])["not_implemented"] if i["source"] == "unmet_request"]
+
+
+def test_placement_gap_creates_unmet_request_and_hides_usable(monkeypatch):
+    import sys
+    import types
+    mod = types.ModuleType("backend.agents.pm.placement")
+    mod.placement_gap = lambda item, pages: "你指定在「首頁」，但「AI 對話」沒有放在那一頁（目前在：提醒）" if item.get("at") == ["/"] else None
+    monkeypatch.setitem(sys.modules, "backend.agents.pm.placement", mod)
+    design = {"pages": [{"name": "首頁", "route": "/", "components": []}, {"name": "提醒", "route": "/remind", "components": []}]}
+    poc = {**POC, "features_implemented": ["首頁的地方見面要像聊天", "搜尋"]}
+    e = _entry(1, "首頁的地方見面要像聊天", kind="new_feature", targets=(), items=[{"kind": "new_feature", "targets": [], "quote": "首頁的地方見面要像聊天", "maps_to": None, "summary": "s", "at": ["/"]}])
+    n = trial_notes.build("p1", poc, BRIEF, design, None, None, [e])
+    u = [i for i in n["not_implemented"] if i["source"] == "unmet_request"]
+    assert len(u) == 1 and "首頁的地方見面要像聊天" in u[0]["name"] and "沒有放在那一頁" in u[0]["detail"]
+    assert [i["name"] for i in n["usable"]] == ["搜尋"]
+
+
+def test_system_added_component_is_listed_as_simulated_and_counts_do_not_change():
+    """#2 本地補救補上的元件帶 added_by=system：誠實列為「以模擬方式呈現」，卡片與 README 同一句話；可用功能 N/M 與 AC 數不變。"""
+    from backend.app import deliverable
+    plain = {"pages": [{"name": "首頁", "components": ["搜尋框", {"type": "ai_result", "mode": "chat"}]}]}
+    added = {"pages": [{"name": "首頁", "components": ["搜尋框", {"type": "ai_result", "mode": "chat", "added_by": "system"}]}]}
+    base = trial_notes.build("p1", POC, BRIEF, plain, ACC)
+    n = trial_notes.build("p1", POC, BRIEF, added, ACC)
+    TrialNotes(**n)
+    assert not [i for i in base["simulated"] if "系統補上" in i["detail"]]              # 模型自己產的對話元件不會被標成系統補上
+    sysitems = [i for i in n["simulated"] if "系統補上" in i["detail"]]
+    assert len(sysitems) == 1 and sysitems[0]["detail"] == "這個 AI 對話元件由系統補上（模型沒有產出）" and sysitems[0]["page"] == "首頁"
+    assert n["smoke"] == base["smoke"] and n["usable"] == base["usable"] and n["not_implemented"] == base["not_implemented"]
+    assert n["unmet_criteria"] == base["unmet_criteria"]
+    readme = deliverable.notes_md(n)
+    assert "這個 AI 對話元件由系統補上（模型沒有產出）" in readme and "以模擬方式呈現" in readme
+    assert "系統補上" not in deliverable.notes_md(base)
+    # 同一個元件重複出現（多頁）只列一次；其他元件類型也套用同樣標記
+    two = {"pages": [{"name": "A", "components": [{"type": "ai_result", "added_by": "system"}]},
+                     {"name": "B", "components": [{"type": "ai_result", "added_by": "system"}, {"type": "voice_input", "added_by": "system"}]}]}
+    names = [i["name"] for i in trial_notes.build("p1", POC, BRIEF, two, ACC)["simulated"] if "系統補上" in i["detail"]]
+    assert names == ["AI 對話元件（由系統補上）", "語音輸入元件（由系統補上）"]
+
+
+def _controls(route, outcomes):
+    return [{"route": route, "label": f"按鈕{i}", "to_route": None, "outcome": o, "kind": "button", "testid": None, "detail": ""} for i, o in enumerate(outcomes)]
+
+
+def test_by_feature_rows_and_worst_status_wins():
+    pages = [{"name": "找書", "route": "/browse", "maps_to_feature": "依課程／書名搜尋"},
+             {"name": "刊登", "route": "/post", "maps_to_feature": "刊登書籍"},
+             {"name": "詳情", "route": "/book/:id", "maps_to_feature": "預約面交"},
+             {"name": "AI", "route": "/ai", "maps_to_feature": "AI 助手"}]
+    ctl = _controls("/browse", ["works", "works"]) + _controls("/post", ["works", "no_effect"]) + _controls("/ai", ["works"])
+    rows = trial_notes.by_feature(["依課程／書名搜尋", "刊登書籍", "預約面交", "AI 助手", "家人代設"], pages,
+                                  usable_names=["依課程／書名搜尋", "刊登書籍", "預約面交"], not_impl_names=set(), sim_names={"AI 助手"}, controls=ctl)
+    got = {r.feature: r for r in rows}
+    assert got["依課程／書名搜尋"].status == "works" and got["依課程／書名搜尋"].checked and got["依課程／書名搜尋"].pages == ["找書"]
+    assert got["刊登書籍"].status == "screen_only" and "按鈕1" in got["刊登書籍"].note                     # 有一個按鈕按了沒反應 → 只有畫面
+    assert got["預約面交"].status == "screen_only" and not got["預約面交"].checked                          # 畫面上巡檢沒有任何控制項
+    assert got["AI 助手"].status == "demo_data" and got["家人代設"].status == "no_screen" and got["家人代設"].pages == []
+    no_audit = {r.feature: r for r in trial_notes.by_feature(["刊登書籍"], pages, ["刊登書籍"], set(), set(), None)}
+    assert no_audit["刊登書籍"].status == "works" and not no_audit["刊登書籍"].checked                      # 沒有巡檢資料：只依可用功能判斷，並標 checked=False
+
+
+def test_trial_notes_carry_by_feature_and_poc_controls_endpoint(monkeypatch, tmp_path):
+    from backend.app import db, graph
+    c = TestClient(app)
+    with c:
+        pid, s = _to_trial(c)
+        notes = s["pending_checkpoint"]["context"]["trial_notes"]
+        assert notes["version"] == 4 and notes["by_feature"] and all(r["status"] in ("works", "screen_only", "demo_data", "no_screen") for r in notes["by_feature"])
+        assert c.get(f"/api/projects/{pid}/poc/controls").json() == {"available": False, "version": c.get(f"/api/projects/{pid}/poc/controls").json()["version"], "controls": [], "summary": None}
+        ver = c.get(f"/api/projects/{pid}/artifacts/poc_build").json()["version"]
+        d = tmp_path / "versions" / pid / f"v{ver}"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "poc_meta.json").write_text(json.dumps({"vocabulary_gaps": []}))
+        s2 = {"project_id": pid, "poc_build": {"version": ver},
+              "acceptance": {"audit_result": {"controls": _controls("/", ["works"]), "usable": 1, "total": 1, "skipped": 0}}}
+        graph._save_audit(s2)                                            # 驗收放在 state 的巡檢結果 → 存進該版本的 poc_meta.json，並從 state 拿掉
+        assert "audit_result" not in s2["acceptance"]
+        r = c.get(f"/api/projects/{pid}/poc/controls").json()
+        assert r["available"] and r["version"] == ver and r["controls"][0]["label"] == "按鈕0" and r["summary"]["usable"] == 1
+        assert c.get(f"/api/projects/{pid}/poc/controls?version={ver}").json()["available"]
+        graph._save_audit({"project_id": pid, "acceptance": {}})          # 沒有巡檢結果：什麼都不做，不丟例外

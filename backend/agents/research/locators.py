@@ -285,6 +285,17 @@ def resolve_with_inventory(step: dict, inv_route: Optional[dict]) -> Optional[tu
     return None
 
 
+# ------------------------------------------------------------------ 國語／台語 gate (Dev B 12/20)
+# The tool presets localStorage poc.lang=zh so every run lands on the home page; only a run that operates the gate itself
+# (testid lang-gate / lang-option-zh / lang-option-nan, shown on the first visit of a POC whose navbar has lang_switch) must start
+# without it: run_steps(..., default_lang=None).
+_LANG_GATE = re.compile(r"lang-option-|lang-gate")
+
+
+def needs_lang_gate(steps: list[dict]) -> bool:
+    return any(_LANG_GATE.search(str(st.get("selector") or "")) for st in steps or [] if isinstance(st, dict))
+
+
 # ------------------------------------------------------------------ repair
 def _route_at(steps: list[dict], i: int) -> str:
     for st in reversed(steps[:i]):

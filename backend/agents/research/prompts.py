@@ -61,9 +61,10 @@ SYNTH_SYSTEM = """你是「#1 研究 Agent」，根據需求摘要、痛點清�
    - 需求摘要的 must_have 每一項都要出現（priority=must），可以依研究結果微調名稱但意思不變。
    - title 用使用者得到的價值（例「和 AI 陪伴聊天」「一鍵緊急求助」），不可以是畫面元件的名字（語音輸入、AI 結果、表單、匯出下載…）。
    - rationale 要引用痛點或競品弱點（≤60 字）。
+   - pain_refs：這項功能解決哪些痛點，填痛點清單的 id（例 ["pain-1", "pain-3"]）；跟痛點無關（例如純差異化）就給 []。
    - POC 只有前端＋假資料，不要建議需要真後端才能展示的功能當 must。
    - 前端網頁做不到的機制（瀏覽器右鍵選單或擴充功能、真的推播、硬體裝置、真的登入、地圖定位）不要當 must：
      改寫成網頁上真的點得到的版本（例如「選取示範文章段落並分析」），或給 could。
 
 只輸出 JSON：
-{"opportunities": [""], "mvp_suggestions": [{"id": "mvp-1", "title": "", "rationale": "", "priority": "must"}]}"""
+{"opportunities": [""], "mvp_suggestions": [{"id": "mvp-1", "title": "", "rationale": "", "priority": "must", "pain_refs": ["pain-1"]}]}"""

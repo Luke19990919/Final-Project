@@ -8,5 +8,7 @@
   --c-line: #e2e8f0; --c-danger: #dc2626; --c-success: #16a34a;
   --radius: 12px; --font: system-ui, -apple-system, "Noto Sans TC", "PingFang TC", sans-serif;
 }
+/* tokens.font_size (e.g. 22px) -> --c-font-size: every rem-based Tailwind size, button and gap scales together (large-text mode) */
+html { font-size: var(--c-font-size, 16px); }
 /* generated/theme.css overrides the variables above from DesignSpec.chosen_style */
 body { @apply bg-bg text-ink font-sans antialiased; }

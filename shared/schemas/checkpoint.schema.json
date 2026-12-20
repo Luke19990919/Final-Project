@@ -23,6 +23,7 @@
     "CheckpointKind": {
       "enum": [
         "confirm_brief",
+        "select_pain",
         "select_mvp",
         "select_style",
         "trial"

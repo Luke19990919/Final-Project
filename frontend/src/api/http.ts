@@ -1,6 +1,6 @@
-import type { Api } from './client'
+import type { Api, ExtApi } from './client'
 import { filenameFrom, saveBlob } from './download'
-import type { ArtifactRef as ArtifactRefT, AcceptanceReport, ArtifactKind, DesignSpec, Checkpoint, IdeaBrief, Message, POCBuild, Project, ResearchReport, Stage } from '../types'
+import type { EvidenceReport, Concept, ArtifactRef as ArtifactRefT, AcceptanceReport, ArtifactKind, DesignSpec, Checkpoint, Draft, IdeaBrief, Message, POCBuild, Project, ResearchReport, Stage } from '../types'
 
 // 真後端（docs/API.md）。後端把狀態拆成多個端點，這裡抓完後合成前端用的 Project：
 // 快照＋messages＋checkpoints＋artifacts，依時間戳排成對話流。SSE 只當「有變化」的通知，收到就重抓。
@@ -24,6 +24,7 @@ const maybe = <T>(path: string) => req<T>(path).catch((e: Error) => (e.message.s
 
 interface Snapshot {
   id: string; title: string; idea: string
+  mode?: '0to1'; status_label?: string; pending_action?: Project['pending_action']; short_title?: string
   status: 'created' | 'running' | 'waiting' | 'delivered' | 'failed'
   stage: string; round: number
   stages: { key: Stage['id']; label: string; status: Stage['status'] }[]
@@ -35,7 +36,7 @@ interface Snapshot {
 }
 interface ApiMessage {
   id: string; role: 'user' | 'assistant'; agent?: string | null; content: string
-  meta?: { questions?: { id: string; text: string; options?: string[]; allow_free_text?: boolean }[]; reopen?: boolean; checkpoint_id?: string } | null
+  meta?: { questions?: { id: string; text: string; options?: (string | { label: string; desc?: string })[]; allow_free_text?: boolean; field?: string }[]; reopen?: boolean; checkpoint_id?: string; draft?: Draft; skipped?: string[] } | null
   created_at: string
 }
 interface ApiUsage {
@@ -54,7 +55,8 @@ function baseProject(s: Snapshot, progress: Project['progress'] = null): Project
     id: s.id, idea: s.idea, stages: s.stages.map((x) => ({ id: x.key, label: x.label, status: x.status })),
     messages: [], checkpoints: s.pending_checkpoint ? [s.pending_checkpoint] : [], poc_builds: [], artifacts: {},
     delivered: s.status === 'delivered', awaiting_message: s.waiting_for?.type === 'message',
-    progress, created_at: s.created_at, round: s.round, error: s.status === 'failed' ? (s.error ?? '後端執行失敗') : null, updated_at: s.updated_at,
+    progress, created_at: s.created_at, round: s.round,
+    mode: s.mode, status_label: s.status_label, pending_action: s.pending_action, short_title: s.short_title, error: s.status === 'failed' ? (s.error ?? '後端執行失敗') : null, updated_at: s.updated_at,
   }
 }
 
@@ -106,11 +108,16 @@ async function compose(id: string, progress: Project['progress'] = null): Promis
   for (const m of msgs) {
     // 撤回決策的原因：後端存成一則 meta.reopen 的使用者訊息；改顯示在「↺ 你修改了…」分隔線上，不當一般對話
     if (m.meta?.reopen && m.meta.checkpoint_id) { p.reopen_reasons[m.meta.checkpoint_id] = m.content.replace(/^（撤回決策）/, ''); continue }
-    const qs = m.meta?.questions?.map((q) => ({ id: q.id, text: q.text, options: q.options ?? [], allow_free_text: q.allow_free_text }))
+    const qs = m.meta?.questions?.map((q) => {
+      const opts = q.options ?? []
+      const descs: Record<string, string> = {}
+      const labels = opts.map((o) => { if (typeof o === 'string') return o; if (o.desc) descs[o.label] = o.desc; return o.label })
+      return { id: q.id, text: q.text, options: labels, allow_free_text: q.allow_free_text, field: q.field, descs: Object.keys(descs).length ? descs : undefined }
+    })
     items.push({
       at: m.created_at,
       m: {
-        id: m.id, role: m.role === 'user' ? 'user' : 'pm', text: m.content, questions: qs?.length ? qs : undefined, created_at: m.created_at,
+        id: m.id, role: m.role === 'user' ? 'user' : 'pm', text: m.content, questions: qs?.length ? qs : undefined, draft: m.meta?.draft, created_at: m.created_at,
       },
     })
   }
@@ -130,12 +137,46 @@ async function compose(id: string, progress: Project['progress'] = null): Promis
   return p
 }
 
+const ext: ExtApi = {
+  async artifact<T>(id: string, kind: 'persona_debate' | 'gap_questionnaire') {
+    const refs = await req<ArtifactRef[]>(`/projects/${id}/artifacts`)
+    const v = Math.max(0, ...refs.filter((r) => r.type === kind).map((r) => r.version))
+    if (!v) return null
+    const a = await maybe<T>(`/projects/${id}/artifacts/${kind}?version=${v}`)
+    return a ? ({ version: v, ...a } as T) : null
+  },
+  evidence: async (id) => (await maybe<EvidenceReport>(`/projects/${id}/evidence`)) ?? null,
+  async uploadEvidence(id, f) {
+    const fd = new FormData()
+    fd.append('file', f.file); fd.append('consent_scope', f.consent_scope)
+    if (f.reviewer) fd.append('reviewer', f.reviewer)
+    if (f.respondent_label) fd.append('respondent_label', f.respondent_label)
+    const r = await fetch(`${BASE}/projects/${id}/evidence/files`, { method: 'POST', body: fd })
+    if (!r.ok) {
+      let m = ''
+      try { const j = await r.json(); const d = j.detail; m = typeof d === 'string' ? d : d?.message ?? '' } catch { /* 非 JSON */ }
+      throw new Error(m || `${r.status} 上傳失敗`)
+    }
+  },
+  async deleteEvidence(id, fid) { await req(`/projects/${id}/evidence/files/${fid}`, { method: 'DELETE' }) },
+  async extractEvidence(id) { await req(`/projects/${id}/evidence/extract`, { method: 'POST' }) },
+  async reviewTestimony(id, tid, status) { await req(`/projects/${id}/evidence/testimonies/${tid}/review`, { method: 'POST', body: JSON.stringify({ review_status: status }) }) },
+  async evidenceRaw(id, fid, line) { const r = await fetch(`${BASE}/projects/${id}/evidence/files/${fid}/raw?line=${line}`); if (!r.ok) throw new Error(`${r.status} 讀不到原文`); return r.text() },
+  async download(id, path, fallback) {
+    const r = await fetch(`${BASE}/projects/${id}${path}`)
+    if (!r.ok) throw new Error(`${r.status} 下載失敗`)
+    saveBlob(await r.blob(), filenameFrom(r.headers.get('content-disposition'), fallback))
+  },
+}
+
 export const httpApi: Api = {
+  ext,
   async createProject(idea) {
     const s = await req<Snapshot>('/projects', { method: 'POST', body: JSON.stringify({ idea }) })
     return compose(s.id)
   },
   getProject: (id) => compose(id),
+  getConcept: async (id) => (await maybe<Concept>(`/projects/${id}/concept`)) ?? null,
   async listProjects() {
     const list = await req<Snapshot[]>('/projects')
     return list.map((s) => baseProject(s))
@@ -165,8 +206,8 @@ export const httpApi: Api = {
   async retry(id) {
     await req(`/projects/${id}/retry`, { method: 'POST' })
   },
-  async sendMessage(id, text, answers) {
-    await req(`/projects/${id}/messages`, { method: 'POST', body: JSON.stringify({ content: text, ...(answers ? { answers } : {}) }) })
+  async sendMessage(id, text, answers, opts) {
+    await req(`/projects/${id}/messages`, { method: 'POST', body: JSON.stringify({ content: text, ...(answers ? { answers } : {}), ...(opts?.startNow ? { start_now: true } : {}) }) })
   },
   async answerCheckpoint(id, cpId, optionIds, text) {
     await req(`/projects/${id}/checkpoints/${cpId}/decision`, { method: 'POST', body: JSON.stringify({ option_ids: optionIds, ...(text ? { text } : {}) }) })

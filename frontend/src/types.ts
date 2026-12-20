@@ -17,9 +17,19 @@ export interface Question {
   text: string
   options: string[]
   allow_free_text?: boolean
+  /** 這題補需求草稿的哪一列 */
+  field?: string
+  /** 選項的第二行說明（key＝選項文字） */
+  descs?: Record<string, string>
 }
 
 export type ArtifactKind = 'idea_brief' | 'research_report' | 'poc_build' | 'acceptance_report'
+
+/** 澄清階段 PM 輸出的需求草稿（messages.meta.draft）：value＝null 表示還沒說 */
+export interface Draft {
+  rows: { field: string; label: string; value: string | null; source: 'user' | 'ai_guess' | null; editable?: boolean }[]
+  missing: number
+}
 
 export interface Message {
   id: string
@@ -35,6 +45,8 @@ export interface Message {
   options?: string[]
   /** PM 的提問（後端 meta.questions）；多題時前端顯示批次作答 */
   questions?: Question[]
+  /** PM 這一輪整理的需求草稿 */
+  draft?: Draft
   created_at: string
 }
 
@@ -46,6 +58,8 @@ interface ArtifactBase {
 }
 
 export interface IdeaBrief extends ArtifactBase {
+  /** 各欄位來源：user＝使用者說的、ai_guess＝AI 推測（沒有這個欄位＝不標） */
+  field_sources?: Record<string, 'user' | 'ai_guess'>
   title: string
   one_liner: string
   target_users: string[]
@@ -224,4 +238,73 @@ export interface Project {
   /** 研究等 Agent 的即時進度（SSE agent_progress） */
   progress?: { agent: string; message: string } | null
   updated_at: string
+  /** 外殼用欄位（後端快照附帶，不入庫） */
+  mode?: '0to1'
+  status_label?: string
+  /** 需求書 title；沒有就是原句 */
+  short_title?: string
+  pending_action?: PendingAction | null
 }
+
+export interface PendingAction {
+  type: 'answer' | 'decide'
+  kind: string
+  label: '等你回答' | '等你決定'
+  short: string
+  question: string
+  checkpoint_id: string | null
+  index: number | null
+  total: number | null
+}
+
+/** 第 3 步：一群痛點（select_pain 的 context.pain_points，或由 research_report.pain_points 轉成同格式） */
+export interface PainCluster {
+  id: string
+  summary: string
+  evidence_count: number
+  by_source: Partial<Record<'爬蟲' | '搜尋' | 'AI推測', number>>
+  quotes: { quote: string; url: string | null; source_type: string }[]
+}
+
+/** 第 7 步：GET /projects/:id/concept（唯讀、即時組） */
+export type ConceptSource = 'user' | 'research' | 'ai_guess' | 'ai_simulated' | 'human_verified' | null
+export interface ConceptItem { label: string; text: string; source: ConceptSource; kind?: string; group?: string; evidence_count?: number }
+export interface Concept {
+  version: number
+  built_from?: { mvp_selected?: string[] | null; persona_debate_version?: number | null }
+  five_w1h: { key: string; text: string | null; source: ConceptSource }[]
+  sections: { id: string; title: string; status: 'ready' | 'partial' | 'unverified' | 'not_generated'; items: ConceptItem[] }[]
+  unverified: { text: string; reason: 'ai_guess' | 'no_human_evidence' | 'open_question' | 'simulated' }[]
+  stats?: Record<string, number>
+}
+
+/** 第 4 步：persona_debate（全部是 AI 模擬） */
+export interface PersonaDebate {
+  version?: number
+  disclaimer: string
+  personas: { id: string; name: string; role: string; age: number | null; background: string; grounded_in: { pain_index: number; quote: string; url: string | null }[] }[]
+  questions: {
+    id: string; text: string; pro_label: string; con_label: string
+    turns: { round: number; persona_id: string; stance: 'pro' | 'con' | 'neutral'; text: string }[]
+    stance_before: Record<string, number>; stance_after: Record<string, number>
+    pro_turns: number; con_turns: number; common_ground: string[]
+  }[]
+  hypotheses: { id: string; text: string; from_persona_id: string; question_id: string; needs: 'interview' | 'questionnaire' | 'evidence'; status: string }[]
+}
+
+/** 第 5 步：gap_questionnaire */
+export type MatrixCell = 'has' | 'partial' | 'none' | 'unknown'
+export interface GapQuestionnaire {
+  version?: number
+  matrix: { features: string[]; competitors: string[]; cells: MatrixCell[][]; competitor_meta?: { name: string; url: string | null; ai_inferred?: boolean }[]; ours?: ('yes' | 'to_verify' | 'later' | null)[] }
+  opportunities: { id: string; text: string; pain_index: number | null; to_verify: string; evidence_count: number }[]
+  gaps: { id: string; question: string; kind: 'info_gap' | 'ai_only' | 'evidence_sufficient'; reason: string; hypothesis_id: string | null }[]
+  questions: { id: string; gap_id: string; text: string; helps_with: string }[]
+  delivery: { mode: string; note: string }
+}
+
+/** 第 6 步：evidence_report（GET /evidence） */
+export interface EvidenceFile { id: string; name: string; kind: 'transcript' | 'survey_csv' | 'note'; size: number; uploaded_at: string; consent: { scope: string; reviewer: string | null } }
+export interface Testimony { id: string; quote: string; file_id: string; locator: { line_start: number; line_end: number }; respondent_label: string; extracted_by: 'ai' | 'user'; review_status: 'pending' | 'verified' | 'rejected'; hypothesis_ids: string[] }
+export interface EvidenceFinding { id: string; statement: string; stance: 'support' | 'refute' | 'mixed'; testimony_ids: string[]; respondent_count: number; status: 'verified' | 'pending_review' | 'unverified' }
+export interface EvidenceReport { version?: number; files: EvidenceFile[]; testimonies: Testimony[]; findings: EvidenceFinding[]; counts: { files: number; respondents: number; verified: number; pending: number }; empty: boolean }

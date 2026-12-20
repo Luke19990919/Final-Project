@@ -1,5 +1,57 @@
 {
   "$defs": {
+    "FeatureStatus": {
+      "additionalProperties": false,
+      "description": "第 9 步「概念書的 MVP 功能，原型都做了嗎」的一列（程式從現有資料組，不用模型）。",
+      "properties": {
+        "feature": {
+          "title": "Feature",
+          "type": "string"
+        },
+        "pages": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Pages",
+          "type": "array"
+        },
+        "routes": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Routes",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "works",
+            "screen_only",
+            "demo_data",
+            "no_screen"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        },
+        "checked": {
+          "default": false,
+          "title": "Checked",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "feature",
+        "status"
+      ],
+      "title": "FeatureStatus",
+      "type": "object"
+    },
     "FeedbackStep": {
       "additionalProperties": false,
       "properties": {
@@ -174,12 +226,74 @@
       ],
       "title": "TrialItem",
       "type": "object"
+    },
+    "UnmetCriterion": {
+      "additionalProperties": false,
+      "description": "驗收結束時還沒通過的需求驗收條件（不含功能巡檢 SMOKE-*）；整體驗收不是 pass 時才有。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "fail",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "enum": [
+                "uiux",
+                "dev"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Owner"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "evidence_screenshot": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Screenshot"
+        }
+      },
+      "required": [
+        "id",
+        "status"
+      ],
+      "title": "UnmetCriterion",
+      "type": "object"
     }
   },
   "additionalProperties": false,
   "properties": {
     "version": {
-      "default": 2,
+      "default": 4,
       "title": "Version",
       "type": "integer"
     },
@@ -228,6 +342,22 @@
         }
       ],
       "default": null
+    },
+    "by_feature": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/FeatureStatus"
+      },
+      "title": "By Feature",
+      "type": "array"
+    },
+    "unmet_criteria": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/UnmetCriterion"
+      },
+      "title": "Unmet Criteria",
+      "type": "array"
     }
   },
   "title": "TrialNotes",

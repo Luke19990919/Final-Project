@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS checkpoints(
 CREATE TABLE IF NOT EXISTS llm_usage(
   id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, task_id INTEGER, agent TEXT, model TEXT,
   tier TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, cost_usd REAL,
-  latency_ms INTEGER, ok INTEGER, error TEXT, created_at TEXT);
+  latency_ms INTEGER, ok INTEGER, error TEXT, created_at TEXT, fallback_from TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, type TEXT, data TEXT, created_at TEXT);
 CREATE INDEX IF NOT EXISTS ix_events_p ON events(project_id,id);
@@ -76,7 +76,8 @@ def init_db() -> None:
         c.executescript(SCHEMA)
         for table, col, ddl in [("tasks", "error_kind", "TEXT"), ("checkpoints", "applied", "INTEGER DEFAULT 0"),
                                 ("checkpoints", "lg_checkpoint_id", "TEXT"), ("checkpoints", "superseded", "INTEGER DEFAULT 0"),
-                                ("checkpoints", "reopened_from", "TEXT"), ("artifacts", "stale", "INTEGER DEFAULT 0")]:
+                                ("checkpoints", "reopened_from", "TEXT"), ("artifacts", "stale", "INTEGER DEFAULT 0"),
+                                ("llm_usage", "fallback_from", "TEXT DEFAULT ''")]:
             if col not in {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
 
@@ -332,12 +333,12 @@ def claim_waiting(pid: str, type_: str) -> bool:
 # ---- llm_usage
 def add_usage(pid: str, agent: str, model: str, prompt_tokens: int = 0, completion_tokens: int = 0,
               cost_usd: float = 0.0, tier: str = "", latency_ms: int = 0, ok: bool = True,
-              error: str = "", task_id: Optional[int] = None) -> None:
+              error: str = "", task_id: Optional[int] = None, fallback_from: str = "") -> None:
     with conn() as c:
         c.execute("INSERT INTO llm_usage(project_id,task_id,agent,model,tier,prompt_tokens,completion_tokens,"
-                  "cost_usd,latency_ms,ok,error,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                  "cost_usd,latency_ms,ok,error,created_at,fallback_from) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (pid, task_id, agent, model, tier, prompt_tokens, completion_tokens, cost_usd,
-                   latency_ms, int(ok), error, now()))
+                   latency_ms, int(ok), error, now(), fallback_from or ""))
 
 
 def usage_summary(pid: str) -> dict:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 def clarify(state: dict) -> dict:
     pm = state.setdefault("pm", {})
-    rnd = pm.get("round", 0) + 1
+    rnd = 3 if pm.get("start_now") else pm.get("round", 0) + 1       # 「就照這樣開始」：不再追問，直接出需求書
     pm["round"] = rnd
     if rnd == 1:
         pm["pending_questions"] = [
@@ -50,6 +50,10 @@ def mvp_options(state: dict) -> dict:
          "recommend_reason": "核心痛點，建議納入" if s.get("priority") == "must" else None}
         for s in rpt.get("mvp_suggestions", [])]
     fb = state.get("user_feedback")
+    news = [i for i in ((state.get("feedback_triage") or {}).get("items") or []) if i.get("kind") == "new_feature" and i.get("quote")]
+    for k, i in enumerate(news[:3], 1):            # 與真 pm/mvp.py 的 _from_triage 同樣的 id 規則：mvp-new-N
+        state["mvp_candidates"].append({"id": f"mvp-new-{k}", "title": f"「{i['quote'][:20]}」", "description": f"使用者回饋：「{i['quote']}」",
+                                        "recommended": True, "recommend_reason": "你在試用時提出的需求"})
     msg = "研究完成，我整理了 MVP 功能建議，請勾選這次 POC 要做的範圍。"
     if fb:
         msg = f"收到你的回饋：「{fb}」。我已納入，請重新確認 MVP 範圍。"
@@ -70,4 +74,7 @@ def triage(state: dict) -> dict:
         "summary": "（假資料）" + ("這是現有功能的問題，直接修正" if kind == "fix" else "這是超出目前 MVP 的新功能"),
         "quote": fb,
     }
+    if kind == "new_feature" and fb:                # options.fake_triage_at＝["/"]：模擬使用者指定了位置
+        state["feedback_triage"]["items"] = [{"kind": "new_feature", "targets": [], "quote": fb, "maps_to": None, "summary": "（假資料）新功能",
+                                              "at": list(opts.get("fake_triage_at") or [])}]
     return state

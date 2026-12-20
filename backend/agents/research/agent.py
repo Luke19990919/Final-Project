@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable
@@ -83,6 +84,7 @@ class _MvpDraft(BaseModel):
     title: str = Field(min_length=1)
     rationale: str = ""
     priority: str = "should"
+    pain_refs: list[Any] = []          # "pain-N" (N = 1-based order of pain_points); checked against the real list in synthesize
 
 
 class _SynthOut(BaseModel):
@@ -307,10 +309,22 @@ def competitors(apps: list[dict], comp_docs: list[Document], complaints: list[di
 
 
 # ------------------------------------------------------------------ 6. opportunities and MVP
+def pain_refs(raw: Any, n_pains: int) -> list[str]:
+    """Keep only refs to pain points that exist: "pain-N" / "N" / N → "pain-N" (1 ≤ N ≤ n_pains), no duplicates. Wrong refs are dropped
+    (an MVP item without refs is shown as before, never guessed)."""
+    out: list[str] = []
+    for r in raw if isinstance(raw, list) else []:
+        m = re.fullmatch(r"(?:pain-)?(\d+)", str(r).strip().lower())
+        ref = f"pain-{int(m.group(1))}" if m and 1 <= int(m.group(1)) <= n_pains else None
+        if ref and ref not in out:
+            out.append(ref)
+    return out
+
+
 def synthesize(brief: IdeaBrief, pains: list[PainPoint], comps: list[Competitor], ctx: _Ctx) -> tuple[list[str], list[MvpSuggestion]]:
     user = json.dumps({
         "brief": brief.model_dump(include={"title", "one_liner", "target_users", "must_have", "nice_to_have", "constraints"}),
-        "pain_points": [{"summary": p.summary, "frequency": p.frequency} for p in pains],
+        "pain_points": [{"id": f"pain-{i}", "summary": p.summary, "frequency": p.frequency} for i, p in enumerate(pains, 1)],
         "competitors": [c.model_dump(include={"name", "strengths", "weaknesses", "user_complaints"}) for c in comps],
     }, ensure_ascii=False)
     out = complete_json([{"role": "system", "content": prompts.SYNTH_SYSTEM}, {"role": "user", "content": user}],
@@ -319,7 +333,8 @@ def synthesize(brief: IdeaBrief, pains: list[PainPoint], comps: list[Competitor]
     mvps = []
     for i, m in enumerate(out.get("mvp_suggestions", [])[:8], 1):
         pr = m.get("priority") if m.get("priority") in {"must", "should", "could"} else "should"
-        mvps.append(MvpSuggestion(id=f"mvp-{i}", title=str(m.get("title", "")), rationale=str(m.get("rationale", "")), priority=pr))
+        mvps.append(MvpSuggestion(id=f"mvp-{i}", title=str(m.get("title", "")), rationale=str(m.get("rationale", "")), priority=pr,
+                                  pain_refs=pain_refs(m.get("pain_refs"), len(pains))))
     return [str(x) for x in out.get("opportunities", [])][:5], mvps
 
 

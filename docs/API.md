@@ -38,12 +38,14 @@ clarify ──(等使用者回答，可多輪)──▶ [把關1 confirm_brief] 
  "pending_checkpoint":{ …Checkpoint… } ,"error":null,"created_at":"…","updated_at":"…"}
 ```
 `round`＝已完成的驗收輪數（0～3）。
+**外殼用的派生欄位（不入庫，`GET /projects` 每筆也有；向下相容）**：`mode`（目前固定 `"0to1"`）、`status_label`（一句完整小字，例「0→1・等你選方案」「0→1・已結案」「0→1・研究中」）、`pending_action`（`null` 或 `{type:"answer"|"decide", kind, label:"等你回答"|"等你決定", short, question, checkpoint_id|null, index|null, total|null}`；answer＝#0 在等回答，`index/total`＝第幾題／共幾題；decide＝`pending_checkpoint`，`kind`＝checkpoint kind）。右上「繼續『xxx』」膠囊＝清單裡第一個 `pending_action != null` 的專案，文字用 `short`。對照表與所有 `short` 見 `docs/ProdVigator_9步對照表.md` §3。
 
 ### 對話（#0 一問一答）
 | 方法 路徑 | 說明 |
 | --- | --- |
 | `GET /projects/{id}/messages` | `[{id,role:user\|assistant,agent,content,meta,created_at}]`。#0 的提問訊息 `meta.questions=[{id,text,options[],allow_free_text}]`，前端可畫成選項按鈕 |
 | `POST /projects/{id}/messages` | `{content, answers?:{question_id:text}}` → 202。只有 `waiting_for.type=="message"` 才收，否則 **409** |
+| （略過）`answers` 的值是 `"__skip__"` | 該題＝「還沒說」，**不是答案**：不會出現在 `pm.answers`，改放 `pm.skipped=[{id,text}]`；使用者訊息 `meta.skipped=[qid]`；全部略過時 `content` 可為空字串（存成「（略過）」）且流程照常往下走。#0 可以先假設，但要把該欄位標 `field_sources[…]="ai_guess"`，不得再問同一題 |
 
 ### 把關點（checkpoint）
 | 方法 路徑 | 說明 |
@@ -58,8 +60,9 @@ Checkpoint：`{id, stage, kind, seq, question, options:[{id,label,description,re
 | kind | 選項 | 備註 |
 | --- | --- | --- |
 | `confirm_brief` | `approve`／`revise` | `revise` 必須帶 `text`，回到 #0 重整需求 |
+| `select_pain` | 研究報告的痛點（`pain-1`…），**多選**，`allow_text=true`；`research` 之後、`select_mvp` 之前（第 3 步） | 至少選 1（畫面預設全勾，`context.default_selected`）。**預設關**（舊介面不會顯示這一關；新介面第 3 步驗收後由 PM 決定改預設開）：建立專案 `options.pain_gate=true` 或環境變數 `IDEA2POC_PAIN_GATE=1` 才會出現。`context.pain_points[]`＝`{id, summary, evidence_count, by_source:{爬蟲,搜尋,AI推測}, quotes:[{quote,url|null,source_type}], frequency_estimate, frequency_label:"AI 估計"}`：`evidence_count`／`by_source` 是程式數的真實引用；`frequency_estimate` 是模型估的，畫面一律標「AI 估計」，不要當「N 則貼文」。決定後 `state.selected_pain_points`（摘要陣列）、`state.selected_pain_ids`（`["pain-2",…]`，順序＝`research_report.pain_points`、從 1 起，對 `MvpSuggestion.pain_refs`）與 `state.pain_note`（文字）給 `pm_mvp` 讀 |
 | `select_mvp` | 研究建議的功能（`mvp-1`…），**多選** | 至少選 1 |
-| `select_style` | 風格 id（`clean`…），單選 | `allow_text=false` |
+| `select_style` | 風格 id（`clean`…），單選 | `allow_text=true`（選風格＋可選的一句「調整」，例如「字再大一點」）。決定後 `state.chosen_style`、`state.style_note`（沒寫就空字串）；對話會說「你選了「X」，並要求調整：…」；**不會**重跑風格提案、也沒有多一個關卡，UIUX finalize 讀 `style_note`。`context.style_previews`（選配，預設關：`options.style_previews=true` 或 `IDEA2POC_STYLE_PREVIEWS=1` 才建，要真的建置＋截圖所以慢）＝`{風格id:{preview_url, screens:[{route,name,image_url}], metrics:{contrast,button_contrast,body_px}, error|null}}`；`error` 非 null 的提案畫面顯示「這個提案的預覽沒有做成」，`metrics` 缺的鍵＝算不出來，不顯示 |
 | `trial` | `accept`／`revise`；3 輪驗收仍未過時多 `back_uiux`／`back_dev` | `revise` 必須帶 `text`，回到 MVP 範圍確認；`context`：`preview_url, poc_version, acceptance_verdict, acceptance_round, escalated` |
 
 ### 撤回決策（reopen）
@@ -201,3 +204,49 @@ ZIP 的 README「試用前請知道」最上方也有「還沒通過的驗收條
 
 驗收退回、改派、使用者 back_uiux／back_dev、回饋分流為 fix 時，`state["feedback_for"]` 另帶 `keep_passing: [{id, description, evidence_screenshot}]`
 ＝最近一輪驗收已通過的需求驗收條件（不含 SMOKE-*）。修正時不可改壞這些條件。上一輪完整驗收結果也一直在 `state["acceptance_report"]`。
+
+### 把關點的「選項＋補充文字」（不會再被丟掉）
+
+- `confirm_brief`：按 `approve` 但 `text` 非空白＝視同要求修改：PM 依補充改需求書，再出一張新的 `confirm_brief`；新卡的 `question` 開頭是「你的補充已經加進需求書，請再確認一次」，`context.revision = {text, source: "approve_with_text"|"revise"}`（沒有修改過為 `null`）。
+- `select_mvp`：`text` 非空白時，selected_mvp 多一筆 `{id:"user-note", title:"使用者補充：…", description:text, user_note:true}`，UIUX／Dev／triage 讀 selected_mvp 就看得到。
+- `trial`：按 `accept` 但 `text` 非空白＝當成 `revise`（調整要求）交給分流；PM 會在對話裡說明，之後再單純按接受（不寫文字）才交付。
+- `select_style`：`allow_text=true`；文字記成 `state.style_note` 並在對話說一句，finalize 套用時一併考慮；不重跑風格提案。
+- 把關點套用決定時說的話會立刻存成對話訊息（`graph._say`）。
+
+### 第 2 步：需求草稿、略過、就照這樣開始、選項說明（v0.2 補充）
+- **草稿表格**（`rows` 格式只有一種）：`{"rows":[{field,label,value|null,source:"user"|"ai_guess"|null,editable}], "missing":n}`。`value=null`＝「還沒說」；`source=null`＝不知道來源，畫面**不貼標籤**（不要猜成 AI 推測）。9 列固定順序：想解決的問題(`pain_points`)、目標客群(`target_users`)、現有替代方案(`alternative`)、需求假設(`demand`)、商業假設(`business`)、研究方法(`research_method`)、判定條件(`decision_rule`)、必要功能(`must_have`)、限制與假設(`constraints`)。問答期間由 #0 放在提問訊息 `meta.draft`；需求書產生後（confirm_brief 待決）程式組好放 `checkpoint.context.draft`（`backend/app/brief_draft.py`）。
+- **判定條件**用 `assumptions` 裡 `kind="decision_rule"` 的文字，**不是** `acceptance_criteria`（AC 是 POC 驗收用的，另外在「必要功能」那列旁邊顯示條數即可）。
+- `IdeaBrief` 新增選填：`field_sources:{欄位名:"user"|"ai_guess"}`、`assumptions:[{id,kind:"alternative"|"demand"|"business"|"research_method"|"decision_rule",text,source:"user"|"ai_guess"}]`。舊需求書沒有這兩欄照常。
+- **略過**：`answers` 值 `"__skip__"`（見上）。**「就照這樣開始」**（問答期間）：`POST /messages {content:"", answers:{<目前每一題>:"__skip__"}, start_now:true}`——#0 不再追問，缺的先假設並標 `ai_guess`，直接出需求書（接著出現 confirm_brief 卡，再按一次「確認」）。
+- **選項說明**：`messages.meta.questions[].options` 每項可以是字串（舊）或 `{label, desc}`（新，desc 是第二行說明）；前端一律當 `{label, desc}` 讀（字串＝label、desc 空）。`questions[].field`（選填）＝這題在補哪一欄（`pain_points`／`target_users`／`alternative`／`demand`…），草稿表格據此亮起那一列。
+- **專案短名稱**：快照與清單多 `short_title`＝需求書 `title`（還沒有需求書就退回 `title`＝使用者原句截斷）。
+
+### 第 7 步概念書：`GET /api/projects/{id}/concept`（唯讀、即時組、0 次 LLM）
+需求書還沒產生 → **404**。回傳：
+```json
+{"version":1,"project_id":"prj_…",
+ "built_from":{"brief_version":1,"research_version":1,"mvp_selected":["刊登書籍"]|null,"persona_debate_version":null,"evidence_version":null},
+ "five_w1h":[{"key":"who|when|where|what|why|how","text":str|null,"source":…}],
+ "sections":[{"id":"one_liner|audience|value|feasibility|roadmap|mvp|risks","title":"…","status":"ready|partial|unverified|not_generated",
+              "items":[{"label","text","source":"user|research|ai_guess|ai_simulated|human_verified|null","kind?","group?"}]}],
+ "unverified":[{"text","reason":"ai_guess|no_human_evidence|open_question|simulated"}],
+ "stats":{"items":n,"user":n,"research":n,"ai_guess":n,"ai_simulated":n,"human_verified":n,"unknown_source":n}}
+```
+- `sections` 固定 7 段、固定順序（設計取捨清單不產生）；`feasibility`、`risks` 本專案**不產生**（要多一次模型呼叫）→ `status:"not_generated"`、`items:[]`，前端畫「這一段這次沒有產生」。`audience` 沒有 persona_debate 時只有 target_users 文字（`partial`）；有的話多 personas，`source:"ai_simulated"`（畫面要標「AI 模擬，不是真人」）。
+- `five_w1h` 的 `text:null`（需求書沒有 when／where）＝「還沒驗證」，不得填預設字。`source:null`＝不知道來源，不貼標籤。
+- item 的 `kind`／`group`：`value` 段 `kind:"statement"|"highlight"`；`mvp` 段 `kind:"do"|"dont"|"ac"`（做什麼／明確不做／驗收條件）；`roadmap` 段 `group:"must"|"should"|"could"`（＝`mvp_suggestions.priority`）。還沒選 MVP 時 `mvp` 段是研究報告的建議（`text:"研究報告建議（還沒選）"`、`status:"partial"`）。
+- `unverified`＝「還沒驗證的地方」：AI 先假設的欄位／假設、沒有真實引用的痛點、`open_questions`、模擬的內容、以及（沒有真人資料時一定有一筆）`no_human_evidence`。
+- `stats` 只是各 `source` 的筆數（程式數的），畫面上「N/M 項有證據」只能用這些數字算，不得另寫數字。
+
+### 第 9 步：`trial_notes.by_feature`（`TrialNotes.version=4`）與 `GET /projects/{id}/poc/controls`
+- `trial_notes.by_feature: [{feature, pages:[畫面名稱], routes:[…], status:"works"|"screen_only"|"demo_data"|"no_screen", note, checked}]`：每個 MVP 功能一列（用已選的 MVP；沒有就用需求書必做功能）。畫面對應＝`design_spec.pages[].maps_to_feature`；狀態同一功能多種狀況取最差：`no_screen`（沒有任何畫面對應）＞`screen_only`（只有畫面：功能清單說還不能操作，或那頁有按鈕按了沒反應／出錯，或畫面上沒有可操作的地方）＞`demo_data`（用示範資料代替：在「模擬」清單裡）＞`works`（點得動）。`checked=true`＝有巡檢控制項資料（`audit_controls`）支持；false＝只是依可用功能清單判斷，畫面不要宣稱「已逐一檢查」。「6 項 4 項點得動」＝前端數 `status=="works"`。
+- `GET /api/projects/{id}/poc/controls?version=N`（預設最新版）→ `{available, version, controls:[{route,label,to_route,outcome,kind,testid,detail}], summary:{usable,total,skipped,truncated,fake_feature_pages}|null}`；`available:false`（200）＝這一版沒有巡檢資料。資料來源：驗收（#1）把巡檢完整結果放在 `state["acceptance"]["audit_result"]`，graph 在 verify 之後呼叫 Dev B 的 `pocrt.audit.save_audit` 存進 `poc_meta.json`（`audit_controls`／`audit_summary`），之後讀檔不重跑巡檢。**目前 #1 還沒有放 `audit_result`**（需要 AI 工程師在 `_smoke` 成功時加一行 `acc["audit_result"] = res`），在那之前 `available` 一律 false、`by_feature` 的 `checked` 一律 false。
+
+### 系統補上的元件（`added_by:"system"`）
+`design_spec.pages[].components[]` 的 dict 元件若帶 `"added_by":"system"`（#2 本地補救補上、模型沒有產出），`trial_notes.simulated` 會多一項：`name` 例「AI 對話元件（由系統補上）」、`source:"component"`、`detail:"這個 AI 對話元件由系統補上（模型沒有產出）"`；試用卡與 ZIP README 的「以模擬方式呈現」是同一份資料，所以說法一致。不影響 `usable`／`smoke`（可用功能 N/M）。DesignSpec schema 沒變（元件是自由格式 dict）。
+
+### 試用回饋的新功能 → 驗收條件（`AcceptanceCriterion.source="feedback"`）
+
+使用者試用後提的新功能（分流 kind=new_feature）被選進 MVP（候選 id `mvp-new-N`）時，程式（`graph._feedback_acs`）為每一項補 1 條 AC 並存成**新版 idea_brief**（版本 +1），沒有模型呼叫：
+`{id: "AC-<下一號>", description（agents/pm/feedback_acs.criterion_for 產生，原話不放進「」）, type, maps_to_feature: 原話前 40 字, source: "feedback"}`；`must_have` 也加一筆；對話裡 PM 會說「已經寫進需求書的驗收條件（AC-n）」。
+`AcceptanceCriterion.source`：`"feedback"`｜`null`（新欄位，向下相容）。

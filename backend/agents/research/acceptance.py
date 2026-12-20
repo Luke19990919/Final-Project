@@ -109,6 +109,8 @@ selector 寫法：text=刊登｜role=button[name=刊登]｜role=textbox[name=書
    - 不可以把 CSS 和 role=／text=／testid= 寫在同一段（「[data-testid=x] role=button[name=y]」是錯的）。要限定範圍時用 CSS 後代選取器
      （例 [data-testid="medicines-card_grid-2"] a）或串接寫法（例 [data-testid="medicines-card_grid-2"] >> text=降血壓藥）。
    - testid 只能用畫面或原始碼裡真的有的（<頁>-<type>-<n>、voice-btn…），不要自己取名（例如 testid=navbar、testid=nav-back 不存在）。
+   - 條件寫「首頁」＝ route "/"（goto ""）；首頁在 DesignSpec 的 name 常是功能名（例如「AI 陪伴對話」），不是「首頁」。
+     條件寫的頁名在 DesignSpec 找不到時，用導覽列標籤或頁面用途對到最接近的 route，不要因為名稱不同就去找不存在的頁。
 10b. 條件裡的「每一個」動作都要有對應步驟：例如「點擊新增標籤按鈕並輸入「科技」後…且在搜尋框輸入「科技」時…」要有
    click 新增標籤、fill 科技（標籤欄）、fill 科技（搜尋框）三步，少一步程式會退回重做。
 11. 有「上一輪的計畫」時：頁面沒變的部分照抄上一輪的步驟和選取器，只改真的需要改的地方，讓每一輪的結果可以比較。
@@ -126,6 +128,9 @@ selector 寫法：text=刊登｜role=button[name=刊登]｜role=textbox[name=書
    - 有 confirm 的 row_actions（例如刪除）：點了只會先跳出確認框（data-testid=confirm-dialog，按鈕「返回」「確定」），
      下一步一定要 click [data-testid=confirm-dialog] button:has-text("確定") 才會真的執行，再斷言結果。
    - navbar：返回鍵 testid=nav-back（名稱＝back.label，預設「返回」），頁面標題 testid=nav-title。
+   - navbar 有 lang_switch:true（國語／台語）：程式平常先替使用者選好國語、直接進首頁，一般條件不用管語言。
+     條件要測「一打開先選語言」：goto "" 後 click testid=lang-option-nan（台語）或 testid=lang-option-zh（國語），程式看到 lang-option
+     就會讓選擇頁出現；之後切換語言用 navbar 的 testid=lang-switch-nan／lang-switch-zh（目前的語言 aria-pressed=true）。
    - 陣列欄位（例如 tags）：每個值畫成一個膠囊 testid=chip（外層 testid=chips）。條件提到標籤／膠囊／標籤數量時，
      用 assert_count testid=chip（數量依 data_model）或 assert_visible testid=chip 驗證，不要只靠截圖。
    - 任何頁面都可加 ?state=loading|error|empty；voice_input／photo_capture 本身沒有獨立的錯誤狀態。
@@ -1048,12 +1053,16 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
                                    note=f"驗收步驟的選取器無法安全修正（{bad_sel[0]['unusable'][:80]}），不判定；下一輪會重新規劃")
         full_steps = steps
         steps, url_asserts = _split_local(steps)
+        run = tool
+        if locators.needs_lang_gate(full_steps):       # the AC is about the 國語／台語 gate: do not let the tool preset the language
+            run = lambda *a, **k: tool(*a, **{**k, "default_lang": None})       # noqa: E731
+            plan = {**plan, "lang_gate": True}
         try:
-            res = tool(build["preview_url"], steps, str(out_dir / cid))
+            res = run(build["preview_url"], steps, str(out_dir / cid))
         except Exception as e:
             res = {"ok": False, "steps": [], "console_errors": [], "error": f"{type(e).__name__}: {e}"}
         if not stub and res.get("steps"):
-            fixed_steps, res, rep_fixes = locators.repair(steps, res, spec, tool, build["preview_url"], out_dir / cid)
+            fixed_steps, res, rep_fixes = locators.repair(steps, res, spec, run, build["preview_url"], out_dir / cid)
             for f in rep_fixes:                            # steps are the same dicts as in the full plan → patch in place
                 steps[f["step"]]["selector"] = f["to"]
             sel_fixes += rep_fixes
@@ -1066,7 +1075,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
             plan = {**plan, "auto_confirm": (plan.get("auto_confirm") or []) + [sel for _, sel in seen_dialogs]}
             steps, url_asserts = _split_local(full_steps)
             try:
-                res = tool(build["preview_url"], steps, str(out_dir / cid))
+                res = run(build["preview_url"], steps, str(out_dir / cid))
             except Exception as e:
                 res = {"ok": False, "steps": [], "console_errors": [], "error": f"{type(e).__name__}: {e}"}
             log(f"{cid}：點擊後跳出確認框，計畫沒有按確認，自動補上「按確認」再跑一次")
@@ -1083,7 +1092,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         if not shots:
             return CriterionResult(criterion_id=cid, status="unknown", note=f"沒有截圖可判讀：{str(res.get('error'))[:120]}")
         url_checks = _eval_local(steps, url_asserts, res)
-        dead = [] if stub else dead_clicks(c, steps, res, build["preview_url"], tool, out_dir / cid, build)
+        dead = [] if stub else dead_clicks(c, steps, res, build["preview_url"], run, out_dir / cid, build)
         missing = [] if stub else missing_routes(steps, res, spec)
         pre = preexisting_results(c, steps, res)
         if pre:
@@ -1192,6 +1201,7 @@ def _smoke(state: dict, acc: dict, spec: Optional[dict], build: dict, auditor: s
         acc["smoke_summary"] = {"error": str((res or {}).get("error") or "巡檢沒有輸出")[:300]}
         log(f"功能巡檢沒有完成，這一輪不列巡檢結果：{acc['smoke_summary']['error'][:120]}")
         return []
+    acc["audit_result"] = res          # the raw audit (architect: graph saves it to the POC version's poc_meta.json, then drops it)
     items, summary = smoke.to_results(res, spec)
     acc["smoke_summary"] = summary
     log(f"功能巡檢：可用功能 {summary['usable']}/{summary['total']}" + (f"，假功能頁 {summary['fake_pages']} 個" if summary["fake_pages"] else "")
@@ -1199,4 +1209,6 @@ def _smoke(state: dict, acc: dict, spec: Optional[dict], build: dict, auditor: s
         + ("（已達時間或數量上限，部分元件沒檢查）" if summary["truncated"] else ""))
     if summary["page_issues"]:
         log("巡檢頁面提醒：" + "；".join(i[:90] for i in summary["page_issues"][:5]))
+    if summary.get("dismissed"):
+        log("巡檢依按鈕文字猜沒有提供、但頁面上確實有對應元件，不列為問題：" + "、".join(summary["dismissed"][:5]))
     return items

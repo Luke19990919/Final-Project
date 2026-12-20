@@ -14,6 +14,14 @@ from pathlib import Path
 
 import pytest
 
+def _free_port() -> int:
+    """每次挑一個空的預覽埠：固定埠會跟其他 session／其他測試同時跑時互相佔用。"""
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 _TMP = Path(tempfile.mkdtemp(prefix="e2e-"))
 os.environ.update({
     "LLM_MOCK": "1",
@@ -22,7 +30,7 @@ os.environ.update({
     "RESEARCH_CACHE_DIR": str(_TMP / "rcache"),
     "ACCEPTANCE_OUT_DIR": str(_TMP / "acceptance"),
     "POC_VERSIONS_DIR": str(_TMP / "versions"),   # do not write into Dev B's versions/
-    "POC_PREVIEW_PORT": "4199",                    # do not use the already-running 4173 (it serves a different folder)
+    "POC_PREVIEW_PORT": str(_free_port()),                    # do not use the already-running 4173 (it serves a different folder)
 })
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -81,7 +89,7 @@ def test_inner_full_flow_real_agents_to_delivery(monkeypatch):
             return a.get("data", a)
 
         build, rep = art("poc_build"), art("acceptance_report")
-        assert build["preview_url"].startswith("http://127.0.0.1:4199/")
+        assert build["preview_url"].startswith(f"http://127.0.0.1:{os.environ['POC_PREVIEW_PORT']}/")
         assert rep["poc_version"] == build["version"] and rep["round"] >= 1
         assert not ok(c.get(f"/api/projects/{pid}"))["stale_artifacts"]
         usage = ok(c.get(f"/api/projects/{pid}/usage"))

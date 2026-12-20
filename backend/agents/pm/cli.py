@@ -21,23 +21,29 @@ from .agent import run
 PERSONA = "國立大學大二學生，常在臉書社團買二手課本，覺得找書很花時間；希望先做同校版本，面交就好，用手機瀏覽。"
 
 
+def _labels(q: dict) -> list[str]:
+    """Option texts: options are {label, desc} (or plain strings in old data)."""
+    return [o.get("label", "") if isinstance(o, dict) else str(o) for o in q.get("options") or []]
+
+
 def _ask_human(questions: list[dict]) -> dict:
     answers = {}
     for q in questions:
         print(f"\n{q['text']}")
-        for i, o in enumerate(q["options"], 1):
-            print(f"  {i}. {o}")
-        raw = input("Enter a number, or type your own answer: ").strip()
-        answers[q["id"]] = q["options"][int(raw) - 1] if raw.isdigit() and 1 <= int(raw) <= len(q["options"]) else raw
+        for i, o in enumerate(q.get("options") or [], 1):
+            print(f"  {i}. {_labels(q)[i - 1]}" + (f"（{o['desc']}）" if isinstance(o, dict) and o.get("desc") else ""))
+        raw = input("Enter a number, or type your own answer (s = skip): ").strip()
+        labels = _labels(q)
+        answers[q["id"]] = "__skip__" if raw.lower() == "s" else labels[int(raw) - 1] if raw.isdigit() and 1 <= int(raw) <= len(labels) else raw
     return answers
 
 
 def _ask_persona(state: dict, questions: list[dict], persona: str = PERSONA) -> dict:
     sys_msg = prompts.PERSONA_SYSTEM.format(idea=state["idea"], persona=persona)
-    qs = json.dumps([{"id": q["id"], "text": q["text"], "options": q["options"]} for q in questions], ensure_ascii=False)
+    qs = json.dumps([{"id": q["id"], "text": q["text"], "options": _labels(q)} for q in questions], ensure_ascii=False)
     out = complete_json([{"role": "system", "content": sys_msg}, {"role": "user", "content": qs}],
                         tier="cheap", agent="pm-sim-user", state=state, max_tokens=800,
-                        mock_response={"answers": {q["id"]: q["options"][0] for q in questions}})
+                        mock_response={"answers": {q["id"]: _labels(q)[0] for q in questions}})
     return out.get("answers", {})
 
 
@@ -58,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
         qs = state["pm"]["pending_questions"]
         print(f"\n===== #0 round {state['pm']['round']} questions ({len(qs)}) =====")
         if args.auto == "first":
-            answers = {q["id"]: q["options"][0] for q in qs}
+            answers = {q["id"]: _labels(q)[0] for q in qs}
         elif args.auto == "persona":
             answers = _ask_persona(state, qs)
         else:

@@ -25,7 +25,6 @@ import json
 import shutil
 import sys
 import time
-import urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -34,7 +33,8 @@ _REPO = _HERE.parents[3]
 SRC = _REPO / "poc-runtime" / "versions" / "demo-textbook" / "v2"
 SPEC = _REPO / "poc-runtime" / "fixtures" / "demo_design_spec.json"
 ROOT = _HERE.parent / ".cache" / "broken_poc"          # its own versions root (gitignored)
-PID, VER, PORT = "broken-demo", "v1", 4197
+PID, VER = "broken-demo", "v1"
+_SERVER = None                                       # this process's preview server (free port, started once)
 WRONG_PRIMARY = "#dc2626"
 
 BRIEF = {
@@ -113,14 +113,12 @@ def build() -> Path:
 
 
 def serve() -> str:
-    pocrt = _rt()
-    url = f"http://127.0.0.1:{PORT}/preview/{PID}/{VER}/"
-    try:
-        urllib.request.urlopen(url, timeout=1)
-    except Exception:
-        pocrt.PreviewServer(root=ROOT, port=PORT).start()
-        time.sleep(0.3)
-    return url
+    """Preview URL of the broken POC, served from a free port picked by the OS (once per process). A fixed port (it was 4197)
+    collided with other runs and any other program on this machine; an old server left on it served whatever it held."""
+    global _SERVER
+    if _SERVER is None:
+        _SERVER = _rt().PreviewServer(root=ROOT, port=0).start()
+    return f"http://127.0.0.1:{_SERVER.port}/preview/{PID}/{VER}/"
 
 
 def make_state() -> dict:

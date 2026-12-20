@@ -14,6 +14,11 @@ Environment variables (see .env.example):
                            LLM_USE_RESERVE, LLM_QUOTA_DB, LLM_QUOTA_RESET_TZ). quota_status() returns today's usage.
   LLM_MAX_CONCURRENCY      global concurrent calls; default 4
   LLM_MAX_RETRIES          max retries on 429 / transient errors; default 5 (exponential backoff, honours Retry-After / retryDelay)
+  Overload fallback (503 / UNAVAILABLE; see FALLBACK_DEFAULTS):
+  LLM_FALLBACK_<TIER>      comma list of backup models for that tier (e.g. LLM_FALLBACK_DEFAULT); "none" = no fallback (old long retries)
+  LLM_FALLBACK_STRONG=0    do not add the strong model (Flash, 20/day) as the last backup; it is only used when can_use("strong") passes
+  LLM_UNAVAILABLE_RETRIES  short retries on the same model before switching; default 2 (waits capped by LLM_UNAVAILABLE_MAX_WAIT, default 15 s)
+  LLM_UNAVAILABLE_COOLDOWN seconds an overloaded model is tried after the others in this process; default 60 (0 = off)
   LLM_COST_MODE            equivalent (default: cost at the LiteLLM price list, keeps the budget meaningful even on the free tier) | zero
   LLM_BUDGET_USD           cost cap for standalone CLI runs only; 0 or unset means no cap.
                            Inside the backend the budget provider registered by set_budget_provider is the only standard
@@ -25,7 +30,8 @@ Error types (all subclass LLMError; error_kind lets the orchestrator classify th
   BudgetExceeded  error_kind="budget"      project budget used up
   QuotaExceeded   error_kind="quota"       provider daily quota used up (e.g. Gemini free tier per-day); not retried
   RateLimited     error_kind="rate_limit"  still rate limited after all retries
-  ModelUnavailable error_kind="unavailable" provider overloaded (503 / UNAVAILABLE), still failing after all retries (retried like 429)
+  ModelUnavailable error_kind="unavailable" provider overloaded (503 / UNAVAILABLE): the tier's model and every backup failed
+                                            (each tried briefly; the message lists what happened to each model)
   LLMError        error_kind="llm"         anything else
 """
 from __future__ import annotations
@@ -69,6 +75,23 @@ PROVIDER_DEFAULTS: dict[str, dict[str, Optional[str]]] = {
     "gemini": {"cheap": None, "default": None},
 }
 _KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}
+
+# Backups when a model stays overloaded (503 / UNAVAILABLE), keyed by the primary model's provider prefix and tier.
+# Each one is a different model from gemini-3.5-flash-lite and was checked with one real #2 design call on 2026-12-20:
+#   gemini-3.1-flash-lite 3.6 s, gemini-3.1-flash-lite-preview 4.4 s (both valid DesignSpec JSON, only content issues the rewrite fixes),
+#   gemma-4-26b-a4b-it 31.7 s (valid JSON but wrapped in a one-item list; complete() unwraps it).
+#   Not usable: gemini-2.5-flash-lite (404 "no longer available to new users"), gemini-2.5-flash / gemini-flash-lite-latest
+#   (route to or may alias gemini-3.5-flash-lite), gemini-3.7-flash (routes to gemini-3.8-flash), gemma-4-31b-it (503 when checked).
+# Gemma is left out of vision (image input not checked). The strong model (Flash, 20/day) is added after these as the very last
+# backup, only when can_use("strong") passes at that moment (its reserve is never touched). LLM_FALLBACK_<TIER> overrides.
+FALLBACK_DEFAULTS: dict[str, dict[str, list[str]]] = {
+    "gemini": {
+        "cheap": ["gemini/gemini-3.1-flash-lite", "gemini/gemini-3.1-flash-lite-preview", "gemini/gemma-4-26b-a4b-it"],
+        "default": ["gemini/gemini-3.1-flash-lite", "gemini/gemini-3.1-flash-lite-preview", "gemini/gemma-4-26b-a4b-it"],
+        "vision": ["gemini/gemini-3.1-flash-lite", "gemini/gemini-3.1-flash-lite-preview"],
+        "strong": [],
+    },
+}
 
 
 class LLMError(RuntimeError):
@@ -140,6 +163,53 @@ def model_for(tier: str) -> str:
     if is_mock():  # offline: any model name LiteLLM recognizes will do (mock_response never really calls it)
         return PROVIDER_DEFAULTS["anthropic"]["cheap" if tier == "cheap" else "default"] or "anthropic/mock"
     raise LLMError(f"{provider()} has no confirmed default model yet: set LLM_MODEL_CHEAP / LLM_MODEL_DEFAULT in .env")
+
+
+def fallback_chain(tier: str, primary: Optional[str] = None) -> list[str]:
+    """Backup models tried in order when `primary` (default: the tier's model) stays overloaded. Never contains `primary`.
+    LLM_FALLBACK_<TIER> wins ("none" = no backups); otherwise FALLBACK_DEFAULTS for the primary's provider prefix.
+    The strong model is not listed here: complete() adds it last, and only after can_use("strong")."""
+    primary = primary or model_for(tier)
+    env = (os.getenv(f"LLM_FALLBACK_{tier.upper()}") or "").strip()
+    if env:
+        names = [] if env.lower() in ("none", "0", "off") else [x.strip() for x in env.split(",") if x.strip()]
+    else:
+        names = FALLBACK_DEFAULTS.get(primary.split("/", 1)[0], {}).get(tier, [])
+    return [n for i, n in enumerate(names) if n != primary and n not in names[:i]]
+
+
+def _strong_backup(tier: str, chain: list[str]) -> Optional[str]:
+    """The strong model as the very last backup (Flash, 20/day), when there are backups at all and it is a different model."""
+    if tier == "strong" or len(chain) < 2 or (os.getenv("LLM_FALLBACK_STRONG") or "1").strip() == "0":
+        return None
+    try:
+        s = model_for("strong")
+    except LLMError:
+        return None
+    return None if s in chain or s.split("/", 1)[0] != chain[0].split("/", 1)[0] else s
+
+
+_overloaded: dict[str, float] = {}       # model -> time until which it is tried after the others (this process only)
+_overloaded_lock = threading.Lock()
+
+
+def _mark_overloaded(model: str) -> None:
+    secs = float(os.getenv("LLM_UNAVAILABLE_COOLDOWN") or 60)
+    if secs > 0:
+        with _overloaded_lock:
+            _overloaded[model] = time.time() + secs
+
+
+def _order(chain: list[str]) -> list[str]:
+    """Models that recently stayed overloaded go after the others (they are still tried, last)."""
+    now = time.time()
+    with _overloaded_lock:
+        hot = {m for m, t in _overloaded.items() if t > now}
+    return [m for m in chain if m not in hot] + [m for m in chain if m in hot]
+
+
+def _short(model: str) -> str:
+    return model.split("/", 1)[-1]
 
 
 def is_mock() -> bool:
@@ -226,7 +296,8 @@ def can_use(tier: str) -> bool:
 def quota_status() -> dict:
     """Today's usage / remaining / reset time per model (for the architect's demo_check and the front end). Never makes a call.
     {"day", "reset_at", "reset_at_utc", "use_reserve", "db",
-     "tiers": {tier: model}, "models": {model: {used_today, rpd, reserve, remaining, remaining_general, rpm, used_last_minute}}}"""
+     "tiers": {tier: model}, "fallbacks": {tier: [backup models, in order]},
+     "models": {model: {used_today, rpd, reserve, remaining, remaining_general, rpm, used_last_minute}}}"""
     tiers = {}
     for t in ("cheap", "default", "vision", "strong"):
         try:
@@ -235,6 +306,11 @@ def quota_status() -> dict:
             pass
     st = quota.status(list(dict.fromkeys(tiers.values())))
     st["tiers"] = tiers
+    st["fallbacks"] = {}
+    for t, m in tiers.items():
+        chain = fallback_chain(t, m)
+        strong = _strong_backup(t, [m] + chain)
+        st["fallbacks"][t] = chain + ([strong] if strong else [])
     return st
 
 
@@ -278,7 +354,9 @@ def set_usage_sink(fn: Callable[[dict], None]) -> None:
     """Register a usage callback (e.g. one that writes to the DB llm_usage table).
 
     Record fields: project_id, agent, model, tier, prompt_tokens, completion_tokens, cost_usd, latency_ms, ok, error,
-    error_kind, retries, rate_limited_ms, cost_basis, created_at. The first ten match backend.app.db.add_usage.
+    error_kind, retries, rate_limited_ms, cost_basis, created_at, fallback_from, fallback_tried. The first ten match backend.app.db.add_usage.
+    model is the model really called (a backup after an overload); fallback_from is the tier's own model then ("" otherwise);
+    fallback_tried lists what happened to each model given up on (e.g. "gemini-3.5-flash-lite：過載 503（重試 2 次）").
     """
     with _sink_lock:
         _sinks.append(fn)
@@ -389,8 +467,6 @@ def complete(
     effort = os.getenv(f"LLM_REASONING_{tier.upper()}") or os.getenv("LLM_REASONING_EFFORT")
     if effort and not is_mock():
         kwargs["reasoning_effort"] = effort   # low|medium|high (LiteLLM maps it to Gemini thinking); unsupported models drop it
-    if json_mode and model.startswith("gemini/"):
-        kwargs["response_format"] = {"type": "json_object"}  # Gemini JSON mode (response_mime_type); other providers rely on extract_json
     if is_mock():
         if mock_response is None:
             raise LLMError(f"LLM_MOCK=1 but this call ({agent}/{tier}) has no mock_response")
@@ -403,57 +479,103 @@ def complete(
         "ok": True, "error": "", "error_kind": "", "retries": 0, "rate_limited_ms": 0,
         "cost_basis": "mock" if is_mock() else (os.getenv("LLM_COST_MODE") or "equivalent").lower(),
         "tag": tag, "mock": is_mock(), "created_at": datetime.now(timezone.utc).isoformat(),
+        "fallback_from": "", "fallback_tried": [],
     }
     max_retries = int(os.getenv("LLM_MAX_RETRIES") or 5)
+    chain = [model] + fallback_chain(tier, model)
+    strong = _strong_backup(tier, chain)
+    order = _order(chain) + ([strong] if strong else [])      # Flash: very last, and only after can_use("strong")
+    short_n = int(os.getenv("LLM_UNAVAILABLE_RETRIES") or 2)
+    short_cap = float(os.getenv("LLM_UNAVAILABLE_MAX_WAIT") or 15)
+    tried: list[str] = rec["fallback_tried"]                  # what happened to each model given up on (for the error and the log)
     grew = False
     try:
-        attempt = 0
-        while True:
-            rec["rate_limited_ms"] += int(_acquire(model, project_id, agent) * 1000)   # every attempt (retries included) is counted
-            try:
-                if is_mock():
-                    resp = litellm.completion(num_retries=0, **kwargs)
-                else:
-                    with _semaphore():
-                        resp = litellm.completion(num_retries=0, **kwargs)
-            except Exception as e:
-                kind = _classify(e)
-                if kind == "quota":
-                    _notify(project_id, agent, "模型今日免費額度已用完，請明天再試或改用其他金鑰")
-                    raise QuotaExceeded(f"daily quota exhausted (per day / PerDay)｜每日額度用完：{str(e)[:300]}") from e
-                if kind in ("rate", "unavailable", "transient") and attempt < max_retries:   # network blips / 5xx also get the full backoff (a DNS blip took down a whole run)
-                    attempt += 1
-                    rec["retries"] = attempt
-                    wait = _retry_after(e) or min(60.0, 2.0 * 2 ** (attempt - 1))
-                    wait += random.uniform(0, 0.5)
-                    if kind == "rate":
-                        _notify(project_id, agent, f"模型限速，等待 {math.ceil(wait)} 秒後重試（第 {attempt} 次）")
-                        rec["rate_limited_ms"] += int(wait * 1000)
-                    elif kind == "unavailable":
-                        _notify(project_id, agent, f"模型目前負載過高，等待 {math.ceil(wait)} 秒後重試（第 {attempt} 次）")
-                        rec["rate_limited_ms"] += int(wait * 1000)
-                    time.sleep(wait)
+        for cur in order:
+            backup = cur != model
+            if backup:
+                if cur == strong and not can_use("strong"):
+                    tried.append(f"{_short(cur)}：今日一般額度不足，未使用（保留額度不動）")
                     continue
-                if kind == "rate":
-                    raise RateLimited(f"重試 {attempt} 次仍被限速：{str(e)[:300]}") from e
-                if kind == "unavailable":
-                    _notify(project_id, agent, "雲端模型暫時過載，請稍後重試或改看預錄")
-                    raise ModelUnavailable(f"重試 {attempt} 次仍過載（503 UNAVAILABLE）：{str(e)[:300]}") from e
-                raise
-            usage = getattr(resp, "usage", None)
-            rec["prompt_tokens"] += int(getattr(usage, "prompt_tokens", 0) or 0)
-            rec["completion_tokens"] += int(getattr(usage, "completion_tokens", 0) or 0)
-            rec["cost_usd"] += _cost(resp)
-            choice = resp.choices[0]
-            text = choice.message.content or ""
-            if meta is not None:
-                meta["finish_reason"] = getattr(choice, "finish_reason", "") or ""
-            # thinking models can spend the whole output budget on reasoning and return nothing: double max_tokens once and retry
-            if not text.strip() and getattr(choice, "finish_reason", "") == "length" and not grew:
-                grew = True
-                kwargs["max_tokens"] = min(int(kwargs["max_tokens"]) * 2, 32000)
-                continue
-            return text
+                _notify(project_id, agent, f"改用備援模型 {_short(cur)}（{tried[-1] if tried else _short(model) + ' 稍後再試'}）")
+            rec["model"], rec["fallback_from"] = cur, (model if backup else "")
+            kwargs["model"] = cur
+            kwargs.pop("response_format", None)
+            if json_mode and cur.startswith("gemini/"):
+                kwargs["response_format"] = {"type": "json_object"}  # Gemini JSON mode (response_mime_type); other providers rely on extract_json
+            attempt, waited = 0, 0.0
+            while True:
+                try:
+                    rec["rate_limited_ms"] += int(_acquire(cur, project_id, agent) * 1000)   # every attempt (retries included) is counted
+                except QuotaExceeded:
+                    if not backup:
+                        raise
+                    tried.append(f"{_short(cur)}：額度帳本顯示今日已用完")
+                    break
+                try:
+                    if is_mock():
+                        resp = litellm.completion(num_retries=0, **kwargs)
+                    else:
+                        with _semaphore():
+                            resp = litellm.completion(num_retries=0, **kwargs)
+                except Exception as e:
+                    kind = _classify(e)
+                    if kind == "quota":
+                        if backup:                      # a backup that is out of quota: just try the next one
+                            tried.append(f"{_short(cur)}：今日額度用完（429）")
+                            break
+                        _notify(project_id, agent, "模型今日免費額度已用完，請明天再試或改用其他金鑰")
+                        raise QuotaExceeded(f"daily quota exhausted (per day / PerDay)｜每日額度用完：{str(e)[:300]}") from e
+                    if kind == "unavailable" and len(order) > 1:      # overloaded and there is somewhere else to go: short retries only
+                        wait = (_retry_after(e) or 2.0 * 2 ** attempt) + random.uniform(0, 0.5)
+                        if attempt < short_n and waited + wait <= short_cap:   # a wait past the cap (e.g. retryDelay 40s): switch now
+                            attempt += 1
+                            rec["retries"] += 1
+                            _notify(project_id, agent, f"模型目前負載過高，等待 {math.ceil(wait)} 秒後重試（第 {attempt} 次）")
+                            rec["rate_limited_ms"] += int(wait * 1000)
+                            time.sleep(wait)
+                            waited += wait
+                            continue
+                        _mark_overloaded(cur)
+                        tried.append(f"{_short(cur)}：過載 503（重試 {attempt} 次）")
+                        break
+                    if kind in ("rate", "unavailable", "transient") and attempt < max_retries:   # network blips / 5xx also get the full backoff (a DNS blip took down a whole run)
+                        attempt += 1
+                        rec["retries"] += 1
+                        wait = _retry_after(e) or min(60.0, 2.0 * 2 ** (attempt - 1))
+                        wait += random.uniform(0, 0.5)
+                        if kind == "rate":
+                            _notify(project_id, agent, f"模型限速，等待 {math.ceil(wait)} 秒後重試（第 {attempt} 次）")
+                            rec["rate_limited_ms"] += int(wait * 1000)
+                        elif kind == "unavailable":
+                            _notify(project_id, agent, f"模型目前負載過高，等待 {math.ceil(wait)} 秒後重試（第 {attempt} 次）")
+                            rec["rate_limited_ms"] += int(wait * 1000)
+                        time.sleep(wait)
+                        continue
+                    if backup and kind in ("fatal", "transient"):  # a misconfigured / unreachable backup must not end the call
+                        tried.append(f"{_short(cur)}：{type(e).__name__}：{str(e)[:120]}")
+                        break
+                    if kind == "rate":
+                        raise RateLimited(f"重試 {attempt} 次仍被限速：{str(e)[:300]}") from e
+                    if kind == "unavailable":                   # no backups configured (LLM_FALLBACK_<TIER>=none): old behaviour
+                        _notify(project_id, agent, "雲端模型暫時過載，請稍後重試或改看預錄")
+                        raise ModelUnavailable(f"重試 {attempt} 次仍過載（503 UNAVAILABLE）：{str(e)[:300]}") from e
+                    raise
+                usage = getattr(resp, "usage", None)
+                rec["prompt_tokens"] += int(getattr(usage, "prompt_tokens", 0) or 0)
+                rec["completion_tokens"] += int(getattr(usage, "completion_tokens", 0) or 0)
+                rec["cost_usd"] += _cost(resp)
+                choice = resp.choices[0]
+                text = choice.message.content or ""
+                if meta is not None:
+                    meta["finish_reason"] = getattr(choice, "finish_reason", "") or ""
+                # thinking models can spend the whole output budget on reasoning and return nothing: double max_tokens once and retry
+                if not text.strip() and getattr(choice, "finish_reason", "") == "length" and not grew:
+                    grew = True
+                    kwargs["max_tokens"] = min(int(kwargs["max_tokens"]) * 2, 32000)
+                    continue
+                return _unwrap_gemma(text) if json_mode and "gemma" in cur else text
+        _notify(project_id, agent, "雲端模型全部過載，請稍後重試或改看預錄")
+        raise ModelUnavailable(f"{_short(model)} 和所有備援模型都過載或不能用（503 UNAVAILABLE）：" + "；".join(tried))
     except LLMError as e:
         rec["ok"], rec["error"], rec["error_kind"] = False, str(e)[:500], e.error_kind
         raise
@@ -497,6 +619,17 @@ def extract_json(text: str) -> Any:
             except (json.JSONDecodeError, ValueError) as e:
                 last = e
     raise ValueError(f"no parseable JSON in model output: {last}")
+
+
+def _unwrap_gemma(text: str) -> str:
+    """Gemma in JSON mode may wrap the requested object in a one-item list ([{...}], seen 2026-12-20): return the object itself."""
+    try:
+        data = extract_json(text)
+    except ValueError:
+        return text
+    if isinstance(data, list) and len(data) == 1 and isinstance(data[0], dict):
+        return json.dumps(data[0], ensure_ascii=False)
+    return text
 
 
 def _looks_truncated(text: str, finish_reason: str) -> bool:

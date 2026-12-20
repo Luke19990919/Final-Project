@@ -30,6 +30,19 @@
           ],
           "default": null,
           "title": "Maps To Feature"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "const": "feedback",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
         }
       },
       "required": [
@@ -38,6 +51,47 @@
         "type"
       ],
       "title": "AcceptanceCriterion",
+      "type": "object"
+    },
+    "Assumption": {
+      "additionalProperties": false,
+      "description": "需求草稿裡 IdeaBrief 原本沒有的幾列：現有替代方案／需求假設／商業假設／研究方法／判定條件。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "alternative",
+            "demand",
+            "business",
+            "research_method",
+            "decision_rule"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "source": {
+          "default": "ai_guess",
+          "enum": [
+            "user",
+            "ai_guess"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "text"
+      ],
+      "title": "Assumption",
       "type": "object"
     }
   },
@@ -125,6 +179,26 @@
         "type": "string"
       },
       "title": "Open Questions",
+      "type": "array"
+    },
+    "field_sources": {
+      "additionalProperties": {
+        "enum": [
+          "user",
+          "ai_guess"
+        ],
+        "type": "string"
+      },
+      "default": {},
+      "title": "Field Sources",
+      "type": "object"
+    },
+    "assumptions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Assumption"
+      },
+      "title": "Assumptions",
       "type": "array"
     }
   },

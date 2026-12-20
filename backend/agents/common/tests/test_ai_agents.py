@@ -615,6 +615,7 @@ def test_503_exhausted_gives_unavailable_kind(monkeypatch):
     import pytest as _pytest
     from backend.agents.common import llm
     monkeypatch.setenv("LLM_MAX_RETRIES", "2")
+    monkeypatch.setenv("LLM_FALLBACK_DEFAULT", "none")      # no backups: the old long-retry path (backups: test_fallback.py)
     _real_mode(monkeypatch, llm, [_unavail_error()] * 3)
     st = {"project_id": "u2"}
     with _pytest.raises(llm.ModelUnavailable) as ei:
@@ -801,6 +802,12 @@ def test_mvp_uses_triage_new_features_verbatim_without_llm(monkeypatch):
                   "feedback_triage": {"kind": "new_feature", "items": [{"kind": "new_feature", "quote": "希望可以直接用信用卡付款買書",
                                                                         "summary": "付款不在目前範圍"}]}})
     assert [c["title"] for c in st["mvp_candidates"]] == ["刊登書籍", "「希望可以直接用信用卡付款買書」"]
+    assert "要放在" not in st["mvp_candidates"][1]["description"]                     # no place named
+    st = mvp.run({"project_id": "m3", "mvp_candidates": base, "user_feedback": "首頁要像 ChatGPT 用語音對話",
+                  "design_spec": {"pages": [{"name": "首頁", "route": "/"}, {"name": "提醒", "route": "/remind"}]},
+                  "feedback_triage": {"kind": "new_feature", "items": [{"kind": "new_feature", "quote": "首頁要像 ChatGPT 用語音對話",
+                                                                        "summary": "s", "at": ["/"]}]}})
+    assert st["mvp_candidates"][1]["description"].endswith("｜要放在：首頁（/）")             # UIUX reads it in selected_mvp
 
 
 def _triage_state(fb):
@@ -831,6 +838,88 @@ def test_triage_repairs_quotes_and_unmappable_fix(monkeypatch):
     assert a["kind"] == "fix" and a["maps_to"] == "/voice-input" and a["targets"] == ["uiux", "dev"] and a["quote"] in fb
     assert b["kind"] == "new_feature" and b["maps_to"] is None                          # could not map → new feature
     assert t["kind"] == "fix" and t["targets"] == ["uiux", "dev"]
+
+
+_T7_PAGES = [{"name": "首頁", "route": "/", "components": [{"type": "navbar"}, {"type": "hero"}, {"type": "button", "label": "進入AI語音對話提醒"}]},
+             {"name": "吃藥提醒與AI語音對話", "route": "/remind", "components": [{"type": "navbar"}, {"type": "ai_result"}, {"type": "card_grid"}]},
+             {"name": "打卡紀錄與家屬檢視", "route": "/logs", "components": [{"type": "list"}, {"type": "button"}]},
+             {"name": "拍照辨識藥袋", "route": "/photo", "components": [{"type": "photo_capture"}]}]
+_T7_NAV = [{"label": "首頁", "to": "/"}, {"label": "AI對話提醒", "to": "/remind"}, {"label": "打卡紀錄", "to": "/logs"},
+           {"label": "拍照辨識", "to": "/photo"}]
+_T7_ASK = "首頁的地方見面要像一般的open AI或是Cloud的界面只用語音輸入方式可以跟長輩對話"
+
+
+def test_feedback_naming_a_page_is_checked_on_that_page():
+    """test7: the user asked for voice AI chat ON 首頁; UIUX built it on a new /remind page → the trial card must say so."""
+    from backend.agents.pm import placement as pl
+    assert pl.named_pages(_T7_ASK, _T7_PAGES) == ["/"]
+    assert pl.named_pages("打卡紀錄的地方要能匯出", _T7_PAGES, _T7_NAV) == ["/logs"]               # navbar label as the place
+    assert pl.named_pages("新增藥品時可以拍照", _T7_PAGES, _T7_NAV) == []                         # no place named
+    why = pl.placement_gap({"quote": _T7_ASK, "at": None}, _T7_PAGES)                             # old record: at from the quote
+    assert why and "「首頁」" in why and "用語音和 AI 對話" in why and "/remind" in why
+    placed = [dict(_T7_PAGES[0], components=_T7_PAGES[0]["components"] + [{"type": "ai_result"}])] + _T7_PAGES[1:]
+    assert pl.placement_gap({"quote": _T7_ASK, "at": ["/"]}, placed) is None                     # ai_result also listens/speaks
+    # the place words are not part of the request: 「打卡紀錄」 is where, not a wanted 打卡 button; 「拍照辨識」 used as a feature stays
+    assert "匯出" in (pl.placement_gap({"quote": "打卡紀錄的地方要能匯出"}, _T7_PAGES, _T7_NAV) or "")
+    assert "拍照" in (pl.placement_gap({"quote": "在首頁就能拍照辨識藥袋"}, _T7_PAGES, _T7_NAV) or "")
+    for nothing in ({"quote": "首頁的字太小"}, {"quote": "輸出的文字可以用AI的聯發科語音唸出文字"}, {"quote": _T7_ASK, "at": []}, {}):
+        assert pl.placement_gap(nothing, _T7_PAGES) is None                                      # cosmetic / no place / not checkable
+    assert pl.placement_gap({"quote": _T7_ASK, "at": ["/gone"]}, _T7_PAGES).count("已經不在設計規格裡") == 1
+    assert pl.placement_gap({"quote": 5, "at": "x"}, None) is None                               # never raises
+
+
+def test_trial_card_lists_a_request_not_built_where_asked_and_not_as_usable():
+    """The architect's trial_notes calls pm.placement: test7's request is unmet, and its quoted feature is not 「可以試用」."""
+    from backend.app import trial_notes
+    log = [{"n": 1, "quote": _T7_ASK, "kind": "new_feature", "targets": [], "summary": "s", "deferred": [], "closed": True,
+            "items": [{"kind": "new_feature", "targets": [], "quote": _T7_ASK, "maps_to": None, "summary": "x"}],
+            "steps": [{"agent": "uiux", "what": "新增頁面：吃藥提醒與AI語音對話", "changed": True}]}]
+    poc = {"project_id": "p", "version": 3, "known_limitations": [],
+           "features_implemented": ["「首頁的地方見面要像一般的open AI或是Cl…」", "顯示大字介面的吃藥時間與藥名提醒"]}
+    n = trial_notes.build("p", poc, None, {"pages": _T7_PAGES}, None, None, log)
+    unmet = [i for i in n["not_implemented"] if i["source"] == "unmet_request"]
+    assert len(unmet) == 1 and "「首頁」" in unmet[0]["detail"] and "/remind" in unmet[0]["detail"]
+    assert [i["name"] for i in n["usable"]] == ["顯示大字介面的吃藥時間與藥名提醒"]
+
+
+def test_core_ai_chat_criteria_say_home_page():
+    """UIUX 12/20: an idea whose core is talking with AI gets the conversation on "/" (named after the feature) → ACs say 在首頁."""
+    from backend.agents.pm.placement import core_chat_on_home
+    acs = [{"id": "AC-1", "description": "在AI陪伴對話頁點擊麥克風按鈕後，出現 AI 回覆"},
+           {"id": "AC-2", "description": "在聊天頁輸入「你好」後，畫面出現回覆"},
+           {"id": "AC-3", "description": "在提醒頁新增「降血壓藥」後，列表出現它"}]
+    assert core_chat_on_home(["和 AI 陪伴聊天（用說的，AI 也用說的回）", "吃藥提醒"], acs) == ["AC-1", "AC-2"]
+    assert [a["description"][:4] for a in acs] == ["在首頁點", "在首頁輸", "在提醒頁"]
+    other = [{"id": "AC-1", "description": "在聊天頁輸入「你好」後"}]
+    assert core_chat_on_home(["刊登二手書", "和 AI 聊天"], other) == [] and other[0]["description"].startswith("在聊天頁")  # core is not chat
+    brief = IdeaBrief.model_validate(BRIEF)                                         # pydantic objects too (agent._finish)
+    assert core_chat_on_home(brief.must_have, brief.acceptance_criteria) == []      # demo brief: core is not a conversation
+
+
+def test_feedback_new_feature_criterion_is_checkable_and_names_the_place():
+    """PM decision 5a: one AC per new feature picked from trial feedback (architect's graph._feedback_acs calls this)."""
+    from backend.agents.pm.feedback_acs import criterion_for
+    from backend.agents.research.coverage import ac_actions
+    c = criterion_for({"quote": _T7_ASK, "at": ["/"]}, _T7_PAGES, _T7_NAV)
+    assert c["type"] == "functional" and c["description"].startswith("在首頁") and "AI 的回覆" in c["description"]
+    assert _T7_ASK not in c["description"] and {a["target"] for a in ac_actions(c["description"])} == {"麥克風", "你好"}
+    speak = criterion_for({"quote": "輸出的文字可以用AI的聯發科語音唸出文字", "at": []}, _T7_PAGES)
+    assert speak["type"] == "functional" and "念出來" in speak["description"] and speak["description"].startswith("在相關頁面")
+    assert criterion_for({"quote": "打卡紀錄的地方要能匯出"}, _T7_PAGES, _T7_NAV)["description"].startswith("在「打卡紀錄與家屬檢視」頁按匯出")
+    look = criterion_for({"quote": "首頁的字太小", "at": ["/"]}, _T7_PAGES)
+    assert look["type"] == "visual" and "「" not in look["description"]             # no action component → UIUX checks the screen
+
+
+def test_triage_items_record_the_named_place(monkeypatch):
+    from backend.agents.pm import triage
+    fb = _T7_ASK + "然後輸出的文字可以用AI的聯發科語音唸出文字"
+    raw = {"items": [{"kind": "new_feature", "targets": [], "quote": _T7_ASK, "maps_to": None, "summary": "a"},
+                     {"kind": "new_feature", "targets": [], "quote": "輸出的文字可以用AI的聯發科語音唸出文字", "maps_to": None, "summary": "b"}],
+           "summary": "s"}
+    monkeypatch.setattr(triage, "complete_json", lambda *a, **k: raw)
+    st = {"project_id": "t7", "user_feedback": fb, "selected_mvp": [], "design_spec": {"pages": _T7_PAGES, "nav": _T7_NAV}}
+    t = triage.run(st)["feedback_triage"]
+    assert [i["at"] for i in t["items"]] == [["/"], []] and t["kind"] == "new_feature"           # new_feature items carry it too
 
 
 def test_auto_click_finds_mic_in_design_spec_when_plan_only_screenshots():
@@ -1061,6 +1150,41 @@ def test_smoke_results_follow_the_agreed_format():
     assert [p["outcome"] for p in parsed].count("works") == 3 and {p["label"] for p in parsed} == set(got) | {"匯出／下載"}
     notes = build("x", None, None, None, {"results": [r.model_dump() for r in items]})
     assert (notes["smoke"]["works"], notes["smoke"]["total"]) == (3, 7)
+
+
+def test_smoke_trusts_the_dom_over_the_audit_wording_guess():
+    """test7 /remind: the audit guessed 「分析／生成」 was missing (no button wording matched) although ai_result was on the page;
+    smoke said 「規格有 ai_result 元件，畫面沒有做出來」 three rounds in a row → no_progress. The page's DOM decides."""
+    from backend.agents.research import smoke
+    spec = {"app_name": "x", "nav": [], "pages": [
+        {"name": "首頁", "route": "/", "components": [{"type": "hero", "title": "x"}]},
+        {"name": "吃藥提醒與AI語音對話", "route": "/remind", "components": [{"type": "ai_result", "button_label": "送出對話"}]},
+        {"name": "匯出", "route": "/export", "components": [{"type": "export_download"}]}]}
+    fake = "fake_feature_page: 這頁被當成「分析／生成」功能的入口（例如「進入AI語音對話提醒」），但頁面上沒有對應的功能元件"
+    old = {"pages": [{"route": "/", "issues": []}, {"route": "/remind", "issues": [fake]},
+                     {"route": "/export", "issues": [fake.replace("分析／生成", "匯出／下載")]}],
+           "controls": [{"route": "/", "label": "進入AI語音對話提醒", "kind": "link", "outcome": "works", "to_route": "/remind"},
+                        {"route": "/", "label": "產生摘要", "kind": "button", "outcome": "nav_only_action",
+                         "detail": "承諾「分析／生成」，但只是換到 /remind", "to_route": "/remind"},
+                        {"route": "/remind", "label": "送出對話", "kind": "button", "outcome": "works", "testid": "ai-btn", "scope": "ai-result"},
+                        # route /export: wrapper testids start with export- but are NOT the export_download component
+                        {"route": "/export", "label": "下一步", "kind": "button", "outcome": "works", "testid": "export-button-2"}]}
+    assert smoke.dom_components(old, "/remind") == {"ai_result"} and smoke.dom_components(old, "/export") == {"button"}
+    assert smoke.dom_components({"pages": [], "controls": []}, "/remind") is None
+    items, summ = smoke.to_results(old, spec)
+    notes = {r.note.split("｜")[1]: r for r in items}
+    assert "分析／生成" not in notes and summ["dismissed"] == ["/「產生摘要」", "/remind「分析／生成」"]
+    assert notes["產生摘要"].status == "pass" and notes["產生摘要"].note.startswith("works｜")
+    # /export really lacks the component: still reported, but without claiming what the DOM has (no comps reported)
+    exp = notes["匯出／下載"]
+    assert (exp.status, exp.owner) == ("fail", "dev") and "巡檢在這頁沒有找到它" in exp.note and "沒有做出來" not in exp.note
+    assert summ["fake_pages"] == 1 and (summ["usable"], summ["total"]) == (4, 4)
+    # the new audit reports each page's data-components: they decide alone, and only then is 「沒有做出來」 said
+    new = {**old, "pages": [{"route": "/", "issues": [], "comps": ["hero"]},
+                            {"route": "/remind", "issues": [fake], "comps": ["ai_result", "voice_input"]},
+                            {"route": "/export", "issues": [fake.replace("分析／生成", "匯出／下載")], "comps": ["button"]}]}
+    items, summ = smoke.to_results(new, spec)
+    assert [r.note.split("｜")[1] for r in items if r.status == "fail"] == ["匯出／下載"] and "畫面沒有做出來" in items[-1].note
 
 
 def test_acceptance_appends_smoke_results_and_stays_contract_valid(monkeypatch):
@@ -1319,6 +1443,29 @@ def test_confirm_dialog_seen_on_the_page_gets_confirmed_and_rerun(monkeypatch):
     assert any(s.get("auto_confirm") for s in p["steps"]) and p.get("auto_confirm")
     assert sum(1 for c in calls if "text=刪除" in c) >= 2                           # ran again with the confirm click
     assert any("跳出確認框" in line for line in st["acceptance"]["log"])
+
+
+def test_only_a_plan_that_operates_the_language_gate_runs_without_the_preset_language(monkeypatch):
+    """Dev B 12/20: the tool presets 國語 (poc.lang=zh) so runs land on the home page; a plan that clicks lang-option-* must run with
+    default_lang=None (also its repair / dead-click probes), every other plan keeps the preset (fake tools never see the kwarg)."""
+    from backend.agents.research.coverage import missing_actions
+    from backend.agents.research.locators import needs_lang_gate
+    gate = [{"action": "goto", "value": ""}, {"action": "click", "selector": "testid=lang-option-nan", "expect_change": True},
+            {"action": "assert_visible", "selector": "[data-testid=lang-switch-nan][aria-pressed=true]"}]
+    assert needs_lang_gate(gate) and not needs_lang_gate([{"action": "click", "selector": "testid=lang-switch-nan"}])
+    assert missing_actions("第一次打開時點「台語」後，導覽列的台語切換呈現選取", gate) == []     # lang-option-nan is the 「台語」 click
+    seen = {}
+
+    def tool(url, steps, out_dir, viewport=(1280, 800), **kw):
+        seen.setdefault(out_dir.rsplit("/", 1)[-1], []).append(kw)
+        return _fake_tool()(url, steps, out_dir)
+    acc = _plans(monkeypatch, lambda c: {"criterion_id": c.id, "deterministic": True,
+                                         "steps": [dict(s) for s in gate] if c.id == "AC-1" else [{"action": "goto", "value": "#/browse"}]})
+    monkeypatch.setattr(acc, "judge", lambda *a, **k: {"status": "pass", "owner": None, "note": "x"})
+    st = acc.run(_acc_state(smoke=False), None, tool)
+    assert seen["AC-1"] and all(k == {"default_lang": None} for k in seen["AC-1"])
+    assert all(k == {} for cid, ks in seen.items() if cid != "AC-1" for k in ks)
+    assert st["acceptance"]["plans"]["AC-1"].get("lang_gate") is True
 
 
 def test_coverage_typed_and_filter_values_are_one_action():

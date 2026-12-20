@@ -151,7 +151,7 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
                 f'target={at(c.get("target"))} successText={js(c.get("success_text") or "已複製")} failText={js(c.get("fail_text") or "無法自動複製，請手動選取下方內容")} />')
     if t == "ai_result":
         return (f'<AiResult label={js(c.get("label") or "輸入內容")} placeholder={js(c.get("placeholder") or "")} buttonLabel={js(c.get("button_label") or "產生 AI 回覆")} '
-                f'samples={{{js(c.get("samples") or [])}}} replies={{{js(c.get("replies") or [])}}} defaultReply={js(c.get("default_reply") or "（示範回覆）")} '
+                f'samples={{{js(c.get("samples") or [])}}} replies={{{js(c.get("replies") or [])}}} defaultReply={js(c.get("default_reply") or "（示範回覆）")} defaultReplyNan={at(c.get("default_reply_nan"))} '
                 f'saveTo={at(c.get("save_to"))} saveLabel={js(c.get("save_label") or "存起來")} saveFields={{{js(c.get("save_fields") or {"input": "input", "output": "result"})}}} initial={js(c.get("initial") or "")} '
                 f'voice={{{js(c.get("voice") or None)}}} speak={{{js(c.get("speak") or None)}}} chat={{{js(bool(c.get("chat")))}}} mode={at(c.get("mode"))} />')
     if t == "tag_editor":
@@ -271,12 +271,14 @@ def generate_full(spec: dict):
     if not pages:
         raise ValueError("DesignSpec.pages is empty")
     files: dict[str, str] = {}
-    imports, routes, features, bars = [], [], [], {}
+    imports, routes, features, bars, lang_on = [], [], [], {}, False
     for i, p in enumerate(pages):
         cname, path, src = gen_page(i, p, spec, warnings, gaps)
         files[path] = src
         route = p.get("route") or ("/" if i == 0 else f"/{slugify(p.get('name', ''), i)}")
         for c in p.get("components") or []:
+            if isinstance(c, dict) and c.get("type") == "navbar" and c.get("lang_switch"):
+                lang_on = True
             if isinstance(c, dict) and c.get("type") == "navbar" and (bar := navbar_bar(c)):
                 bars[route] = bar
         imports.append(f"import {cname} from './pages/{cname}.jsx'")
@@ -287,22 +289,23 @@ def generate_full(spec: dict):
     nav = spec.get("nav") or [{"label": p["name"], "to": p.get("route") or "/"} for p in pages if ":" not in (p.get("route") or "")]
     files["src/generated/App.jsx"] = f'''import React from 'react'
 import {{ Routes, Route, Navigate }} from 'react-router-dom'
-import {{ Navbar }} from '../lib/ui.jsx'
+import {{ Navbar, LangProvider }} from '../lib/ui.jsx'
 {chr(10).join(imports)}
 
 export const BRAND = {js(spec.get("app_name", "POC"))}
 export const NAV = {js(nav)}
 export const BARS = {js(bars)}
+export const LANG = {js(lang_on)}   // navbar lang_switch:true -> 國語／台語 gate + switch
 
 export default function App() {{
   return (
-    <>
+    <LangProvider enabled={{LANG}} brand={{BRAND}}>
       <Navbar brand={{BRAND}} links={{NAV}} bars={{BARS}} />
       <Routes>
 {chr(10).join(routes)}
         <Route path="*" element={{<Navigate to="/" replace />}} />
       </Routes>
-    </>
+    </LangProvider>
   )
 }}
 '''
@@ -322,10 +325,17 @@ export default function App() {{
         v = str(v).strip()
         if not re.fullmatch(r"[A-Za-z0-9_-]+", str(k)):
             warnings.append(f"token 名稱 {k!r} 含不合法字元，已略過")
+        elif k == "font_weight_heading" and not re.fullmatch(r"[1-9]00", v):
+            warnings.append(f"token font_weight_heading 需為 100～900（整百），收到 {v!r}，已略過")
+        elif k == "font_size" and not re.fullmatch(r"(1[4-9]|2[0-9]|3[0-2])(\.\d+)?px", v):
+            warnings.append(f"token font_size 需為 14px～32px，收到 {v!r}，已略過")
         elif re.search(r"[;{}<>\\]|url\(|@import|expression\(", v) or not v:
             warnings.append(f"token {k} 的值不安全或為空，已略過")
         else:
             decl_lines.append(f"  {special.get(k, '--c-' + k.replace('_', '-'))}: {v};")
     decl = "\n".join(decl_lines)
-    files["src/generated/theme.css"] = f":root {{\n{decl}\n}}\n"
+    css = f":root {{\n{decl}\n}}\n"
+    if "--c-font-weight-heading:" in decl:      # headings use it (utility classes such as font-bold would otherwise win)
+        css += "h1, h2, h3 { font-weight: var(--c-font-weight-heading) !important; }\n"
+    files["src/generated/theme.css"] = css
     return files, features, warnings, gaps

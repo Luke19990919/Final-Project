@@ -14,6 +14,14 @@ from pathlib import Path
 
 import pytest
 
+def _free_port() -> int:
+    """每次挑一個空的預覽埠：固定埠會跟其他 session／其他測試同時跑時互相佔用。"""
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 _TMP = Path(tempfile.mkdtemp(prefix="e2e-reject-"))
 os.environ.update({
     "LLM_MOCK": "1",
@@ -23,7 +31,7 @@ os.environ.update({
     "RESEARCH_CACHE_DIR": str(_TMP / "rcache"),
     "ACCEPTANCE_OUT_DIR": str(_TMP / "acceptance"),
     "POC_VERSIONS_DIR": str(_TMP / "versions"),
-    "POC_PREVIEW_PORT": "4198",
+    "POC_PREVIEW_PORT": str(_free_port()),
 })
 
 from fastapi.testclient import TestClient  # noqa: E402

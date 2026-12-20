@@ -3,7 +3,7 @@
 > 給 Demo 當天操作的人。不需要懂系統，照著做即可。指令都在 repo 根目錄 `Final Project/` 執行。
 > 維護：架構師。系統行為若有變動，以 `docs/API.md` 為準。
 
-**一句話**：`./backend/demo_up.sh` 一個指令起全部（預覽伺服器＋後端＋前端＋匯入 3 個預錄專案）。
+**一句話**：`./backend/demo_up.sh` 一個指令起全部（預覽伺服器＋後端＋前端＋匯入 1 個預錄專案（教科書））。
 現場主秀走 `MODE=live`（真的呼叫模型）；任何一步卡住，**立刻切到預錄專案**，不要現場除錯。
 
 | 想做的事 | 指令 |
@@ -25,9 +25,9 @@
 - [ ] **跑預檢**：`cd backend && PYTHONPATH=.. uv run python -m backend.app.demo_check --smoke`，要看到「全部通過」。`--smoke` 會真的呼叫 1 次目前供應商的最便宜模型，確認金鑰可用（只花 1 次請求，不要反覆跑）。它會檢查下面大部分項目。
 - [ ] **`.env` 有金鑰**：repo 根目錄 `.env` 有 `GEMINI_API_KEY=`（目前使用 Gemini 免費額度；只由 PM 向使用者取得、放這裡；**不要貼到對話或 commit**，`.gitignore` 已排除 `.env`）。另設（`demo_up.sh` 與 `demo_record` 在 `.env`／環境變數沒設時會自動用這些預設值）：`LLM_MAX_CONCURRENCY=2`、`IDEA2POC_TIMEOUT_SCALE=2`（Agent 逾時放大 2 倍）；`demo_up.sh` live 模式會預設 `LLM_USE_RESERVE=1`（現場 Demo 可動用保留額度）；`demo_record` **預設不動用**保留額度，快錄完確定不夠時才加 `--use-reserve`；**一般測試一律不設**。每分鐘／每日上限不再用 `LLM_RPM`，改由 `backend/agents/common/quota.py` 依模型管理。預檢會顯示「目前供應商」與金鑰有沒有設。
 - [ ] **預算**：`.env` 設 `IDEA2POC_BUDGET_USD=3`（**每個專案**的上限，不是整場合計）。免費額度下真正的限制是「每分鐘／每日請求數」，不是金額（見第 3.6 節）。
-- [ ] **預錄檔是真 LLM 版，不是佔位檔**：預檢會逐個顯示「錄製方式」。必須全部是 `live`；顯示 `未知` 或 `mock` 就是佔位檔（寵物、咖啡兩題內容其實是教科書資料），要重錄：
-  `cd backend && IDEA2POC_DB=/tmp/record.db PYTHONPATH=.. uv run python -m backend.app.demo_record --all`（題目之間會自動等待 60 秒（`--cooldown` 可調），被限速會自動等一下再續跑，不會整個重來；3 題之後再跑一次預檢。已錄好的真 LLM 版會自動略過，只補錄沒錄好的。
-- [ ] **`demo_up.sh` 在這台電腦完整跑過一次**（先 `./backend/demo_up.sh` 看 3 個專案都出現在列表、都能點開、預覽 POC 看得到；再 `MODE=live` 跑一遍主劇本）。第一次會裝依賴、較慢，所以一定要提前跑。
+- [ ] **預錄檔是真 LLM 版，不是佔位檔**：預檢會逐個顯示「錄製方式」。必須全部是 `live`；顯示 `未知` 或 `mock` 就是佔位檔（教科書以外的舊佔位檔已刪除；只留 1 個教科書預錄檔，約 1/3～1/5 用 lite 重錄一次），要重錄：
+  `cd backend && IDEA2POC_DB=/tmp/record.db PYTHONPATH=.. uv run python -m backend.app.demo_record --all`（`--all` 只錄 1 個 Demo 主題（預設 textbook；要換用 `DEMO_RECORD_TOPICS=名稱`）。被限速會自動等一下再續跑，不會整個重來；錄完再跑一次預檢。已錄好的真 LLM 版會自動略過。
+- [ ] **`demo_up.sh` 在這台電腦完整跑過一次**（先 `./backend/demo_up.sh` 看預錄專案出現在列表、都能點開、預覽 POC 看得到；再 `MODE=live` 跑一遍主劇本）。第一次會裝依賴、較慢，所以一定要提前跑。
 - [ ] **port 沒被占用**：8000（後端）、5173（前端）、4173（預覽）。預檢會顯示。被占用時 `lsof -i :8000` 看是誰；**只關你自己開的舊行程**。4173 已有預覽伺服器在跑是正常的，會沿用。
 - [ ] **前端依賴**：`cd frontend && npm install` 做過（預檢會檢查 `frontend/node_modules`）。
 - [ ] **網路斷線時的行為（要先知道）**：
@@ -37,7 +37,7 @@
 - [ ] **Demo 前一天不要大量測試**：免費額度有每日上限，前一天把額度用光，當天現場就會被限速。前一天只做「預檢 `--smoke`＋完整啟動確認＋主劇本最多跑一次」；其餘彩排用 `LLM_MOCK=1`（不耗額度）。
 - [ ] **彩排計時**：實際用真模型跑一遍主劇本，把每一步花的時間填進下面第 2 節的表格（真模型的耗時**沒有現成數字**，不要猜）。
 - [ ] **關閉會干擾的東西**：關掉其他占 CPU 的程式（build 會用到）、通知、螢幕保護、自動更新；筆電接電源。
-- [ ] **備援**：把 `backend/demo_bundles/` 三個 `.i2p.zip` 另外備份一份在隨身碟；錄一段完整操作的螢幕錄影當最後保險。
+- [ ] **備援**：把 `backend/demo_bundles/textbook.i2p.zip` 另外備份一份在隨身碟；錄一段完整操作的螢幕錄影當最後保險。
 
 ---
 
@@ -54,13 +54,13 @@ MODE=live REJECT_ONCE=AC-2 ./backend/demo_up.sh
 ```
 !! 展示用設定：驗收第 1 輪 AC-2 會被判不通過（owner=dev）
 == Demo 模式：live ==
-[1/4] 預覽伺服器…   [2/4] 匯入預錄專案：coffee / petsitting / textbook … imported
+[1/4] 預覽伺服器…   [2/4] 匯入預錄專案：textbook … imported
 [3/4] 後端 :8000  {"ok":true,…,"mode":"live"}
 [4/4] 前端 http://127.0.0.1:5173
 Demo 已就緒，Ctrl-C 結束。
 ```
 
-打開瀏覽器 `http://127.0.0.1:5173`，專案列表應看到 3 個預錄專案（都是「已交付」）。
+打開瀏覽器 `http://127.0.0.1:5173`，專案列表應看到 1 個預錄專案（教科書，「已交付」）。
 
 > **關於 `REJECT_ONCE=AC-2`（展示用設定，簡報請誠實說明）**
 > 真模型不一定剛好在第 1 輪驗收退回，劇本沒辦法重現。這個開關**只取代「判讀」這一步**：第 1 輪把 AC-2 判為不通過、歸屬開發；規劃、截圖、build 仍是真的。第 2 輪起照常驗收。是否在現場使用由 PM 決定；不加這個變數就是完全自然的結果（可能一次過，也可能退回）。
@@ -88,9 +88,9 @@ Demo 已就緒，Ctrl-C 結束。
 
 > 第 12 步如果驗收又被退回，是真模型的自然結果（`REJECT_ONCE` 只管第 1 輪）。照樣往下走：自動修正最多 3 輪，3 輪還不過會升級給使用者，畫面出現「退回 UIUX／退回開發／接受現況」選項——這本身也是可以講的亮點。
 
-### 2.2 另兩題：直接開預錄
+### 2.2 備援：直接開預錄
 
-在專案列表點「社區寵物臨時托育媒合」「小型咖啡店線上點餐＋集點」，各自展示：需求書 → 研究報告 → 設計風格 → POC 預覽 → 驗收報告（含截圖）。這兩題**不要現場跑**。提醒：預錄專案可以點開看、預覽 POC；若啟動時用 `MODE=replay`，所有「新建／回答／修改」按鈕會停用並顯示「回放模式」橫幅。
+在專案列表點「大學生二手教科書交換平台」的預錄專案，展示：需求書 → 研究報告 → 設計風格 → POC 預覽 → 驗收報告（含截圖）。預錄專案**不要現場跑**。提醒：預錄專案可以點開看、預覽 POC；若啟動時用 `MODE=replay`，所有「新建／回答／修改」按鈕會停用並顯示「回放模式」橫幅。
 
 ---
 
@@ -135,7 +135,7 @@ Demo 已就緒，Ctrl-C 結束。
 | 前端空白或打不開 | 看 `$TMPDIR/idea2poc-frontend.log`；確認 `frontend/node_modules` 存在；埠被占用可改 `FRONT_PORT=5180 ./backend/demo_up.sh` |
 | 後端行為怪、想看 log | `$TMPDIR/idea2poc-backend.log`（`echo $TMPDIR` 看路徑） |
 | POC 預覽框空白／連不上 | 預覽伺服器掛了：另開終端 `cd poc-runtime && python3 -m pocrt.preview`（或重跑 `demo_up.sh`，會自己補起來） |
-| 專案列表是髒的（彩排留下太多專案） | 關掉 demo_up → `rm backend/data/demo.db backend/data/demo.db.langgraph*` → 重跑（只會留 3 個預錄專案）。**只刪 demo 的 DB，不要動 `app.db`** |
+| 專案列表是髒的（彩排留下太多專案） | 關掉 demo_up → `rm backend/data/demo.db backend/data/demo.db.langgraph*` → 重跑（只會留 1 個預錄專案）。**只刪 demo 的 DB，不要動 `app.db`** |
 | 某個預錄專案打不開／缺檔 | `backend/demo_bundles/` 的 `.i2p.zip` 重新匯入：`PYTHONPATH=. IDEA2POC_DB=backend/data/demo.db uv run --project backend python -m backend.app.bundle import backend/demo_bundles/<檔名> --force`（`--force` 會覆蓋同 id 的專案） |
 | 被限速（畫面顯示「額度／速率限制」） | 見 3.6 |
 | 完全沒網路又沒金鑰要彩排 | `LLM_MOCK=1 MODE=live ./backend/demo_up.sh`（用內建 mock 資料走完整流程；內容是教科書範例，僅供彩排） |
@@ -157,7 +157,7 @@ Demo 已就緒，Ctrl-C 結束。
 
 1. **每分鐘上限（等一下就好）**：專案卡在失敗或很慢，別連按重試。等約 1 分鐘再按一次「重試」（會從中斷的步驟繼續）。等的時候**講解畫面上已有的內容**，或切到預錄專案。
 2. **每日上限（今天都不行了）**：錯誤訊息會有 `PerDay`／`daily` 字樣，重試沒用。**直接改開預錄專案**（第 3.1 節）；若連 live 都不想再試，`Ctrl-C` 後 `./backend/demo_up.sh`（replay，不耗額度）。
-3. **事前預防**：Demo 前一天不要大量測試（見第 1 節）；**不要跑會用到 Flash（strong）的測試**——Flash 每天只有 20 次、其中 5 次保留給 Demo；Demo 前一天與當天用 `demo_check` 看剩餘量（Flash 低於保留量會亮黃燈）；現場「主秀 live」只跑**一個**專案，另兩題一律開預錄。
+3. **事前預防**：Demo 前一天不要大量測試（見第 1 節）；**不要跑會用到 Flash（strong）的測試**——Flash 每天只有 20 次、其中 5 次保留給 Demo；Demo 前一天與當天用 `demo_check` 看剩餘量（Flash 低於保留量會亮黃燈）；現場「主秀 live」只跑**一個**專案，卡住就開那 1 個預錄專案。
 4. **預錄檔重錄時被限速**：`demo_record --all` 會在題目之間等待、被限速自動等待重試；若是每日上限會停下來並保留已錄好的，隔天再跑同一個指令會自動略過已完成的、續錄剩下的；中斷的專案也可 `--resume <project_id>` 續錄。
 5. **逾時**：被限速時模型呼叫會退避重試（429 時單次呼叫最壞多等約 65 秒；#0 最後一輪產需求書要 2～3 次呼叫，偶發 429 時可能超過 120 秒）。所以 `demo_up.sh` 與 `demo_record` **預設把所有 Agent 時限放大 2 倍**（PM 240s、UIUX 600s、研究／驗收 1200s、開發 1800s）；可用 `IDEA2POC_TIMEOUT_SCALE=3 ./backend/demo_up.sh` 再放大。手動啟動後端時請自己設。
 6. **免費額度的實際配額與重置時間**（使用者於 AI Studio 查得，2026-12-13；以 `demo_check` 顯示為準）：
@@ -183,16 +183,21 @@ Demo 已就緒，Ctrl-C 結束。
 
 1. **現場遇到 503**：先別動，等系統自動重試（畫面會顯示等待原因），同時**講解畫面上已有的內容**。
 2. **超過 2 分鐘沒恢復**：直接切到預錄專案（第 3.1 節），口播說明「**雲端模型暫時過載**，我們改看事先跑好的結果」。不要連按「重試」。
-3. **事前預防**：預錄、彩排盡量避開高峰時段（例如台灣時間美國白天的尖峰），必要時改到離峰時間再錄；現場「主秀 live」只跑一個專案，另兩題一律開預錄。
+3. **事前預防**：預錄、彩排盡量避開高峰時段（例如台灣時間美國白天的尖峰），必要時改到離峰時間再錄；現場「主秀 live」只跑一個專案，卡住就開那 1 個預錄專案。
 4. **預錄時遇到**：`demo_record` 會把它當成可重試的暫時性錯誤，自動多等一點（至少約 2.5 分鐘）再續錄；連續失敗太久就改天或換時段再 `--resume`。
 5. **背景（AI 工程師實測）**：lite 連續 503 今天下午出現 3 次，每次約 1～2 分鐘。系統內部會先退避重試最多 5 次（2→4→8→16→32 秒，上限 60 秒），畫面進度顯示「模型目前負載過高，等待 N 秒後重試（第 k 次）」；用完仍失敗才出現「Gemini 暫時過載，請稍後重試或改看預錄」。手動重試建議等 2～3 分鐘。網路錯誤（例如 DNS 暫時失效）現在也走同一套退避，最多 5 次。
 6. **錯誤類型共 5 種**：`budget`（預算）／`quota`（今日額度，不會好）／`rate_limit`（每分鐘，等 1 分鐘）／`unavailable`（服務過載，等 2～3 分鐘）／`llm`（其他）。
 
+### 3.8 POC 的朗讀／台語語音（只影響「長輩＋AI 聊天」這類題目）
+- 預錄語音是 Dev B 的建置步驟產生的：國語用聯發科 Breeze2-VITS，台語用外行 Guā-hâng；兩者都要先跑一次 `bash poc-runtime/scripts/install_tts.sh`（下載約 145MB 台語模型＋國語模型，不進 repo）。**Demo 前一天先裝好並用要展示的題目 build 一次**，現場不要現裝。
+- 沒裝或引擎壞掉不會出錯：國語退回瀏覽器內建朗讀；選台語時畫面會誠實標示「台語語音尚未支援，先用國語念」。要強制不用台語引擎：`TTS_NAN_ENGINE=none`；要停用所有預錄語音：`TTS_ENGINE=browser`。
+- 預錄的 Demo 專案（replay）不含台語語音；只有現場新建的長輩題目會用到。
+
 ## 4. 附錄
 
 - **資料夾**：`backend/demo_bundles/`（預錄專案包，進 git）、`backend/data/demo.db`（Demo 專用資料庫，不進 git）、`poc-runtime/versions/`（POC 版本，不進 git）。
-- **重錄預錄檔**：金鑰到位後（每題預算 3 USD、用獨立 DB 避免污染；題目間自動等待、可續錄）：
+- **重錄預錄檔**：金鑰到位後（預算 3 USD、用獨立 DB 避免污染；題目間自動等待、可續錄）：
   `cd backend && IDEA2POC_DB=/tmp/record.db IDEA2POC_BUDGET_USD=3 PYTHONPATH=.. uv run python -m backend.app.demo_record --all`（`--cooldown 秒` 調整題目間等待；`--force` 連已錄好的也重錄；`--resume <專案id>` 續錄中斷的專案）
-  單一題：`--topic textbook|petsitting|coffee`。錄完請跑預檢確認三個都是 `live`、`delivered`。
+  單一題：`--topic textbook`（只用 lite，不用保留額度）。錄完請跑預檢確認是 `live`、`delivered`。
 - **回放模式**：`IDEA2POC_MODE=replay`（`demo_up.sh` 預設）。新建專案／回答／決定／重試／撤回全部拒絕（403，訊息「回放模式…」）；讀取與預覽照常。
 - **相關文件**：`docs/API.md`（端點、事件、匯入匯出、回放模式）、`docs/PM_計畫書.md`。

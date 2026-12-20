@@ -1,11 +1,28 @@
-import type { ArtifactKind, Project, ReopenPreview } from '../types'
+import type { EvidenceReport, Concept, ArtifactKind, Project, ReopenPreview } from '../types'
 
 /** 前端只依賴這個介面；mock 與真後端（REST＋SSE）各實作一份。 */
+/** 第 4～6 步用的額外端點；mock 沒有，所以整組是可選的 */
+export interface ExtApi {
+  /** 取交接物最新版（沒有就 null） */
+  artifact<T>(id: string, kind: 'persona_debate' | 'gap_questionnaire'): Promise<T | null>
+  evidence(id: string): Promise<EvidenceReport | null>
+  uploadEvidence(id: string, f: { file: File; consent_scope: string; reviewer?: string; respondent_label?: string }): Promise<void>
+  deleteEvidence(id: string, fileId: string): Promise<void>
+  extractEvidence(id: string): Promise<void>
+  reviewTestimony(id: string, tid: string, status: 'verified' | 'rejected'): Promise<void>
+  evidenceRaw(id: string, fileId: string, line: number): Promise<string>
+  /** 下載後端產的檔（問卷題目、訪談大綱） */
+  download(id: string, path: string, fallbackName: string): Promise<void>
+}
+
 export interface Api {
+  ext?: ExtApi
   createProject(idea: string): Promise<Project>
   listProjects(): Promise<Project[]>
   getProject(id: string): Promise<Project>
-  sendMessage(id: string, text: string, answers?: Record<string, string>): Promise<void>
+  /** 第 7 步概念書；需求書還沒產生或後端不支援時回 null */
+  getConcept?(id: string): Promise<Concept | null>
+  sendMessage(id: string, text: string, answers?: Record<string, string>, opts?: { startNow?: boolean }): Promise<void>
   answerCheckpoint(id: string, checkpointId: string, optionIds: string[], text?: string): Promise<void>
   /** 修改已決定的把關點：先取影響預覽（會重跑什麼、花多少、哪些交接物過期），使用者確認後才 reopen */
   reopenPreview(id: string, checkpointId: string): Promise<ReopenPreview>

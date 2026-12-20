@@ -324,7 +324,7 @@ export const mockApi: Api = {
     return snap(s)
   },
 
-  async sendMessage(id, text, _answers) {
+  async sendMessage(id, text, _answers, _opts) {
     const s = store.get(id)!
     say(s, 'user', text)
     emit(s)

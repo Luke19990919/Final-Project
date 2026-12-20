@@ -40,6 +40,25 @@ History: smoke on 2026-12-13 used the `-latest` aliases (actual versions 3.8-fla
 - **Every real call must go through `llm.complete`** (smoke too); nothing may call litellm directly. Under pytest, real calls are blocked and the ledger uses a temp file
 - 429: retry up to `LLM_MAX_RETRIES` times, Retry-After / `retryDelay` first, otherwise exponential backoff; every wait pushes agent_progress
 
+**Overload fallback (503 / UNAVAILABLE / "high demand")** (added 2026-12-20 after #2 failed 4 times in a row on test8)
+- Same model: at most `LLM_UNAVAILABLE_RETRIES` (2) short retries, total wait ≤ `LLM_UNAVAILABLE_MAX_WAIT` (15 s); a `retryDelay` past that switches at once
+- Then the next backup of the **same tier**; Flash (`strong`, 20/day) is the **very last** backup and only when `can_use("strong")` passes (its reserve is never used). The strong tier itself has no backups
+- Default backups (`FALLBACK_DEFAULTS` in `llm.py`, each checked with one real #2 design call):
+
+| order | model | real #2 design call (12/20) |
+|---|---|---|
+| 1 | `gemini/gemini-3.1-flash-lite` | 3.6 s, valid JSON (only content issues the rewrite fixes) |
+| 2 | `gemini/gemini-3.1-flash-lite-preview` | 4.4 s, valid JSON (same) |
+| 3 | `gemini/gemma-4-26b-a4b-it` (not for vision) | 31.7 s, valid JSON wrapped in `[...]`; `complete()` unwraps it. Overloaded itself on a later check |
+| last | `LLM_MODEL_STRONG` (`gemini-3.8-flash`) | not called in the check (Flash is kept for escalation) |
+
+  Not usable: `gemini-2.5-flash-lite` (404 for new users), `gemini-2.5-flash` and `gemini-flash-lite-latest` (route to / may alias 3.5-flash-lite), `gemini-3.7-flash` (routes to 3.8-flash), `gemma-4-31b-it` (503 when checked). Google's docs do not publish free-tier RPD for these; see AI Studio → Rate limit.
+- A backup that is out of quota (429 per day / the ledger) or errors (e.g. 404) is skipped; 429 on the tier's own model is unchanged (`QuotaExceeded`)
+- All failed → one `ModelUnavailable` listing every model, e.g. 「gemini-3.5-flash-lite 和所有備援模型都過載或不能用（503 UNAVAILABLE）：gemini-3.5-flash-lite：過載 503（重試 2 次）；…」
+- A model that just stayed overloaded is tried after the others for `LLM_UNAVAILABLE_COOLDOWN` (60 s) in this process, so the next call does not wait on it again
+- Override: `LLM_FALLBACK_<TIER>=a,b` (or `none` = old long retries), `LLM_FALLBACK_STRONG=0`. `quota_status()["fallbacks"]` shows the chains
+- Usage records: `model` = the model really called, `fallback_from` = the tier's model, `fallback_tried` = what happened to each model given up on (JSONL log and `state["llm_usage"]`; the DB `llm_usage` table has no column for them yet)
+
 Usage: every call writes one record (tokens, latency_ms, cost_usd, retries, rate_limited_ms, error_kind, cost_basis) → `common/logs/llm_usage.jsonl` + `state["llm_usage"]` + the orchestrator's DB `llm_usage` table (via `set_usage_sink`).
 **Cost: records "equivalent cost"** (`LLM_COST_MODE=equivalent`, computed from the LiteLLM price list). The Gemini free tier really costs $0, but recording the equivalent cost keeps the budget meaningful as a "runaway loop" guard; the front end should label it "equivalent cost (free tier actually $0)". `LLM_COST_MODE=zero` records 0 (the budget then never triggers).
 Budget: inside the backend the architect's budget is the only standard (project `options.budget_usd` > `IDEA2POC_BUDGET_USD` > 5 USD, spend = DB llm_usage total), checked before every LLM call; `LLM_BUDGET_USD` is only for standalone CLI runs (in-memory count).
@@ -97,3 +116,30 @@ Owner: POC differs from the DesignSpec → dev; POC follows the spec but the cri
 Project `options.acceptance_stub` (or env `ACCEPTANCE_STUB`, JSON):
 `{"default": "pass", "fail": {"AC-2": {"owner": "dev", "rounds": [1]}, "AC-6": {"owner": "uiux"}}}`. Omit rounds = fail every round.
 Only the verdict is replaced; planning and real screenshots still run. E2E: `backend/tests/real_agents_reject_loop_e2e.py` (dev fix / uiux revise / escalate after 3 rounds; maintained by the architect, run with `pytest -m slow`).
+
+## Taiwanese text for read-aloud (`taigi.py`)
+
+The Taiwanese engine is **Guā-hâng TTS**: it reads UIUX's `text_nan` (Taiwanese Han characters) directly, with its own front end. The **MMS nan** engine is optional. `taigi.py` provides three things:
+
+1. **The 道地 check.** It gates which sentences are pre-recorded, whatever the engine.
+2. **The pre-recording cache key.**
+3. **The POJ conversion.** Only the MMS engine uses it.
+
+The module depends only on the standard library and taibun. Dev B's TTS tools load it by file path.
+
+| Function | Used by | What it does |
+|---|---|---|
+| `check(text)` → `(leftover, mandarin)` or `None` | UIUX #2 | Reports characters or letters that cannot be read, and Mandarin-only words. `None` means taibun is missing, so the check is skipped. |
+| `suggest(word)` | UIUX #2 | Returns the Taiwanese way to write a reported Mandarin word, for the repair prompt. |
+| `leftover(text)` | Dev B | The pre-record gate. An empty list means the sentence may be pre-recorded. Arabic digits never block. |
+| `cache_key(text_nan, engine, version)` | Dev B | Returns a sha1 of the text (NFC, spaces collapsed), the engine name and the engine version. |
+| `to_poj(text)` and `to_mms(text)` | MMS engine | Convert to POJ, reading numbers aloud in Taiwanese. `TAIGI_NASAL=nn\|drop` sets how ⁿ is written. |
+
+Accuracy:
+
+- taibun got 3.9% of syllables wrong on 10 elder-care sentences, before the overrides below.
+- `OVERRIDES` and `PHRASES` fix the polyphones found so far.
+
+The evaluation and the engine comparison are in `tts/TAIGI_EVAL.md` (local only; `tts/` is not committed).
+
+Tests: `agents/common/tests/test_taigi.py`.

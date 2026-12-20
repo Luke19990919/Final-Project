@@ -99,27 +99,45 @@ TTS_TIME_LIMIT_SEC = 60
 
 
 def _add_speech(info, spec, notes) -> dict:
-    """Pre-synthesise every spoken ai_result reply (Breeze2-VITS) into public/assets/tts + a manifest the runtime plays first.
-    Never fails the build: no engine / error / timeout only means those replies fall back to the browser voice (noted in limitations)."""
-    meta = {"requested": 0, "synthesized": 0, "skipped": {}, "note": None}
+    """Pre-synthesise every spoken ai_result reply into public/assets/tts + a manifest the runtime plays first:
+    Mandarin (Breeze2-VITS) for replies[].text/default_reply, Taiwanese (MMS nan, from text_nan via POJ) for the *_nan texts.
+    Never fails the build: no engine / error / timeout / non-idiomatic Taiwanese only means those replies fall back to the browser voice
+    (Mandarin read with an honest notice in 台語 mode), noted in limitations. One shared time budget."""
+    meta = {"requested": 0, "synthesized": 0, "skipped": {}, "note": None, "nan": {"requested": 0, "synthesized": 0, "skipped": {}, "note": None}}
+    t0 = time.time()
     try:
         texts = tts.reply_texts(spec)
         meta["requested"] = len(texts)
-        if not texts:
-            return meta
-        r = tts.synthesize(texts, None, info.path / "public", time_limit=TTS_TIME_LIMIT_SEC)
-        meta.update(synthesized=len(r.files), skipped=r.skipped, note=r.note)
-        if r.files:
+        public = info.path / "public"
+        files = 0
+        if texts:
+            r = tts.synthesize(texts, None, public, time_limit=TTS_TIME_LIMIT_SEC)
+            meta.update(synthesized=len(r.files), skipped=r.skipped, note=r.note)
+            files += len(r.files)
+            if r.note:
+                notes.append(f"朗讀使用瀏覽器語音（{r.note}）")
+            elif r.skipped:
+                notes.append(f"朗讀：{len(r.files)} 則回覆使用預錄語音，{len(r.skipped)} 則改用瀏覽器語音（" + "；".join(sorted(set(r.skipped.values()))) + "）")
+            else:
+                notes.append(f"朗讀：{len(r.files)} 則回覆使用預錄的繁體中文語音（Breeze2-VITS，僅供 Demo）")
+        nan_texts = tts.reply_texts(spec, "nan")
+        meta["nan"]["requested"] = len(nan_texts)
+        if nan_texts:
+            left = max(5.0, TTS_TIME_LIMIT_SEC - (time.time() - t0))
+            n = tts.synthesize(nan_texts, None, public, time_limit=left, lang="nan")
+            meta["nan"].update(synthesized=len(n.files), skipped=n.skipped, note=n.note)
+            files += len(n.files)
+            if n.note:
+                notes.append(f"台語朗讀沒有預錄音檔，選台語時改念國語並標示（{n.note}）")
+            elif n.skipped:
+                notes.append(f"台語朗讀：{len(n.files)} 則使用預錄台語語音（Meta MMS，CC BY-NC，僅供非商業展示），{len(n.skipped)} 則沒有預錄、改念國語並標示（" + "；".join(sorted(set(n.skipped.values()))) + "）")
+            else:
+                notes.append(f"台語朗讀：{len(n.files)} 則使用預錄台語語音（Meta MMS，CC BY-NC，僅供非商業展示）")
+        if files:
             idx = info.path / "index.html"
             h = idx.read_text(encoding="utf-8")
             if 'name="tts-manifest"' not in h:
                 idx.write_text(h.replace("</head>", '    <meta name="tts-manifest" content="assets/tts/manifest.json" />\n  </head>', 1), encoding="utf-8")
-        if r.note:
-            notes.append(f"朗讀使用瀏覽器語音（{r.note}）")
-        elif r.skipped:
-            notes.append(f"朗讀：{len(r.files)} 則回覆使用預錄語音，{len(r.skipped)} 則改用瀏覽器語音（" + "；".join(sorted(set(r.skipped.values()))) + "）")
-        else:
-            notes.append(f"朗讀：{len(r.files)} 則回覆使用預錄的繁體中文語音（Breeze2-VITS，僅供 Demo）")
     except Exception as e:                           # noqa: BLE001 - never break a build
         meta["note"] = f"語音合成失敗：{str(e)[:100]}"
         notes.append(f"朗讀使用瀏覽器語音（{meta['note']}）")

@@ -1,0 +1,652 @@
+{
+ "project_id": "prj_c19aad7072",
+ "version": 5,
+ "created_by": "uiux",
+ "created_at": "2026-12-20T01:27:16.947110Z",
+ "app_name": "長輩吃藥小幫手",
+ "nav": [
+  {
+   "label": "首頁",
+   "to": "/"
+  },
+  {
+   "label": "AI對話提醒",
+   "to": "/remind"
+  },
+  {
+   "label": "新增藥品",
+   "to": "/add"
+  },
+  {
+   "label": "打卡紀錄",
+   "to": "/logs"
+  },
+  {
+   "label": "藥品庫存",
+   "to": "/inventory"
+  },
+  {
+   "label": "拍照辨識",
+   "to": "/photo"
+  },
+  {
+   "label": "發送紀錄",
+   "to": "/remote"
+  },
+  {
+   "label": "語音唸出",
+   "to": "/speak"
+  }
+ ],
+ "data_model": {
+  "medicines": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "降血壓藥",
+     "time": "上午 08:00",
+     "dosage": "早晚各一顆",
+     "status": "待服用",
+     "days_left": 2,
+     "tags": [
+      "慢性病",
+      "心血管"
+     ]
+    },
+    {
+     "id": 2,
+     "title": "維他命C",
+     "time": "中午 12:00",
+     "dosage": "每次一顆",
+     "status": "已完成",
+     "days_left": 5,
+     "tags": [
+      "保健品"
+     ]
+    }
+   ]
+  },
+  "logs": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "降血壓藥",
+     "time": "2027-05-01 08:00",
+     "status": "已吃藥"
+    }
+   ]
+  }
+ },
+ "user_flow": "flowchart LR\n  A[首頁] --> B[吃藥提醒與AI語音對話]\n  A --> C[新增藥品]\n  A --> D[打卡紀錄與家屬檢視]\n  A --> E[藥品庫存清單]\n  A --> F[拍照辨識藥袋]\n  A --> G[發送紀錄給遠端晚輩]\n  A --> H[語音唸出功能展示]\n  C --> A\n  B --> D",
+ "pages": [
+  {
+   "name": "首頁",
+   "route": "/",
+   "purpose": "提供總覽與快速導覽，讓同住家人與長輩能一眼掌握今日吃藥狀況與核心功能。",
+   "maps_to_feature": "顯示大字介面的吃藥時間與藥名提醒",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "長輩吃藥小幫手首頁"
+    },
+    {
+     "type": "hero",
+     "title": "安心照顧長輩每一天",
+     "subtitle": "大字提醒、輕鬆語音新增與即時庫存掌握",
+     "cta": {
+      "label": "進入AI語音對話提醒",
+      "to": "/remind"
+     }
+    },
+    {
+     "type": "section_title",
+     "text": "快速功能捷徑"
+    },
+    {
+     "type": "button",
+     "label": "新增藥品",
+     "to": "/add",
+     "variant": "primary"
+    },
+    {
+     "type": "button",
+     "label": "打卡紀錄",
+     "to": "/logs",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "藥品庫存",
+     "to": "/inventory",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "前往拍照辨識（示範版）",
+     "to": "/photo",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "發送紀錄給遠端晚輩",
+     "to": "/remote",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "語音唸出功能展示",
+     "to": "/speak",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：尚無任何功能捷徑時顯示提示",
+    "載入中：正在讀取首頁資料...",
+    "錯誤：無法載入首頁，請重新整理"
+   ],
+   "copy": {
+    "empty": "目前尚無任何功能捷徑",
+    "loading": "正在讀取首頁資料...",
+    "error": "無法載入首頁，請稍後再試"
+   }
+  },
+  {
+   "name": "吃藥提醒與AI語音對話",
+   "route": "/remind",
+   "purpose": "提供類似 OpenAI 介面的語音對話與大字提醒，並由人工智慧語音唸出文字。",
+   "maps_to_feature": "「首頁的地方見面要像一般的open AI或是Cl…」",
+   "components": [
+    {
+     "type": "navbar",
+     "back": {
+      "label": "返回",
+      "to": "/"
+     },
+     "title": "AI語音對話與大字提醒"
+    },
+    {
+     "type": "ai_result",
+     "label": "與長輩吃藥小幫手對話",
+     "placeholder": "請輸入或說出想問的吃藥問題...",
+     "button_label": "送出對話",
+     "samples": [
+      "現在該吃什麼藥？",
+      "降血壓藥怎麼吃？"
+     ],
+     "replies": [
+      {
+       "keywords": [
+        "降血壓藥",
+        "吃什麼藥"
+       ],
+       "text": "目前上午八點應該吃降血壓藥，早晚各一顆"
+      }
+     ],
+     "default_reply": "目前上午 08:00 應服用降血壓藥，早晚各一顆",
+     "mode": "chat",
+     "voice": {
+      "label": "按住說話",
+      "sample_text": "現在該吃什麼藥？",
+      "auto_send": true
+     },
+     "speak": true
+    },
+    {
+     "type": "card_grid",
+     "collection": "medicines",
+     "section": "目前吃藥時間與藥名提醒",
+     "title_field": "title",
+     "subtitle_field": "time",
+     "badge_field": "status",
+     "meta": [
+      {
+       "field": "dosage",
+       "label": "服用劑量"
+      }
+     ],
+     "to": "/logs"
+    },
+    {
+     "type": "action_button",
+     "label": "已吃藥",
+     "create": {
+      "collection": "logs",
+      "values": {
+       "title": "降血壓藥",
+       "time": "{today} {now}",
+       "status": "已完成"
+      }
+     },
+     "success_text": "已記錄為已完成",
+     "success_to": "/logs"
+    }
+   ],
+   "states": [
+    "空白：尚無吃藥提醒時顯示今日無需服藥",
+    "載入中：正在讀取提醒...",
+    "錯誤：載入提醒失敗"
+   ],
+   "copy": {
+    "empty": "目前沒有待服用的藥品提醒",
+    "loading": "正在讀取提醒...",
+    "error": "載入提醒失敗，請重新整理"
+   }
+  },
+  {
+   "name": "語音唸出功能展示",
+   "route": "/speak",
+   "purpose": "展示輸出文字用 AI 語音唸出文字的功能。",
+   "maps_to_feature": "「輸出的文字可以用AI的聯發科語音唸出文字」",
+   "components": [
+    {
+     "type": "navbar",
+     "back": {
+      "label": "返回",
+      "to": "/"
+     },
+     "title": "AI語音朗讀展示"
+    },
+    {
+     "type": "ai_result",
+     "label": "輸入文字讓 AI 語音唸出",
+     "placeholder": "請輸入要唸出的吃藥提醒文字...",
+     "button_label": "開始朗讀",
+     "samples": [
+      "請記得按時服用降血壓藥"
+     ],
+     "replies": [
+      {
+       "keywords": [
+        "降血壓藥",
+        "記得"
+       ],
+       "text": "請記得按時服用降血壓藥"
+      }
+     ],
+     "default_reply": "請記得按時服用降血壓藥",
+     "speak": true,
+     "voice": {
+      "label": "按住說話",
+      "sample_text": "請記得按時服用降血壓藥"
+     }
+    },
+    {
+     "type": "button",
+     "label": "返回首頁",
+     "to": "/",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：尚無朗讀內容",
+    "載入中：正在準備語音...",
+    "錯誤：無法朗讀"
+   ],
+   "copy": {
+    "empty": "尚無朗讀內容",
+    "loading": "正在準備語音...",
+    "error": "無法朗讀，請重試"
+   }
+  },
+  {
+   "name": "新增藥品",
+   "route": "/add",
+   "purpose": "讓同住家人透過模擬語音輸入快速新增藥品名稱與吃藥時間，並可取消返回首頁。",
+   "maps_to_feature": "用模擬語音輸入新增藥品與吃藥時間",
+   "components": [
+    {
+     "type": "navbar",
+     "back": {
+      "label": "返回",
+      "to": "/"
+     },
+     "title": "新增藥品排程"
+    },
+    {
+     "type": "voice_input",
+     "target": "title",
+     "sample_text": "降血壓藥 早晚各一顆",
+     "label": "按住說話",
+     "success_text": "模擬語音辨識成功",
+     "retry_label": "重試",
+     "retry_status": "請重新唸出藥名"
+    },
+    {
+     "type": "form",
+     "collection": "medicines",
+     "submit_label": "儲存藥品",
+     "success_message": "藥品新增成功",
+     "success_to": "/",
+     "default_status": "待服用",
+     "fields": [
+      {
+       "name": "title",
+       "label": "藥品名稱與時間",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：降血壓藥 上午 08:00"
+      },
+      {
+       "name": "time",
+       "label": "吃藥時間",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：上午 08:00"
+      },
+      {
+       "name": "dosage",
+       "label": "服用劑量",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：早晚各一顆"
+      }
+     ]
+    },
+    {
+     "type": "button",
+     "label": "取消",
+     "to": "/",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：欄位保持空白等待輸入",
+    "載入中：正在處理新增...",
+    "錯誤：必填欄位不可空白或格式錯誤"
+   ],
+   "copy": {
+    "empty": "請填寫藥品資訊",
+    "loading": "正在處理新增...",
+    "error": "請檢查必填欄位是否完整"
+   }
+  },
+  {
+   "name": "打卡紀錄與家屬檢視",
+   "route": "/logs",
+   "purpose": "記錄並檢視長輩的吃藥打卡狀態，讓遠端與同住家人安心掌握狀況。",
+   "maps_to_feature": "記錄並檢視長輩的吃藥打卡狀態",
+   "components": [
+    {
+     "type": "navbar",
+     "back": {
+      "label": "返回",
+      "to": "/"
+     },
+     "title": "吃藥打卡紀錄檢視"
+    },
+    {
+     "type": "section_title",
+     "text": "已完成的服藥紀錄"
+    },
+    {
+     "type": "list",
+     "collection": "logs",
+     "title_field": "title",
+     "subtitle_field": "time",
+     "meta": [
+      {
+       "field": "status",
+       "label": "狀態"
+      }
+     ]
+    },
+    {
+     "type": "button",
+     "label": "返回首頁",
+     "to": "/",
+     "variant": "primary"
+    }
+   ],
+   "states": [
+    "空白：尚無任何打卡紀錄時顯示目前尚無打卡紀錄",
+    "載入中：正在讀取打卡紀錄...",
+    "錯誤：無法讀取紀錄"
+   ],
+   "copy": {
+    "empty": "目前尚無任何打卡紀錄",
+    "loading": "正在讀取打卡紀錄...",
+    "error": "無法讀取紀錄，請稍後再試"
+   }
+  },
+  {
+   "name": "藥品庫存清單",
+   "route": "/inventory",
+   "purpose": "顯示藥品剩餘庫存，當藥品剩餘天數小於 3 天時給予警告提示。",
+   "maps_to_feature": "提供藥品快吃完時的庫存警告",
+   "components": [
+    {
+     "type": "navbar",
+     "back": {
+      "label": "返回",
+      "to": "/"
+     },
+     "title": "藥品庫存與警告"
+    },
+    {
+     "type": "section_title",
+     "text": "藥品庫存狀態"
+    },
+    {
+     "type": "card_grid",
+     "collection": "medicines",
+     "title_field": "title",
+     "subtitle_field": "status",
+     "badge_field": "tags",
+     "meta": [
+      {
+       "field": "days_left",
+       "label": "剩餘天數",
+       "prefix": "剩餘 "
+      }
+     ],
+     "to": "/remind"
+    },
+    {
+     "type": "text",
+     "text": "當藥品剩餘天數小於 3 天時將顯示「藥快吃完」標籤警示。"
+    },
+    {
+     "type": "button",
+     "label": "返回首頁",
+     "to": "/",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：尚無新增藥品時顯示目前尚無藥品庫存資料與新增引導按鈕",
+    "載入中：正在檢查庫存...",
+    "錯誤：無法檢查庫存"
+   ],
+   "copy": {
+    "empty": "目前尚無藥品庫存資料",
+    "loading": "正在檢查庫存...",
+    "error": "無法檢查庫存，請重新整理"
+   }
+  },
+  {
+   "name": "拍照辨識藥袋",
+   "route": "/photo",
+   "purpose": "透過拍照辨識藥袋自動帶入藥品名稱，減輕手動輸入負擔。",
+   "maps_to_feature": "拍照辨識藥袋自動帶入藥品名稱",
+   "components": [
+    {
+     "type": "navbar",
+     "back": {
+      "label": "返回",
+      "to": "/"
+     },
+     "title": "拍照辨識藥袋"
+    },
+    {
+     "type": "photo_capture",
+     "label": "拍照辨識",
+     "fills": {
+      "title": "降血壓藥"
+     },
+     "success_to": "/add",
+     "success_text": "辨識完成"
+    },
+    {
+     "type": "button",
+     "label": "返回首頁",
+     "to": "/",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：請拍攝藥袋照片",
+    "載入中：正在辨識藥袋...",
+    "錯誤：辨識失敗請重試"
+   ],
+   "copy": {
+    "empty": "請點擊拍照進行藥袋辨識",
+    "loading": "正在辨識藥袋內容...",
+    "error": "辨識失敗，請重新拍攝"
+   }
+  },
+  {
+   "name": "發送紀錄給遠端晚輩",
+   "route": "/remote",
+   "purpose": "將吃藥紀錄自動發送給遠端晚輩，解決家人不在身邊的擔憂。",
+   "maps_to_feature": "將吃藥紀錄自動發送給遠端晚輩",
+   "components": [
+    {
+     "type": "navbar",
+     "back": {
+      "label": "返回",
+      "to": "/"
+     },
+     "title": "發送紀錄給遠端晚輩"
+    },
+    {
+     "type": "action_button",
+     "label": "立即發送吃藥紀錄",
+     "create": {
+      "collection": "logs",
+      "values": {
+       "title": "遠端同步紀錄",
+       "time": "{today} {now}",
+       "status": "已發送"
+      }
+     },
+     "success_text": "吃藥紀錄已成功發送給遠端晚輩",
+     "success_to": "/logs"
+    },
+    {
+     "type": "button",
+     "label": "返回首頁",
+     "to": "/",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：尚無可發送的紀錄",
+    "載入中：正在發送...",
+    "錯誤：發送失敗"
+   ],
+   "copy": {
+    "empty": "尚無可發送的紀錄",
+    "loading": "正在發送紀錄...",
+    "error": "發送失敗，請稍後再試"
+   }
+  }
+ ],
+ "style_options": [
+  {
+   "id": "clean",
+   "name": "清爽專業",
+   "rationale": "冷靜可信但對於家中長輩與照顧者而言可能過於生冷嚴肅。",
+   "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+   "recommended": false,
+   "tokens": {
+    "primary": "#2563EB",
+    "primary_fg": "#FFFFFF",
+    "accent": "#0EA5E9",
+    "bg": "#F8FAFC",
+    "surface": "#FFFFFF",
+    "ink": "#0F172A",
+    "muted": "#64748B",
+    "line": "#E2E8F0",
+    "danger": "#DC2626",
+    "success": "#16A34A",
+    "radius": "8px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "shadow": "0 1px 2px rgba(15,23,42,0.06)",
+    "density": "compact"
+   }
+  },
+  {
+   "id": "young",
+   "name": "活潑年輕",
+   "rationale": "活潑年輕但高彩度與社群感不適合醫療與長輩照護情境。",
+   "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者",
+   "recommended": false,
+   "tokens": {
+    "primary": "#7C3AED",
+    "primary_fg": "#FFFFFF",
+    "accent": "#FACC15",
+    "bg": "#FAF5FF",
+    "surface": "#FFFFFF",
+    "ink": "#1E1B4B",
+    "muted": "#6B7280",
+    "line": "#E9D5FF",
+    "danger": "#E11D48",
+    "success": "#10B981",
+    "radius": "16px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "shadow": "0 4px 14px rgba(124,58,237,0.12)",
+    "density": "comfortable"
+   }
+  },
+  {
+   "id": "warm",
+   "name": "溫暖生活",
+   "rationale": "溫暖生活風格運用柔和色系與親切質感，最適合照顧長輩與家庭生活主題，能減輕焦慮並提升信任感。",
+   "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+   "recommended": true,
+   "tokens": {
+    "primary": "#C2410C",
+    "primary_fg": "#FFFFFF",
+    "accent": "#65A30D",
+    "bg": "#FFF7ED",
+    "surface": "#FFFDF9",
+    "ink": "#3F2A1D",
+    "muted": "#8A7060",
+    "line": "#F1DFCC",
+    "danger": "#B91C1C",
+    "success": "#4D7C0F",
+    "radius": "12px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+    "shadow": "0 2px 8px rgba(63,42,29,0.08)",
+    "density": "comfortable"
+   }
+  }
+ ],
+ "chosen_style": {
+  "id": "young",
+  "name": "活潑年輕",
+  "rationale": "活潑年輕但高彩度與社群感不適合醫療與長輩照護情境。",
+  "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者",
+  "recommended": false,
+  "tokens": {
+   "primary": "#7C3AED",
+   "primary_fg": "#FFFFFF",
+   "accent": "#FACC15",
+   "bg": "#FAF5FF",
+   "surface": "#FFFFFF",
+   "ink": "#1E1B4B",
+   "muted": "#6B7280",
+   "line": "#E9D5FF",
+   "danger": "#E11D48",
+   "success": "#10B981",
+   "radius": "16px",
+   "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+   "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+   "shadow": "0 4px 14px rgba(124,58,237,0.12)",
+   "density": "comfortable"
+  }
+ }
+}

@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from typing import Optional
+from typing import Any, Optional
 
 from ..common import complete_json
 from .scope import classify_candidate
@@ -75,8 +75,12 @@ def _from_triage(state: dict, base: list[dict]) -> Optional[list[dict]]:
     if not items:
         return None
     current = state.get("mvp_candidates") or base
+    names = {p.get("route"): p.get("name") or p.get("route") for p in (state.get("design_spec") or {}).get("pages") or [] if isinstance(p, dict)}
+    # the place the user named (triage item "at", e.g. 首頁 → "/"): said explicitly so UIUX builds it THERE (test7: it went to a new page)
+    where = lambda i: "、".join(f"{names.get(r, r)}（{r}）" for r in i.get("at") or [] if r in names)       # noqa: E731
     adds = [{"id": f"mvp-new-{k}", "title": f"「{_clip(i['quote'])}」", "description": f"使用者回饋：「{_clip(i['quote'], 50)}」"
-             + (f"｜{i['summary']}" if i.get("summary") else ""), "recommended": True, "recommend_reason": "你在試用時提出的需求"}
+             + (f"｜{i['summary']}" if i.get("summary") else "") + (f"｜要放在：{where(i)}" if where(i) else ""),
+             "recommended": True, "recommend_reason": "你在試用時提出的需求"}
             for k, i in enumerate(items[:3], 1)]
     musts = [c for c in current if c.get("recommended")]
     return musts + adds + [c for c in current if not c.get("recommended")]
@@ -104,17 +108,49 @@ def _from_report(report: dict) -> list[dict]:
     return [c for c in cands if c["recommended"]] + [c for c in cands if not c["recommended"]]
 
 
+def _focus(cands: list[dict], report: dict, selected: Any) -> tuple[list[dict], int]:
+    """select_pain (step 3): candidates whose research pain_refs point ONLY at pain points the user did not adopt go last, unchecked,
+    saying which pain they were for. No refs (old report / model gave none) → unchanged; no selected_pain_ids (gate off) → unchanged.
+    Returns (candidates, how many were moved)."""
+    if not isinstance(selected, list) or not selected:
+        return cands, 0
+    sel = {str(x) for x in selected}
+    names = {f"pain-{i}": str(p.get("summary", "")) for i, p in enumerate(report.get("pain_points") or [], 1)}
+    refs = {s.get("id"): [r for r in s.get("pain_refs") or [] if r in names] for s in report.get("mvp_suggestions") or []}
+    keep, later = [], []
+    for c in cands:
+        r = refs.get(c["id"]) or []
+        if r and not set(r) & sel:
+            why = _clip("、".join(names[x] for x in r), 40)
+            later.append({**c, "recommended": False, "recommend_reason": None,
+                          "description": f"［對應的痛點這次不做：{why}］{c.get('description', '')}"})
+        else:
+            keep.append(c)
+    return keep + later, len(later)
+
+
 def run(state: dict) -> dict:
-    base = _from_report(state.get("research_report") or {})
+    report = state.get("research_report") or {}
+    base, moved = _focus(_from_report(report), report, state.get("selected_pain_ids"))
     feedback = (state.get("user_feedback") or "").strip()
+    pm = state.setdefault("pm", {})
+    note = (state.get("pain_note") or "").strip()                # text the user added at select_pain: used once, like feedback
+    use_note = bool(note) and not feedback and pm.get("pain_note_applied") != note
     msg = "研究完成，我整理了 MVP 功能建議（必要的排在前面），請勾選這次 POC 要做的範圍。"
+    if moved:
+        n = len(state.get("selected_pain_ids") or [])
+        msg = (f"研究完成，我依你採納的 {n} 個痛點整理了 MVP 功能建議（必要的排在前面）；"
+               f"只對應到其他痛點的 {moved} 項排在最後、預設不勾。請勾選這次 POC 要做的範圍。")
     candidates = base
     triaged = _from_triage(state, base) if feedback else None
     if triaged is not None:
         candidates = triaged
         msg = f"收到你的回饋：「{_clip(feedback, 40)}」。我把你提到的新功能照原話加進候選清單，請重新確認 MVP 範圍。"
         state["user_feedback"] = ""
-    elif feedback:
+    elif feedback or use_note:
+        if use_note:
+            feedback = note
+            pm["pain_note_applied"] = note
         user = json.dumps({"feedback": feedback, "current_candidates": state.get("mvp_candidates") or base,
                            "must_have": (state.get("idea_brief") or {}).get("must_have", [])}, ensure_ascii=False)
         try:

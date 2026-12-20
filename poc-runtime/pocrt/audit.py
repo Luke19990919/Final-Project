@@ -52,13 +52,13 @@ def routes_from_spec(spec: dict) -> list[dict]:
 
 
 def audit_poc(url: str, routes: list[dict] | None = None, source: Path | str | None = None, spec: dict | None = None,
-              time_limit: float = 60, max_controls: int = 80) -> dict:
+              time_limit: float = 60, max_controls: int = 80, default_lang: str | None = "zh") -> dict:
     def failed(msg: str) -> dict:   # never raise: callers treat a result with "error" as "no audit was done"
         return {"usable": 0, "total": 0, "skipped": 0, "pages": [], "controls": [], "elapsed_sec": 0, "truncated": False, "fake_feature_pages": [], "error": msg}
     try:
         if routes is None:
             routes = routes_from_spec(spec) if spec else routes_from_source(source) if source else [{"pattern": "/", "visit": "/"}]
-        payload = {"url": url, "routes": routes, "time_limit_ms": int(time_limit * 1000), "max_controls": max_controls}
+        payload = {"url": url, "routes": routes, "time_limit_ms": int(time_limit * 1000), "max_controls": max_controls, "no_default_lang": default_lang is None}
         p = subprocess.run(["node", str(_DIR / "audit.mjs")], input=json.dumps(payload), capture_output=True, text=True,
                            timeout=time_limit + 60, cwd=_DIR)
         if p.returncode != 0:
@@ -85,3 +85,26 @@ if __name__ == "__main__":
     url = sys.argv[1]
     res = audit_poc(url, source=sys.argv[2] if len(sys.argv) > 2 else None)
     print(summarize(res)); print(json.dumps(res, ensure_ascii=False)[:0])
+
+
+AUDIT_KEYS = ("route", "label", "to_route", "outcome", "kind", "testid", "detail")
+
+
+def save_audit(store, project_id: str, version: str, result: dict) -> bool:
+    """Keep the controls of an audit next to the version (poc_meta.json -> `audit_controls`, plus `audit_summary`) so later steps
+    (trial card, step 9 'what can I click here') read facts instead of re-running the audit. Returns False (and writes nothing)
+    when the audit failed (result has "error") or the version does not exist. Never raises."""
+    try:
+        if not isinstance(result, dict) or result.get("error"):
+            return False
+        info = store.get(project_id, version)
+        if not (info.path / "poc_meta.json").exists():
+            return False
+        meta = store.read_meta(info)
+        meta["audit_controls"] = [{k: c.get(k) for k in AUDIT_KEYS} for c in result.get("controls", [])]
+        meta["audit_summary"] = {"usable": result.get("usable"), "total": result.get("total"), "skipped": result.get("skipped"),
+                                 "truncated": bool(result.get("truncated")), "fake_feature_pages": result.get("fake_feature_pages", [])}
+        store.write_meta(info, meta)
+        return True
+    except Exception:  # noqa: BLE001
+        return False

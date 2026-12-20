@@ -9,7 +9,7 @@ from pocrt import VersionStore, PreviewServer, build_workspace
 from pocrt.audit import audit_poc, routes_from_spec, routes_from_source
 
 FIX = ROOT / "poc-runtime/fixtures"
-CLEAN = ["coffee", "petsitting", "demo", "voice", "medphoto"]
+CLEAN = ["coffee", "petsitting", "demo", "voice", "medphoto", "remind"]   # remind = prj_c19aad7072 v5: home link to /remind, which has a real ai_result
 REAL_FAKES = [("prj_a7a41c5c15", "v3"), ("prj_de182278a6", "v6")]      # real user runs with fake pages (only when present)
 
 
@@ -40,6 +40,21 @@ class Audit(unittest.TestCase):
                 self.assertEqual([(p["route"], p["issues"]) for p in r["pages"] if p["issues"]], [])
                 self.assertEqual(r["usable"], r["total"]); self.assertGreater(r["total"], 3); self.assertFalse(r["truncated"], [(c["route"], c["label"], c["detail"]) for c in r["controls"] if c["outcome"] == "skipped"] + [r["elapsed_sec"], r["pages"]])
                 self.assertLess(r["elapsed_sec"], 60)
+
+    def test_page_with_a_real_component_is_never_a_fake_feature_page(self):
+        r = self.audit_fixture("remind")                       # the button wording (送出對話) matches no keyword; the ai_result component does
+        self.assertEqual(r["fake_feature_pages"], [])
+        self.assertTrue(any("該頁提供「分析／生成」功能" in c["detail"] for c in r["controls"]))
+        self.assertIn("ai_result", next(p for p in r["pages"] if p["route"] == "/remind")["comps"])        # exposed for smoke.py
+
+    def test_microphone_only_page_does_not_back_an_ai_analysis_promise(self):
+        import re
+        src = (ROOT / "poc-runtime/screenshot/audit.mjs").read_text(encoding="utf-8")
+        self.assertIn("weak: { voice_input:", src); self.assertIn("tag_editor: /標籤/", src)
+        # behaviour: the voice fixture has a voice_input page; a link that promises 「AI 分析」 to it must still be flagged
+        spec = json.loads((FIX / "voice_design_spec.json").read_text(encoding="utf-8"))
+        r = self.audit_fixture("voice")
+        self.assertTrue(any("voice_input" in p["comps"] for p in r["pages"]))             # the page does expose the component
 
     def test_fake_pages_are_caught(self):
         r = self.audit_fixture("fake")
@@ -125,6 +140,66 @@ class Audit(unittest.TestCase):
                 self.assertIn("nav_only_action", kinds)
                 self.assertLess(r["usable"], r["total"])
                 self.assertEqual([c["label"] for c in r["controls"] if c["outcome"] == "no_effect" and c["label"] == "全部"], [])   # old builds: active filter pill
+
+
+
+
+class LangSwitchAudit(unittest.TestCase):
+    """A language switch on a page without Taiwanese text changes no text, only its pressed state: that is still a working button."""
+
+    def test_lang_switch_without_any_text_nan_is_working(self):
+        s = json.loads((FIX / "tools_design_spec.json").read_text(encoding="utf-8"))
+        for pg in s["pages"]:
+            for c in pg["components"]:
+                if isinstance(c, dict) and c.get("type") == "navbar" and pg["route"] == "/":
+                    c["lang_switch"] = True
+        with tempfile.TemporaryDirectory() as d:
+            store = VersionStore(Path(d)); srv = PreviewServer(Path(d), port=0).start()
+            try:
+                b = agent.build_poc(s, project_id="langaudit", store=store, serve=False)
+                r = audit_poc(f"http://127.0.0.1:{srv.port}/preview/langaudit/{b['version']}/", spec=s)
+            finally:
+                srv.stop()
+        sw = [c for c in r["controls"] if c.get("testid") == "lang-switch-nan"]
+        self.assertTrue(sw, [c["testid"] for c in r["controls"]])
+        self.assertEqual(sw[0]["outcome"], "works", sw[0]); self.assertIn("切換語言", sw[0]["detail"])
+        self.assertEqual([c for c in r["controls"] if c["outcome"] in ("no_effect", "error")], [])
+        self.assertEqual([p["route"] for p in r["pages"] if not p["ok"]], ["/export"])      # only the fixture's own honest placeholder page; the language switch adds no page issue
+
+    def test_only_a_real_state_change_of_a_lang_button_counts(self):
+        html = """<!doctype html><meta charset=utf-8><body><div data-testid=navbar>
+<button data-testid=lang-switch-zh aria-pressed=true class=on>國語</button>
+<button data-testid=lang-switch-nan aria-pressed=false class=off onclick="this.setAttribute('aria-pressed','true')">台語</button>
+<button data-testid=lang-option-nan aria-pressed=false class=off>台語（壞掉，按了沒變）</button></div>
+<main><h1>x</h1><button data-testid=other-toggle class=a onclick="this.className='b'">只換樣式</button></main></body>"""
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "index.html").write_text(html, encoding="utf-8")
+            import functools, http.server, threading
+            srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=d))
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            try:
+                r = audit_poc(f"http://127.0.0.1:{srv.server_address[1]}/index.html", routes=[{"pattern": "/", "visit": "/"}])
+            finally:
+                srv.shutdown(); srv.server_close()
+        by = {c["testid"]: c["outcome"] for c in r["controls"] if c.get("testid")}
+        self.assertEqual(by.get("lang-switch-nan"), "works", r["controls"])
+        self.assertEqual(by.get("lang-option-nan"), "no_effect", r["controls"])      # lang-* but nothing changed
+        self.assertEqual(by.get("other-toggle"), "no_effect", r["controls"])         # class-only change on a non-lang button: judged as before
+
+
+class SaveAudit(unittest.TestCase):
+    def test_controls_are_kept_in_poc_meta_and_failures_write_nothing(self):
+        from pocrt.audit import save_audit
+        with tempfile.TemporaryDirectory() as d:
+            store = VersionStore(Path(d)); info = store.create("p"); store.write_meta(info, {"version": "v1", "spec_sha": "x"})
+            res = {"usable": 1, "total": 2, "skipped": 0, "controls": [{"route": "/", "label": "搜尋", "to_route": None, "outcome": "works", "kind": "button", "testid": "t", "detail": "d", "extra": 1}]}
+            self.assertTrue(save_audit(store, "p", "v1", res))
+            m = store.read_meta(store.get("p", "v1"))
+            self.assertEqual(m["audit_controls"][0], {"route": "/", "label": "搜尋", "to_route": None, "outcome": "works", "kind": "button", "testid": "t", "detail": "d"})
+            self.assertEqual(m["audit_summary"]["total"], 2); self.assertEqual(m["spec_sha"], "x")      # other meta kept
+            self.assertFalse(save_audit(store, "p", "v1", {"error": "timeout", "controls": []}))
+            self.assertFalse(save_audit(store, "p", "v9", res))                                          # unknown version
+            self.assertEqual(len(store.read_meta(store.get("p", "v1"))["audit_controls"]), 1)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """預錄 Demo：用 API 自動走完所有把關（像使用者一路回答），到 delivered 後匯出專案包。
 
   cd backend && python -m backend.app.demo_record --topic textbook --out demo_bundles/textbook.i2p.zip
-  python -m backend.app.demo_record --all            # 3 題都錄到 backend/demo_bundles/
+  python -m backend.app.demo_record --all            # 只錄 1 個 Demo 主題（預設 textbook；DEMO_RECORD_TOPICS=a,b 可指定）
   python -m backend.app.demo_record --idea "…" --out x.i2p.zip
 
 沒有 API 金鑰時加 LLM_MOCK=1（mock 的 #2 只對得上二手教科書那題；petsitting／coffee 需要真 LLM）。
@@ -23,6 +23,7 @@ from . import bundle, db
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / "agents" / "uiux" / "eval" / "cases"
 TOPICS = {"textbook": "textbook.json", "petsitting": "petsitting.json", "coffee": "coffee.json"}
+DEMO_TOPICS = [x.strip() for x in os.environ.get("DEMO_RECORD_TOPICS", "textbook").split(",") if x.strip() in TOPICS] or ["textbook"]   # --all 錄的主題：預設只有 1 個
 DEADLINE = 20 * 60
 
 
@@ -45,7 +46,7 @@ def drive(c: TestClient, pid: str, say=print, deadline: float = DEADLINE) -> dic
             msgs = c.get(f"/api/projects/{pid}/messages").json()
             qs = next((m["meta"]["questions"] for m in reversed(msgs)
                        if m["role"] == "assistant" and (m.get("meta") or {}).get("questions")), [])
-            answers = {q["id"]: (q["options"][0] if q.get("options") else "都可以") for q in qs}
+            answers = {q["id"]: ((lambda o: o.get("label", "") if isinstance(o, dict) else o)(q["options"][0]) if q.get("options") else "都可以") for q in qs}   # 選項可能是 {label,desc}
             say(f"  回答問題：{list(answers.values())}")
             r = c.post(f"/api/projects/{pid}/messages", json={"content": "；".join(answers.values()) or "好", "answers": answers})
         else:
@@ -54,6 +55,8 @@ def drive(c: TestClient, pid: str, say=print, deadline: float = DEADLINE) -> dic
             rec = [o["id"] for o in opts if o.get("recommended")]
             if cp["kind"] == "confirm_brief":
                 ids = ["approve"]
+            elif cp["kind"] == "select_pain":
+                ids = [o["id"] for o in opts]
             elif cp["kind"] == "select_mvp":
                 ids = rec or [o["id"] for o in opts]
             elif cp["kind"] == "select_style":
@@ -188,7 +191,7 @@ def main(argv: list[str]) -> int:
     jobs = []
     if a.all:
         jobs = [(topic_idea(t), str(odir / f"{t}.i2p.zip"),
-                 (a.reject_once or "AC-2:dev") if t == "textbook" else None) for t in TOPICS]
+                 (a.reject_once or "AC-2:dev") if t == "textbook" else None) for t in DEMO_TOPICS]
     elif a.topic or a.idea:
         idea = a.idea or topic_idea(a.topic)
         jobs = [(idea, a.out or str(odir / f"{a.topic or 'custom'}.i2p.zip"), a.reject_once)]

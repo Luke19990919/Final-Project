@@ -15,13 +15,13 @@ def set_context(project_id: str, agent: str, task_id: Optional[int]) -> None:
 
 def record_usage(model: str, prompt_tokens: int = 0, completion_tokens: int = 0, cost_usd: float = 0.0,
                  tier: str = "", latency_ms: int = 0, ok: bool = True, error: str = "",
-                 project_id: str = "", agent: str = "") -> None:
+                 project_id: str = "", agent: str = "", fallback_from: str = "") -> None:
     c = _ctx.get()
     pid = project_id or c.get("project_id", "")
     if not pid:
         return
     db.add_usage(pid, agent or c.get("agent", ""), model, prompt_tokens, completion_tokens, cost_usd,
-                 tier, latency_ms, ok, error, c.get("task_id"))
+                 tier, latency_ms, ok, error, c.get("task_id"), fallback_from or "")
 
 
 def sink(rec: dict) -> None:
@@ -29,7 +29,8 @@ def sink(rec: dict) -> None:
     record_usage(rec.get("model", ""), rec.get("prompt_tokens", 0), rec.get("completion_tokens", 0),
                  rec.get("cost_usd", 0.0), rec.get("tier", ""), rec.get("latency_ms", 0),
                  rec.get("ok", True), rec.get("error", "") or "",
-                 project_id=rec.get("project_id", ""), agent=rec.get("agent", ""))
+                 project_id=rec.get("project_id", ""), agent=rec.get("agent", ""),
+                 fallback_from=rec.get("fallback_from") or "")
 
 
 def try_register_sink() -> None:

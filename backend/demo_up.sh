@@ -48,7 +48,7 @@ shopt -s nullglob
 BUNDLES=(backend/demo_bundles/*.i2p.zip)
 if [ ${#BUNDLES[@]} -gt 0 ]; then
   echo "[2/4] 匯入預錄專案："; uv run --project backend python -m backend.app.bundle import "${BUNDLES[@]}" | sed 's/^/      /'
-else echo "[2/4] backend/demo_bundles/ 沒有預錄檔（先跑 python -m backend.app.demo_record --all）"; fi
+else echo "[2/4] backend/demo_bundles/ 沒有預錄檔（先跑 python -m backend.app.demo_record --all，只錄 1 個教科書預錄檔）"; fi
 # 3) 後端
 if port_open "$API_PORT"; then echo "錯誤：:${API_PORT} 已被占用，請先關掉舊的後端" >&2; exit 1; fi
 IDEA2POC_MODE="$MODE" uv run --project backend uvicorn backend.app.main:app --host 127.0.0.1 --port "$API_PORT" \

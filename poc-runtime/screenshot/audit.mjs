@@ -17,10 +17,10 @@ const POOL = Math.min(3, routes.length || 1)
 const SEL = 'a[href], button, [role=button], [role=link], input:not([type=hidden]), textarea, select, summary'
 const PLACEHOLDER = /占位|尚未支援|尚未實作|此頁面自動產生失敗|需求已記錄|Lorem ipsum|TODO|即將推出|coming soon/i
 const GROUPS = [   // label promises an action (verb) -> a destination page "offers" it when it has a BUTTON matching offer (or fields, if form)
-  { name: '匯出／下載', verb: /匯出|下載|輸出|export|download/i, offer: /匯出|下載|輸出|export|download/i, form: false },
-  { name: '分析／生成', verb: /分析|生成|產生|辨識|摘要|自動標籤|AI/i, offer: /分析|生成|產生|辨識|摘要|標籤|AI/i, form: false },
-  { name: '儲存／新增', verb: /儲存|送出|提交|新增|建立|設定|上傳|儲存/i, offer: /儲存|送出|提交|新增|建立|設定|上傳/i, form: true },
-  { name: '複製／分享', verb: /複製|分享/i, offer: /複製|分享/i, form: false },
+  { name: '匯出／下載', verb: /匯出|下載|輸出|export|download/i, offer: /匯出|下載|輸出|export|download/i, form: false, comps: ['export_download'] },
+  { name: '分析／生成', verb: /分析|生成|產生|辨識|摘要|自動標籤|AI/i, offer: /分析|生成|產生|辨識|摘要|標籤|AI/i, form: false, comps: ['ai_result', 'photo_capture', 'voice_input', 'tag_editor'], weak: { voice_input: /語音|說|辨識|聽/, tag_editor: /標籤/ } },
+  { name: '儲存／新增', verb: /儲存|送出|提交|新增|建立|設定|上傳|儲存/i, offer: /儲存|送出|提交|新增|建立|設定|上傳/i, form: true, comps: ['form', 'action_button', 'tag_editor', 'photo_capture'] },
+  { name: '複製／分享', verb: /複製|分享/i, offer: /複製|分享/i, form: false, comps: ['copy_button'] },
   { name: '刪除', verb: /刪除|移除|清除/i, offer: /刪除|移除|清除/i, form: false },
 ]
 // A navigational label ("前往匯出頁面", "查看紀錄", "分析視窗", any navbar item) does not promise to PERFORM the action; if its destination is
@@ -37,6 +37,11 @@ const left = () => LIMIT - (Date.now() - T0)
 const browser = await chromium.launch()
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['clipboard-write'] })
 
+const DEFAULT_LANG = `try { if (!localStorage.getItem('poc.lang')) localStorage.setItem('poc.lang', 'zh') } catch (e) {}`   // automation opens a fresh browser each time: skip the language gate (国語) unless the run is about the gate
+if (!input.no_default_lang) await ctx.addInitScript(DEFAULT_LANG)
+
+// state fingerprint of the language controls only (aria-pressed + class): a language switch on a page without Taiwanese text changes no text
+const SFP = () => [...document.querySelectorAll('[data-testid^="lang-"]')].map((e) => `${e.getAttribute('data-testid')}|${e.getAttribute('aria-pressed')}|${e.className}`).join('#')
 const pages = [], controls = [], summaries = {}   // summaries[pattern] = {buttons:[names], fields:n}
 let used = 0, truncated = false
 const queue = [...patterns]
@@ -134,7 +139,7 @@ async function worker() {
     if (errs.length) issues.push(`console_error: ${errs[0].slice(0, 160)}`)
     const all = await enumerate(page)
     const mine = all.filter((d) => !d.file)
-    summaries[p.pattern] = { buttons: mine.filter((d) => d.kind === 'button').map((d) => d.label), fields: mine.filter((d) => d.field).length }
+    summaries[p.pattern] = { buttons: mine.filter((d) => d.kind === 'button').map((d) => d.label), fields: mine.filter((d) => d.field).length, comps: await page.evaluate(() => [...new Set([...document.querySelectorAll('[data-component]')].map((e) => e.getAttribute('data-component')))]) }
     // order: in-page controls, then navbar back, then navbar links (de-duplicated across pages)
     const seenNav = (globalThis.__nav ??= new Set())
     let list = mine.filter((d) => !d.inNav && d.field).concat(mine.filter((d) => !d.inNav && !d.field), mine.filter((d) => d.inNav && d.testid === 'nav-back'))   // fields first, on the pristine page
@@ -164,11 +169,13 @@ async function worker() {
       let target = cur.find((x) => x.idx === d.idx && x.label === d.label) || cur.find((x) => x.label === d.label && x.kind === d.kind)
       if (target) await fillGroup(target.gid)
       if (!target) { rec.outcome = 'no_effect'; rec.detail = '重新載入後找不到這個元素'; controls.push(rec); continue }
+      const sBefore = await page.evaluate(SFP)
       const before = await page.evaluate(FP), routeBefore = routeOf(page.url())
       const hrefRoute = d.href && d.href.startsWith('#') ? d.href.slice(1).split('?')[0] || '/' : null
       try { await page.locator(SEL).nth(target.idx).click({ timeout: 2500 }) }
       catch (e) { rec.outcome = 'error'; rec.detail = `無法點擊：${String(e.message || e).split('\n')[0].slice(0, 100)}`; controls.push(rec); continue }
       await page.waitForTimeout(450)
+      const sAfter = await page.evaluate(SFP)
       const after = await page.evaluate(FP), routeAfter = routeOf(page.url())
       const state = await page.evaluate(() => ({ toast: !!document.querySelector('[data-testid=toast]'), dialog: !!document.querySelector('[role=dialog]'),
         len: document.body.innerText.trim().length, main: document.querySelector('main')?.innerText.trim().length ?? 0,
@@ -194,12 +201,13 @@ async function worker() {
       }
       else if (hrefRoute != null && hrefRoute === routeBefore) { rec.outcome = 'works'; rec.detail = '已在這個頁面' }
       else if (after !== before || state.toast || state.dialog) { rec.outcome = 'works'; rec.detail = state.dialog ? '開啟確認視窗' : state.toast ? '顯示提示訊息' : '畫面內容改變' }
+      else if (/^lang-(switch|option)-/.test(d.testid || '') && sAfter !== sBefore) { rec.outcome = 'works'; rec.detail = '切換語言（選取狀態改變；這頁沒有台語內容，文字不變）' }
       else if (d.pressed) { rec.outcome = 'works'; rec.detail = '這一項已是目前選取的狀態，再按不會變' }
       else if (/^(減少|減一|−|-|－)/.test(d.label)) { rec.outcome = 'works'; rec.detail = '已在下限，不能再減少' }
       else { rec.outcome = 'no_effect'; rec.detail = '點了之後網址、畫面內容、提示都沒有變' }
       controls.push(rec)
     }
-    pages.push({ route: p.pattern, visit: p.visit, issues })
+    pages.push({ route: p.pattern, visit: p.visit, issues, comps: summaries[p.pattern]?.comps || [] })
   }
   await page.close()
 }
@@ -212,7 +220,10 @@ for (const c of controls) {
   const g = GROUPS.find((x) => x.name === c.promise)
   const dest = patterns.find((q) => q.re.test(c.to_route))
   const s = dest && summaries[dest.pattern]
-  const offered = s && (s.buttons.some((b) => g.offer.test(b)) || (g.form && s.fields > 0))
+  // a real component on the page (data-component) means the feature is offered; button wording is only a fallback
+  // voice_input / tag_editor only back up a promise that is about them (「AI 分析」 -> a page with just a microphone is still fake)
+  const backs = (k) => (g.comps || []).includes(k) && (!g.weak?.[k] || g.weak[k].test(c.label))
+  const offered = s && ((s.comps || []).some(backs) || s.buttons.some((b) => g.offer.test(b)) || (g.form && s.fields > 0))
   if (offered) { c.detail += `（該頁提供「${g.name}」功能）`; continue }
   if (c.navLike) {   // a plain navigation link to a fake page: report the page once, keep the link itself 'works'
     const pg = pages.find((x) => x.route === dest.pattern)

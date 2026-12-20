@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from shared.schemas import ARTIFACT_TYPES, SCHEMA_VERSION, Stage
 
-from . import budget, bundle, db, faults, files, usage
+from . import budget, bundle, concept, db, faults, files, trial_notes, usage
 from . import deliverable as deliverable_pkg
 from .orchestrator import Orchestrator
 
@@ -53,9 +53,13 @@ class CreateProject(BaseModel):
     options: dict = {}            # 例 {"fake_rejections": 1}（假驗收前幾輪退回；預設 1）
 
 
+SKIP_MARK = "__skip__"                       # answers 的值＝使用者按「略過」
+
+
 class PostMessage(BaseModel):
     content: str
     answers: Optional[dict[str, str]] = None   # 可選：{question_id: 回答}
+    start_now: bool = False                    # 「就照這樣開始」：#0 不再追問，缺的先假設（標 AI 推測）直接出需求書
 
 
 class PostDecision(BaseModel):
@@ -69,6 +73,40 @@ def _need(pid: str) -> dict:
     if not p:
         raise HTTPException(404, f"project {pid} not found")
     return p
+
+
+# ---------------------------------------------------------------- 外殼用：pending_action／status_label（派生欄位，不入庫）
+MODE = "0to1"
+_SHORT = {"clarify": "等你回覆", "confirm_brief": "等你確認需求", "select_pain": "等你確認痛點", "debate_decide": "等你決定先服務誰",
+          "expert_decide": "等你決定要不要問專家", "evidence": "等你補真人資料", "select_mvp": "等你選方案",
+          "select_style": "等你選視覺提案", "trial": "原型做好了，等你確認"}
+_STAGE_RUNNING = {"clarify": "整理需求中", "research": "研究中", "design": "設計中", "develop": "開發中", "verify": "驗收中"}
+
+
+def _pending_action(p: dict, cp: Optional[dict]) -> Optional[dict]:
+    wf = p.get("waiting_for") or {}
+    if p["status"] != "waiting":
+        return None
+    if cp and cp.get("status") == "pending":
+        return {"type": "decide", "kind": cp["kind"], "label": "等你決定", "short": _SHORT.get(cp["kind"], "等你決定"),
+                "question": cp["question"], "checkpoint_id": cp["id"], "index": None, "total": None}
+    if wf.get("type") == "message":
+        qs = [m for m in db.list_messages(p["id"]) if m["role"] == "assistant" and (m.get("meta") or {}).get("questions")]
+        questions = (qs[-1]["meta"]["questions"] if qs else [])
+        return {"type": "answer", "kind": "clarify", "label": "等你回答", "short": _SHORT["clarify"],
+                "question": (questions[0]["text"] if questions else ""), "checkpoint_id": None,
+                "index": 1 if questions else None, "total": len(questions) or None}
+    return None
+
+
+def _status_label(p: dict, action: Optional[dict]) -> str:
+    if action:
+        return f"0→1・{action['short']}"
+    if p["status"] == "delivered":
+        return "0→1・已結案"
+    if p["status"] == "failed":
+        return "0→1・出了問題，等你按重試"
+    return f"0→1・{_STAGE_RUNNING.get(p['stage'] or 'clarify', '進行中')}"
 
 
 def snapshot(pid: str) -> dict:
@@ -92,7 +130,11 @@ def snapshot(pid: str) -> dict:
     for r in rows:
         latest[r["type"]] = r
     stale = [t for t, r in latest.items() if r["stale"]]
+    action = _pending_action(p, cp)
+    brief = db.get_artifact(pid, "idea_brief")
+    short = ((brief or {}).get("title") or "").strip() or p["title"]
     return {"id": p["id"], "title": p["title"], "idea": p["idea"], "status": p["status"], "stage": cur,
+            "short_title": short, "mode": MODE, "status_label": _status_label(p, action), "pending_action": action,
             "stale_artifacts": stale,
             "round": p["round"], "stages": stages, "waiting_for": waiting, "pending_checkpoint": cp,
             "error": p["error"], "created_at": p["created_at"], "updated_at": p["updated_at"]}
@@ -143,6 +185,27 @@ async def create_project(body: CreateProject, request: Request, wait: bool = Fal
 @app.get("/api/projects")
 def list_projects():
     return [snapshot(p["id"]) for p in db.list_projects()]
+
+
+@app.get("/api/projects/{pid}/poc/controls")
+def poc_controls(pid: str, version: Optional[int] = None):
+    """第 9 步「這一頁可以點哪裡」：POC 版本的功能巡檢控制項（驗收時存進 poc_meta.json 的 audit_controls）。沒有資料時 available:false（200）。"""
+    _need(pid)
+    poc = db.get_artifact(pid, "poc_build", version)
+    if not poc:
+        return {"available": False, "version": version, "controls": [], "summary": None}
+    ctl, summ = trial_notes.meta_audit(pid, poc)
+    return {"available": ctl is not None, "version": poc.get("version"), "controls": ctl or [], "summary": summ}
+
+
+@app.get("/api/projects/{pid}/concept")
+def get_concept(pid: str):
+    """第 7 步概念書：唯讀、即時由 idea_brief／research_report／select_mvp 決定組出來（0 次 LLM）。需求書還沒產生時 404。"""
+    _need(pid)
+    c = concept.build(pid)
+    if c is None:
+        raise HTTPException(404, "idea_brief not produced yet")
+    return c
 
 
 @app.get("/api/projects/{pid}/export")
@@ -202,8 +265,15 @@ async def post_message(pid: str, body: PostMessage, request: Request, wait: bool
     if not db.claim_waiting(pid, "message"):       # 原子：重複送出只有第一次算數
         raise HTTPException(409, f"project is not waiting for a message (status={p['status']}, "
                                  f"waiting_for={p['waiting_for']})")
-    db.add_message(pid, "user", body.content)
-    fut = request.app.state.orch.resume(pid, {"content": body.content, "answers": body.answers})
+    answers, skipped = body.answers, []
+    if answers is not None:                       # 「略過」：{qid: "__skip__"}＝還沒說，不是答案（#0 要自己假設並標 AI 推測）
+        skipped = [k for k, v in answers.items() if (v or "").strip() == SKIP_MARK]
+        answers = {k: v for k, v in answers.items() if k not in skipped}
+    content = body.content
+    if skipped and not content.strip():
+        content = "；".join(answers.values()) or "（略過）"
+    db.add_message(pid, "user", content, meta={"skipped": skipped} if skipped else None)
+    fut = request.app.state.orch.resume(pid, {"content": content, "answers": answers, "skipped": skipped, "start_now": body.start_now})
     await _maybe_wait(fut, wait)
     return snapshot(pid)
 

@@ -170,7 +170,7 @@ PYTHONPATH=. python3 -m unittest backend.agents.dev.tests.test_fix_flow backend.
 | `navbar`（頁面內） | `{type:"navbar", back?: true｜"標籤"｜{label,to?}, title?}` | 返回鍵名稱＝label（預設「返回」）`nav-back`；標題 `nav-title` | 該頁導覽列左側顯示返回鍵（無 `to` 則回上一頁）與標題 |
 
 環境判斷：`navigator.webdriver`（自動化／驗收）→ 立刻用內建示範圖／示範文字模擬。其餘依 `document.permissionsPolicy ?? document.featurePolicy` 判斷父頁是否授權 microphone／camera；有授權且瀏覽器支援→真的（相機即時畫面＋快門；語音辨識）；被拒、沒裝置、6 秒沒聲音→退回示範文字／選檔並顯示原因。選檔用 `<input type=file accept=image/* capture=environment>`（手機直接開相機）。
-**iframe 結論**：`sandbox` 不含 `allow-same-origin` 時 getUserMedia 一律 SecurityError（即使有 `allow="camera"`），元件會提示並改選檔（選檔在 `allow-scripts allow-forms` 下可用，已測）；要真相機／麥克風需 `sandbox="allow-scripts allow-forms allow-same-origin" allow="microphone; camera"`。
+**iframe 結論**：`sandbox` 不含 `allow-same-origin` 時 getUserMedia 一律 SecurityError（即使有 `allow="camera"`），元件會提示並改選檔（選檔在 `allow-scripts allow-forms` 下可用，已測）；要真相機／麥克風需 `sandbox="allow-scripts allow-forms allow-same-origin" allow="microphone; camera"`；Dev A 的預覽框實際為 `allow="microphone; camera; clipboard-write; autoplay"`（`autoplay` 讓 AI 回覆自動朗讀不被擋）。
 
 **LLM 修正護欄**：fix patch 只能改 `src/generated/**`；`src/lib/**`（共用元件）唯讀，違規 patch 被拒、原因回饋給下一次嘗試。規格改變而重新產碼時，先前版本的 LLM 修正會記在 `known_limitations` 與 `poc_meta.json` 的 `fix_lost`／`fix_history`。
 
@@ -231,3 +231,35 @@ dev build 時，會把規格裡 `ai_result`（有 `speak`）的所有回覆（`r
 - **文字前處理**（`pocrt/tts_text.py`）：數字、日期（2027/1/10）、時間（3:05、3點）、百分比、金額（NT$1,250、100元）、小數、電話號碼轉成中文讀法；音量統一正規化（模型原始輸出很小聲，峰值 0.9）；以朗讀文字的 SHA1 快取在 `.deps/tts/cache`，同一句不重複合成。
 - **英文字母念不出來**（詞典只有中文字，會被直接丟掉）：含英文字母的回覆**整則**不預錄、改用瀏覽器朗讀，避免念出斷掉的句子。所以 AI 回覆範例請避免英文。
 - 測試一律用假合成器（`tests/test_tts.py`），不跑真模型；dev 測試目錄的 `conftest.py` 預設 `TTS_ENGINE=browser`。
+
+## 國語／台語（navbar `lang_switch`）
+
+任何一頁的 `navbar` 元件寫 `lang_switch: true`，整個 POC 就啟用語言功能（沒寫就完全沒有，現有規格不受影響）：
+- 第一次打開先顯示選擇頁（`lang-gate`，按鈕 `lang-option-zh`「國語」、`lang-option-nan`「台語」），選了才進首頁；之後 navbar 右側常駐切換（`lang-switch`，按鈕 `lang-switch-zh`／`lang-switch-nan`，`aria-pressed`）。選擇存在 `localStorage['poc.lang']`（`zh`｜`nan`；iframe 沙箱不給 localStorage 時退回記憶體，重新整理會重選）。
+- 文案各語言一份：`ai_result` 的 `replies[].text_nan`、`default_reply_nan`；沒寫就退回 `text`／`default_reply`。其他元件的靜態文案這版不分語言。
+- **台語目前沒有語音引擎，所以誠實處理**：朗讀仍念「國語版」`text`（畫面顯示台語字，並標示「台語語音尚未支援，先用國語念」，`ai-nan-notice`）；麥克風說明加上「台語語音辨識尚未支援，請用國語說或直接打字」。預錄音檔因此只需合成國語那份。等有台語引擎再補每種語言各一份。
+- `speak.auto`：預設 true＝回覆一出現就自動念（有預錄音檔先播）；`speak:{auto:false}` 只在按「重新播放」時才念。念的期間保留「重新播放」「停止」。預覽 iframe 要有 `allow="autoplay"`（Dev A）；ZIP 版直接開檔不受影響。
+- **自動化**：`run_steps`／`audit_poc` 預設用 init script 把 `poc.lang` 設成 `zh`，所以驗收計畫看不到選擇頁。要測選擇頁本身時傳 `default_lang=None`（shot.mjs／audit.mjs 的 `no_default_lang`），這時第一次進入會出現 `lang-gate`。
+
+### 台語預錄語音（預設：外行 Guā-hâng）
+
+選台語時，`ai_result` 的台語回覆（`replies[].text_nan`、`default_reply_nan`）若有預錄音檔就播，狀態顯示「🔊 正在朗讀…（台語語音）」，不再顯示「先用國語念」；沒有音檔（沒安裝、用字不道地、超過時限、引擎失敗）才維持誠實提示，改念國語。
+
+- **流程**：dev build 時對每則 `text_nan`：①道地檢查（`backend/agents/common/taigi.py` 的轉換模組，在有 taibun 的 TTS venv 內執行）：轉換後仍有漢字或華語用字（`leftover` 非空）→ **不預錄**，記進 `known_limitations` 與 `poc_meta.json` 的 `speech.nan.skipped`；②通過的把 **台語漢字原文**交給引擎合成（外行有自己的前端，不用 POJ）；③音量正規化到峰值 0.9，存成 `assets/tts/nan-guahang-<key>.wav`。快取鍵＝`cache_key(text_nan, "guahang", "<鎖定 commit>:learned:seed1")`（AI 工程師的函式：NFC、合併空白、含引擎與版本），外行每句固定亂數種子，同一句每次輸出相同。總時限與國語共用 60 秒；一個程序只載入一次模型（約 4 秒），之後每句約 0.2 秒。
+- **manifest**：`assets/tts/manifest.json` 依語言分開：`{"zh": {國語全文: 網址}, "nan": {台語漢字全文: 網址}}`（舊的單層格式 runtime 仍讀得懂）。
+- **安裝**：`bash poc-runtime/scripts/install_tts.sh`：①`.deps/tts/venv`（sherpa-onnx、taibun、huggingface_hub）＋國語模型；②`.deps/tts/guahang-venv`（鎖定版本 torch 2.11.0 CPU、numpy、soundfile、numba、safetensors）；③從 Hugging Face `Ryanjelly/gua-hang-taigi-tts` **鎖定 commit `c436620d4d06566b3d2cbef76ea152906dc3f34c`** 只下載需要的 30 個檔案（不含用不到的 c1 權重、範例、圖片，約 145MB），**逐檔核對 `scripts/guahang.lock.json` 裡的 sha256**，不符就中止。程式與模型都不放進 repo。已有 venv 時用 `TTS_GUAHANG_PYTHON=/path/to/python` 指過去就不會重裝 torch。**MMS 是選用**：預設不下載，`TTS_NAN_ENGINE=mms bash …/install_tts.sh` 才會裝（CC BY-NC 的模型不進預設流程）。更新外行版本前要重新審閱程式碼並更新 lock 檔與 `GUAHANG_VERSION`。
+- **選引擎**（環境變數，可省略）：`TTS_NAN_ENGINE=guahang｜mms｜cmd｜none`；沒設＝依序用「外行（有裝才用）→ MMS（有裝才用）→ 都沒有就維持誠實提示、念國語」。其他：`TTS_GUAHANG_PYTHON`、`TTS_GUAHANG_DIR`、`TTS_NAN_CONVERTER`、`TTS_PYTHON`、`TTS_CACHE_DIR`、`TTS_THREADS`。`TTS_ENGINE=browser` 停用所有預錄語音。
+- **引擎介面**（`pocrt/tts.py`，可插拔）：`name`、`plan(items, deadline) -> {id: {"key", "skip"}}`（快取鍵或略過原因）、`synthesize([(快取檔名, text_nan)], out_dir, deadline) -> {名稱: None | 錯誤}`；快取檔名含引擎名稱（`nan-<engine>-<key>.wav`），換引擎不會用到舊檔。`cmd`＝`TTS_NAN_CMD="<指令> {out}"`（shell 引號規則，路徑有空白要加引號；stdin 給 `[{"id","text"}]`，寫 `{out}/<id>.wav` 並輸出 `{"id","ok"}` 行）。外行／MMS 的 CLI 在 `tts_tools/guahang_cli.py`、`vits_cli.py`，同一套 JSON-lines 協定。
+- 測試一律用假引擎（含用一個假的 `gua_hang_tts` 套件走完 `guahang_cli.py` 的完整流程），不跑真模型。
+
+### 台語朗讀：出處與授權
+- 台語語音（預設）：外行 Guā-hâng TTS（作者 Ryan Jelinek；Hugging Face：Ryanjelly/gua-hang-taigi-tts，固定使用 commit c436620d4d06566b3d2cbef76ea152906dc3f34c）。由 `poc-runtime/scripts/install_tts.sh` 下載，不放在 repo 裡。
+  - 模型權重 CC BY-SA 4.0，程式 MIT。模型架構改寫自 Matcha-TTS（MIT）和 Vocos（charactr/vocos-mel-24khz，MIT）。
+  - 聲音來源：台灣媠聲 Suí-siann Dataset 0.2.1（意傳科技；王秀容錄音），音檔授權 CC BY-SA 4.0，逐字稿只限語音合成用途。
+  - 讀音資料：教育部《臺灣台語常用詞辭典》（CC BY-ND 3.0 TW，原檔不修改）、台華線頂對照典（CC BY-SA 4.0）、iTaigi（CC0）、Mozilla Common Voice 台語句子（CC0）。
+- 本 repo 裡的台語預錄音檔（如果有）是用外行產生的，以 CC BY-SA 4.0 釋出。使用或改作時，請標示上面的出處，並用相同授權分享。
+- 選用的台語語音（`TTS_NAN_ENGINE=mms`，預設不安裝、不使用）：Meta MMS-TTS 台語（nan）。論文 Pratap et al., 2023, "Scaling Speech Technology to 1,000+ Languages"；ONNX 版由 sherpa-onnx 專案轉換（csukuangfj/vits-mms-nan）。授權 CC BY-NC 4.0，只能非商業使用，用它產生的音檔也只能非商業使用。
+- 台語用字檢查和白話字轉換：taibun（MIT，https://github.com/andreihar/taibun），辭典資料來自 ChhoeTaigi 找台語。數字念法、破音字修正和道地檢查是本專案自己的規則（backend/agents/common/taigi.py）。
+- 國語語音：MediaTek Breeze2-VITS-onnx（模型卡未明載授權，同系列 Apache-2.0，僅供 Demo）。
+
+**錄音結尾靜音**：每個預錄檔（國語、台語）在音量正規化**之後**補 300 毫秒靜音（`TAIL_PAD_MS`），避免最後一個字聽起來被切掉。補靜音的設定包含在快取鍵裡（國語鍵加 `pad300`、外行版本字串 `…:seed1:pad300`），所以舊的、沒補靜音的快取不會再被用到。

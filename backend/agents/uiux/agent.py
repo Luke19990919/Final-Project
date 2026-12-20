@@ -4,7 +4,8 @@
 
 依 state["task"]：
   design    讀 idea_brief, selected_mvp, research_report, user_feedback → 寫 design_spec（含 3 套 style_options，chosen_style=None）
-  finalize  讀 chosen_style（完整 StyleOption dict 或 id）→ design_spec.chosen_style 換成預設庫的完整 tokens
+  finalize  讀 chosen_style（完整 StyleOption dict 或 id）→ design_spec.chosen_style 換成預設庫的完整 tokens；
+            有 state["style_note"]（選風格時打的調整文字）→ 只調這套的 tokens，回覆實際改了什麼、哪些沒辦法調
   revise    讀 feedback_for.issues（owner=uiux 的 CriterionResult）→ 修改 design_spec，保留 chosen_style
 
 輸出格式（輸出範本）見 README.md。LLM_MOCK=1 時用 examples/demo_llm_output.json。
@@ -21,8 +22,9 @@ from typing import Any, ClassVar
 
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
-from . import prompts
-from .styles import STYLE_IDS, STYLE_PRESETS, get_preset
+from . import prompts, style_tweak
+from .styles import ELDER_PRESETS, ELDER_RECOMMENDED, STYLE_IDS, STYLE_PRESETS, get_preset
+from .styles import metrics as style_metrics
 
 warnings.filterwarnings("ignore", message=".*shadows an attribute.*")
 
@@ -76,12 +78,15 @@ class LLMDesign(BaseModel):
     _keep: ClassVar[list[dict]] = []       # revise：上一輪通過的需求驗收（不能改壞）
     _targets: ClassVar[str] = ""           # revise：這次要修的條件原文＋備註＋回饋
     _needs_photo: ClassVar[bool] = False   # 同上「…拍照／掃描辨識…」
+    _home: ClassVar[dict] = {}             # home_ask() 或 core_home()：首頁要放什麼
+    _ctx: ClassVar[dict] = {}              # user_context()：國語／台語、自動朗讀
+    _lenient: ClassVar[bool] = False       # 最後一次嘗試沒過：先在本地補救文案類問題再檢查（_complete_lite）
 
     @model_validator(mode="after")
     def _check(self) -> "LLMDesign":
         problems = design_problems(self, self._features, self._ac_ids, self._ac_texts, self._needs_voice, self._needs_photo,
                                    ai_talk=self._ai_talk, before=self._before, feedback=self._feedback,
-                                   keep=self._keep, targets=self._targets)
+                                   keep=self._keep, targets=self._targets, home=self._home, lenient=self._lenient, ctx=self._ctx)
         if problems:
             raise ValueError(format_problems(problems, [pg.route for pg in self.pages]))
         return self
@@ -409,7 +414,10 @@ def _ac_pages(d: "LLMDesign", ac: str) -> list:
     if m.group(0) == "首頁":
         return [pg for pg in d.pages if pg.route == "/"]
     key = m.group(1)
-    return [pg for pg in d.pages if key in pg.name or (len(pg.name) >= 2 and pg.name in key)]
+    hit = [pg for pg in d.pages if key in pg.name or (len(pg.name) >= 2 and pg.name in key)]
+    if not hit and re.search(r"對話|聊天|陪伴|AI|語音", key):           # 首頁就是對話頁：「在 AI 對話頁…」指的是首頁
+        hit = [pg for pg in d.pages if pg.route == "/" and any(c.get("type") == "ai_result" and _ai_on(c, "chat") for c in pg.components)]
+    return hit
 
 
 _PICK_BEFORE = re.compile(r"(?:篩選|下拉|分類|類別)[^「」，。；]{0,8}$")      # 不含單獨的「選單」（右鍵選單是按鈕）
@@ -610,7 +618,7 @@ _ACTIONS = [
     ("複製／分享", re.compile(r"複製|分享"), {"copy_button", "export_download"}),
     ("AI 分析／生成", re.compile(r"分析|生成|產生|摘要|翻譯|AI\s*解釋"), {"ai_result"}),
     ("拍照／辨識", re.compile(r"拍照|拍攝|掃描|辨識|上傳照片"), {"photo_capture"}),
-    ("語音", re.compile(r"語音|錄音|口述"), {"voice_input"}),
+    ("語音", re.compile(r"語音|錄音|口述"), {"voice_input", "speak"}),          # 「AI語音朗讀」頁：會念出來也算做到
     ("標籤", re.compile(r"標籤"), {"tag_editor", "filter", "form", "row_actions"}),
     ("新增／填寫", re.compile(r"新增|建立|刊登|填寫|登記|預約|輸入"), {"form", "voice_input", "photo_capture", "create", "action_button"}),
     ("編輯／設定", re.compile(r"編輯|修改|設定|更新"), {"form", "row_actions", "tag_editor"}),
@@ -668,15 +676,18 @@ def _fake_msg(head: str, missing: list[tuple[str, list[str]]]) -> str:
     return f"{head}寫「{'、'.join(w for w, _ in missing)}」，但只有文字／換頁按鈕做不到（假頁面）：{how}；做不到就在該頁放 custom 標缺口"
 
 
-def _fake_page_problems(d: "LLMDesign") -> list[str]:
+def _fake_page_problems(d: "LLMDesign", fix: bool = False, honest_ok: bool = False) -> list[str]:
     """頁名承諾動作（匯出、分析、生成、辨識、新增…）卻只有文字、列表和換頁按鈕；按鈕承諾動作卻只連到不相干的頁。
     做不到的要用 custom 標成缺口，不能做成假頁面。看頁名與功能名（purpose 常描述整個 App，會誤判）；
-    首頁和結果／詳情頁不檢查，列表頁（我的…、…清單）不檢查新增類；從有該能力的頁連過來的結果頁也算做到。"""
+    首頁和結果／詳情頁不檢查，列表頁（我的…、…清單）不檢查新增類；從有該能力的頁連過來的結果頁也算做到。
+    fix＝最後一次嘗試的本地補救：頁名加「（示範）」、假按鈕改成「前往<目的頁>」；honest_ok＝補救後的檢查：頁名已標示範就不算
+    （平常不放行：med3 的「立即匯出紀錄（示範版）」仍是假按鈕）。"""
     out = []
     by_route = {pg.route: pg for pg in d.pages}
     incoming = _incoming(d)
     page_ab = {pg.route: _abilities(pg) | incoming.get(pg.route, set()) for pg in d.pages}
-    checked = [pg for pg in d.pages if pg.route != "/" and not _DETAIL_NAME.search(pg.name)]
+    checked = [pg for pg in d.pages if pg.route != "/" and not _DETAIL_NAME.search(pg.name)
+               and not (honest_ok and _HONEST.search(pg.name))]
     reported: set[tuple[str, str]] = set()
     for pg in checked:
         if "custom" in page_ab[pg.route]:
@@ -685,6 +696,8 @@ def _fake_page_problems(d: "LLMDesign") -> list[str]:
         if missing:
             out.append(_fake_msg(f"頁面「{pg.name}」名稱", missing))
             reported |= {(pg.maps_to_feature, w) for w, _ in missing}
+            if fix and not _HONEST.search(pg.name):
+                pg.name += _DEMO
     for feat in dict.fromkeys(pg.maps_to_feature for pg in checked):     # 頁名改掉了動作字，功能名還在
         pages = [pg for pg in d.pages if pg.maps_to_feature == feat]
         ab = set().union(*(page_ab[pg.route] for pg in pages))
@@ -693,12 +706,16 @@ def _fake_page_problems(d: "LLMDesign") -> list[str]:
         missing = [(w, use) for w, use in _missing_actions(feat, ab) if (feat, w) not in reported]
         if missing:
             out.append(_fake_msg(f"功能「{feat}」（頁面 {'、'.join(pg.name for pg in pages)}）", missing))
+            if fix:
+                for pg in pages:
+                    if pg in checked and not _HONEST.search(pg.name):
+                        pg.name += _DEMO
     for pg in d.pages:
         for c in pg.components:
             t = c.get("type")
-            links = [(c.get("label", ""), c.get("to"))] if t == "button" else \
-                [((c.get(k) or {}).get("label", ""), (c.get(k) or {}).get("to")) for k in ("cta", "secondary_cta")] if t == "hero" else []
-            for label, to in links:
+            links = [(c, c.get("label", ""), c.get("to"))] if t == "button" else \
+                [(c.get(k), (c.get(k) or {}).get("label", ""), (c.get(k) or {}).get("to")) for k in ("cta", "secondary_cta")] if t == "hero" else []
+            for holder, label, to in links:
                 if not label or not to or _NAV_LABEL.search(label):
                     continue
                 for what, pat, caps in _ACTIONS + _BUTTON_ONLY_ACTIONS:
@@ -708,6 +725,8 @@ def _fake_page_problems(d: "LLMDesign") -> list[str]:
                     if tgt is None or not (pat.search(tgt.name) or (_abilities(tgt) & caps)):
                         out.append(f"頁面「{pg.name}」按鈕「{label}」寫「{what}」卻只連到「{tgt.name if tgt else to}」（假按鈕）："
                                    "改用做得到的元件、改成「前往…」，或用 custom 標缺口")
+                        if fix and tgt is not None:
+                            holder["label"] = f"前往{tgt.name}"
                     break
     return out
 
@@ -794,6 +813,66 @@ def _ai_talk_problems(d: "LLMDesign", need: dict) -> list[str]:
     return [f"需求或回饋要跟 AI 對話（「{need.get('why')}」）：要用一個 ai_result 同時開 {'、'.join(zh[k] for k in want) or '對話'}，在同一個元件講、回、唸；"
             + (f"現在語音輸入在頁面 {'、'.join(split)}、AI 在另一頁，講的話送不到 AI，不要拆頁" if split and ais else
                "不要用 voice_input＋form 另開一頁")]
+
+
+# ---------------------------------------------------------------- 系統補上的 AI 對話（PM 12/20：mock 和最後一次的本地補救共用）
+SYSTEM_CHAT_NOTE = "AI 對話元件由系統補上：模型這次沒有放 AI 對話，系統在首頁補了一個示範對話（回覆是固定的示範內容）"
+_SYSTEM_FLAGS_NOTE = "AI 對話元件的{what}由系統打開：模型這次沒有開，系統在最後一次補上（頁面「{page}」）"
+
+
+def _system_chat(need: dict, home: dict, ctx: dict, mark: bool) -> dict:
+    """需要 AI 對話時補的 chat 元件；voice／speak 依需求與首頁旗標；長輩／台語情境附道地台語版（已通過 taigi.check／leftover）。
+    mark＝最後一次本地補救補上的，加 "added_by":"system"（架構師 trial_notes 讀它，試用卡寫「系統補上」；codegen 忽略這個鍵）。"""
+    voice = bool(need.get("voice") or home.get("voice"))
+    c: dict = {"type": "ai_result", "mode": "chat", "label": "跟 AI 聊天",
+               "placeholder": "按住麥克風說話，或直接打字" if voice else "輸入想跟 AI 說的話", "button_label": "送出給 AI",
+               "samples": ["你好"], "replies": [{"keywords": ["你好"], "text": "你好！今天過得怎麼樣？"}],
+               "default_reply": "我在這裡陪你，想聊什麼都可以。"}
+    if voice:
+        c["voice"] = {"label": "按住說話", "sample_text": "你好", "lang": "zh-TW", "auto_send": True}
+    if need.get("speak") or home.get("speak") or ctx.get("auto_speak"):
+        c["speak"] = {"auto": True} if ctx.get("auto_speak") else True
+    if ctx.get("lang"):
+        c["replies"][0]["text_nan"] = "你好！今仔日過了按怎？"
+        c["default_reply_nan"] = "我佇遮陪你，想欲講啥物攏會使。"
+    if mark:
+        c["added_by"] = "system"
+    return c
+
+
+def _chat_salvage(d: "LLMDesign", need: dict, home: dict, ctx: dict) -> None:
+    """最後一次嘗試（lenient）才做，前 2 次照樣請模型重寫：
+    整份設計完全沒有 ai_result → 在 "/" 的 navbar 後面補一個（added_by=system）；
+    已經有 ai_result、只是沒開需要的 voice／speak → 直接打開（是真的能用的功能，不加標記）。都寫進 d.changes，#2 會在對話訊息說明。"""
+    if not need and not home.get("talk"):
+        return
+    ais = [(pg, c) for pg in d.pages for c in pg.components if c.get("type") == "ai_result"]
+    root = next((pg for pg in d.pages if pg.route == "/"), None)
+    if not ais:
+        if root is None:
+            return
+        at = next((i + 1 for i, c in enumerate(root.components) if c.get("type") == "navbar"), 0)
+        root.components.insert(at, _system_chat(need, home, ctx, mark=True))
+        d.changes.append(SYSTEM_CHAT_NOTE)
+        return
+    want = [k for k in ("voice", "speak") if need.get(k)]
+    if not want or any(all(_ai_flag(c, k) for k in want) for _, c in ais):
+        return
+    pg, c = next(((pg, c) for pg, c in ais if c.get("mode") == "chat" or c.get("chat")), None) \
+        or next(((pg, c) for pg, c in ais if re.search(r"對話|聊天|陪伴|語音", pg.name)), ais[0])
+    what = []
+    if "voice" in want and not _ai_flag(c, "voice"):
+        c["voice"] = {"label": "按住說話", "sample_text": str((c.get("samples") or ["你好"])[0]), "lang": "zh-TW", "auto_send": True}
+        what.append("麥克風")
+    if "speak" in want and not _ai_flag(c, "speak"):
+        c["speak"] = {"auto": True} if ctx.get("auto_speak") else True
+        what.append("朗讀")
+    d.changes.append(_SYSTEM_FLAGS_NOTE.format(what="、".join(what), page=pg.name))
+
+
+def system_notes(d: "LLMDesign") -> list[str]:
+    """本地補救寫進 changes 的系統說明（#2 對話訊息要講清楚）。"""
+    return [c for c in d.changes if c == SYSTEM_CHAT_NOTE or c.startswith("AI 對話元件的") and "由系統打開" in c]
 
 
 # ---------------------------------------------------------------- 一鍵動作：AC 只說「點某按鈕後就…」不能卡在必填欄位（test5 AC-3、AC-4）
@@ -912,7 +991,8 @@ def _spoken_english_fix(d: "LLMDesign", context: str, keep: list[str], before: d
     for pg in (_expand(before).get("pages") or []) if before else []:
         for c in pg.get("components") or []:
             if isinstance(c, dict) and c.get("type") == "ai_result":
-                old |= {str(r.get("text") or "") for r in c.get("replies") or [] if isinstance(r, dict)} | {str(c.get("default_reply") or "")}
+                old |= {str(r.get(k) or "") for r in c.get("replies") or [] if isinstance(r, dict) for k in ("text", "text_nan")}
+                old |= {str(c.get(k) or "") for k in ("default_reply", "default_reply_nan")}
     left: list[tuple[str, str]] = []
     for pg in d.pages:
         for c in pg.components:
@@ -922,13 +1002,12 @@ def _spoken_english_fix(d: "LLMDesign", context: str, keep: list[str], before: d
             if _FOREIGN_LANG.search(f"{c.get('label') or ''} {c.get('placeholder') or ''} {c.get('button_label') or ''}") \
                     or _english_left(_say_zh(inputs, keep), keep):
                 continue                                           # 使用者輸入就是英文（查詞、翻譯）：回覆會講到那些字
-            for r in c.get("replies") or []:
-                if isinstance(r, dict) and isinstance(r.get("text"), str) and r["text"] not in old:
-                    r["text"] = _say_zh(r["text"], keep)
-                    left += [(pg.name, w) for w in _english_left(r["text"], keep)]
-            if isinstance(c.get("default_reply"), str) and c["default_reply"] not in old:
-                c["default_reply"] = _say_zh(c["default_reply"], keep)
-                left += [(pg.name, w) for w in _english_left(c["default_reply"], keep)]
+            slots = [(r, k) for r in c.get("replies") or [] if isinstance(r, dict) for k in ("text", "text_nan")]
+            for o, k in slots + [(c, "default_reply"), (c, "default_reply_nan")]:
+                if isinstance(o.get(k), str) and o[k] not in old:
+                    o[k] = _say_zh(o[k], keep)
+                    if not k.endswith("_nan"):                     # 台語版剩下的英文由 _nan_problems（道地檢查）處理
+                        left += [(pg.name, w) for w in _english_left(o[k], keep)]
     return list(dict.fromkeys(left))
 
 
@@ -937,6 +1016,321 @@ def _spoken_english_note(left: list[tuple[str, str]]) -> str:
     pages = "、".join(dict.fromkeys(f"「{n}」" for n, _ in left))
     return (f"頁面 {pages} 的 ai_result 回覆（replies 的 text、default_reply）有英文 {words}：朗讀只會念中文字、英文會被跳過，"
             "請改成中文說法（例：MacBook→筆電、App→應用程式）；驗收條件引用的原文照抄不用改")
+
+
+# ---------------------------------------------------------------- 回饋指定首頁（PM 12/20，test7：「首頁…要像 ChatGPT／Claude，用語音跟長輩對話」卻新增 /remind、首頁沒動）
+_HOME_ASK = re.compile(r"(?<![回到返])首頁")
+_CHAT_UI = re.compile(r"ChatGPT|GPT|OpenAI|open\s*AI|Claude|Cloud|Gemini|聊天機器人|對話介面|聊天介面", re.I)
+
+
+def home_ask(state: dict | None) -> dict:
+    """使用者回饋或選定的功能（PM 會把回饋原話加成功能）指定首頁要做什麼 →
+    {"why": 原話, "groups": [[可滿足的元件種類…]…], "talk": 要跟 AI 對話, "voice", "speak"}；沒有就 {}。"""
+    st = state or {}
+    texts = [_feedback_text(st)] + [f"{m.get('title', '')} {m.get('description', '')}" for m in st.get("selected_mvp") or []
+                                    if isinstance(m, dict)]
+    for t in texts:
+        if not _HOME_ASK.search(t):
+            continue
+        talk = bool((_TALK.search(t) and _AI_CTX.search(t)) or _CHAT_UI.search(t))
+        groups = [sorted(ts) for pat, ts in _FB_TYPES if pat.search(t) and not (talk and "ai_result" in ts)]
+        if talk or groups:
+            said = max(re.findall(r"「([^「」]*首頁[^「」]*)」", t), key=len, default=t)
+            return {"why": re.sub(r"\s+", " ", said).strip().rstrip("…")[:40], "groups": groups, "talk": talk,
+                    "voice": talk and bool(_TALK_VOICE.search(t)), "speak": talk and bool(_TALK_SPEAK.search(t))}
+    return {}
+
+
+def _home_talk_ok(c: dict, home: dict) -> bool:
+    return c.get("type") == "ai_result" and _ai_on(c, "chat") and all(_ai_flag(c, k) for k in ("voice", "speak") if home.get(k))
+
+
+def _home_problems(d: "LLMDesign", home: dict, fix: bool = False) -> list[str]:
+    """回饋／功能指定首頁要放的元件，"/" 本身要有（不能只放在新開的頁、首頁不動）。fix＝本地補救：把別頁做好的那個元件搬一份到首頁最上面。"""
+    root = next((pg for pg in d.pages if pg.route == "/"), None)
+    if not home or root is None:
+        return []
+    need, where = [], []
+    if home.get("talk") and not any(_home_talk_ok(c, home) for c in root.components):
+        flags = ['"mode":"chat"'] + [f'"{k}"' for k in ("voice", "speak") if home.get(k)]
+        need.append(f"ai_result（{'、'.join(flags)}）")
+        other = [(pg, c) for pg in d.pages if pg is not root for c in pg.components if c.get("type") == "ai_result"]
+        where += [pg.name for pg, _ in other]
+        if fix:
+            src = next((c for _, c in other if _home_talk_ok(c, home)), None) or next((c for c in root.components if c.get("type") == "ai_result"), None) \
+                or next((c for _, c in other), None)
+            if src is not None:
+                c = src if src in root.components else copy.deepcopy(src)
+                c["mode"] = "chat"
+                for k in ("voice", "speak"):
+                    if home.get(k) and not _ai_flag(c, k):
+                        c[k] = True
+                if c not in root.components:
+                    at = next((i + 1 for i, x in enumerate(root.components) if x.get("type") == "navbar"), 0)
+                    root.components.insert(at, c)
+    ab = _abilities(root)
+    for g in home.get("groups") or []:
+        if not ab & set(g):
+            need.append("／".join(g))
+            where += [pg.name for pg in d.pages if pg is not root and _abilities(pg) & set(g)]
+            if fix:
+                src = next((c for pg in d.pages if pg is not root for c in pg.components if c.get("type") in g), None)
+                if src is not None:
+                    at = next((i + 1 for i, x in enumerate(root.components) if x.get("type") == "navbar"), 0)
+                    root.components.insert(at, copy.deepcopy(src))
+                    ab = _abilities(root)
+    head = (f"點子的核心是跟 AI 對話（「{home.get('why')}」）：首頁 \"/\" 就是對話頁" if home.get("core")
+            else f"回饋／功能指定要改首頁（「{home.get('why')}…」）")
+    out = []
+    if need:
+        other = f"現在只在 {'、'.join(dict.fromkeys(where))}，" if where else ""
+        out.append(f"{head}：首頁 \"/\" 本身要放 {'、'.join(need)}；{other}不要另開新頁、首頁不動。首頁原本的內容可以留在下面或移到次頁／navbar")
+    if home.get("talk") and (fix or not need):
+        i = next((i for i, c in enumerate(root.components) if _home_talk_ok(c, home)), None)
+        if i is not None and any(c.get("type") in ("hero", "button") for c in root.components[:i]):
+            if not need:
+                out.append(f"{head}：對話的 ai_result 放在首頁最上面（navbar 下面第一個），不要先放 hero／一排按鈕")
+            if fix:
+                c = root.components.pop(i)
+                root.components.insert(next((j + 1 for j, x in enumerate(root.components) if x.get("type") == "navbar"), 0), c)
+    return out
+
+
+# ---------------------------------------------------------------- 依使用者情境調整（PM 12/20 P2：首頁就是核心功能、國語／台語、自動朗讀）
+_ELDER = re.compile(r"長輩|長者|老人|銀髮|年長者|阿公|阿嬤|阿媽|爺爺|奶奶|外公|外婆|高齡")
+_CARER = re.compile(r"(?:家屬|家人|看護|照顧者|照護者|子女|兒女|晚輩|社工|里幹事|志工|護理師|醫師|醫護人員)$")
+_TAIGI = re.compile(r"台語|臺語|閩南語|河洛話")
+_LOW_VISION = re.compile(r"視障|視力(?:不好|退化|差|不佳|受損)|看不清|弱視|盲人|眼睛不好")
+_HANDS_BUSY = re.compile(r"雙手(?:不便|不方便|沒空|忙)|手不方便|手不便|騎車|開車|煮飯|做菜|下廚|做飯")
+_FUNCTIONAL = {"form", "ai_result", "list", "card_grid", "search", "filter", "voice_input", "photo_capture", "action_button",
+               "tag_editor", "export_download", "copy_button", "detail", "cart", "custom"}
+
+
+def _is_elder_user(u: str) -> bool:
+    """「家中長輩（接收提醒）」「獨居長輩」是；「照顧長者的家屬」「照顧長輩的家屬與外籍看護」不是（用的人是家屬）。"""
+    u = re.sub(r"[（(][^）)]*[)）]", "", u)
+    return any(_ELDER.search(x) and not _CARER.search(x.strip()) for x in re.split(r"與|和|及|、|/|／", u))
+
+
+def _scope(st: dict) -> str:
+    """點子、需求書、MVP、回饋的文字合在一起（判斷使用情境用）。"""
+    b = st.get("idea_brief") or {}
+    users = [str(u) for u in b.get("target_users") or []]
+    return "\n".join([str(st.get("idea") or ""), str(b.get("title") or ""), str(b.get("one_liner") or "")] + users
+                     + [str(x) for x in (b.get("pain_points") or []) + (b.get("must_have") or []) + (b.get("constraints") or [])]
+                     + [f"{m.get('title', '')} {m.get('description', '')}" for m in st.get("selected_mvp") or [] if isinstance(m, dict)]
+                     + [_feedback_text(st)])
+
+
+def style_trigger(state: dict | None) -> str:
+    """目標使用者是長輩、或需求提到視力不好 → 風格改用長輩取向 3 套（SPEC 9.1，推薦「暖陽大字」）。回傳依據；其他情境回空字串。"""
+    st = state or {}
+    users = [str(u) for u in (st.get("idea_brief") or {}).get("target_users") or []]
+    elder = next((u for u in users if _is_elder_user(u)), "")
+    if elder:
+        return f"目標使用者是「{elder}」"
+    m = _LOW_VISION.search(_scope(st))
+    return f"需求提到「{m.group(0)}」" if m else ""
+
+
+def user_context(state: dict | None) -> dict:
+    """{"lang": 依據（長輩或台語→POC 先選國語／台語）, "auto_speak": 依據（長輩、視障、雙手不方便→回覆自動念）, "core_talk": 依據（點子核心是跟 AI 對話）}。"""
+    st = state or {}
+    b = st.get("idea_brief") or {}
+    users = [str(u) for u in b.get("target_users") or []]
+    scope = _scope(st)
+    elder = next((u for u in users if _is_elder_user(u)), "")
+    taigi, other = _TAIGI.search(scope), _LOW_VISION.search(scope) or _HANDS_BUSY.search(scope)
+    core = "\n".join([str(st.get("idea") or ""), str(b.get("title") or ""), str(b.get("one_liner") or ""), str(b.get("must_have") or "")])
+    talk = _TALK.search(core) if _AI_CTX.search(core) else None
+    out = {}
+    if elder or taigi:
+        out["lang"] = f"目標使用者「{elder}」" if elder else f"需求提到「{taigi.group(0)}」"
+    if elder or other:
+        out["auto_speak"] = f"目標使用者「{elder}」" if elder else f"需求提到「{other.group(0)}」"
+    if talk:
+        out["core_talk"] = talk.group(0)
+    return out
+
+
+def core_home(state: dict | None) -> dict:
+    """點子的核心是跟 AI 對話／陪伴 → 首頁就是對話頁（同 home_ask 的格式，core＝True）。"""
+    why = user_context(state).get("core_talk")
+    if not why:
+        return {}
+    need = needs_ai_talk(state)
+    return {"why": why, "core": True, "talk": True, "voice": bool(need.get("voice", True)), "speak": bool(need.get("speak", True)), "groups": []}
+
+
+def _fix_context(d: "LLMDesign", ctx: dict) -> None:
+    """情境要的設定本地直接補（不用模型）：長輩／台語→首頁 navbar lang_switch；長輩／視障／雙手不便→ai_result speak.auto。"""
+    root = next((pg for pg in d.pages if pg.route == "/"), None)
+    if ctx.get("lang") and root is not None and not any(c.get("type") == "navbar" and c.get("lang_switch") is True
+                                                        for pg in d.pages for c in pg.components):
+        nav = next((c for c in root.components if c.get("type") == "navbar"), None)
+        if nav is None:
+            nav = {"type": "navbar"}
+            root.components.insert(0, nav)
+        nav["lang_switch"] = True
+    if ctx.get("auto_speak"):
+        for pg in d.pages:
+            for c in pg.components:
+                if c.get("type") == "ai_result":
+                    sp = c.get("speak")
+                    c["speak"] = dict(sp, auto=True) if isinstance(sp, dict) else {"auto": True}
+
+
+def _context_notes(d: "LLMDesign", ctx: dict, home: dict) -> list[str]:
+    """不讓規格失敗、只在本來就要重寫時順便請模型改的建議：台語版的風格建議（taigi.hints：使用者聽感選的「準時」「食藥仔」；
+    不是錯誤，不擋設計、不多花呼叫）。"""
+    if not ctx.get("lang"):
+        return []
+    try:
+        from backend.agents.common.taigi import hints
+    except Exception:
+        return []
+    pairs = []
+    for pg in d.pages:
+        for c in pg.components:
+            if c.get("type") == "ai_result":
+                for t in [str(r.get("text_nan") or "") for r in c.get("replies") or [] if isinstance(r, dict)] + [str(c.get("default_reply_nan") or "")]:
+                    pairs += [tuple(h) for h in (hints(t) if t.strip() else None) or []]
+    pairs = list(dict.fromkeys(pairs))[:5]
+    return [f"台語版可以念得更自然（建議，不是錯誤）：{'、'.join(f'「{a}」→{b}' for a, b in pairs)}"] if pairs else []
+
+
+# ---------------------------------------------------------------- 台語版回覆（PM 12/20：台語朗讀用 Meta MMS；text_nan 經 taibun 轉拼音，只認得道地台語漢字）
+def _nan_check():
+    """AI 工程師的道地檢查（backend/agents/common/taigi.py）：text → (念不出來的字／英文字母, 華語用字)。
+    沒有模組或沒裝 taibun（AVAILABLE=False）→ None（跳過檢查）。"""
+    try:
+        from backend.agents.common import taigi
+    except Exception:
+        return None
+    return taigi.check if getattr(taigi, "AVAILABLE", False) else None
+
+
+def _nan_suggest(word: str) -> str:
+    try:
+        from backend.agents.common.taigi import suggest
+        s = suggest(word)
+    except Exception:
+        return ""
+    return s if isinstance(s, str) and s and s != word else ""
+
+
+def _nan_problems(d: "LLMDesign", ctx: dict) -> list[str]:
+    """長輩／台語情境（ctx["lang"]）：ai_result 每則 replies 要有 text_nan、要有 default_reply_nan，而且要是道地台語漢字。
+    只在前 2 次請模型重寫；最後一次（lenient）保留原樣，由 Dev B 對念不出來的那句退回誠實提示，不讓設計失敗。"""
+    if not ctx.get("lang"):
+        return []
+    check = _nan_check()
+    out = []
+    for pg in d.pages:
+        for c in pg.components:
+            if c.get("type") != "ai_result":
+                continue
+            reps = [r for r in c.get("replies") or [] if isinstance(r, dict)]
+            if any(not str(r.get("text_nan") or "").strip() for r in reps) or not str(c.get("default_reply_nan") or "").strip():
+                out.append(f"{ctx['lang']}：POC 會先選國語／台語，頁面「{pg.name}」的 ai_result 每則 replies 要加 \"text_nan\"、"
+                           "並加 \"default_reply_nan\"（同一句話的道地台語漢字，例：「你今仔日身體有好無？」）")
+            if check is None:
+                continue
+            bad: list[str] = []
+            for t in [str(r.get("text_nan") or "") for r in reps] + [str(c.get("default_reply_nan") or "")]:
+                res = check(t) if t.strip() else None
+                if res:
+                    bad += list(res[1]) + list(res[0])                 # 華語用字在前（有建議寫法），再來是念不出來的字
+            if bad:
+                words = list(dict.fromkeys(bad))[:6]
+                what = "、".join(f"「{w}」→{_nan_suggest(w)}" if _nan_suggest(w) else f"「{w}」" for w in words)
+                out.append(f"頁面「{pg.name}」ai_result 的台語版（text_nan／default_reply_nan）有華語用字或念不出來的字：{what}；"
+                           "改成教育部推薦的台語漢字和台語講法，不要用英文字母，數字照寫阿拉伯數字")
+    return out
+
+
+_COPYABLE = _FUNCTIONAL - {"custom", "detail", "cart"}
+
+
+def _menu_home_problems(d: "LLMDesign", features: list[str] | None, home: dict, fix: bool = False) -> list[str]:
+    """選單式首頁（只有 hero／文字＋一排 ≥3 顆按鈕、沒有任何功能元件；PM 12/20 使用者：「原首頁就不太需要」）→ 問題。
+    核心是對話時交給 _home_problems。fix＝最後一次嘗試的本地補救：把第一項功能（features[0]，首頁自己對應的跳過）那一頁的
+    功能元件複製一份到首頁 navbar 下面（原頁保留，不影響驗收條件），選單按鈕留在下面。"""
+    root = next((pg for pg in d.pages if pg.route == "/"), None)
+    if root is None or home.get("talk"):
+        return []
+    buttons = [c for c in root.components if c.get("type") == "button"]
+    if len(buttons) < 3 or _abilities(root) & _FUNCTIONAL:
+        return []
+    def comps(pg):
+        return [c for c in pg.components if c.get("type") in _COPYABLE] if pg is not root and ":" not in pg.route else []
+    linked = [next((pg for pg in d.pages if _route_match(pg.route, str(b.get("to") or "").split("?")[0])), None) for b in buttons]
+    order = [pg for f in features or [] for pg in d.pages if pg.maps_to_feature == f] + [pg for pg in linked if pg] + list(d.pages)
+    src = next((pg for pg in order if comps(pg)), None)
+    if src is None:
+        return []
+    got = comps(src)
+    if fix:
+        at = next((i + 1 for i, x in enumerate(root.components) if x.get("type") == "navbar"), 0)
+        root.components[at:at] = copy.deepcopy(got)
+    return [f"首頁是選單（只有 hero／文字和 {len(buttons)} 顆按鈕，沒有任何功能元件）：首頁直接放使用者最常做的那件事——"
+            f"把頁面「{src.name}」的 {'、'.join(dict.fromkeys(c['type'] for c in got))} 放到首頁 navbar 下面（原頁保留），"
+            "選單按鈕可以留在下面或移到 navbar"]
+
+
+# ---------------------------------------------------------------- 本地自動修（PM 12/20 原則：能在本地修的就自己修，不要讓使用者因為用字按重試）
+_EMOJI_LIKE = re.compile(r"[^\sA-Za-z0-9\u4e00-\u9fff]{1,8}")
+
+
+def _fix_image_values(d: "LLMDesign", drop: bool = False) -> None:
+    """image_field 的值少了 emoji:／color: 前綴（test7：['💊','🍊']）→ 補上；drop＝最後一次嘗試還補不了就拿掉該元件的 image_field（圖示是裝飾）。"""
+    for pg in d.pages:
+        for c in pg.components:
+            f, col = c.get("image_field"), d.data_model.get(c.get("collection") or "")
+            if not f or col is None:
+                continue
+            bad = False
+            for r in col.rows:
+                v = str(r.get(f) or "").strip()
+                if not v:
+                    bad = True
+                    continue
+                if v.startswith(("emoji:", "color:", "data:image/")):
+                    continue
+                m = re.match(r"(?i)(emoji|color)\s*[:：]\s*(.+)", v)
+                if m:
+                    r[f] = f"{m.group(1).lower()}:{m.group(2)}"
+                elif re.fullmatch(r"#[0-9a-fA-F]{3,8}", v):
+                    r[f] = "color:" + v
+                elif _EMOJI_LIKE.fullmatch(v):
+                    r[f] = "emoji:" + v
+                else:
+                    bad = True
+            if bad and drop:
+                c.pop("image_field", None)
+
+
+def _salvage(d: "LLMDesign", home: dict, features: list[str] | None = None, need: dict | None = None,
+             ctx: dict | None = None) -> None:
+    """最後一次嘗試還沒過：需要 AI 對話卻沒有（或沒開麥克風／朗讀）由系統補上，文案承諾做不到的、假頁名、假按鈕標成「（示範）」，
+    指回自己的按鈕拿掉，只能靠導覽列到的頁從首頁加「前往…」，回饋指定首頁的元件搬一份到首頁，選單式首頁複製第一項功能的元件。
+    之後照常檢查，只剩硬問題才失敗。"""
+    _chat_salvage(d, need or {}, home, ctx or {})                  # 先補對話，首頁補救再負責放到最上面、補首頁旗標
+    _home_problems(d, home, fix=True)
+    _menu_home_problems(d, features, home, fix=True)
+    _self_link_problems(d, fix=True)
+    _fake_page_problems(d, fix=True)
+    for _, found in _overpromises(d):
+        for slots in found.values():
+            for o, k in slots:
+                o[k] = o[k] + _DEMO
+    root = next((pg for pg in d.pages if pg.route == "/"), None)
+    if root is not None:
+        for name in _unreachable(d):
+            pg = next(x for x in d.pages if x.name == name)
+            if ":" in pg.route:
+                continue
+            root.components.append({"type": "button", "label": f"前往{re.sub('（示範）$', '', name)}", "to": pg.route})
 
 
 # ---------------------------------------------------------------- 卡片顯示的欄位（給「不能改壞」比對）
@@ -1285,19 +1679,26 @@ def _voice_problems(d: "LLMDesign", ac_texts: list[str], features: list[str], vo
     return out
 
 
-def _self_link_problems(d: "LLMDesign") -> list[str]:
-    """button／hero 的 to 指回自己這一頁＝點了沒反應（常見於想假裝做語音、送出等動作）。"""
+def _self_link_problems(d: "LLMDesign", fix: bool = False) -> list[str]:
+    """button／hero 的 to 指回自己這一頁＝點了沒反應（常見於想假裝做語音、送出等動作）。fix＝本地補救：拿掉那顆按鈕。"""
     out = []
     for pg in d.pages:
+        drop = []
         for c in pg.components:
             t = c.get("type")
-            links = [(c.get("label"), c.get("to"))] if t == "button" else []
+            links = [(c, None, c.get("label"), c.get("to"))] if t == "button" else []
             if t == "hero":
-                links = [((c.get(k) or {}).get("label"), (c.get(k) or {}).get("to")) for k in ("cta", "secondary_cta")]
-            for label, to in links:
-                if to and to.split("?")[0] == pg.route:
+                links = [(c, k, (c.get(k) or {}).get("label"), (c.get(k) or {}).get("to")) for k in ("cta", "secondary_cta")]
+            for holder, key, label, to in links:
+                if to and str(to).split("?")[0] == pg.route:
                     out.append(f"頁面「{pg.name}」按鈕「{label}」的 to 是這一頁自己（{to}），點了沒反應：按鈕只能連到其他頁、"
                                "不會錄音／填入文字／送出／通知。請拿掉這顆按鈕，或改連到下一步的頁面")
+                    if fix and key:
+                        holder.pop(key, None)
+                    elif fix:
+                        drop.append(id(holder))
+        if drop:
+            pg.components[:] = [c for c in pg.components if id(c) not in drop]
     return out
 
 
@@ -1310,43 +1711,56 @@ _PROMISES = [
     (re.compile(r"朗讀|語音輸出|語音回覆|語音播放|念給.{0,3}聽|唸給.{0,3}聽"), ("speak",), "語音朗讀"),
 ]
 _HONEST = re.compile(r"模擬|示範|Demo|DEMO|demo|正式版|尚未支援|暫不支援")
+_DEMO = "（示範）"
 
 
-def _page_texts(pg) -> list[str]:
-    """使用者會看到的文案（不含頁名、maps_to_feature、section_title：它們常是功能名稱本身）。"""
-    out = list(pg.copy.values()) + list(pg.states)
+def _page_text_slots(pg) -> list[tuple[Any, Any]]:
+    """使用者會看到的文案所在位置 (容器, key)（不含頁名、maps_to_feature、section_title：它們常是功能名稱本身）；可就地改字。"""
+    out: list[tuple[Any, Any]] = [(pg.copy, k) for k in pg.copy] + [(pg.states, i) for i in range(len(pg.states))]
     for c in pg.components:
         t = c.get("type")
         if t == "text":
-            out.append(c.get("text", ""))
+            out.append((c, "text"))
         elif t == "hero":
-            out += [c.get("title", ""), c.get("subtitle", ""), (c.get("cta") or {}).get("label", ""),
-                    (c.get("secondary_cta") or {}).get("label", "")]
+            out += [(c, "title"), (c, "subtitle")] + [(c[k], "label") for k in ("cta", "secondary_cta") if isinstance(c.get(k), dict)]
         elif t == "button":
-            out.append(c.get("label", ""))
+            out.append((c, "label"))
         elif t == "form":
-            out += [c.get("submit_label", ""), c.get("success_message", "")]
-            out += [f.get("placeholder", "") for f in c.get("fields") or []]
+            out += [(c, "submit_label"), (c, "success_message")]
+            out += [(f, "placeholder") for f in c.get("fields") or [] if isinstance(f, dict)]
         for a in c.get("actions") or []:
-            out += [a.get("label", ""), a.get("message", "")]
-    return [x for x in out if isinstance(x, str) and x]
+            if isinstance(a, dict):
+                out += [(a, "label"), (a, "message")]
+    return [(o, k) for o, k in out if isinstance(o[k] if isinstance(o, list) else o.get(k), str)
+            and (o[k] if isinstance(o, list) else o.get(k))]
 
 
-def _overpromise_problems(d: "LLMDesign") -> list[str]:
-    """文案說 POC 會「語音辨識／拍照辨識／自動帶入／推播」，但頁面沒有做得到的元件，也沒標示是示範。"""
+def _overpromises(d: "LLMDesign") -> list[tuple[Any, dict[str, list[tuple[Any, Any]]]]]:
+    """文案說 POC 會「語音辨識／拍照辨識／自動帶入／推播」，但整個 POC 都沒有做得到的元件，也沒標示是示範。
+    看全部頁面（test7：首頁「前往拍照辨識」連到有 photo_capture 的 /photo，不算承諾做不到）。"""
+    app = set().union(*(_abilities(pg) for pg in d.pages)) if d.pages else set()
+    has_ref = any(c.get("type") == "form" and (c.get("ref_collection") or c.get("derive")) for pg in d.pages for c in pg.components)
     out = []
     for pg in d.pages:
-        types = _abilities(pg)
-        has_ref = any(c.get("type") == "form" and (c.get("ref_collection") or c.get("derive")) for c in pg.components)
-        found: dict[str, list[str]] = {}
-        for txt in _page_texts(pg):
+        found: dict[str, list[tuple[Any, Any]]] = {}
+        for o, k in _page_text_slots(pg):
+            txt = o[k]
             if _HONEST.search(txt):
                 continue
             for pat, needs, what in _PROMISES:
-                if pat.search(txt) and not any(n in types for n in needs) and not (what == "自動帶入" and has_ref):
-                    found.setdefault(what, []).append(txt[:24])
+                if pat.search(txt) and not any(n in app for n in needs) and not (what == "自動帶入" and has_ref):
+                    found.setdefault(what, []).append((o, k))
                     break
-        for what, txts in found.items():  # 每頁每類合併成一條，讓模型一次看完
+        if found:
+            out.append((pg, found))
+    return out
+
+
+def _overpromise_problems(d: "LLMDesign") -> list[str]:
+    out = []
+    for pg, found in _overpromises(d):
+        for what, slots in found.items():  # 每頁每類合併成一條，讓模型一次看完
+            txts = [o[k][:24] for o, k in slots]
             out.append(f"頁面「{pg.name}」有 {len(txts)} 處文案承諾了 POC 做不到的{what}（沒有對應元件）："
                        f"{'、'.join('「' + t + '」' for t in txts[:3])}{'…' if len(txts) > 3 else ''}；"
                        "請改成只描述做得到的操作（例：請在下方輸入藥名），或誠實標示「（示範版，正式版支援）」，copy／states 也要一起改")
@@ -1416,9 +1830,15 @@ def _create_then_form_problems(d: "LLMDesign") -> list[str]:
 def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: list[str] | None = None,
                     ac_texts: list[str] | None = None, needs_voice: bool = False, needs_photo: bool = False,
                     ai_talk: dict | None = None, before: dict | None = None, feedback: str = "",
-                    keep: list[dict] | None = None, targets: str = "") -> list[str]:
-    """只檢查會讓 #3 做錯或 #1 驗不了的硬問題。features＝功能清單（給了才檢查 maps_to_feature）。"""
+                    keep: list[dict] | None = None, targets: str = "", home: dict | None = None,
+                    lenient: bool = False, ctx: dict | None = None) -> list[str]:
+    """只檢查會讓 #3 做錯或 #1 驗不了的硬問題。features＝功能清單（給了才檢查 maps_to_feature）。
+    lenient＝最後一次嘗試：先把文案類問題在本地補救掉（_salvage），只剩硬問題才算失敗。"""
     p: list[str] = []
+    _fix_image_values(d, drop=lenient)
+    _fix_context(d, ctx or {})
+    if lenient:
+        _salvage(d, home or {}, features, ai_talk or {}, ctx or {})
     keep_txt = [q for t in (ac_texts or []) + [feedback or "", targets or ""] for q in re.findall(_Q, t)]
     keep_txt += [str(v) for k in keep or [] for v in k.get("values") or []]
     spoken = _spoken_english_fix(d, " ".join((features or []) + (ac_texts or []) + [str(getattr(d, "app_name", "") or ""), d.summary]),
@@ -1601,12 +2021,16 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
     p += _navbar_problems(d, ac_texts or [])
     p += _ac_coverage_problems(d, ac_ids or [], ac_texts or [])
     p += _ac_data_problems(d, ac_ids or [], ac_texts or [])
-    p += _fake_page_problems(d)
+    p += _fake_page_problems(d, honest_ok=lenient)
     p += _ac_action_problems(d, ac_ids or [], ac_texts or [])
     p += _one_click_problems(d, ac_ids or [], ac_texts or [])
     p += _baked_input_problems(d, ac_ids or [], ac_texts or [])
     p += _auto_send_problems(d, ac_ids or [], ac_texts or [])
     p += _ai_talk_problems(d, ai_talk or {})
+    p += _home_problems(d, home or {})
+    p += _menu_home_problems(d, features, home or {})
+    if not lenient:                                                # 最後一次保留原樣（不能讓設計失敗）
+        p += _nan_problems(d, ctx or {})
     if before:
         p += _unchanged_problems(d, before, feedback)
         if keep:
@@ -1630,8 +2054,9 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
     for n in d.nav:
         if n.get("to") and not _route_exists(n["to"], routes):
             p.append(f"nav 連結 {n['to']!r} 指到不存在的 route")
-    if p and spoken:                                               # 只在本來就要重寫時順便請模型改，不會因此失敗
-        p.append(_spoken_english_note(spoken))
+    soft = ([_spoken_english_note(spoken)] if spoken else []) + _context_notes(d, ctx or {}, home or {})
+    if p and soft:                                                 # 只在本來就要重寫時順便請模型改，不會因此失敗
+        p += soft
     return p
 
 
@@ -1663,20 +2088,104 @@ def _schema_has_recommended() -> bool:
         return False
 
 
-def _style_options(notes: dict[str, str], recommended: str) -> list[dict]:
-    """recommended：schema 有 StyleOption.recommended 就用欄位，否則退回在 rationale 前加「⭐ 建議｜」。"""
+def _style_options(notes: dict[str, str], recommended: str, trigger: str = "") -> list[dict]:
+    """recommended：schema 有 StyleOption.recommended 就用欄位，否則退回在 rationale 前加「⭐ 建議｜」。
+    trigger（style_trigger）有值 → 改用長輩取向 3 套，理由由程式用數字寫（不用模型寫的 style_notes）。
+    metrics（程式算的對比、字級）schema 有 StyleOption.metrics 才會留下（conform）。"""
     structured = _schema_has_recommended()
+    if trigger:
+        presets, recommended = ELDER_PRESETS, ELDER_RECOMMENDED
+        notes = _elder_rationales(trigger)
+    else:
+        presets = STYLE_PRESETS
     out = []
-    for s in STYLE_PRESETS:
+    for s in presets:
         why = notes.get(s["id"], "")
         rec = s["id"] == recommended
         if rec and not structured:
             why = "⭐ 建議｜" + why
         opt = {"id": s["id"], "name": s["name"], "rationale": why,
-               "audience": s["audience"], "tokens": copy.deepcopy(s["tokens"])}
+               "audience": s["audience"], "tokens": copy.deepcopy(s["tokens"]), "metrics": style_metrics(s["tokens"])}
         if structured:
             opt["recommended"] = rec
         out.append(opt)
+    return out
+
+
+def _elder_rationales(trigger: str) -> dict[str, str]:
+    """「內文 22px、文字對比 12.7:1、按鈕對比 5.0:1。…」數字全由 tokens 算；「三套裡最大／最高」也是比出來的。"""
+    ms = {s["id"]: style_metrics(s["tokens"]) for s in ELDER_PRESETS}
+    top_px = max(m["body_px"] for m in ms.values())
+    top_c = max(m["contrast"] for m in ms.values())
+    out = {}
+    for s in ELDER_PRESETS:
+        m = ms[s["id"]]
+        best = [w for w, ok in (("三套裡字最大", m["body_px"] == top_px), ("三套裡對比最高", m["contrast"] == top_c)) if ok]
+        why = (f"內文 {m['body_px']}px、文字對比 {m['contrast']:.1f}:1、按鈕對比 {m['button_contrast']:.1f}:1"
+               + (f"（{'、'.join(best)}）" if best else "") + "。" + s["why"].format(radius=s["tokens"]["radius"]))
+        if s["id"] == ELDER_RECOMMENDED:
+            why += f"建議這套：{trigger}，{s['rec_why']}"
+        out[s["id"]] = why
+    return out
+
+
+# ---------------------------------------------------------------- 主要任務與關鍵畫面（程式算，不用模型；SPEC 9.1）
+_ACTION_TYPES = {"form", "action_button", "photo_capture", "voice_input", "ai_result", "cart", "tag_editor", "export_download", "copy_button"}
+
+
+def _resolve(to: str, routes: list[str]) -> str | None:
+    to = (to or "").split("?")[0]
+    return next((r for r in routes if r == to), None) or next((r for r in routes if _route_re(r).match(to)), None)
+
+
+def main_task(pages: list[dict], nav: list[dict], features: list[str]) -> dict | None:
+    """{name, steps, path}：從首頁走到第一個 MVP 功能的頁面，最少要點幾下。
+    連結＝導覽列（每頁都有）＋頁面元件上的連結；到了以後那頁有表單／按鈕等動作，再多算 1 下（送出）。
+    沒有功能、或首頁走不到 → None（不硬湊）。"""
+    if not features or not pages:
+        return None
+    name = features[0]
+    routes = [p.get("route") for p in pages if p.get("route")]
+    by_route = {p["route"]: p for p in pages if p.get("route")}
+    targets = {p["route"] for p in pages if p.get("maps_to_feature") == name and p.get("route")}
+    if "/" not in by_route or not targets:
+        return None
+    nav_to = [r for r in (_resolve(n.get("to"), routes) for n in nav or [] if isinstance(n, dict)) if r]
+    prev, todo = {"/": None}, ["/"]
+    while todo and not targets & set(prev):
+        nxt = []
+        for r in todo:
+            links = [x for c in by_route[r].get("components") or [] if isinstance(c, dict) for x in _page_links(c)]
+            for to in [_resolve(x, routes) for x in links] + nav_to:
+                if to and to not in prev:
+                    prev[to] = r
+                    nxt.append(to)
+        todo = nxt
+    hit = next((r for r in prev if r in targets), None)
+    if hit is None:
+        return None
+    path = [hit]
+    while prev[path[-1]] is not None:
+        path.append(prev[path[-1]])
+    path.reverse()
+    act = any(isinstance(c, dict) and c.get("type") in _ACTION_TYPES for c in by_route[hit].get("components") or [])
+    return {"name": name, "steps": len(path) - 1 + int(act), "path": path}
+
+
+def key_screens(pages: list[dict], features: list[str], task: dict | None, n: int = 3) -> list[dict]:
+    """{route, name, why}：首頁＋主要任務路上、再來是其他對應 MVP 功能的頁面。帶參數的路由（/x/:id）截不到圖，不選。"""
+    by_route = {p["route"]: p for p in pages if p.get("route")}
+    out = [{"route": "/", "name": by_route["/"].get("name") or "首頁", "why": "首頁"}] if "/" in by_route else []
+    order = [r for r in (task or {}).get("path", [])[1:]] + [p["route"] for p in pages if p.get("route")]
+    for r in order:
+        if len(out) >= n:
+            break
+        p = by_route.get(r)
+        if not p or ":" in r or any(o["route"] == r for o in out) or p.get("maps_to_feature") not in features:
+            continue
+        on_path = task and r in task.get("path", [])
+        why = f"主要任務「{task['name']}」會經過" if on_path else f"對應功能「{p['maps_to_feature']}」"
+        out.append({"route": r, "name": p.get("name") or r, "why": why})
     return out
 
 
@@ -1739,22 +2248,28 @@ def drop_numeric_badges(pages: list[dict], data: dict) -> None:
                 c.pop("badge_field")
 
 
-def _build_spec(d: LLMDesign, keep: dict | None = None) -> dict:
+def _build_spec(d: LLMDesign, keep: dict | None = None, state: dict | None = None) -> dict:
     keep = keep or {}
     pages = [_normalize_page(pg.model_dump()) for pg in d.pages]
     data = {k: v.model_dump() for k, v in d.data_model.items()}
     _drop_missing_optional(d, pages, data)
     drop_numeric_badges(pages, data)
     nav = d.nav or [{"label": pg["name"], "to": pg["route"]} for pg in pages if ":" not in pg["route"]]
-    return {
+    feats = prompts.features(state or {})
+    task = main_task(pages, nav, feats)
+    spec = {
         "app_name": d.app_name,
         "user_flow": fix_flow(d.user_flow, pages),
         "nav": nav,
         "data_model": data,
         "pages": pages,
-        "style_options": keep.get("style_options") or _style_options(d.style_notes, d.recommended_style),
+        "style_options": keep.get("style_options") or _style_options(d.style_notes, d.recommended_style, style_trigger(state)),
         "chosen_style": keep.get("chosen_style"),
+        "key_screens": key_screens(pages, feats, task),   # schema 有 DesignSpec.key_screens／main_task 才會留下（conform）
     }
+    if task:
+        spec["main_task"] = task
+    return spec
 
 
 def conform(spec: dict) -> dict:
@@ -1797,7 +2312,25 @@ def _mock(state: dict | None = None) -> str:
     feats = prompts.features(state or {})
     if feats:
         _remap_features(data.get("pages", []), feats)
+    if not os.getenv("UIUX_MOCK_FILE"):                           # 評估腳本要原檔，不動
+        _mock_chat(data, state or {})
     return json.dumps(data, ensure_ascii=False)
+
+
+def _mock_chat(data: dict, state: dict) -> None:
+    """罐頭範例（二手教科書）沒有 ai_result：點子要跟 AI 對話時，在 "/" 的 navbar 後面放一個 chat，讓 mock 也過對話自我檢查。
+    非聊天點子完全不動（教科書 mock 輸出逐位元不變，有測試鎖住）。"""
+    need = needs_ai_talk(state)
+    home = home_ask(state) or core_home(state)
+    if not need and not home.get("talk"):
+        return
+    pages = data.get("pages") or []
+    root = next((p for p in pages if isinstance(p, dict) and p.get("route") == "/"), None)
+    if root is None or any(isinstance(c, dict) and c.get("type") == "ai_result" for p in pages for c in p.get("components") or []):
+        return
+    comps = root.setdefault("components", [])
+    at = next((i + 1 for i, c in enumerate(comps) if isinstance(c, dict) and c.get("type") == "navbar"), 0)
+    comps.insert(at, _system_chat(need, home, user_context(state), mark=False))
 
 
 def _remap_features(pages: list[dict], feats: list[str]) -> None:
@@ -1846,7 +2379,9 @@ def _call(messages: list[dict], state: dict, before: dict | None = None) -> LLMD
                                                    "_before": {} if llm.is_mock() else before or {},
                                                    "_feedback": "" if llm.is_mock() or not before else _feedback_text(state),
                                                    "_keep": [] if llm.is_mock() or not before else keep_passing(state),
-                                                   "_targets": revise_targets(state) if before else ""})
+                                                   "_targets": revise_targets(state) if before else "",
+                                                   "_home": {} if llm.is_mock() else home_ask(state) or core_home(state),
+                                                   "_ctx": user_context(state)})
     capped = os.getenv("UIUX_LLM_RETRIES")
     retries = int(capped) if capped else 2
     if "1" in (os.getenv("UIUX_ALLOW_ESCALATE"), os.getenv("UIUX_ESCALATE")):
@@ -1863,7 +2398,7 @@ def _complete_lite(llm, messages: list[dict], model: type, retries: int, state: 
     if mock is not None and not isinstance(mock, str):
         mock = json.dumps(mock, ensure_ascii=False)
     err_chars = int(os.getenv("LLM_JSON_ERROR_CHARS") or 1500)
-    msgs, max_tokens, truncation_used, attempt, last = list(messages), 8000, False, 0, None
+    msgs, max_tokens, truncation_used, attempt, last, last_data = list(messages), 8000, False, 0, None, None
     while attempt <= retries:
         meta: dict = {}
         text = llm.complete(msgs, mock_response=mock, json_mode=True, meta=meta, tier="default", agent=AGENT, state=state,
@@ -1872,7 +2407,9 @@ def _complete_lite(llm, messages: list[dict], model: type, retries: int, state: 
         try:
             if cut:
                 raise ValueError("output hit the length limit")
-            return model.model_validate(parse_json(text, llm.extract_json))
+            data = parse_json(text, llm.extract_json)
+            last_data = copy.deepcopy(data)
+            return model.model_validate(data)
         except (ValueError, ValidationError) as e:
             last = e
             if not truncation_used and (cut or _unbalanced(text)):
@@ -1882,6 +2419,11 @@ def _complete_lite(llm, messages: list[dict], model: type, retries: int, state: 
             attempt += 1
             msgs = msgs + [{"role": "assistant", "content": text},
                            {"role": "user", "content": _REWRITE.format(err=str(e)[:err_chars])}]
+    if isinstance(last_data, dict):                      # 最後一次的輸出：文案類問題本地補救後再檢查一次（不多呼叫模型）
+        try:
+            return type(model.__name__, (model,), {"_lenient": True}).model_validate(last_data)
+        except (ValueError, ValidationError) as e:
+            last = e
     problems = [ln[2:] for ln in str(last).splitlines() if ln.startswith("- ")] or [str(last)[:300]]
     err = llm.LLMError(f"介面設計（#2）連續 {attempt} 次沒通過自我檢查，請按重試。最後的問題："
                        + "；".join(x.split(" [type=")[0] for x in problems[:3]) + ("…" if len(problems) > 3 else ""))
@@ -1952,10 +2494,24 @@ def _say(state: dict, text: str) -> None:
 # ---------------------------------------------------------------- tasks
 def _design(state: dict) -> dict:
     d = _call(prompts.design_messages(state), state)
-    state["design_spec"] = conform(_build_spec(d))
-    rec = next(s["name"] for s in STYLE_PRESETS if s["id"] == d.recommended_style)
-    _say(state, (d.summary or f"我設計了 {len(d.pages)} 個頁面。") + f"\n請從 3 套風格中選一套（我建議「{rec}」）。")
+    spec = _build_spec(d, state=state)
+    state["design_spec"] = conform(spec)
+    rec = next((s["name"] for s in spec["style_options"] if is_recommended(s)), "")
+    sys_notes = "".join(f"\n{n}" for n in system_notes(d))
+    summary = d.summary
+    if style_trigger(state):     # 長輩取向 3 套由程式推薦；模型摘要裡推薦一般風格的句子拿掉，免得同一段話推薦兩套
+        summary = _drop_style_talk(summary)
+    _say(state, (summary or f"我設計了 {len(d.pages)} 個頁面。") + sys_notes + f"\n請從 3 套風格中選一套（我建議「{rec}」）。")
     return state
+
+
+_DEFAULT_STYLE_NAMES = re.compile("|".join(re.escape(x["name"]) for x in STYLE_PRESETS) + "|" + "|".join(STYLE_IDS))
+
+
+def _drop_style_talk(text: str) -> str:
+    """拿掉提到一般風格（清爽專業／活潑年輕／溫暖生活）的句子。"""
+    parts = re.split(r"(?<=[。！!？?\n])", text or "")
+    return "".join(x for x in parts if not _DEFAULT_STYLE_NAMES.search(x)).strip()
 
 
 def _finalize(state: dict) -> dict:
@@ -1971,9 +2527,18 @@ def _finalize(state: dict) -> dict:
     chosen = dict(choice) if isinstance(choice, dict) else dict(opt or {"id": preset["id"], "name": preset["name"]})
     chosen["tokens"] = preset["tokens"]          # 色碼一律以預設庫為準
     chosen.setdefault("audience", preset.get("audience", ""))
+    note = str(state.get("style_note") or "").strip()
+    extra = ""
+    if note:                                     # 選風格時打的調整文字（架構師：state["style_note"]）
+        res = style_tweak.apply_note(chosen["tokens"], note)
+        chosen["tokens"] = res["tokens"]
+        state["style_adjustment"] = {"note": note, "applied": res["applied"], "kept": res["kept"], "declined": res["declined"]}
+        extra = "\n" + style_tweak.summary(res)
+        if not res["applied"]:
+            extra += "\n這套風格維持原樣，沒有改任何設定。"
     spec["chosen_style"] = chosen
     state["design_spec"] = conform(_strip_meta(spec))
-    _say(state, f"已套用「{preset['name']}」風格，設計規格交給 #3 開發 Agent 製作 POC。")
+    _say(state, f"已套用「{preset['name']}」風格，設計規格交給 #3 開發 Agent 製作 POC。" + extra)
     return state
 
 
@@ -1982,7 +2547,7 @@ def _revise(state: dict) -> dict:
     issues = [i for i in (state.get("feedback_for") or {}).get("issues", []) if i.get("owner") in (None, "uiux")]
     d = _call(prompts.revise_messages(state, _expand(spec), issues), state, before=spec)
     state["design_spec"] = conform(_build_spec(d, keep={"style_options": spec.get("style_options"),
-                                                        "chosen_style": spec.get("chosen_style")}))
+                                                        "chosen_style": spec.get("chosen_style")}, state=state))
     changes = "\n".join(f"- {c}" for c in d.changes) or "- 依驗收問題調整了頁面規格"
     _say(state, "我依驗收結果修改了介面規格：\n" + changes)
     return state

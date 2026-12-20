@@ -83,6 +83,9 @@ def _click_matches(target: str, st: dict, spec: Optional[dict], route: str) -> b
     lab = _n(label_of(sel))
     if t and (t in _n(sel) or (lab and (lab in t or t in lab))):
         return True
+    lang = re.search(r"lang-(?:option|switch)-(zh|nan)\b", sel)       # the 國語／台語 gate and navbar switch (template, Dev B)
+    if lang and t in ({"zh": ("國語", "華語", "中文"), "nan": ("台語", "臺語", "閩南語", "台灣話")}[lang.group(1)]):
+        return True
     comps_all = [c for p in (spec or {}).get("pages") or [] for c in p.get("components") or [] if isinstance(c, dict)]
     if _VOICEISH.search(target) and (re.search(r"voice", sel) or any(
             c.get("type") == "voice_input" and lab and lab in _n(c.get("label")) for c in comps_all)):

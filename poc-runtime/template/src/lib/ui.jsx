@@ -70,10 +70,37 @@ const Card = ({ children, className = '' }) => (
 /* ---------- Components (referenced by generated pages) ---------- */
 /** `bars` = per-page extras from the spec's navbar component: { "<route>": { title, back: { label, to } } }.
  *  back.to missing -> browser history back (or home when there is none). */
+/** Language (國語／台語). Enabled by a navbar with lang_switch:true. The choice lives in localStorage `poc.lang` ('zh' | 'nan');
+ *  automation presets it to 'zh'. There is no Taiwanese speech engine yet: 台語 shows the Taiwanese text where the spec has it but
+ *  speaks the Mandarin text and says so (never a Mandarin voice pretending to be Taiwanese). */
+const LangCtx = createContext({ enabled: false, lang: 'zh', setLang: () => {} })
+export const useLang = () => useContext(LangCtx)
+const readLang = () => { try { const v = window.localStorage.getItem('poc.lang'); return v === 'zh' || v === 'nan' ? v : null } catch (_) { return window.__pocLang || null } }
+export const NAN_MIC_NOTE = '台語語音辨識尚未支援，請用國語說或直接打字'
+export const NAN_SPEAK_NOTE = '台語語音尚未支援，先用國語念'
+export function LangProvider({ enabled = false, brand = '', children }) {
+  const [lang, setLangState] = useState(readLang)
+  const setLang = (l) => { setLangState(l); window.__pocLang = l; try { window.localStorage.setItem('poc.lang', l) } catch (_) { /* sandboxed: keep in memory */ } }
+  if (enabled && !lang) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-6 p-6 bg-bg text-ink" data-testid="lang-gate">
+        <h1 className="text-2xl font-bold text-primary">{brand}</h1>
+        <p className="text-lg">請選擇語言／請揀語言</p>
+        <div className="flex gap-4">
+          <button type="button" data-testid="lang-option-zh" onClick={() => setLang('zh')} className="px-8 py-4 rounded-card bg-primary text-primary-fg text-xl font-semibold shadow">國語</button>
+          <button type="button" data-testid="lang-option-nan" onClick={() => setLang('nan')} className="px-8 py-4 rounded-card bg-primary text-primary-fg text-xl font-semibold shadow">台語</button>
+        </div>
+      </div>
+    )
+  }
+  return <LangCtx.Provider value={{ enabled, lang: lang || 'zh', setLang }}>{children}</LangCtx.Provider>
+}
+
 export function Navbar({ brand, links = [], bars = {} }) {
   const { list } = useStore()
   const { pathname } = useLocation()
   const go = useNavigate()
+  const L = useLang()
   const bar = Object.entries(bars).find(([route]) => matchPath({ path: route, end: true }, pathname))?.[1] || {}
   const badge = (l) => (l.badge_collection ? list(l.badge_collection).reduce((n, r) => n + Number(r.qty ?? 1), 0) : 0)
   return (
@@ -87,16 +114,24 @@ export function Navbar({ brand, links = [], bars = {} }) {
           </button>
         )}
         {bar.title && <span data-testid="nav-title" className="font-semibold whitespace-nowrap">{bar.title}</span>}
-        <Link to="/" className="font-bold text-primary text-lg">{brand}</Link>
-        <div className="flex gap-4 text-sm overflow-x-auto">
+        <Link to="/" className="font-bold text-primary text-lg whitespace-nowrap">{brand}</Link>
+        <div className="flex gap-4 text-sm overflow-x-auto min-w-0">
           {links.map((l) => (
             <NavLink key={l.to} to={l.to} end={l.to === '/'}
-              className={({ isActive }) => (isActive ? 'text-primary font-semibold' : 'text-muted hover:text-ink')}>
+              className={({ isActive }) => `whitespace-nowrap shrink-0 ${isActive ? 'text-primary font-semibold' : 'text-muted hover:text-ink'}`}>
               {l.label}
               {badge(l) > 0 && <span data-testid="nav-badge" className="ml-1 text-xs bg-accent text-white rounded-full px-1.5 py-0.5">{badge(l)}</span>}
             </NavLink>
           ))}
         </div>
+        {L.enabled && (
+          <div className="ml-auto flex items-center gap-1 text-sm shrink-0" data-testid="lang-switch" role="group" aria-label="語言">
+            {[['zh', '國語'], ['nan', '台語']].map(([k, n]) => (
+              <button key={k} type="button" data-testid={`lang-switch-${k}`} aria-pressed={L.lang === k} onClick={() => L.setLang(k)}
+                className={`px-3 py-1 rounded-full border whitespace-nowrap ${L.lang === k ? 'bg-primary text-primary-fg border-primary' : 'bg-surface border-line'}`}>{n}</button>
+            ))}
+          </div>
+        )}
       </div>
     </nav>
   )
@@ -118,7 +153,7 @@ export function Hero({ title, subtitle, cta, secondaryCta }) {
       <h2 className="text-3xl font-bold">{title}</h2>
       {subtitle && <p className="opacity-90">{subtitle}</p>}
       <div className="flex gap-3 flex-wrap">
-        {cta && <Link to={cta.to} className="inline-block bg-white text-primary px-4 py-2 rounded-card font-semibold">{cta.label}</Link>}
+        {cta && <Link to={cta.to} className="inline-block bg-surface text-primary px-4 py-2 rounded-card font-semibold">{cta.label}</Link>}
         {secondaryCta && <Link to={secondaryCta.to} className="inline-block border border-white/70 text-primary-fg px-4 py-2 rounded-card font-semibold hover:bg-white/10">{secondaryCta.label}</Link>}
       </div>
     </section>
@@ -440,7 +475,7 @@ export function FormView({ collection, fields = [], submitLabel = '送出', succ
   }
   if (forced === 'empty') return null
   return (
-    <form onSubmit={submit} noValidate className="bg-surface border border-line rounded-card p-4 space-y-4" data-form={collection}>
+    <form onSubmit={submit} noValidate className="bg-surface border border-line rounded-card p-4 space-y-4" data-form={collection} data-component="form">
       {ref && <p data-testid="form-ref" className="text-sm"><span className="text-muted">{refLabel || '對象'}：</span><strong>{ref.title ?? ref.name}</strong></p>}
       {fields.map((f) => (
         <label key={f.name} className="block">
@@ -562,7 +597,8 @@ function useRecognizer({ lang = 'zh-TW', sampleText = '', onText }) {
     onContextMenu: (e) => e.preventDefault(),
     style: { touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' },
   }
-  const hint = mode === 'real' ? '按住說話，放開就結束；也可以點一下開始、再點一下結束' : '模擬模式：點一下就會填入示範文字'
+  const nan = useLang().lang === 'nan'
+  const hint = (nan ? NAN_MIC_NOTE + '。' : '') + (mode === 'real' ? '按住說話，放開就結束；也可以點一下開始、再點一下結束' : '模擬模式（此環境不支援語音辨識或沒有麥克風）：點一下就會填入示範文字')
   useEffect(() => () => { clearTimeout(timer.current); try { rec.current?.abort() } catch (_) { /* ignore */ } }, [])
   return { mode, status, setStatus, listening, buttonProps, hint, start, cancel }
 }
@@ -623,7 +659,7 @@ export function VoiceInput({ target, sampleText = '', label = '按住說話', la
     setStatus(retryStatus || '已清除，請再說一次')
   }
   return (
-    <div className="flex flex-col items-center gap-2 py-4" data-testid="voice-input">
+    <div className="flex flex-col items-center gap-2 py-4" data-testid="voice-input" data-component="voice_input">
       {/* the button's accessible name is ALWAYS the spec label; "simulation" is a separate note next to it */}
       <button type="button" {...buttonProps} data-testid="voice-btn" aria-label={label} data-listening={listening ? 'true' : 'false'}
         className={`rounded-full bg-primary text-primary-fg px-8 py-5 text-lg font-semibold shadow min-w-[12rem] ${listening ? 'ring-4 ring-accent' : ''}`}>
@@ -635,7 +671,6 @@ export function VoiceInput({ target, sampleText = '', label = '按住說話', la
       )}
       <span className="text-xs text-muted" data-testid="voice-hint">{hint}</span>
       {dest && <span className="text-sm font-medium" data-testid="voice-dest">語音將填入：{dest}</span>}
-      {mode === 'sim' && <span className="text-xs text-muted" data-testid="voice-mode">模擬模式（此環境不支援語音辨識或沒有麥克風）</span>}
       {mode === 'real' && <span className="text-xs text-muted" data-testid="voice-privacy">語音由瀏覽器（Google）辨識</span>}
       <p className="text-sm text-muted" role="status" data-testid="voice-status">{status}</p>
       {done && successText && <p className="text-base font-medium text-success" data-testid="voice-success">{successText}</p>}
@@ -725,7 +760,7 @@ export function PhotoCapture({ label = '拍照辨識', fills = {}, successTo, su
   }
   const reset = () => { clearTimeout(timer.current); stop(); setPhoto(''); setStage('idle'); setNote('') }
   return (
-    <div className="bg-surface border border-line rounded-card p-4 space-y-3" data-testid="photo-capture">
+    <div className="bg-surface border border-line rounded-card p-4 space-y-3" data-testid="photo-capture" data-component="photo_capture">
       {stage === 'camera' && (
         <div className="space-y-2">
           <video ref={videoRef} autoPlay playsInline muted data-testid="photo-video" className="w-full max-h-80 rounded-card bg-black" />
@@ -819,7 +854,7 @@ export function ExportDownload({ collection, fields = [], format = 'md', filenam
   }
   const copy = async () => setMsg((await copyText(out.text)) ? '已複製到剪貼簿' : '無法自動複製，請手動選取下方內容')
   return (
-    <div className="bg-surface border border-line rounded-card p-4 space-y-3" data-testid="export-download">
+    <div className="bg-surface border border-line rounded-card p-4 space-y-3" data-testid="export-download" data-component="export_download">
       <Button type="button" data-testid="export-btn" aria-label={label} onClick={click}>{label}</Button>
       {msg && <p className="text-sm font-medium" role="status" data-testid="export-status">{msg}</p>}
       {out && (
@@ -844,7 +879,7 @@ export function ActionButton({ label = '送出', collection, values = {}, succes
     if (successTo) nav(successTo)
   }
   return (
-    <div className="space-y-2" data-testid="action-button">
+    <div className="space-y-2" data-testid="action-button" data-component="action_button">
       <Button type="button" variant={variant} data-testid="action-btn" aria-label={label} onClick={click}>{label}</Button>
       {msg && <p className="text-sm font-medium text-success" role="status" data-testid="action-status">{msg}</p>}
     </div>
@@ -863,7 +898,7 @@ export function CopyButton({ label = '複製', text, collection, field, target, 
     setState(ok ? 'ok' : 'fail'); setShown(ok ? '' : String(v))
   }
   return (
-    <div className="space-y-2" data-testid="copy-button">
+    <div className="space-y-2" data-testid="copy-button" data-component="copy_button">
       <Button type="button" variant="secondary" data-testid="copy-btn" aria-label={label} onClick={click}>{label}</Button>
       {state === 'ok' && <span className="ml-2 text-sm font-medium text-success" role="status" data-testid="copy-status">{successText}</span>}
       {state === 'fail' && <p className="text-sm text-danger" role="status" data-testid="copy-status">{shown ? failText : '沒有內容可複製'}</p>}
@@ -891,13 +926,14 @@ function loadVoices() {   // resolves once getVoices() has entries (voiceschange
 }
 /** Pre-synthesised audio (e.g. BreezyVoice WAVs bundled at build time): window.__ttsManifest[text] = url, or, when index.html has <meta name="tts-manifest" content="assets/tts/manifest.json">, that JSON {text:url}. */
 let ttsFile = null
-function ttsUrl(text) {
+const pickUrl = (m, lang, text) => (m ? ((m.zh || m.nan) && typeof (m.zh || m.nan) === 'object' ? m[lang]?.[text] : lang === 'zh' ? m[text] : undefined) || null : null)   // {zh:{text:url},nan:{text_nan:url}} or the flat zh-only form
+function ttsUrl(text, lang = 'zh') {
   const m = typeof window !== 'undefined' ? window.__ttsManifest : null
-  if (m && m[text]) return Promise.resolve(m[text])
+  if (pickUrl(m, lang, text)) return Promise.resolve(pickUrl(m, lang, text))
   const meta = typeof document !== 'undefined' ? document.querySelector('meta[name="tts-manifest"]') : null   // only probe when the build declared one (no 404 noise)
   if (!meta) return Promise.resolve(null)
   if (!ttsFile) ttsFile = fetch(meta.content).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
-  return ttsFile.then((j) => j[text] || null)
+  return ttsFile.then((j) => pickUrl(j, lang, text))
 }
 
 /** Read text aloud. Order: bundled audio file for exactly this text -> speechSynthesis with an explicit Chinese voice ->
@@ -906,24 +942,29 @@ function ttsUrl(text) {
 function useSpeaker(lang = 'zh-TW') {
   const supported = typeof window !== 'undefined' && !!window.speechSynthesis && typeof window.SpeechSynthesisUtterance !== 'undefined'
   const [status, setStatus] = useState('')
+  const [nanFallback, setNanFallback] = useState(null)        // null = never asked for Taiwanese; true = no Taiwanese audio, Mandarin is read instead
   const timer = useRef(null)
   const audio = useRef(null)
   const seq = useRef(0)
   const halt = () => { seq.current++; clearTimeout(timer.current); if (audio.current) { try { audio.current.pause() } catch (_) { /* ignore */ } audio.current = null } if (supported) { try { window.speechSynthesis.cancel() } catch (_) { /* ignore */ } } }
   const stop = (msg = '已停止朗讀') => { halt(); setStatus(msg) }
-  const speak = async (text) => {
+  /** speak(text, nan): `nan` = the Taiwanese text of the same reply (only passed when 台語 is selected). A pre-recorded Taiwanese file
+   *  for it is played first; without one the Mandarin text is read and nanFallback says so (never a Mandarin voice posing as Taiwanese). */
+  const speak = async (text, nan) => {
     if (!text) return
-    ;(window.__spoken = window.__spoken || []).push(text)
     halt()
     const my = seq.current
     setStatus('🔊 正在朗讀…')
-    let url = null
-    try { url = await ttsUrl(text) } catch (_) { /* ignore */ }
+    let url = null, isNan = false
+    if (nan) { try { url = await ttsUrl(nan, 'nan') } catch (_) { /* ignore */ } isNan = !!url; setNanFallback(!url) } else setNanFallback(null)
+    if (my !== seq.current) return
+    ;(window.__spoken = window.__spoken || []).push(isNan ? nan : text)
+    if (!url) { try { url = await ttsUrl(text, 'zh') } catch (_) { /* ignore */ } }
     if (my !== seq.current) return
     if (url) {                                                                   // pre-synthesised audio
       try {
         const a = new Audio(url); audio.current = a
-        setStatus('🔊 正在朗讀…（聯發科語音）')
+        setStatus(isNan ? '🔊 正在朗讀…（台語語音）' : '🔊 正在朗讀…（聯發科語音）')
         a.onended = () => { if (my === seq.current) setStatus('朗讀完成') }
         a.onerror = () => { if (my === seq.current) setStatus('音檔播放失敗，請直接閱讀文字回覆') }
         await a.play()
@@ -951,14 +992,15 @@ function useSpeaker(lang = 'zh-TW') {
     } catch (_) { setStatus('朗讀失敗，請直接閱讀文字回覆') }
   }
   useEffect(() => () => { halt() }, [])
-  return { supported, status, speak, stop }
+  return { supported, status, speak, stop, nanFallback }
 }
 
 /** ai_result: SIMULATED AI. The reply is written in the spec (picked by keyword), never generated.
  *  Optional: voice (mic fills the input), speak (read the reply aloud), chat (keep the conversation), save into a collection.
  *  An empty input never blocks: the first sample (or the default reply) is used and labelled as demo content. */
-export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel = '產生 AI 回覆', samples = [], replies = [], defaultReply = '（示範回覆）', saveTo, saveLabel = '存起來', saveFields = { input: 'input', output: 'result' }, initial = '', voice, speak, chat = false, mode }) {
+export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel = '產生 AI 回覆', samples = [], replies = [], defaultReply = '（示範回覆）', saveTo, saveLabel = '存起來', saveFields = { input: 'input', output: 'result' }, initial = '', voice, speak, chat = false, mode, defaultReplyNan }) {
   const { add, notify } = useStore()
+  const L = useLang()
   const isChat = chat || mode === 'chat'
   const v = voice ? (voice === true ? {} : voice) : null
   const sp = speak ? (speak === true ? {} : speak) : null
@@ -968,22 +1010,22 @@ export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel
   const [saved, setSaved] = useState(false)
   const speaker = useSpeaker(sp?.lang || 'zh-TW')
   const recog = useRecognizer({ lang: v?.lang || 'zh-TW', sampleText: v?.sample_text || samples[0] || '我今天覺得有點不舒服', onText: (s) => { setText(s); if (v?.auto_send) run(s) } })
-  const pick = (input) => (replies.find((r) => (r.keywords || []).some((k) => input.includes(k)))?.text ?? defaultReply)
+  const pick = (input) => { const r = replies.find((x) => (x.keywords || []).some((k) => input.includes(k))); return r ? { say: r.text, sayNan: r.text_nan, show: (L.lang === 'nan' && r.text_nan) || r.text } : { say: defaultReply, sayNan: defaultReplyNan, show: (L.lang === 'nan' && defaultReplyNan) || defaultReply } }
   const run = (override) => {
     let input = (typeof override === 'string' ? override : text).trim(), demo = false
     if (!input) { input = samples[0] || ''; demo = true; if (input) setText(input) }
-    const reply = pick(input)
+    const picked = pick(input), reply = picked.show
     setDemoUsed(demo); setSaved(false)
-    const pair = [...(input ? [{ role: 'me', text: input }] : []), { role: 'ai', text: reply }]
+    const pair = [...(input ? [{ role: 'me', text: input }] : []), { role: 'ai', text: reply, say: picked.say, sayNan: picked.sayNan }]
     setLog((l) => (isChat ? [...l, ...pair] : pair))
     if (isChat && !demo) setText('')
-    if (sp) speaker.speak(reply)
+    if (sp && sp.auto !== false) speaker.speak(picked.say, L.lang === 'nan' ? picked.sayNan : undefined)       // speak: the Mandarin sentence (pre-recorded file first); auto:false = only on 重新播放
   }
   const lastAi = [...log].reverse().find((m) => m.role === 'ai')
   const lastMe = [...log].reverse().find((m) => m.role === 'me')
   const save = () => { add(saveTo, { [saveFields.input]: lastMe?.text ?? '', [saveFields.output]: lastAi.text }); setSaved(true); notify('已儲存') }
   return (
-    <div className="bg-surface border border-line rounded-card p-4 space-y-3" data-testid="ai-result">
+    <div className="bg-surface border border-line rounded-card p-4 space-y-3" data-testid="ai-result" data-component="ai_result">
       <label className="block">
         <span className="text-sm font-medium">{label}</span>
         <textarea name="ai_input" rows={isChat ? 2 : 4} value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} className="mt-1 w-full border border-line rounded-card px-3 py-2" />
@@ -992,7 +1034,6 @@ export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel
         <div className="flex flex-wrap items-center gap-3" data-testid="ai-voice">
           <button type="button" {...recog.buttonProps} data-testid="ai-voice-btn" aria-label={v.label || '按住說話'} data-listening={recog.listening ? 'true' : 'false'}
             className={`rounded-full bg-primary text-primary-fg px-5 py-3 text-base font-semibold shadow ${recog.listening ? 'ring-4 ring-accent' : ''}`}><span aria-hidden="true">🎤 </span>{v.label || '按住說話'}</button>
-          {recog.mode === 'sim' && <span className="text-xs text-muted" data-testid="ai-voice-mode">模擬模式（此環境不支援語音辨識或沒有麥克風）</span>}
           <span className="text-xs text-muted" data-testid="ai-voice-hint">{recog.hint}</span>
           {recog.mode === 'real' && <span className="text-xs text-muted">語音由瀏覽器（Google）辨識</span>}
           <span className="text-sm text-muted" role="status" data-testid="ai-voice-status">{recog.status}</span>
@@ -1006,7 +1047,7 @@ export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel
       <Button type="button" data-testid="ai-btn" aria-label={buttonLabel} onClick={() => run()}>{buttonLabel}</Button>
       {demoUsed && <p className="text-sm text-muted" data-testid="ai-demo-note">輸入是空的，已使用示範內容{samples[0] ? '' : '（沒有範例文字，回覆為預設示範）'}</p>}
       {log.length > 0 && (
-        <div className="border border-line rounded-card p-3 bg-bg space-y-2" data-testid="ai-reply-box" data-spoken={sp && lastAi ? lastAi.text : undefined}>
+        <div className="border border-line rounded-card p-3 bg-bg space-y-2" data-testid="ai-reply-box" data-spoken={sp && lastAi ? (lastAi.say || lastAi.text) : undefined}>
           <span className="inline-block text-xs bg-accent/20 px-2 py-0.5 rounded-full" data-testid="ai-sim-badge">模擬 AI：示範回覆，不是真的 AI 產生</span>
           {isChat ? (
             <ul className="space-y-2" data-testid="ai-chat">
@@ -1020,9 +1061,10 @@ export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel
           ) : <p data-testid="ai-reply" className="whitespace-pre-wrap">{lastAi?.text}</p>}
           {sp && (
             <div className="flex flex-wrap items-center gap-2" data-testid="ai-speak">
-              <Button type="button" variant="secondary" data-testid="ai-replay" aria-label={sp.replay_label || '重新播放'} onClick={() => speaker.speak(lastAi.text)}>{sp.replay_label || '重新播放'}</Button>
+              <Button type="button" variant="secondary" data-testid="ai-replay" aria-label={sp.replay_label || '重新播放'} onClick={() => speaker.speak(lastAi.say || lastAi.text, L.lang === 'nan' ? lastAi.sayNan : undefined)}>{sp.replay_label || '重新播放'}</Button>
               <Button type="button" variant="secondary" data-testid="ai-stop" aria-label={sp.stop_label || '停止'} onClick={() => speaker.stop()}>{sp.stop_label || '停止'}</Button>
               <span className="text-sm font-medium" role="status" data-testid="ai-speak-status">{speaker.status}</span>
+              {L.lang === 'nan' && speaker.nanFallback !== false && <span className="text-sm text-muted" data-testid="ai-nan-notice">{NAN_SPEAK_NOTE}</span>}
             </div>
           )}
           {saveTo && <Button type="button" variant="secondary" data-testid="ai-save" aria-label={saveLabel} onClick={save} disabled={saved}>{saved ? '已儲存' : saveLabel}</Button>}
@@ -1051,7 +1093,7 @@ export function TagEditor({ collection, titleField = 'title', tagsField = 'tags'
   }
   if (!every.length) return <EmptyState text={emptyText} />
   return (
-    <div className="space-y-3" data-testid="tag-editor">
+    <div className="space-y-3" data-testid="tag-editor" data-component="tag_editor">
       {filter && (
         <div className="flex gap-2 flex-wrap" data-testid="tag-filter" role="group" aria-label="依標籤篩選">
           <button type="button" aria-pressed={!active} onClick={() => setActive('')} className={`text-sm rounded-full px-3 py-1 border ${!active ? 'bg-primary text-primary-fg border-primary' : 'bg-surface border-line'}`}>全部</button>

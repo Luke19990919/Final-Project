@@ -1,0 +1,197 @@
+/* ProdVigator design tokens
+ * 來源：~/Downloads/prodvigator-daybreak_v2.pen → 頁面「競品超越版」→ frame「0→1 找方向」（NedFE）
+ *       用 pencil MCP 讀取節點實際數值（2026-12-20，UIUX），不是從截圖目測。
+ * 命名：--pv-<pen.dev 變數名>。pen.dev 沒有變數、直接寫在節點上的值，用角色命名，並在註解寫出原值和出現次數。
+ * [a11y]：為了達到 WCAG AA 4.5:1，最小幅度調暗（保留色相）；註解附原值和對比數字。外觀照 pen.dev，只改這幾個顏色。
+ * 單位：pen.dev 以 1440 寬桌機畫面設計，數值都是 CSS px。
+ * 用法：Dev A 在 app 根元素引入本檔；元件只用變數，不寫死色碼。
+ */
+
+:root {
+  /* ───────────── 字型 ─────────────
+   * 內文：Noto Sans TC（字重 500／600／700／800／900，全檔 1216 個文字節點）
+   * 品牌字和數字：Manrope（字重 700／800，113 個：ProdVigator 字樣、0→1／1→100、計數）
+   * Demo 要能離線：字型檔請打包進前端，只載入上列字重。 */
+  --pv-font-sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --pv-font-brand: "Manrope", "Noto Sans TC", system-ui, sans-serif;
+
+  /* ───────────── 顏色：pen.dev 變數（26 個） ───────────── */
+  --pv-text-primary: #18171C;
+  --pv-text-secondary: #55545E;
+  --pv-text-muted: #62616B;
+  --pv-text-nav: #6A6973;
+  --pv-text-tertiary: #6B6A74;         /* [a11y] 原 #72717B：在 #F0F0EC／#F4F4F2／#FDF6ED 上只有 4.13～4.49 → 4.58 */
+  --pv-text-brand: #9D5A23;            /* [a11y] 原 #A55F25：在 #FCEBD9 上 4.23、#F0F0EC 上 4.31 → 4.60 */
+  --pv-brand-primary: #E28F40;         /* 只當填色／圓點／描邊，不放白字（白字對比 2.55） */
+  --pv-bg-page: #FBFAFB;
+  --pv-bg-surface: #FFFFFF;
+  --pv-bg-muted: #F0F0EC;
+  --pv-bg-well: #F4F4F2;
+  --pv-bg-selected: #FDF6ED;
+  --pv-border-default: #18171C14;      /* 1px 分隔線 */
+  --pv-border-card: #E2E2DE;           /* 卡片外框 */
+  --pv-border-strong: #18171C33;       /* 次要按鈕、未選 radio */
+  --pv-action-primary: #29262F;        /* 主要按鈕底；白字 14.87 */
+  --pv-evidence-human: #45444C;
+  --pv-success: #1F7A4D;
+  --pv-success-bg: #E6F4EC;
+  --pv-warning: #8A5A00;
+  --pv-warning-bg: #FFF1CC;
+  --pv-error: #B3261E;
+  --pv-error-bg: #FCE9E7;
+  --pv-start-text: #2B1D12;            /* 第 1 步（日出首頁）專用 */
+  --pv-start-text-secondary: #6B5B4E;
+  --pv-start-brand: #B4470A;
+
+  /* ───────────── 顏色：pen.dev 直接寫在節點上的值 ───────────── */
+  --pv-disabled-text: #AEADB8;         /* 停用按鈕文字（×10）。WCAG 不要求停用元件的對比 */
+  --pv-input-stroke: #D9D9D9;          /* 輸入框描邊（×11） */
+  --pv-connector: #18171C29;           /* 階段軌連接線、一般分隔（×31） */
+  --pv-idle-ring: #18171C4D;           /* 未開始階段的空心圓（2px 內描邊，×33） */
+  --pv-waiting-ring: #E28F4040;        /* 等你決定圓點的外圈（4px 外描邊，×23） */
+  --pv-done: #85848E;                  /* 已完成階段的實心圓（白色勾勾，非文字，3.69 ≥ 3）（×31） */
+  --pv-done-text: #6F6E78;             /* [a11y] 原 #85848E 當文字（Persona 頭像字）在 #F4F4F2 上 3.35 → 4.56 */
+  --pv-bg-soft: #F7F7F5;              /* 第 3 步痛點群列表欄、第 5 步矩陣「本案」欄底色 */
+  --pv-table-head-line: #18171C1F;    /* 第 5 步矩陣表頭下緣線（比 border-default 深） */
+  --pv-segment-light: #CDCCD5;        /* 比例條最淺段（裝飾，不承載文字） */
+  --pv-pro-tint: #FCEBD9;             /* 第 4 步正方拔河條底；text-brand 在上面 4.60 */
+  --pv-axis-track: #18171C1F;         /* 第 4 步立場光譜軸線 */
+  --pv-axis-tick: #18171C40;          /* 第 4 步立場光譜中立刻度 */
+  --pv-scrim: #18171C80;              /* 彈窗遮罩（第 4 步第二層、第 7 步第二層） */
+  --pv-on-dark-muted: #FFFFFFB3;      /* 深色題目帶上的次要字（實際 #BFBEC1，8.04） */
+  --pv-on-dark: #FFFFFF;
+
+  /* 第 1 步（日出首頁） */
+  --pv-start-sun-core: #EA6113;        /* Logo 半圓、等待圓點 */
+  --pv-start-sun-ring: #EA611333;      /* 等待圓點外圈（3px 外描邊） */
+  --pv-start-placeholder: #7A6A5C;     /* 大輸入框提示字（白底 5.19） */
+  --pv-start-attach-bg: #FFFAF3;
+  --pv-start-stroke: #2B1D121F;        /* pill、新增專案外框 */
+  --pv-start-stroke-strong: #2B1D1224; /* ＋附件按鈕外框 */
+  --pv-start-divider: #2B1D1214;       /* 側邊欄右邊線 */
+  --pv-start-idle-dot: #2B1D1233;      /* 最近專案的灰點 */
+  --pv-start-glass: #FFFFFFBF;         /* 右上「繼續…」pill 底 */
+  --pv-start-glass-strong: #FFFFFFCC;  /* 0→1／1→100 pill 底 */
+  --pv-start-sidebar-bg: #FFFFFFB8;
+
+  /* ───────────── 漸層（pen.dev 角度 θ 換成 CSS 是 360−θ） ───────────── */
+  --pv-grad-daybreak: linear-gradient(180deg, #FFFDF9 0%, #FFF7EC 58%, #FFE9CF 100%);           /* 第 1 步整頁底 */
+  --pv-grad-horizon-glow: radial-gradient(50% 50% at 50% 50%, #F88F226B 0%, #FBB93133 45%, #FFE3B300 90%); /* 1520×700 橢圓 */
+  --pv-grad-sun: radial-gradient(75% 75% at 50% 28%, #FFDD7A 0%, #FBB931 34%, #F88F22 68%, #EA6113 100%);   /* 232×232 圓 */
+  --pv-grad-horizon-ground: linear-gradient(180deg, #FFF9F0 0%, #FFEFDB 30%);                   /* 2840×560 橢圓 */
+  --pv-grad-mic: linear-gradient(160deg, #EE6A1A 0%, #D4500C 100%);                             /* 第 1 步麥克風（pen 200°） */
+  --pv-grad-connector-done: linear-gradient(90deg, #85848E 0%, #E28F40 100%);                   /* 已完成→目前階段的連接線（pen 270°） */
+
+  /* ───────────── 字級（size / weight / line-height；全檔統計，排除畫布上的步驟標題） ───────────── */
+  --pv-type-display: 800 44px/1.2 var(--pv-font-sans);      /* 第 1 步大標，letter-spacing -0.88px */
+  --pv-ls-display: -0.88px;
+  --pv-type-page-title: 800 26px/1.25 var(--pv-font-sans);  /* 中間區頁標（產品需求），letter-spacing -0.26px */
+  --pv-ls-page-title: -0.26px;
+  --pv-type-lead: 500 18px/1.5 var(--pv-font-sans);         /* 第 1 步副標、大輸入框提示字 */
+  --pv-type-card-title: 700 18px/1.4 var(--pv-font-sans);   /* 卡片標題（需求草稿） */
+  --pv-type-question: 800 17px/1.4 var(--pv-font-sans);     /* 問題卡題目 */
+  --pv-type-wordmark: 800 17px/1 var(--pv-font-brand);      /* ProdVigator 字樣 */
+  --pv-type-project: 700 16px/1.4 var(--pv-font-sans);      /* 左欄目前專案名 */
+  --pv-type-chip: 500 15px/1 var(--pv-font-sans);           /* 0→1 pill 說明；pill 標籤 700，0→1 數字 Manrope 800 */
+  --pv-type-button-lg: 700 15px/1 var(--pv-font-sans);      /* 新增專案 */
+  --pv-type-body: 500 14px/1.5 var(--pv-font-sans);         /* 內文（×224）；對話訊息用 line-height 1.6 */
+  --pv-type-body-strong: 700 14px/1.5 var(--pv-font-sans);
+  --pv-type-label: 600 14px/1.5 var(--pv-font-sans);        /* 欄位名 */
+  --pv-type-nav: 500 14px/1 var(--pv-font-sans);            /* 左欄項目；目前項 800 + text-brand */
+  --pv-type-small: 500 13px/1.45 var(--pv-font-sans);
+  --pv-type-small-strong: 700 13px/1.45 var(--pv-font-sans);
+  --pv-type-button: 700 13px/1 var(--pv-font-sans);         /* 次要按鈕；主要按鈕 800 */
+  --pv-type-caption: 500 12px/1.5 var(--pv-font-sans);
+  --pv-type-tag: 700 12px/1 var(--pv-font-sans);            /* AI 推測等小標籤 */
+  --pv-type-time: 500 11px/1 var(--pv-font-sans);
+
+  /* ───────────── 圓角（出現次數） ───────────── */
+  --pv-radius-pill: 999px;   /* ×221 */
+  --pv-radius-hero: 28px;    /* 第 1 步大輸入框 */
+  --pv-radius-card: 24px;    /* 卡片、問題卡（×55） */
+  --pv-radius-20: 20px;
+  --pv-radius-bubble: 18px 18px 6px 18px; /* 使用者對話泡泡 */
+  --pv-radius-16: 16px;      /* 輸入框、檔案 chip */
+  --pv-radius-14: 14px;      /* 第 1 步新增專案 */
+  --pv-radius-12: 12px;      /* 左欄項目、選項、小卡（×151） */
+  --pv-radius-10: 10px;
+  --pv-radius-8: 8px;        /* 圖示按鈕 */
+  --pv-radius-6: 6px;        /* checkbox */
+  --pv-radius-4: 4px;
+
+  /* ───────────── 間距（gap／padding 常用值） ───────────── */
+  --pv-space-2: 2px;
+  --pv-space-4: 4px;
+  --pv-space-6: 6px;
+  --pv-space-8: 8px;
+  --pv-space-10: 10px;
+  --pv-space-12: 12px;
+  --pv-space-14: 14px;
+  --pv-space-16: 16px;
+  --pv-space-18: 18px;
+  --pv-space-20: 20px;
+  --pv-space-24: 24px;
+  --pv-space-28: 28px;
+  --pv-space-44: 44px;
+
+  /* ───────────── 版面尺寸（1440 桌機） ───────────── */
+  --pv-topbar-h: 65px;          /* 64 + 1px 下邊線 */
+  --pv-project-nav-w: 232px;    /* 第 2 步起左欄 */
+  --pv-steward-w: 380px;        /* 右側對話／問題面板 */
+  --pv-start-sidebar-w: 264px;  /* 第 1 步展開側邊欄 */
+  --pv-start-stage-w: 760px;    /* 第 1 步中間內容寬 */
+
+  /* ───────────── 陰影（CSS 外描邊用 box-shadow 0 0 0 Npx 表示） ───────────── */
+  --pv-shadow-input: 0 2px 8px #18171C0D;                                  /* ×11 */
+  --pv-shadow-float: 0 24px 64px #18171C4D;                                /* 浮層（×3，第 3 步以後） */
+  --pv-shadow-card-raise: 0 3px 10px #18171C1F;
+  --pv-shadow-composer-hero: 0 24px 60px #EA61134D, 0 2px 6px #2B1D120A;   /* 第 1 步大輸入框 */
+  --pv-shadow-mic: 0 0 0 7px #F88F2229, 0 10px 24px #EA611399;             /* 第 1 步麥克風：7px 外圈＋光暈 */
+  --pv-shadow-sun: 0 0 80px #F88F228C;
+  --pv-ring-waiting: 0 0 0 4px var(--pv-waiting-ring);                     /* 18px／10px 等待圓點 */
+  --pv-ring-start-waiting: 0 0 0 3px var(--pv-start-sun-ring);             /* 第 1 步 8px 等待圓點 */
+
+  /* ───────────── 無障礙補充（pen.dev 沒畫，必須有） ───────────── */
+  --pv-focus-ring: 0 0 0 2px var(--pv-bg-surface), 0 0 0 4px var(--pv-text-brand);
+}
+
+/* ───────────── 第 8 步：3 個視覺提案的完整 tokens（給 #2 風格預設、Dev B 預覽用）─────────────
+ * 值都從 pen.dev 提案卡的色票和手機畫面讀的（Sa5rX／UluqC／p6bsb）。key 名稱照 backend/agents/uiux/styles.py。
+ * 主要文字對背景的對比和 pen.dev 標示一致：A 12.67（標 12:1）、B 12.99（13:1）、C 18.88（19:1）。
+ * [a11y] 只調了主色和次要字，其他照設計：
+ *   A 主色 #E8742A → #B65314：白字 3.02 → 4.96；當文字放在 #FFF4E6 上 2.64 → 4.56（設計畫了橘色的時段字）
+ *   A 次要字 #8A6F55 → #866B52：在 #FFF4E6 上 4.31 → 4.56
+ *   B 主色 #0F8B8D → #0E7D7F：白字 4.12 → 4.93；在 #F3F8F9 上 3.83 → 4.60
+ *   B 次要字 #5C7780 → #5B757E：在 #F3F8F9 上 4.45 → 4.57
+ *   C 不用改：#101114 字配 #FFD23F 底 13.07；次要字 #B8BAC2 在卡片 #22242B 上 8.1。
+ *   C 的 accent 是黃色，上面的字一定要用 primary_fg（#101114），不能用白字（1.44）。
+ * 12/20 第一版寫的 A #BF5715、B #0E8385 只顧白字，當文字放在淺底上不到 4.5，已改。 */
+:root {
+  /* A 暖陽大字：font_size 22px，圓角 16px（按鈕膠囊） */
+  --pv-proposal-a-bg: #FFF4E6;
+  --pv-proposal-a-surface: #FFFFFF;
+  --pv-proposal-a-ink: #3A2A1A;
+  --pv-proposal-a-muted: #866B52;     /* [a11y] 原 #8A6F55 */
+  --pv-proposal-a-line: #F1DEC6;
+  --pv-proposal-a-primary: #B65314;   /* [a11y] 原 #E8742A */
+  --pv-proposal-a-primary-fg: #FFFFFF;
+  --pv-proposal-a-accent: #FFD9B8;
+  /* B 診所清爽：font_size 18px，圓角 8px */
+  --pv-proposal-b-bg: #F3F8F9;
+  --pv-proposal-b-surface: #FFFFFF;
+  --pv-proposal-b-ink: #12303A;
+  --pv-proposal-b-muted: #5B757E;     /* [a11y] 原 #5C7780 */
+  --pv-proposal-b-line: #D3E3E6;
+  --pv-proposal-b-primary: #0E7D7F;   /* [a11y] 原 #0F8B8D */
+  --pv-proposal-b-primary-fg: #FFFFFF;
+  --pv-proposal-b-accent: #CFE9EA;
+  /* C 夜讀高對比：font_size 24px，圓角 4px，標題字重 900 */
+  --pv-proposal-c-bg: #101114;
+  --pv-proposal-c-surface: #22242B;
+  --pv-proposal-c-ink: #FFFFFF;
+  --pv-proposal-c-muted: #B8BAC2;
+  --pv-proposal-c-line: #3A3D47;
+  --pv-proposal-c-primary: #FFD23F;
+  --pv-proposal-c-primary-fg: #101114;
+  --pv-proposal-c-accent: #FFD23F;
+}
