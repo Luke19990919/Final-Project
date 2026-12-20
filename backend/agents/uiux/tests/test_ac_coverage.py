@@ -303,8 +303,12 @@ def test_count_must_be_reachable_with_the_data():
 def test_value_added_by_the_action_must_not_preexist():
     brief = _ac("AC-4", "點擊新增標籤按鈕並輸入「科技」後，該卡片顯示「科技」標籤")
     assert not _hits(_problems(_cards(), brief), "操作後才出現")
-    hit = _hits(_problems(_cards(r2={"tag": "科技"}), brief), "操作後才出現「科技」")
+    # 加標籤：別筆本來就有「科技」沒關係（篩選「科技」的驗收還需要它，test6 AC-2＋AC-8）；被點名的那筆或每一筆都有才看不出來
+    assert not _hits(_problems(_cards(r2={"tag": "科技"}), brief), "操作後才出現")
+    named = _ac("AC-4", "在「區塊鏈」卡片點擊新增標籤按鈕並輸入「科技」後，該卡片顯示「科技」標籤")
+    hit = _hits(_problems(_cards(r2={"tag": "科技"}), named), "操作後才出現「科技」")
     assert hit and "「區塊鏈」" in hit[0]
+    assert _hits(_problems(_cards(r1={"tag": "科技"}, r2={"tag": "科技"}, r3={"tag": "科技"}), brief), "操作後才出現「科技」")
     # 搜尋框輸入「X」後列表只顯示別的字：結果裡沒有再出現「X」→ 不是「新增 X」，不檢查
     assert not _hits(_problems(_cards(r2={"tag": "科技"}), _ac("AC-9", "在搜尋框輸入「金融」後，列表顯示「區塊鏈」")), "操作後才出現")
 

@@ -156,8 +156,8 @@ def test_coverage_counts_new_component_texts():
 
 def test_added_tag_must_not_preexist_in_tag_arrays():
     page = {"name": "筆記庫", "route": "/notes", "components": [{"type": "tag_editor", "collection": "notes"}]}
-    brief = _ac("AC-4", "在筆記庫頁新增標籤「健康」後，該筆記顯示「健康」標籤")
-    assert _hits(_problems(_spec(page), brief), "要在操作後才出現「健康」")              # tags 陣列裡一開始就有「健康」
+    brief = _ac("AC-4", "在筆記庫頁的「斷食筆記」新增標籤「健康」後，該筆記顯示「健康」標籤")
+    assert _hits(_problems(_spec(page), brief), "要在操作後才出現「健康」")              # 被點名那筆的 tags 陣列一開始就有「健康」
     assert not _hits(_problems(_spec(page), _ac("AC-4", "在筆記庫頁新增標籤「讀書」後，該筆記顯示「讀書」標籤")), "AC-4")
 
 
@@ -176,4 +176,211 @@ def test_search_plus_tag_editor_alone_supports_add_tag_then_search():
     assert not _hits(_problems(_spec(page), brief), "AC-4")
     data = {"notes": {"rows": [{"id": 1, "title": "斷食筆記", "tags": ["健康"]}, {"id": 2, "title": "讀書計畫", "tags": ["讀書"]}]}}
     ps = _problems(_spec(page, data=data), brief)
-    assert _hits(ps, "也會被搜到") and _hits(ps, "要在操作後才出現「讀書」")             # 第 2 筆標題、標籤都含「讀書」
+    assert _hits(ps, "也會被搜到")                                                      # 第 2 筆標題、標籤都含「讀書」
+
+
+# ---------------------------------------------------------------- test6（PM 12/19 第五次實測）
+def _t6():
+    import pathlib
+    here = pathlib.Path(__file__).parent / "fixtures"
+    return json.loads((here / "t6_design_spec.json").read_text(encoding="utf-8")), \
+        json.loads((here / "t6_brief.json").read_text(encoding="utf-8"))
+
+
+T6_FEATS = ["選取示範文章段落並用AI查詢翻譯", "手動分類與加標籤筆記", "檢視歷史查詢紀錄列表", "一鍵匯出筆記為文字檔", "點擊朗讀選取文字發音"]
+
+
+def _t6_check(sp):
+    from backend.agents.uiux import agent, prompts
+    brief = _t6()[1]
+    st = {"idea_brief": brief, "selected_mvp": [{"title": f} for f in T6_FEATS]}
+    acs = brief["acceptance_criteria"]
+    m = type("Chk", (agent.LLMDesign,), {"_features": prompts.features(st), "_ac_ids": [a["id"] for a in acs],
+                                         "_ac_texts": [a["description"] for a in acs], "_ai_talk": agent.needs_ai_talk(st)})
+    d = {k: sp[k] for k in ("app_name", "summary", "user_flow", "nav", "data_model", "pages") if k in sp}
+    d["style_notes"] = {"clean": "a", "young": "b", "warm": "c"}
+    try:
+        return m.model_validate(d), []
+    except Exception as e:                       # pydantic ValidationError：訊息裡逐行列出問題
+        return None, [l.strip("- ").strip() for l in str(e).splitlines() if "驗收條件" in l or "功能「" in l or "頁面「" in l]
+
+
+def _t6_page(sp, route):
+    return next(p for p in sp["pages"] if p["route"] == route)
+
+
+def _t6_nocustom(sp):
+    pg = _t6_page(sp, "/tags")
+    pg["components"] = [c for c in pg["components"] if c["type"] != "custom"]
+    return sp
+
+
+def test_t6_filter_pick_is_a_data_value_not_a_button():
+    """AC-8「在篩選下拉選單點擊「職場英文」標籤後…」：選項由資料（含 tags 陣列）產生，不要求按鈕 label。"""
+    sp, _ = _t6()
+    assert _t6_check(sp)[0] is not None                                           # 實測最後一版（用 custom 繞過）照樣過
+    no_data = _t6_nocustom(json.loads(json.dumps(sp)))                             # 拿掉 custom、資料沒有任何「職場英文」
+    _, ps = _t6_check(no_data)
+    assert ps and all("按鈕 label" not in p for p in ps) and "要在篩選裡點「職場英文」" in ps[0] and "AC-8" in ps[0]
+    ok = _t6_nocustom(json.loads(json.dumps(sp)))
+    ok["data_model"]["history"]["rows"][1]["tags"] = ["效率", "職場英文"]           # 一筆帶、一筆不帶 → 篩選和 AC-2 加標籤都驗得出來
+    assert _t6_check(ok)[0] is not None
+    every = _t6_nocustom(json.loads(json.dumps(sp)))
+    for r in every["data_model"]["history"]["rows"]:
+        r["tags"] = r["tags"] + ["職場英文"]
+    _, ps = _t6_check(every)
+    assert any("AC-2 要在操作後才出現「職場英文」" in p for p in ps)                 # 每一筆都已經有 → AC-2 看不出加成功
+
+
+def test_filter_pick_needs_a_filter_and_display_tag_is_not_a_pick():
+    from backend.agents.uiux.agent import _filter_picks
+    assert _filter_picks("在篩選下拉選單點擊「職場英文」標籤後，列表僅顯示包含該標籤的紀錄項目") == {"職場英文"}
+    assert _filter_picks("點選「科技」分類後只顯示科技文章") == {"科技"}
+    assert not _filter_picks("點擊新增標籤按鈕並輸入「職場英文」後，該筆記錄下方顯示「職場英文」標籤")
+    assert not _filter_picks("在右鍵選單點擊「AI 查詢」後顯示翻譯")                       # 右鍵選單是按鈕
+    sp = _spec({"name": "清單", "route": "/list", "components": [{"type": "list", "collection": "notes", "title_field": "title"}]},
+               data={"notes": {"rows": [{"id": 1, "title": "a", "tags": ["科技"]}, {"id": 2, "title": "b", "tags": ["效率"]}]}})
+    hit = _hits(_problems(sp, _ac("AC-8", "在篩選下拉選單點擊「科技」標籤後，列表僅顯示包含該標籤的紀錄")), "要在篩選裡點「科技」")
+    assert hit and "沒有篩選元件" in hit[0]
+
+
+def test_t6_feature_map_near_miss_is_fixed_locally():
+    """實測：最後一版頁名「歷史紀錄列表」，maps_to_feature 沒照抄「檢視歷史查詢紀錄列表」→ 連續失敗。現在本地修正，不佔重寫次數。"""
+    sp, _ = _t6()
+    for wrong in ("歷史紀錄列表", "歷史查詢紀錄", "手動分類與加標籤筆記"):          # 寫頁名／寫短／寫成已有別頁的功能
+        bad = json.loads(json.dumps(sp))
+        _t6_page(bad, "/history")["maps_to_feature"] = wrong
+        m, ps = _t6_check(bad)
+        assert m is not None, (wrong, ps)
+        assert next(p for p in m.pages if p.route == "/history").maps_to_feature == "檢視歷史查詢紀錄列表"
+    bad = json.loads(json.dumps(sp))                                                # 認不出來時：訊息指名要照抄、該改哪頁或新增一頁
+    _t6_page(bad, "/history")["maps_to_feature"] = "瀏覽過去內容"
+    _t6_page(bad, "/history")["name"] = "瀏覽過去內容"
+    _, ps = _t6_check(bad)
+    msg = [p for p in ps if "功能「檢視歷史查詢紀錄列表」沒有任何頁面對應" in p]
+    assert msg and "一字不差照抄" in msg[0] and "新增一頁" in msg[0]
+
+
+# ---------------------------------------------------------------- revise 不能改壞已通過的驗收（PM 12/20，test6 v2→v3：4/9 退步）
+def _t6_revise_state(plans=None):
+    """照 graph._after_verify 組 state：feedback_for.issues＝失敗項目、keep_passing＝通過的需求驗收。"""
+    _, brief = _t6()
+    ar = json.loads((Path(__file__).parent / "fixtures" / "t6_ar_v2.json").read_text(encoding="utf-8"))
+    desc = {c["id"]: c["description"] for c in brief["acceptance_criteria"]}
+    st = {"idea_brief": brief, "acceptance_report": ar,
+          "feedback_for": {"issues": [r for r in ar["results"] if r["status"] == "fail"],
+                           "keep_passing": [{"id": r["criterion_id"], "description": desc[r["criterion_id"]]}
+                                            for r in ar["results"] if r["status"] == "pass"]}}
+    if plans:
+        st["acceptance"] = {"plans": plans}
+    return st
+
+
+def _keep_check(after: dict, before: dict, st: dict) -> list[str]:
+    from backend.agents.uiux.agent import _keep_passing_problems, keep_passing, revise_targets
+    return _keep_passing_problems(_design(after), before, keep_passing(st), revise_targets(st))
+
+
+def _t6_v3():
+    return json.loads((Path(__file__).parent / "fixtures" / "t6_v3_design_spec.json").read_text(encoding="utf-8"))
+
+
+def test_t6_revise_must_not_replace_data_used_by_passing_ac():
+    v2, _ = _t6()
+    st = _t6_revise_state()
+    ps = _keep_check(_t6_v3(), v2, st)
+    assert len(ps) == 1 and "AC-3" in ps[0] and "「Machine Learning」" in ps[0] and "新增一筆" in ps[0]   # 實測 v3 把它換成 Artificial Intelligence
+    good = json.loads(json.dumps(v2))                                     # 正確修法：原資料不動，在既有資料加值
+    good["pages"] = _t6_v3()["pages"]
+    good["data_model"]["history"]["rows"][1]["tags"] = ["效率", "職場英文"]
+    assert _keep_check(good, v2, st) == []
+    added = json.loads(json.dumps(v2))                                    # 或新增一筆
+    added["data_model"]["history"]["rows"].append({**_t6_v3()["data_model"]["history"]["rows"][0], "id": 3})
+    assert _keep_check(added, v2, st) == []
+
+
+def test_keep_uses_frozen_acceptance_plan_values():
+    """#1 下一輪沿用上一輪的測試步驟：計畫裡 assert 的字（不在 AC 引號裡）所在的那筆也不能換掉。"""
+    v2, _ = _t6()
+    gone = json.loads(json.dumps(v2))
+    gone["data_model"]["history"]["rows"][1]["title"] = "Efficiency"         # Productivity 改名
+    assert _keep_check(gone, v2, _t6_revise_state()) == []                   # 沒有計畫、AC 也沒提到 → 不擋
+    plans = {"AC-6": {"steps": [{"action": "assert_text", "value": "Productivity"}]},
+             "AC-2": {"steps": [{"action": "click", "selector": "text=\"新增標籤\""}]}}
+    ps = _keep_check(gone, v2, _t6_revise_state(plans))
+    assert ps and "AC-6" in ps[0] and "「Productivity」" in ps[0]
+
+
+def test_keep_card_fields_and_needed_components():
+    v2, _ = _t6()
+    st = _t6_revise_state()
+    more = json.loads(json.dumps(v2))                                       # 卡片多塞欄位 → AC-5／AC-9 會壞
+    _t6_page(more, "/history")["components"][3]["meta"].append({"field": "id", "label": "編號"})
+    ps = _keep_check(more, v2, st)
+    assert ps and "AC-5" in ps[0] and "card_grid" in ps[0] and "改回原本" in ps[0]
+    st_card = _t6_revise_state()                                             # 這次的問題就是卡片 → 准改
+    st_card["feedback_for"]["user_note"] = "卡片不要顯示日期"
+    assert not [p for p in _keep_check(more, v2, st_card) if "card_grid" in p]
+    no_search = json.loads(json.dumps(v2))                                  # AC-3 要搜尋框，整個拿掉
+    for pg in no_search["pages"]:
+        pg["components"] = [c for c in pg["components"] if c["type"] != "search"]
+    assert any("AC-3" in p and "搜尋框" in p for p in _keep_check(no_search, v2, st))
+
+
+def test_keep_allows_changing_rows_the_failing_ac_is_about():
+    from backend.agents.uiux.agent import _keep_passing_problems
+    before = {"data_model": {"notes": {"rows": [{"id": 1, "title": "讀書計畫", "tags": ["讀書"]}, {"id": 2, "title": "斷食筆記", "tags": ["健康"]}]}},
+              "pages": [{"name": "首頁", "route": "/", "components": [{"type": "search"}, {"type": "list", "collection": "notes"}]}]}
+    after = json.loads(json.dumps(before))
+    after["data_model"]["notes"]["rows"][0]["title"] = "時間管理"
+    keep = [{"id": "AC-1", "description": "在首頁搜尋「讀書計畫」後列表只顯示一筆"}]
+    assert _keep_passing_problems(_design(after), before, keep, "")                         # 通過的 AC 會找它 → 擋
+    assert not _keep_passing_problems(_design(after), before, keep, "AC-2 搜尋「讀書」後只顯示斷食筆記")  # 失敗的 AC 就是針對它 → 准改
+
+
+def test_tag_added_then_filtered_in_same_ac_is_clickable():
+    """Dev B 12/20：FilterBar 選項執行期動態產生，同一條 AC 先新增標籤「X」再篩選 X，資料裡沒有 X 也點得到。"""
+    v2, _ = _t6()
+    sp = _t6_nocustom(json.loads(json.dumps(v2)))
+    ac = "在筆記與標籤頁新增標籤「職場英文」後，在篩選下拉選單點擊「職場英文」標籤，列表僅顯示該筆紀錄"
+    assert not _hits(_problems(sp, _ac("AC-8", ac)), "篩選裡點")
+    only_pick = "在篩選下拉選單點擊「職場英文」標籤後，列表僅顯示包含該標籤的紀錄項目"            # 沒先新增 → 資料要有
+    assert _hits(_problems(sp, _ac("AC-8", only_pick)), "要在篩選裡點「職場英文」")
+
+
+def test_revise_prompt_lists_passing_acs_and_keeps_rest():
+    from backend.agents.uiux import prompts
+    v2, _ = _t6()
+    st = _t6_revise_state()
+    msg = prompts.revise_messages(st, v2, st["feedback_for"]["issues"])[1]["content"]
+    assert "上一輪已通過的驗收條件（不能改壞" in msg and "- AC-3｜" in msg and "只改跟上面問題有關的部分" in msg
+    assert "不要替換或刪掉原有資料" in msg
+
+
+def test_revise_wires_keep_passing_and_targets_into_validator(monkeypatch):
+    from backend.agents.common import llm
+    from backend.agents.uiux import agent
+    seen = {}
+
+    def fake(_llm, messages, model, retries, state):
+        seen.update(keep=model._keep, targets=model._targets)
+        raise llm.LLMError("stop")
+
+    monkeypatch.setattr(agent, "_complete_lite", fake)
+    monkeypatch.setattr(llm, "is_mock", lambda: False)
+    v2, _ = _t6()
+    st = {**_t6_revise_state(plans={"AC-3": {"steps": [{"action": "assert_text", "value": "Machine Learning"}]}}),
+          "task": "revise", "design_spec": v2}
+    try:
+        agent._revise(st)
+    except llm.LLMError:
+        pass
+    assert [k["id"] for k in seen["keep"]] == ["AC-1", "AC-2", "AC-3", "AC-4", "AC-5", "AC-6", "AC-9"]
+    assert "Machine Learning" in next(k for k in seen["keep"] if k["id"] == "AC-3")["values"]
+    assert "職場英文" in seen["targets"]                                       # 失敗的 AC-8 原文＝這次准改的範圍
+    monkeypatch.setattr(llm, "is_mock", lambda: True)                           # 罐頭 mock 不檢查（跟「等於沒改」一致）
+    try:
+        agent._revise(st)
+    except llm.LLMError:
+        pass
+    assert seen["keep"] == []

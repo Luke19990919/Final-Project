@@ -178,3 +178,26 @@ curl -s -X POST "$B/projects/$P/checkpoints/$CID/decision?wait=true" -H 'content
 
 ## 9. DB（SQLite，`backend/data/app.db`，`IDEA2POC_DB` 可改）
 `projects`、`messages`、`artifacts(project_id,type,version,data JSON)`、`tasks`、`checkpoints`、`llm_usage`、`events`（SSE 來源）。LangGraph 狀態另存 `app.db.langgraph`（重啟後可續跑）。
+
+### v3 補充：`trial_notes.unmet_criteria`（還沒通過的驗收條件）
+
+驗收整體 verdict 不是 `pass` 時（不論是三輪用完或 `no_progress`），`checkpoint.context.trial_notes.unmet_criteria` 帶清單；verdict=pass 為 `[]`。
+`no_progress.criteria` 是同一批資料的子集（舊欄位保留）。畫面請放在試用卡最上面：`fail` 用紅框、`unknown` 用另一種顏色（例如琥珀）。
+
+```
+unmet_criteria: [{
+  id: "AC-2",                       // 需求書編號（不含 SMOKE-*，巡檢問題仍在 not_implemented）
+  description: "需求書的驗收條件描述",
+  status: "fail" | "unknown",       // fail＝未通過；unknown＝無法判定（要你親自確認）
+  owner: "uiux" | "dev" | null,     // uiux＝介面問題、dev＝功能問題；unknown 為 null
+  reason: "白話原因（取自驗收 note；空的時候有預設文字）",
+  evidence_screenshot: "…" | null
+}]   // 排序：先 fail、後 unknown，各依編號
+```
+
+ZIP 的 README「試用前請知道」最上方也有「還沒通過的驗收條件」。`TrialNotes.version` 升為 3。
+
+### `feedback_for.keep_passing`（給 UIUX／Dev 的修正限制）
+
+驗收退回、改派、使用者 back_uiux／back_dev、回饋分流為 fix 時，`state["feedback_for"]` 另帶 `keep_passing: [{id, description, evidence_screenshot}]`
+＝最近一輪驗收已通過的需求驗收條件（不含 SMOKE-*）。修正時不可改壞這些條件。上一輪完整驗收結果也一直在 `state["acceptance_report"]`。

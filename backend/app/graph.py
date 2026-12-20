@@ -124,11 +124,19 @@ def _before_verify(s: dict) -> None:
     s["acceptance_first_run"] = not any(c["kind"] == "trial" for c in db.list_checkpoints(s["project_id"]))
 
 
+def _keep_passing(s: dict) -> list[dict]:
+    """最近一輪驗收已通過的需求驗收條件（不含 SMOKE-*）：給 UIUX／Dev 修正時「不要改壞」用。"""
+    ar = s.get("acceptance_report") or {}
+    desc = {c["id"]: c.get("description", "") for c in (s.get("idea_brief") or {}).get("acceptance_criteria", [])}
+    return [{"id": r["criterion_id"], "description": desc.get(r["criterion_id"], ""), "evidence_screenshot": r.get("evidence_screenshot")}
+            for r in ar.get("results", []) if r.get("status") == "pass" and not str(r.get("criterion_id", "")).startswith("SMOKE-")]
+
+
 def _after_verify(s: dict) -> None:
     ar = s["acceptance_report"]
     s["round"] = ar.get("round", s.get("round", 0) + 1)
     fails = [r for r in ar["results"] if r["status"] == "fail"]
-    s["feedback_for"] = {"issues": fails}
+    s["feedback_for"] = {"issues": fails, "keep_passing": _keep_passing(s)}
     db.update_project(s["project_id"], round=s["round"])
     _decide_after_verify(s, ar, fails)
 
@@ -168,7 +176,7 @@ def _decide_after_verify(s: dict, ar: dict, fails: list[dict]) -> None:
     swap_to = "dev" if owners == {"uiux"} else "uiux"
     s["_verify_next"] = "uiux_revise" if swap_to == "uiux" else "dev_fix"
     why = f"（{_WHO[next(iter(owners))]}連續修正沒有效果，請改從{_WHO[swap_to]}這邊檢查：" + ("設計規格是否缺元件、假資料或承諾的動作）" if swap_to == "uiux" else "程式有沒有照設計規格做出來）")
-    s["feedback_for"] = {"issues": [{**r, "owner": swap_to, "note": (r.get("note") or "") + why} for r in fails]}
+    s["feedback_for"] = {"issues": [{**r, "owner": swap_to, "note": (r.get("note") or "") + why} for r in fails], "keep_passing": _keep_passing(s)}
 
 
 # ---------------------------------------------------------------- 對話等待
@@ -289,7 +297,7 @@ def _apply_trial(s: dict, cp: dict, d: dict) -> None:
         s["user_feedback"] = d["text"]
     if choice in ("back_uiux", "back_dev"):
         s["feedback_for"] = {"issues": [r for r in s["acceptance_report"]["results"] if r["status"] == "fail"],
-                             "user_note": d["text"]}
+                             "user_note": d["text"], "keep_passing": _keep_passing(s)}
     if choice != "accept":
         s["round"] = 0
         for k in ("no_progress", "_swapped", "_fix_applied", "_verify_next"):
@@ -329,7 +337,7 @@ def _after_triage(s: dict) -> None:
             for o in it.get("targets") or t["targets"]:
                 issues.append({"criterion_id": "USER-FB", "status": "fail", "owner": o,
                                "note": f"{it.get('quote') or quote}{where}"})
-        s["feedback_for"] = {"issues": issues, "user_note": quote}
+        s["feedback_for"] = {"issues": issues, "user_note": quote, "keep_passing": _keep_passing(s)}
         s["user_feedback"] = ""                          # 已經交給修正；避免之後的 pm_mvp 重複讀到
         who = "、".join(_WHO[o] for o in t["targets"])
         text = (f"我判斷這是「修正現有功能」：{t['summary']}。直接交給 {who} 修正，不用重新選 MVP 範圍。"

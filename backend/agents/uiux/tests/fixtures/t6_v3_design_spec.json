@@ -1,0 +1,456 @@
+{
+ "project_id": "prj_0cc1abfc6f",
+ "version": 3,
+ "created_by": "uiux",
+ "created_at": "2026-12-19T16:00:43.338671Z",
+ "app_name": "AI 查詞助手",
+ "nav": [
+  {
+   "label": "首頁",
+   "to": "/"
+  },
+  {
+   "label": "側邊欄查詞",
+   "to": "/sidebar"
+  },
+  {
+   "label": "筆記與標籤",
+   "to": "/tags"
+  },
+  {
+   "label": "歷史紀錄",
+   "to": "/history"
+  },
+  {
+   "label": "匯出筆記",
+   "to": "/export"
+  }
+ ],
+ "data_model": {
+  "history": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "Artificial Intelligence",
+     "translation": "人工智慧",
+     "ai_explanation": "Artificial Intelligence (AI) refers to the simulation of human intelligence in machines programmed to think and learn.",
+     "tags": [
+      "職場英文",
+      "科技"
+     ],
+     "date": "2027-06-01",
+     "emoji": "🤖"
+    },
+    {
+     "id": 2,
+     "title": "Productivity",
+     "translation": "生產力",
+     "ai_explanation": "Productivity measures the efficiency of production, especially in industrial production.",
+     "tags": [
+      "效率"
+     ],
+     "date": "2027-06-02",
+     "emoji": "📈"
+    }
+   ]
+  }
+ },
+ "user_flow": "flowchart LR\n  A[首頁] --> B[側邊欄查詞]\n  B --> C[筆記標籤管理]\n  C --> D[歷史紀錄列表]\n  D --> E[匯出筆記]",
+ "pages": [
+  {
+   "name": "首頁",
+   "route": "/",
+   "purpose": "展示產品核心價值與快速入口，引導使用者體驗網頁 AI 查詞與筆記功能。",
+   "maps_to_feature": "選取示範文章段落並用AI查詢翻譯",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "AI 查詞助手"
+    },
+    {
+     "type": "hero",
+     "title": "閱讀外文網頁不中斷",
+     "subtitle": "即選即查、智慧翻譯與標籤筆記，提升您的雙語閱讀與學習效率。",
+     "cta": {
+      "label": "開始體驗查詞",
+      "to": "/sidebar"
+     }
+    },
+    {
+     "type": "section_title",
+     "text": "功能快速導覽"
+    },
+    {
+     "type": "button",
+     "label": "前往筆記與標籤管理",
+     "to": "/tags",
+     "variant": "primary"
+    },
+    {
+     "type": "button",
+     "label": "前往一鍵匯出筆記",
+     "to": "/export",
+     "variant": "secondary"
+    },
+    {
+     "type": "card_grid",
+     "collection": "history",
+     "title_field": "title",
+     "subtitle_field": "translation",
+     "badge_field": "tags",
+     "meta": [
+      {
+       "field": "date",
+       "label": "查詢日期"
+      }
+     ],
+     "to": "/history"
+    }
+   ],
+   "states": [
+    "空白：尚無展示資料時顯示歡迎提示",
+    "載入中：正在讀取示範內容...",
+    "錯誤：無法載入首頁內容，請重新整理"
+   ],
+   "copy": {
+    "empty": "目前尚無任何查詞紀錄，請點擊上方按鈕開始體驗。",
+    "loading": "載入中，請稍候...",
+    "error": "載入發生錯誤，請檢查網路連線。"
+   }
+  },
+  {
+   "name": "側邊欄查詞",
+   "route": "/sidebar",
+   "purpose": "在側邊欄頁面選取示範文章段落並點擊分析按鈕，透過 AI 進行翻譯、解釋說明與語音朗讀。",
+   "maps_to_feature": "點擊朗讀選取文字發音",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "AI 查詞助手",
+     "back": {
+      "label": "返回",
+      "to": "/"
+     }
+    },
+    {
+     "type": "text",
+     "text": "請在下方輸入或點選要查詢的英文單字與段落進行 AI 分析及語音朗讀："
+    },
+    {
+     "type": "ai_result",
+     "label": "請輸入要查詢的英文單字或段落",
+     "placeholder": "在此輸入要查詢的單字...",
+     "button_label": "分析與朗讀",
+     "samples": [
+      "Artificial Intelligence",
+      "Productivity",
+      "Algorithm"
+     ],
+     "replies": [
+      {
+       "keywords": [
+        "Artificial Intelligence"
+       ],
+       "text": "Artificial Intelligence (AI) refers to the simulation of human intelligence in machines programmed to think and learn."
+      },
+      {
+       "keywords": [
+        "Productivity"
+       ],
+       "text": "Productivity measures the efficiency of production, especially in industrial production."
+      },
+      {
+       "keywords": [
+        "Algorithm"
+       ],
+       "text": "A process or set of rules to be followed in calculations or other problem-solving operations by a computer."
+      }
+     ],
+     "default_reply": "未找到對應的 AI 解釋，請嘗試其他關鍵字。",
+     "save_to": "history",
+     "save_label": "儲存至歷史筆記",
+     "save_fields": {
+      "input": "title",
+      "output": "ai_explanation"
+     },
+     "mode": "voice",
+     "speak": true,
+     "voice": {
+      "label": "按住說話",
+      "sample_text": "Artificial Intelligence"
+     }
+    }
+   ],
+   "states": [
+    "空白：請在上方輸入或點選範例文字進行分析",
+    "載入中：AI 正在分析中...",
+    "錯誤：分析失敗，請重新點擊分析按鈕"
+   ],
+   "copy": {
+    "empty": "尚無查詢結果，請選擇段落或輸入單字。",
+    "loading": "AI 正在解讀中...",
+    "error": "抱歉，查詢失敗，請重試。"
+   }
+  },
+  {
+   "name": "筆記與標籤",
+   "route": "/tags",
+   "purpose": "手動分類查詢紀錄並為筆記新增標籤，滿足使用者集中管理與複習的需求。",
+   "maps_to_feature": "手動分類與加標籤筆記",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "筆記標籤管理",
+     "back": {
+      "label": "返回",
+      "to": "/"
+     }
+    },
+    {
+     "type": "search",
+     "placeholder": "搜尋筆記或標籤..."
+    },
+    {
+     "type": "filter",
+     "field": "tags",
+     "label": "依標籤篩選"
+    },
+    {
+     "type": "tag_editor",
+     "collection": "history",
+     "title_field": "title",
+     "tags_field": "tags",
+     "filter": true,
+     "add_label": "新增標籤"
+    }
+   ],
+   "states": [
+    "空白：尚無任何標籤紀錄",
+    "載入中：正在讀取標籤...",
+    "錯誤：無法讀取標籤資料"
+   ],
+   "copy": {
+    "empty": "目前沒有任何標籤筆記，請至查詞頁面新增。",
+    "loading": "標籤載入中...",
+    "error": "載入失敗。"
+   }
+  },
+  {
+   "name": "歷史紀錄列表",
+   "route": "/history",
+   "purpose": "檢視歷史查詢紀錄列表，支援關鍵字搜尋、標籤篩選與項目刪除，確保能回溯查過的字詞。",
+   "maps_to_feature": "檢視歷史查詢紀錄列表",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "歷史查詢紀錄",
+     "back": {
+      "label": "返回",
+      "to": "/"
+     }
+    },
+    {
+     "type": "search",
+     "placeholder": "輸入關鍵字搜尋..."
+    },
+    {
+     "type": "filter",
+     "field": "tags",
+     "label": "依標籤篩選"
+    },
+    {
+     "type": "card_grid",
+     "collection": "history",
+     "title_field": "title",
+     "subtitle_field": "translation",
+     "badge_field": "tags",
+     "meta": [
+      {
+       "field": "ai_explanation",
+       "label": "AI 解釋"
+      },
+      {
+       "field": "date",
+       "label": "日期"
+      }
+     ],
+     "to": "/sidebar",
+     "row_actions": [
+      {
+       "label": "刪除",
+       "kind": "delete",
+       "confirm": "確定要刪除這筆紀錄嗎？",
+       "message": "已成功刪除紀錄",
+       "error": "刪除失敗"
+      }
+     ]
+    }
+   ],
+   "states": [
+    "空白：尚無查詢紀錄，歷史紀錄列表為空白時顯示此提示",
+    "載入中：歷史紀錄讀取中...",
+    "錯誤：無法載入紀錄"
+   ],
+   "copy": {
+    "empty": "目前尚無歷史查詢紀錄，請先前往側邊欄進行查詞操作。",
+    "loading": "正在載入歷史紀錄...",
+    "error": "載入歷史紀錄發生錯誤。"
+   }
+  },
+  {
+   "name": "匯出筆記",
+   "route": "/export",
+   "purpose": "一鍵將筆記匯出為文字檔，方便使用者備份與延伸運用。",
+   "maps_to_feature": "一鍵匯出筆記為文字檔",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "筆記匯出備份",
+     "back": {
+      "label": "返回",
+      "to": "/"
+     }
+    },
+    {
+     "type": "text",
+     "text": "您可以將所有查詞紀錄與 AI 解釋一鍵匯出為 Markdown 格式文字檔進行備份。"
+    },
+    {
+     "type": "export_download",
+     "collection": "history",
+     "format": "md",
+     "filename": "vocabulary_notes.md",
+     "label": "一鍵匯出筆記為文字檔",
+     "title": "我的單字筆記匯出",
+     "fields": [
+      {
+       "field": "title",
+       "label": "原文"
+      },
+      {
+       "field": "translation",
+       "label": "翻譯"
+      },
+      {
+       "field": "ai_explanation",
+       "label": "AI解釋"
+      },
+      {
+       "field": "tags",
+       "label": "標籤"
+      }
+     ],
+     "success_text": "筆記已成功匯出！"
+    }
+   ],
+   "states": [
+    "空白：沒有可匯出的筆記內容",
+    "載入中：正在準備匯出檔案...",
+    "錯誤：匯出失敗，請重試"
+   ],
+   "copy": {
+    "empty": "沒有可匯出的筆記資料。",
+    "loading": "正在打包匯出檔案...",
+    "error": "匯出時發生錯誤。"
+   }
+  }
+ ],
+ "style_options": [
+  {
+   "id": "clean",
+   "name": "清爽專業",
+   "rationale": "清爽專業風格非常適合需要高效率查詢與整理筆記的語言學習者與上班族，大量留白與清晰的資訊層級能減少閱讀干擾。",
+   "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+   "recommended": true,
+   "tokens": {
+    "primary": "#2563EB",
+    "primary_fg": "#FFFFFF",
+    "accent": "#0EA5E9",
+    "bg": "#F8FAFC",
+    "surface": "#FFFFFF",
+    "ink": "#0F172A",
+    "muted": "#64748B",
+    "line": "#E2E8F0",
+    "danger": "#DC2626",
+    "success": "#16A34A",
+    "radius": "8px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "shadow": "0 1px 2px rgba(15,23,42,0.06)",
+    "density": "compact"
+   }
+  },
+  {
+   "id": "young",
+   "name": "活潑年輕",
+   "rationale": "活潑的色彩雖然具備親和力，但對於專注於文件與單字學習的上班族而言，可能稍顯過於輕鬆。",
+   "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者",
+   "recommended": false,
+   "tokens": {
+    "primary": "#7C3AED",
+    "primary_fg": "#FFFFFF",
+    "accent": "#FACC15",
+    "bg": "#FAF5FF",
+    "surface": "#FFFFFF",
+    "ink": "#1E1B4B",
+    "muted": "#6B7280",
+    "line": "#E9D5FF",
+    "danger": "#E11D48",
+    "success": "#10B981",
+    "radius": "16px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "shadow": "0 4px 14px rgba(124,58,237,0.12)",
+    "density": "comfortable"
+   }
+  },
+  {
+   "id": "warm",
+   "name": "溫暖生活",
+   "rationale": "溫暖生活風格帶有人情味，但工具屬性較強的查詞助理採用冷靜、可信的清爽專業風格更能突顯專業與高效。",
+   "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+   "recommended": false,
+   "tokens": {
+    "primary": "#C2410C",
+    "primary_fg": "#FFFFFF",
+    "accent": "#65A30D",
+    "bg": "#FFF7ED",
+    "surface": "#FFFDF9",
+    "ink": "#3F2A1D",
+    "muted": "#8A7060",
+    "line": "#F1DFCC",
+    "danger": "#B91C1C",
+    "success": "#4D7C0F",
+    "radius": "12px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+    "shadow": "0 2px 8px rgba(63,42,29,0.08)",
+    "density": "comfortable"
+   }
+  }
+ ],
+ "chosen_style": {
+  "id": "warm",
+  "name": "溫暖生活",
+  "rationale": "溫暖生活風格帶有人情味，但工具屬性較強的查詞助理採用冷靜、可信的清爽專業風格更能突顯專業與高效。",
+  "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+  "recommended": false,
+  "tokens": {
+   "primary": "#C2410C",
+   "primary_fg": "#FFFFFF",
+   "accent": "#65A30D",
+   "bg": "#FFF7ED",
+   "surface": "#FFFDF9",
+   "ink": "#3F2A1D",
+   "muted": "#8A7060",
+   "line": "#F1DFCC",
+   "danger": "#B91C1C",
+   "success": "#4D7C0F",
+   "radius": "12px",
+   "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+   "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+   "shadow": "0 2px 8px rgba(63,42,29,0.08)",
+   "density": "comfortable"
+  }
+ }
+}

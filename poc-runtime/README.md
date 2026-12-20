@@ -216,3 +216,6 @@ PYTHONPATH=. python3 -m unittest backend.agents.dev.tests.test_fix_flow backend.
 **麥克風手勢（voice_input、ai_result 的 voice）**：真辨識模式支援兩種操作——按住說話、放開就結束；或點一下開始、再點一下結束（鍵盤 Enter／Space 也是點一下切換）。畫面上有說明文字（`voice-hint`／`ai-voice-hint`），聆聽中按鈕有 `data-listening="true"` 與外框。模擬模式（自動化、沒權限、沒麥克風）則是點一下就填入示範文字。截圖工具新增 `hold` 動作（按住 value 毫秒再放開）。
 
 **fixer 文案護欄**：fix patch 驗證時，規格給的文案（元件的 label／sample_text／success_text／標題等、頁面名稱與說明）與驗收報告裡「」引號內的字串，凡在修正前的原始碼中以「完整字串」出現（字串字面值或 JSX 文字），修正後該檔案不得刪除或改寫（搬到別的檔案可以；加行為如 onClick 不受影響）。違反就整個 patch 被拒、還原，原因（哪個字串、原本在哪個檔案）回饋給下一次嘗試，並記在 `poc_meta.json` 的 `fix_rejections` 與 `fix_attempts`。
+
+**朗讀（ai_result 的 speak）**：優先播放預先合成的音檔——`window.__ttsManifest[回覆全文] = 音檔網址`，或 index.html 內 `<meta name="tts-manifest" content="assets/tts/manifest.json">` 指向的 `{全文: 網址}` JSON（build 時由合成步驟產生；沒宣告就不探測）。沒有音檔才用 speechSynthesis：等 `voiceschanged`（最多 1.5 秒）後明確挑聲音，優先 zh-TW，其次其他 zh-*，並設定 `utterance.voice`、`lang`、`rate=0.9`；找不到中文聲音就顯示「這台裝置沒有中文語音，無法朗讀，請直接閱讀文字回覆」，不用英文聲音念中文。「重新播放／停止／正在朗讀…」兩種模式都有，`window.__spoken` 照舊記錄。自動化瀏覽器（webdriver）不檢查聲音，維持原本行為。
+**標籤膠囊**：陣列欄位（tags）在卡片、列表、詳情一律用圓角外框、有間距、套主題色的膠囊逐個顯示（`testid=chip`），樣式與 tag_editor 一致；非陣列欄位不變。

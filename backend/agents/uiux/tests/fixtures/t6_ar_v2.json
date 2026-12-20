@@ -1,0 +1,74 @@
+{
+ "project_id": "prj_0cc1abfc6f",
+ "version": 2,
+ "created_by": "research",
+ "created_at": "2026-12-19T16:00:37.490888Z",
+ "poc_version": 2,
+ "results": [
+  {
+   "criterion_id": "AC-1",
+   "status": "pass",
+   "evidence_screenshot": "/api/projects/prj_0cc1abfc6f/evidence/v2/r2/AC-1/step_03_assert_text.png",
+   "owner": null,
+   "note": "/sidebar｜F｜1 項斷言｜全部成立（程式判定）"
+  },
+  {
+   "criterion_id": "AC-2",
+   "status": "pass",
+   "evidence_screenshot": "/api/projects/prj_0cc1abfc6f/evidence/v2/r2/AC-2/step_03_assert_text.png",
+   "owner": null,
+   "note": "/tags｜F｜1 項斷言｜全部成立（程式判定）"
+  },
+  {
+   "criterion_id": "AC-3",
+   "status": "pass",
+   "evidence_screenshot": "/api/projects/prj_0cc1abfc6f/evidence/v2/r2/AC-3/step_02_assert_text.png",
+   "owner": null,
+   "note": "｜（畫面與上一輪完全相同，沿用上一輪判讀）"
+  },
+  {
+   "criterion_id": "AC-4",
+   "status": "pass",
+   "evidence_screenshot": "/api/projects/prj_0cc1abfc6f/evidence/v2/r2/AC-4/step_02_screenshot.png",
+   "owner": null,
+   "note": "/sidebar｜V3｜theme.css 與 tokens 一致｜畫面正確顯示應用程式名稱與視覺風格｜（畫面與上一輪完全相同，沿用上一輪判讀）"
+  },
+  {
+   "criterion_id": "AC-5",
+   "status": "pass",
+   "evidence_screenshot": "/api/projects/prj_0cc1abfc6f/evidence/v2/r2/AC-5/step_02_screenshot.png",
+   "owner": null,
+   "note": "/history｜V4｜卡片顯示原文、翻譯、AI解釋、標籤｜畫面正確顯示這四個欄位｜（畫面與上一輪完全相同，沿用上一輪判讀）"
+  },
+  {
+   "criterion_id": "AC-6",
+   "status": "pass",
+   "evidence_screenshot": "/api/projects/prj_0cc1abfc6f/evidence/v2/r2/AC-6/step_01_assert_text.png",
+   "owner": null,
+   "note": "/history?state=empty｜V1/V6｜1 項斷言｜全部成立（程式判定）"
+  },
+  {
+   "criterion_id": "AC-7",
+   "status": "unknown",
+   "evidence_screenshot": "/api/projects/prj_0cc1abfc6f/evidence/v2/r2/AC-7/step_02_assert_text.png",
+   "owner": null,
+   "note": "/history｜F｜assert_text未找到成功訊息｜點擊刪除後彈出確認框但未執行下一步確認｜（畫面與上一輪完全相同，沿用上一輪判讀）"
+  },
+  {
+   "criterion_id": "AC-8",
+   "status": "fail",
+   "evidence_screenshot": "/api/projects/prj_0cc1abfc6f/evidence/v2/r2/AC-8/step_03_screenshot.png",
+   "owner": "dev",
+   "note": "/tags｜F｜點擊「職場英文」後應有反應｜點擊後網址、畫面文字與 DOM 都沒有變化，按鈕沒有作用（程式判定）"
+  },
+  {
+   "criterion_id": "AC-9",
+   "status": "pass",
+   "evidence_screenshot": "/api/projects/prj_0cc1abfc6f/evidence/v2/r2/AC-9/step_02_screenshot.png",
+   "owner": null,
+   "note": "/history｜V4｜標籤區塊以膠囊狀外框呈現且與卡片主體保持間距｜畫面正確顯示膠囊狀標籤與間距｜（畫面與上一輪完全相同，沿用上一輪判讀）"
+  }
+ ],
+ "verdict": "fail",
+ "round": 2
+}

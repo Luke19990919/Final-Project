@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { LastFeedback, NoProgress, TrialItem, TrialNotes as Notes } from '../types'
+import type { LastFeedback, NoProgress, TrialItem, TrialNotes as Notes, UnmetCriterion } from '../types'
 
 /** 未實作的原因 → 白話標籤 */
 const GAP_LABEL: Record<string, string> = {
@@ -30,11 +30,13 @@ function List({ items, label, render, open }: { items: TrialItem[]; label: strin
  */
 export default function TrialNotes({ notes }: { notes: Notes }) {
   const { usable, simulated: sims, smoke, feedback } = notes
+  const unmet = notes.unmet_criteria ?? []
   const gaps = [...notes.not_implemented.filter((g) => g.source === 'unmet_request'), ...notes.not_implemented.filter((g) => g.source !== 'unmet_request')] // 使用者要求但沒做到的排最前
-  if (!usable.length && !gaps.length && !sims.length && !smoke && !feedback) return null
+  if (!usable.length && !gaps.length && !sims.length && !smoke && !feedback && !unmet.length) return null
   const pct = smoke && smoke.total > 0 ? Math.round((smoke.works / smoke.total) * 100) : 0
   return (
     <div className="tn" data-testid="trial-notes">
+      {unmet.length > 0 && <UnmetBlock items={unmet} />}
       {feedback && <FeedbackBlock fb={feedback} />}
       {smoke && (
         <div className="tn-smoke" role="group" aria-label="可用功能比例">
@@ -120,9 +122,11 @@ function FeedbackBlock({ fb }: { fb: LastFeedback }) {
 }
 
 /** 自動修正多輪仍沒有進展：列出卡住的驗收項目 */
-export function NoProgressBlock({ np }: { np: NoProgress }) {
-  const [open, setOpen] = useState(np.criteria.length <= 4)
-  const shown = open ? np.criteria : np.criteria.slice(0, 4)
+export function NoProgressBlock({ np, covered = [] }: { np: NoProgress; covered?: string[] }) {
+  const rest = np.criteria.filter((c) => !covered.includes(c.id)) // 已在「還沒通過的驗收條件」列出的不重複顯示
+  const [open, setOpen] = useState(rest.length <= 4)
+  const shown = open ? rest : rest.slice(0, 4)
+  if (!rest.length) return <div className="tn-warn bad" role="alert" data-testid="no-progress">自動修正已 {np.rounds} 輪仍沒有進展，下面的驗收項目一直沒過，請你決定下一步。</div>
   return (
     <div className="tn-sec tn-gap tn-np" role="alert" data-testid="no-progress">
       <h4><span aria-hidden>⚠ </span>以下驗收項目修正多次仍沒有進展（已修 {np.rounds} 輪）</h4>
@@ -134,7 +138,33 @@ export function NoProgressBlock({ np }: { np: NoProgress }) {
           </li>
         ))}
       </ul>
-      {np.criteria.length > 4 && <button type="button" className="tn-more" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? '收合' : `展開全部 ${np.criteria.length} 項`}</button>}
+      {rest.length > 4 && <button type="button" className="tn-more" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? '收合' : `展開全部 ${rest.length} 項`}</button>}
     </div>
+  )
+}
+
+/** 驗收結束還沒通過的需求條件：未通過（紅，標歸屬）／無法判定（琥珀，請使用者親自確認） */
+function UnmetBlock({ items }: { items: UnmetCriterion[] }) {
+  const [all, setAll] = useState(false)
+  const shown = all ? items : items.slice(0, FOLD)
+  const nFail = items.filter((i) => i.status === 'fail').length
+  const nUnk = items.length - nFail
+  return (
+    <section className="tn-sec tn-unmet" aria-label="還沒通過的驗收條件" data-testid="unmet-criteria">
+      <h4><span aria-hidden>⚠ </span>還沒通過的驗收條件（{items.length}）
+        <span className="cap">{[nFail && `${nFail} 項未通過`, nUnk && `${nUnk} 項無法判定`].filter(Boolean).join('、')}</span></h4>
+      <ul className="tn-list">
+        {shown.map((c) => (
+          <li key={c.id} className={`um-${c.status}`} data-status={c.status}>
+            <b>{c.id}</b> {c.description}
+            {c.status === 'fail'
+              ? <span className="badge b-fail">未通過{c.owner ? `・${c.owner === 'uiux' ? '介面問題' : '功能問題'}` : ''}</span>
+              : <span className="badge b-warn">無法判定，請你親自確認</span>}
+            {c.reason && <div className="tn-detail">{c.reason}</div>}
+          </li>
+        ))}
+      </ul>
+      {items.length > FOLD && <button type="button" className="tn-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? '收合' : `展開全部 ${items.length} 項`}</button>}
+    </section>
   )
 }

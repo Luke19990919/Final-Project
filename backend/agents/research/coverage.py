@@ -43,6 +43,7 @@ def ac_actions(description: str) -> list[dict]:
     d = description or ""
     found: list[tuple[int, dict]] = []
     taken: list[tuple[int, int]] = []
+    claimed: set[tuple[int, int]] = set()
     quotes = [(m.start(), m.end()) for m in re.finditer(r"「[^「」]*」", d)]
 
     def add(m: re.Match, kind: str, target: str) -> None:
@@ -50,10 +51,18 @@ def ac_actions(description: str) -> list[dict]:
             return                                    # already matched, or inside quoted UI copy (「…請點擊下方按鈕…」)
         if kind == "fill" and (_PASSIVE.search(d[max(0, m.start() - 2):m.start()]) or re.search(r"被|自動", m.group(0).split("「")[0])):
             return                                    # 「被填入／自動填入「X」」 is a result, not something the user does
+        q = (m.start(1), m.end(1)) if m.re.groups and "「" in m.group(0) else None
+        if q and q in claimed:
+            return                                    # 「在篩選下拉選單點擊「X」」: one quoted target is one action (test6 AC-8)
+        if q:
+            claimed.add(q)
         taken.append((m.start(), m.end()))
         found.append((m.start(), {"kind": kind, "target": target.strip()}))
 
     for m in _CLICK_Q.finditer(d):
+        gap = m.group(0)[:m.group(0).index("「")]
+        if re.search(_FILL_VERB + "|" + _SELECT_VERB, gap):
+            continue                                  # 「點擊搜尋框輸入「X」」: X is typed (test6 AC-3), _FILL_Q takes it
         add(m, "click", m.group(1))
     for m in _CLICK_BARE.finditer(d):
         add(m, "click", m.group(1))

@@ -424,10 +424,132 @@ def prepare(steps: list[dict], inv: dict[str, dict]) -> tuple[list[dict], list[d
     return out, fixes
 
 
+def _strings(o: Any) -> list[str]:
+    if isinstance(o, dict):
+        return [x for v in o.values() for x in _strings(v)]
+    if isinstance(o, list):
+        return [x for v in o for x in _strings(v)]
+    return [str(o)] if isinstance(o, (str, int, float)) and not isinstance(o, bool) else []
+
+
+def page_collections(spec: Optional[dict], page: Optional[dict]) -> dict:
+    """The data_model collections a spec page shows or changes (any string in the page that names a collection)."""
+    dm = (spec or {}).get("data_model")
+    if not isinstance(dm, dict) or not page:
+        return {}
+    used = set(_strings(page)) & set(dm)
+    return {k: dm[k] for k in sorted(used)}
+
+
 def plan_key(c_type: str, description: str, spec: Optional[dict], steps: list[dict]) -> str:
-    """Fingerprint of what a plan depends on: the criterion text and the spec pages it visits (+ app_name / nav)."""
+    """Fingerprint of what a plan depends on: the criterion text, the spec pages it visits (+ app_name / nav) and the mock data
+    those pages show (test6 AC-3: UIUX replaced 「Machine Learning」 in the history data, the page structure stayed the same,
+    and the reused plan still asserted the old title)."""
     routes = sorted({_route_at(steps, i + 1) for i, st in enumerate(steps) if st.get("action") == "goto"} or {"/"})
     pages = [spec_page(spec, r)[1] for r in routes]
-    blob = json.dumps([c_type, description, routes, pages, (spec or {}).get("app_name"), (spec or {}).get("nav")],
+    data = [page_collections(spec, p) for p in pages]
+    blob = json.dumps([c_type, description, routes, pages, data, (spec or {}).get("app_name"), (spec or {}).get("nav")],
                       ensure_ascii=False, sort_keys=True, default=str)
     return hashlib.sha1(blob.encode()).hexdigest()[:16]
+
+
+def spec_values(spec: Optional[dict]) -> str:
+    """Every string the spec holds (pages, nav, mock data, copy), one per line, for "is this value still in the spec" checks."""
+    sp = spec or {}
+    return "\n".join(_strings([sp.get("app_name"), sp.get("nav"), sp.get("pages"), sp.get("data_model")]))
+
+
+def plan_values(steps: list[dict]) -> list[str]:
+    """The concrete texts a plan relies on: typed / selected / asserted values and the names it clicks."""
+    out = []
+    for st in steps:
+        a = st.get("action")
+        if st.get("auto_confirm"):                      # added by the program, not taken from the spec
+            continue
+        if a in ("fill", "select", "assert_text", "assert_value") and isinstance(st.get("value"), (str, int, float)):
+            out.append(str(st["value"]).strip())
+        if a in ("click", "assert_visible", "assert_count", "fill", "select") and st.get("selector"):
+            out.append(label_of(st["selector"]))
+    return list(dict.fromkeys(v for v in out if len(v) >= 2))
+
+
+def plan_anchors(steps: list[dict], spec: Optional[dict]) -> list[str]:
+    """Plan values that come from the spec (mock data, labels). If one of them later disappears from the spec, the plan is stale."""
+    blob = spec_values(spec)
+    return [v for v in plan_values(steps) if v in blob]
+
+
+def stale_values(anchors: list[str], spec: Optional[dict]) -> list[str]:
+    blob = spec_values(spec)
+    return [v for v in anchors or [] if v not in blob]
+
+
+# ------------------------------------------------------------------ confirmation dialogs
+CONFIRM_SEL = '[data-testid=confirm-dialog] button:has-text("確定")'     # poc-runtime RowActions: role=dialog, buttons 返回／確定
+_CONFIRM_OK = re.compile(r"^(確定|確認|是|好|OK|Yes|確定刪除|確認刪除|確定移除|確認送出|確定送出)[！!。]?$", re.I)
+_CONFIRM_NO = re.compile(r"^(返回|取消|否|不要|不用了|Cancel|No|關閉)$", re.I)
+
+
+def confirm_actions(spec: Optional[dict], route: str) -> dict[str, str]:
+    """{label: question} of the row actions on a spec page that ask before running (row_actions[].confirm)."""
+    out: dict[str, str] = {}
+
+    def walk(o: Any) -> None:
+        if isinstance(o, dict):
+            for a in o.get("row_actions") or []:
+                if isinstance(a, dict) and a.get("confirm") and a.get("kind") != "navigate" and a.get("label"):
+                    out[str(a["label"]).strip()] = str(a["confirm"])
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(spec_page(spec, route)[1] or {})
+    return out
+
+
+def _confirms(st: Optional[dict]) -> bool:
+    sel = str((st or {}).get("selector") or "")
+    return (st or {}).get("action") == "click" and ("confirm-dialog" in sel or bool(_CONFIRM_OK.match(label_of(sel))))
+
+
+def add_confirm_steps(steps: list[dict], spec: Optional[dict]) -> tuple[list[dict], list[str]]:
+    """A click on a row action that asks first (spec row_actions[].confirm) only opens the dialog: add the click on 「確定」 the
+    plan left out (test6 AC-7: 「點刪除後紀錄移除」 stopped at 「確定要刪除這筆紀錄嗎？」 for three rounds)."""
+    out, added = [], []
+    for i, st in enumerate(steps):
+        out.append(st)
+        if st.get("action") != "click" or _confirms(st) or _confirms(steps[i + 1] if i + 1 < len(steps) else None):
+            continue
+        acts = confirm_actions(spec, _route_at(steps, i))
+        q = acts.get(label_of(st.get("selector")))
+        if q:
+            out.append({"action": "click", "selector": CONFIRM_SEL, "expect_change": True, "auto_confirm": True,
+                        "note": f"auto: 按確認框的「確定」（{q[:30]}）"})
+            added.append(q)
+    return out, added
+
+
+def confirm_after_run(steps: list[dict], res: dict) -> list[tuple[int, str]]:
+    """Seen on the page instead of the spec: right after a click, a confirm button and a cancel button appeared together (a dialog)
+    and the plan does not press it next. Returns [(index of the click in steps, selector of the confirm button)]."""
+    rs = res.get("steps") or []
+    off = 0 if steps and steps[0].get("action") == "goto" else 1
+    out = []
+    for i, st in enumerate(steps):
+        nxt = steps[i + 1] if i + 1 < len(steps) else None
+        if st.get("action") != "click" or st.get("auto_confirm") or _confirms(st) or _confirms(nxt) \
+                or (nxt or {}).get("action") in ("fill", "select", "upload"):
+            continue
+        after = rs[i + off] if 0 <= i + off < len(rs) else None
+        before = rs[i + off - 1] if 0 <= i + off - 1 < len(rs) else {}
+        if not after or not after.get("ok"):
+            continue
+        seen = {(c.get("name"), c.get("scope")) for c in before.get("controls") or []}
+        new = [c for c in after.get("controls") or [] if (c.get("name"), c.get("scope")) not in seen]
+        ok = next((c for c in new if _CONFIRM_OK.match(str(c.get("name") or "").strip())), None)
+        if not ok or not any(_CONFIRM_NO.match(str(c.get("name") or "").strip()) for c in new):
+            continue
+        name, scope = str(ok["name"]).strip(), ok.get("scope")
+        out.append((i, f'[data-testid={scope}] button:has-text("{name}")' if scope else f'role=button[name="{name}"]'))
+    return out

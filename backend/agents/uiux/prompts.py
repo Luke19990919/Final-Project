@@ -135,6 +135,8 @@ SYSTEM = f"""你是 #2 UIUX Agent，資深 UI/UX 設計師。你把需求（Idea
    和「AI 結果頁」兩頁——表單送出的字不會送進 AI。voice_input 只用在把講的話填進一般表單欄位（例：藥名、姓名）。
 21. 驗收條件只寫「點「X」按鈕後就成功／新增一筆」（沒有要填任何東西）：用 action_button（label 照抄 X），不要做成有必填欄位的表單，
    否則沒填欄位就卡住。驗收條件說「新增一筆「Y」」時，假資料裡不要先有 Y 那筆。
+22. filter 的選項由資料產生（標籤陣列會攤開）：驗收條件要「篩選／點選「X」標籤」時，假資料裡要有幾筆帶 X、幾筆不帶 X，
+   不必（也不要）另做一顆叫 X 的按鈕或 custom。
 
 {COMPONENT_VOCAB}
 
@@ -189,6 +191,12 @@ def design_messages(state: dict) -> list[dict]:
     return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
 
 
+def _keep(state: dict) -> list[dict]:
+    """上一輪通過的需求驗收（graph 的 feedback_for.keep_passing）。"""
+    kp = (state.get("feedback_for") or {}).get("keep_passing") or []
+    return [k for k in kp if isinstance(k, dict) and k.get("id")]
+
+
 def revise_messages(state: dict, current: dict, issues: list[dict]) -> list[dict]:
     brief = state.get("idea_brief") or {}
     ac = {c.get("id"): c.get("description") for c in brief.get("acceptance_criteria") or []}
@@ -201,7 +209,10 @@ def revise_messages(state: dict, current: dict, issues: list[dict]) -> list[dict
         + "\n\n## 目前的 DesignSpec\n" + json.dumps(cur, ensure_ascii=False)
         + "\n\n## #1 驗收退回的介面問題（要逐條修好）\n" + issue_lines
         + ("\n\n## 使用者試用後的回饋\n" + note if (note := (state.get("feedback_for") or {}).get("user_note")) else "")
-        + "\n\n請輸出修正後的完整 DesignSpec JSON：只改必要的地方，沒問題的頁面保持原樣；"
+        + ("\n\n## 上一輪已通過的驗收條件（不能改壞：它們用到的頁面元件、卡片顯示的欄位、假資料都保持原樣）\n"
+           + "\n".join(f"- {k.get('id')}｜{k.get('description', '')}" for k in keep) if (keep := _keep(state)) else "")
+        + "\n\n請輸出修正後的完整 DesignSpec JSON：只改跟上面問題有關的部分，其他保持原樣（沒問題的頁面、元件、卡片欄位、假資料都不動）；"
+          "新條件需要資料時用新增一筆或在既有資料加值（例：標籤陣列多加一個），不要替換或刪掉原有資料（已通過的驗收會用到）；"
           "回饋或驗收問題提到的頁面一定要真的改：詞彙表做得到就換元件或改設定（例：語音聊天改用 ai_result 的 mode／voice／speak），"
           "做不到就在那一頁加 custom 標缺口；只調元件順序不算修改，會被退回。"
           "changes 逐條寫「條件 id：改了什麼」。style_notes／recommended_style 照舊填。"

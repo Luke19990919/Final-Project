@@ -88,6 +88,31 @@ def _first_collection(spec: dict) -> str | None:
     return next(iter(dm), None)
 
 
+def _distinct(rows, field) -> list[str]:
+    """Distinct display values of a field for filter options. Array fields (tags) are flattened; every value is stringified,
+    so lists/dicts/numbers/None in the data can never crash codegen."""
+    seen: dict[str, None] = {}
+    for r in rows:
+        if not isinstance(r, dict) or field not in r:
+            continue
+        v = r[field]
+        for x in (v if isinstance(v, (list, tuple, set)) else [v]):
+            if x is None or isinstance(x, (dict, list)):
+                continue
+            s = str(x).strip()
+            if s:
+                seen.setdefault(s, None)
+    return sorted(seen)
+
+
+def _collection_with(spec: dict, field: str) -> str | None:
+    """The first collection whose rows have `field` (a filter without `collection` still has to know what to list)."""
+    for name, body in (spec.get("data_model") or {}).items():
+        if any(isinstance(r, dict) and field in r for r in (body or {}).get("rows", [])):
+            return name
+    return None
+
+
 def _meta(m) -> str:
     return js([{"field": x["field"], "label": x.get("label", ""), "prefix": x.get("prefix", "")} for x in m or []])
 
@@ -138,9 +163,10 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
         return f'<SearchBar placeholder={js(c.get("placeholder", "搜尋…"))} />'
     if t == "filter":
         field = c.get("field", "category")
-        rows = (spec.get("data_model", {}).get(col) or {}).get("rows", [])
-        opts = c.get("options") or sorted({r[field] for r in rows if field in r})
-        return f'<FilterBar field={js(field)} label={js(c.get("label", ""))} options={{{js(opts)}}} />'
+        fcol = c.get("collection") or _collection_with(spec, field) or col
+        rows = (spec.get("data_model", {}).get(fcol) or {}).get("rows", [])
+        opts = [str(o) for o in (c.get("options") or [])] or _distinct(rows, field)
+        return f'<FilterBar field={js(field)} label={js(c.get("label", ""))} options={{{js(opts)}}} collection={js(fcol)} />'
     if t in ("card_grid", "list"):
         comp = "CardGrid" if t == "card_grid" else "ListView"
         props = (f'collection={js(col)} titleField={js(c.get("title_field", "title"))} '
@@ -223,6 +249,10 @@ def _lint(spec: dict, dm: dict, warnings: list[str]) -> None:
             for a in c.get("row_actions") or []:
                 if a.get("kind") not in ROW_ACTION_KINDS:
                     warnings.append(f"頁面「{p.get('name')}」row_actions 的 kind={a.get('kind')!r} 不支援（可用 {sorted(ROW_ACTION_KINDS)}）")
+            if c.get("type") == "filter" and not c.get("options"):
+                f = c.get("field", "category")
+                if not _distinct([r for b in dm.values() for r in (b or {}).get("rows", [])], f):
+                    warnings.append(f"頁面「{p.get('name')}」篩選欄位「{f}」在 data_model 任何集合的資料裡都找不到值，篩選選項是空的、不會有作用")
             for a in c.get("actions") or []:
                 if a.get("kind") == "add_to_cart" and not (c.get("options") or c.get("quantity")):
                     warnings.append(f"頁面「{p.get('name')}」add_to_cart 沒有 options／quantity，數量固定為 1、無選項")

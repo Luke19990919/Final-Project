@@ -196,13 +196,24 @@ class LastFeedback(Base):
     repeated: bool = False                   # 同樣的要求連續兩次回饋都出現
 
 
+class UnmetCriterion(Base):
+    """驗收結束時還沒通過的需求驗收條件（不含功能巡檢 SMOKE-*）；整體驗收不是 pass 時才有。"""
+    id: str                                  # AC-2
+    description: str = ""                    # 需求書的驗收條件描述
+    status: Literal["fail", "unknown"]       # fail＝未通過；unknown＝無法判定（需要人工確認）
+    owner: Optional[Literal["uiux", "dev"]] = None   # fail 時的歸屬：uiux＝介面、dev＝功能；unknown 為 null
+    reason: str = ""                         # 白話原因（取自驗收備註 note）
+    evidence_screenshot: Optional[str] = None
+
+
 class TrialNotes(Base):
-    version: int = 2
+    version: int = 3
     usable: list[TrialItem] = []             # ① 可以試用的功能
     not_implemented: list[TrialItem] = []    # ② 尚未實作（詞彙表缺口、custom 缺口、巡檢 no_effect／error／dead_link）
     simulated: list[TrialItem] = []          # ③ 以模擬方式呈現（brief.constraints 的模擬項、voice_input／photo_capture／ai_result 元件）
     smoke: Optional[SmokeSummary] = None     # 沒有巡檢資料（舊專案、mock）時為 null
     feedback: Optional[LastFeedback] = None  # 上一次使用者回饋的處理結果；第一次試用（沒有回饋過）為 null
+    unmet_criteria: list[UnmetCriterion] = []  # v3：驗收整體不是 pass 時，還沒通過的驗收條件（先未通過、後無法判定；依編號排序）
 
 
 # ---------------------------------------------------------------- Checkpoint  (#0 ↔ 使用者)

@@ -347,3 +347,12 @@ table.t.rerun { margin: 0; }
 .tn-deferred .tn-list { margin-top: 4px; }
 .tn-np h4 { margin-bottom: 6px; }
 .tn-np { margin-bottom: 10px; }
+
+.tn-unmet { border: 2px solid var(--color-error-text, #B91C1C); background: var(--color-error-bg); border-radius: 10px; padding: 10px 14px; margin-bottom: 10px; }
+.tn-unmet h4 { color: var(--color-error-text); margin: 0 0 6px; }
+.tn-unmet li { overflow-wrap: anywhere; margin: 6px 0; }
+.tn-unmet li .badge { margin-left: 8px; vertical-align: 1px; }
+.tn-unmet li.um-unknown { background: var(--color-warning-bg); color: var(--color-warning-text); border-left: 4px solid var(--color-warning-text); border-radius: 6px; padding: 4px 8px; list-style-position: inside; }
+.tn-unmet li.um-fail { border-left: 4px solid var(--color-error-text); padding-left: 8px; list-style-position: inside; }
+.tn-unmet .b-fail { background: #fff; border: 1px solid var(--color-error-text); }
+.tn-unmet .b-warn { background: #fff; color: var(--color-warning-text); border: 1px solid var(--color-warning-text); height: auto; min-height: 22px; padding: 3px 8px; line-height: 1.3; }

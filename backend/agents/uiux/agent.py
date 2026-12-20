@@ -73,12 +73,15 @@ class LLMDesign(BaseModel):
     _ai_talk: ClassVar[dict] = {}          # needs_ai_talk()：要跟 AI 用說的聊（voice）／AI 用說的回（speak）
     _before: ClassVar[dict] = {}           # revise：修改前的 DesignSpec（檢查「等於沒改」）
     _feedback: ClassVar[str] = ""          # revise：使用者回饋原話＋驗收退回備註
+    _keep: ClassVar[list[dict]] = []       # revise：上一輪通過的需求驗收（不能改壞）
+    _targets: ClassVar[str] = ""           # revise：這次要修的條件原文＋備註＋回饋
     _needs_photo: ClassVar[bool] = False   # 同上「…拍照／掃描辨識…」
 
     @model_validator(mode="after")
     def _check(self) -> "LLMDesign":
         problems = design_problems(self, self._features, self._ac_ids, self._ac_texts, self._needs_voice, self._needs_photo,
-                                   ai_talk=self._ai_talk, before=self._before, feedback=self._feedback)
+                                   ai_talk=self._ai_talk, before=self._before, feedback=self._feedback,
+                                   keep=self._keep, targets=self._targets)
         if problems:
             raise ValueError(format_problems(problems, [pg.route for pg in self.pages]))
         return self
@@ -104,6 +107,36 @@ def format_problems(problems: list[str], routes: list[str]) -> str:
     if len(lines) < len(ordered):
         lines.append(f"- …另有 {len(ordered) - len(lines)} 個同類問題，請一併檢查")
     return head + "\n".join(lines) + tail
+
+
+def _bigrams(t: str) -> set[str]:
+    t = re.sub(r"[\s、，,／/（）()「」頁面]", "", t)
+    return {t[i:i + 2] for i in range(len(t) - 1)}
+
+
+def _sim(a: str, b: str) -> float:
+    """b（功能名）有多少比例的雙字組出現在 a 裡（「歷史紀錄列表」對「檢視歷史查詢紀錄列表」＝4/9）。"""
+    bb = _bigrams(b)
+    return len(_bigrams(a) & bb) / len(bb) if bb else 0.0
+
+
+def _fix_feature_map(d: "LLMDesign", features: list[str]) -> None:
+    """小模型常把 maps_to_feature 寫成頁名（「歷史紀錄列表」）而不是功能原文（「檢視歷史查詢紀錄列表」）：
+    1) 寫的值不在功能清單、且明顯最像某個功能 → 改成那個功能；2) 某功能沒有頁面、而某頁很像它且原本的功能還有別頁 → 改過去。"""
+    for pg in d.pages:
+        if pg.maps_to_feature in features:
+            continue
+        scores = sorted(((_sim(f"{pg.maps_to_feature} {pg.name}", f), f) for f in features), reverse=True)
+        if scores and scores[0][0] >= 0.4 and (len(scores) == 1 or scores[0][0] - scores[1][0] >= 0.15):
+            pg.maps_to_feature = scores[0][1]
+    for f in features:
+        if any(pg.maps_to_feature == f for pg in d.pages):
+            continue
+        counts = {x: sum(q.maps_to_feature == x for q in d.pages) for x in {q.maps_to_feature for q in d.pages}}
+        cands = sorted(((_sim(f"{pg.name} {pg.route}", f), i) for i, pg in enumerate(d.pages)
+                        if pg.route != "/" and counts.get(pg.maps_to_feature, 0) > 1), reverse=True)
+        if cands and cands[0][0] >= 0.4:
+            d.pages[cands[0][1]].maps_to_feature = f
 
 
 def _route_re(route: str) -> re.Pattern:
@@ -379,6 +412,31 @@ def _ac_pages(d: "LLMDesign", ac: str) -> list:
     return [pg for pg in d.pages if key in pg.name or (len(pg.name) >= 2 and pg.name in key)]
 
 
+_PICK_BEFORE = re.compile(r"(?:篩選|下拉|分類|類別)[^「」，。；]{0,8}$")      # 不含單獨的「選單」（右鍵選單是按鈕）
+_PICK_AFTER = re.compile(r"^\s*(?:標籤|選項|分類|類別)(?!\s*按鈕)")
+_PICK_VERB = re.compile(r"(?:點擊|點選|點按|選擇|選取|點|選)\s*$")    # 「點選「職場英文」標籤」是點；「下方顯示「職場英文」標籤」不是
+
+
+def _filter_picks(ac: str) -> set[str]:
+    """AC 在篩選／下拉／標籤裡點的值（「在篩選下拉選單點擊「職場英文」標籤」）：是資料值，不是按鈕 label。"""
+    return {m.group(1) for m in re.finditer(_Q, ac)
+            if _PICK_BEFORE.search(ac[max(0, m.start() - 12):m.start()])
+            or (_PICK_AFTER.search(ac[m.end():m.end() + 6]) and _PICK_VERB.search(ac[max(0, m.start() - 4):m.start()]))}
+
+
+def _filter_values(d: "LLMDesign") -> set[str]:
+    """篩選選項會出現的值：filter 的 options、filter 欄位與 tag_editor 標籤欄位的資料值（陣列逐項）。"""
+    fields = {c.get("field") for pg in d.pages for c in pg.components if c.get("type") == "filter"}
+    fields |= {c.get("tags_field") or "tags" for pg in d.pages for c in pg.components if c.get("type") == "tag_editor"}
+    out = {str(o if isinstance(o, str) else (o or {}).get("label", "")) for pg in d.pages for c in pg.components
+           if c.get("type") == "filter" for o in c.get("options") or []}
+    for col in d.data_model.values():
+        for r in col.rows:
+            for f in fields:
+                out |= set(_tags(r.get(f))) if isinstance(r.get(f), list) else ({str(r[f])} if f in r else set())
+    return {x for x in out if x}
+
+
 def _ac_coverage_problems(d: "LLMDesign", ac_ids: list[str], ac_texts: list[str]) -> list[str]:
     """每條 AC 用「」寫明的按鈕文字、畫面文字、帶入值，都要在設計裡找得到；找不到就要求重寫或用 custom 標成詞彙缺口。"""
     gap_ids = {a for pg in d.pages for c in pg.components if c.get("type") == "custom" for a in c.get("acceptance_ids") or []}
@@ -392,7 +450,19 @@ def _ac_coverage_problems(d: "LLMDesign", ac_ids: list[str], ac_texts: list[str]
         typed = {q for m in _TYPED_Q.finditer(ac) for q in re.findall(_Q, m.group(1))}
         tagged = {q for m in _TAG_ADD_Q.finditer(ac) for q in re.findall(_Q, m.group(1))}
         filled = {q for m in _FILL_Q.finditer(ac) for q in re.findall(_Q, m.group(1))}
-        buttons = {q for pat in _BUTTON_Q for q in pat.findall(ac)}
+        picks = _filter_picks(ac)
+        pv = _filter_values(d) if picks else set()
+        has_filter = any(c.get("type") == "filter" or (c.get("type") == "tag_editor" and c.get("filter"))
+                         for pg in d.pages for c in pg.components)
+        has_tag_add = any(c.get("type") == "tag_editor" for pg in d.pages for c in pg.components)
+        for q in sorted(picks - pv):
+            if q in tagged and has_tag_add and has_filter:
+                continue                         # 同一條 AC 先「新增標籤「X」」再篩選 X：FilterBar 選項執行期動態產生（Dev B 12/20）
+            out.append(f"驗收條件 {aid} 要在篩選裡點「{q}」，" + (
+                f"但假資料沒有任何一筆的篩選欄位（標籤）是「{q}」，選項由資料產生、不會出現：請讓幾筆（不是全部）資料帶「{q}」"
+                if has_filter else "但沒有篩選元件：加 filter（field 指向那個欄位，選項由資料產生）或 tag_editor filter:true")
+                + "；不要另做按鈕或 custom")
+        buttons = {q for pat in _BUTTON_Q for q in pat.findall(ac)} - picks
         scoped = _ac_pages(d, ac)
         here = f"頁面「{scoped[0].name}」" if scoped else ""
         voice_ctx = bool(_VOICE_CTX.search(ac))
@@ -413,6 +483,8 @@ def _ac_coverage_problems(d: "LLMDesign", ac_ids: list[str], ac_texts: list[str]
                 continue
             if _PLACEHOLDER_Q.search(q) or (q in typed and q not in filled) or (q in tagged and tag_ok):
                 continue
+            if q in picks:
+                continue                                 # 上面已檢查（篩選值由資料產生，不是按鈕 label）
             if q in buttons:
                 ok, kind = any(q in lb for lb in clickable), "按鈕"
                 if ok and scoped and not any(q in lb for lb in _clickable_labels(d, scoped)):
@@ -519,6 +591,11 @@ def _ac_data_problems(d: "LLMDesign", ac_ids: list[str], ac_texts: list[str]) ->
                 continue                     # 「搜尋框輸入「X」後只顯示含「X」的」是搜尋，不是新增
             pre = [(col, r) for col, c in d.data_model.items() for r in c.rows
                    if any(str(v) == x or (isinstance(v, list) and x in map(str, v)) for v in r.values())]
+            if pre and _TAG_ADD_Q.search(ac):
+                # 加標籤：別筆本來就有 X 沒關係（篩選 X 的驗收還需要它）；只有被點名的那筆、或每一筆都已經有 X 才看不出來
+                named = {q for q in re.findall(_Q, ac) if q != x}
+                pre = [(col, r) for col, r in pre if _row_name(r) in named] or \
+                      ([] if any(len(pre) < len(c.rows) for c in d.data_model.values() if c.rows and any(r in c.rows for _, r in pre)) else pre)
             if pre:
                 names = "、".join(f"「{_row_name(r)}」" for _, r in pre[:3])
                 out.append(f"驗收條件 {aid} 要在操作後才出現「{x}」，但假資料裡 {names} 一開始就是「{x}」，看不出操作有沒有成功："
@@ -766,6 +843,132 @@ def _auto_send_problems(d: "LLMDesign", ac_ids: list[str], ac_texts: list[str]) 
                         and not (isinstance(c["voice"], dict) and c["voice"].get("auto_send") is True):
                     out.append(f"驗收條件 {aid} 點麥克風後就要顯示 AI 回覆，但頁面「{pg.name}」的 ai_result 講完只會填入、要再按送出："
                                "voice 加 \"auto_send\":true（例 \"voice\":{\"sample_text\":\"…\",\"auto_send\":true}）")
+    return out
+
+
+# ---------------------------------------------------------------- 卡片顯示的欄位（給「不能改壞」比對）
+def _shown_fields(c: dict) -> list[str]:
+    """card_grid／list 每張卡片顯示的欄位（標題、副標、徽章、meta；圖示不算欄位）。"""
+    out = [c.get("title_field") or "title"] + [c[k] for k in ("subtitle_field", "badge_field") if c.get(k)]
+    return out + [m.get("field") if isinstance(m, dict) else str(m) for m in c.get("meta") or [] if m]
+
+
+# ---------------------------------------------------------------- revise 不能改壞上一輪已通過的驗收（PM 12/20，test6 v2→v3）
+_USES_DATA = re.compile(r"搜尋|篩選|列表|清單|卡片|紀錄|記錄|項目|資料|一筆|\d+\s*筆")
+_USES_CARD = re.compile(r"卡片|欄位|膠囊|徽章")
+_CARD_TARGET = re.compile(r"卡片|欄位|徽章|膠囊|badge|meta|日期")
+_NEEDS_TYPE = [(re.compile(r"搜尋"), ("search",), "搜尋框"), (re.compile(r"篩選|下拉"), ("filter", "tag_editor"), "篩選"),
+               (re.compile(r"匯出|下載"), ("export_download",), "匯出"), (re.compile(r"複製"), ("copy_button",), "複製"),
+               (re.compile(r"新增標籤|加標籤|加上標籤"), ("tag_editor",), "標籤編輯"),
+               (re.compile(r"麥克風|語音輸入"), ("voice_input", "ai_result"), "麥克風"), (re.compile(r"拍照|相機"), ("photo_capture",), "拍照")]
+
+
+def keep_passing(state: dict) -> list[dict]:
+    """上一輪通過的需求驗收 [{id, description}]：graph 放在 feedback_for.keep_passing；拿不到就從 acceptance_report 算。"""
+    kp = (state.get("feedback_for") or {}).get("keep_passing")
+    if kp is None:
+        desc = {c.get("id"): c.get("description", "") for c in (state.get("idea_brief") or {}).get("acceptance_criteria") or []}
+        kp = [{"id": r.get("criterion_id"), "description": desc.get(r.get("criterion_id"), "")}
+              for r in (state.get("acceptance_report") or {}).get("results") or []
+              if r.get("status") == "pass" and not str(r.get("criterion_id", "")).startswith("SMOKE-")]
+    plans = (state.get("acceptance") or {}).get("plans") or {}
+    out = []
+    for k in kp or []:
+        if isinstance(k, dict) and k.get("id") and k.get("description"):
+            out.append({**k, "values": _plan_values((plans.get(k["id"]) or {}).get("steps") or [])})
+    return out
+
+
+def _plan_values(steps: list) -> list[str]:
+    """#1 驗收計畫（下一輪會沿用）實際輸入／比對的字：fill／select／assert 的 value，加上 selector 裡引號內的字。"""
+    out = []
+    for st in steps:
+        if not isinstance(st, dict) or st.get("auto_confirm"):
+            continue
+        if st.get("action") in ("fill", "select", "assert_text", "assert_value") and isinstance(st.get("value"), (str, int, float)):
+            out.append(str(st["value"]).strip())
+        out += re.findall(r"[\"'「]([^\"'「」]{2,40})[\"'」]", str(st.get("selector") or ""))
+    return [v for v in dict.fromkeys(out) if len(v) >= 2]
+
+
+def revise_targets(state: dict) -> str:
+    """這次要修的：失敗條件原文＋驗收備註＋使用者回饋（它們提到的東西才准改）。"""
+    fb = state.get("feedback_for") or {}
+    desc = {c.get("id"): c.get("description", "") for c in (state.get("idea_brief") or {}).get("acceptance_criteria") or []}
+    parts = [f"{desc.get(i.get('criterion_id'), '')} {i.get('note') or ''}" for i in fb.get("issues") or [] if isinstance(i, dict)]
+    return "\n".join(parts + [str(fb.get("user_note") or "")]).strip()
+
+
+def _keep_passing_problems(d: "LLMDesign", before: dict, keep: list[dict], targets: str) -> list[str]:
+    b = _expand(before)
+    tq = {q.lower() for q in re.findall(_Q, targets) if len(q) >= 2}
+    tl = targets.lower()
+    out: list[str] = []
+    # 1) 資料：已通過條件的引號值或驗收計畫（下一輪沿用）會碰到的那幾筆，不能刪掉、改名，或把被找的字改掉
+    data_acs = [k for k in keep if _USES_DATA.search(k["description"])]
+    if data_acs:
+        names_after = {n: {_row_name(r): r for r in col.rows} for n, col in d.data_model.items()}
+        lost: dict[str, list] = {}
+        for cname, col in (b.get("data_model") or {}).items():
+            for r in col.get("rows") or []:
+                name = _row_name(r)
+                vals = [str(v).lower() for v in r.values() if not isinstance(v, list)] + \
+                       [str(x).lower() for v in r.values() if isinstance(v, list) for x in v]
+                if name.lower() in tl or any(q in v for q in tq for v in vals):
+                    continue                     # 這筆就是這次要修的對象
+                used: dict[str, list[str]] = {}  # 被找的字 → 條件 id
+                in_value: set[str] = set()       # 命中的是欄位值（不是「名字出現在引號裡」）→ 那個字要留在這筆
+                for k in data_acs:
+                    for q in [q for q in re.findall(_Q, k["description"]) if len(q) >= 2] + list(k.get("values") or []):
+                        ql = q.lower()
+                        if ql in tq or ql in tl:
+                            continue
+                        if any(ql in v for v in vals):
+                            in_value.add(q)
+                        if q in in_value or (len(name) >= 2 and name.lower() in ql):
+                            used.setdefault(q, []).append(k["id"])
+                if not used:
+                    continue
+                new = names_after.get(cname, {}).get(name)
+                ids = list(dict.fromkeys(i for v in used.values() for i in v))
+                if new is None:
+                    lost.setdefault("gone", []).append((name, ids))
+                else:
+                    nv = " ".join(str(v).lower() for v in new.values()) + " " + " ".join(str(x).lower() for v in new.values() if isinstance(v, list) for x in v)
+                    for q, qids in used.items():
+                        if q in in_value and q.lower() not in nv:
+                            lost.setdefault("changed", []).append((f"{name}」的「{q}", qids))
+        for kind, items in lost.items():
+            ids = "、".join(dict.fromkeys(i for _, ii in items for i in ii))
+            uniq = list(dict.fromkeys(n for n, _ in items))
+            names = "、".join(f"「{n}」" for n in uniq[:4]) + (f" 等 {len(uniq)} 筆" if len(uniq) > 4 else "")
+            what = "被刪掉或換成別筆" if kind == "gone" else "被改掉"
+            out.append(f"驗收條件 {ids} 上一輪已通過，它的測試（下一輪沿用）會找到資料 {names}，現在{what}：已通過的不能改壞，這些資料保持原樣；"
+                       "新條件需要的資料用新增一筆，或在既有資料加值（例：標籤陣列多加一個）")
+    # 2) 已通過條件看的卡片／列表：顯示的欄位不能變
+    card_acs = [k for k in keep if _USES_CARD.search(k["description"])]
+    if card_acs and not _CARD_TARGET.search(targets):
+        routes = {pg.route for k in card_acs for pg in (_ac_pages(d, k["description"]) or d.pages)}
+        after = {pg.route: pg for pg in d.pages}
+        for pg in b.get("pages") or []:
+            if pg.get("route") not in routes:
+                continue
+            old = [c for c in pg.get("components") or [] if isinstance(c, dict) and c.get("type") in ("card_grid", "list")]
+            new = [c for c in (after[pg["route"]].components if pg["route"] in after else []) if c.get("type") in ("card_grid", "list")]
+            for c in old:
+                same = [n for n in new if n.get("type") == c.get("type") and n.get("collection") == c.get("collection")]
+                if same and all(_shown_fields(n) != _shown_fields(c) for n in same) or not same:
+                    now = "被拿掉" if not same else f"變成 {'、'.join(map(str, _shown_fields(same[0])))}"
+                    ids = "、".join(k["id"] for k in card_acs)
+                    out.append(f"驗收條件 {ids} 上一輪已通過：頁面「{pg.get('name')}」的 {c.get('type')} 原本顯示 "
+                               f"{'、'.join(map(str, _shown_fields(c)))}，現在{now}：請改回原本（這次的問題沒有要改卡片）")
+    # 3) 已通過條件要用的元件種類不能整個消失
+    have = {c.get("type") for pg in d.pages for c in pg.components}
+    had = {c.get("type") for pg in b.get("pages") or [] for c in pg.get("components") or [] if isinstance(c, dict)}
+    for pat, types, what in _NEEDS_TYPE:
+        ids = [k["id"] for k in keep if pat.search(k["description"])]
+        if ids and had & set(types) and not have & set(types):
+            out.append(f"驗收條件 {'、'.join(ids)} 上一輪已通過，要用的{what}（{'／'.join(types)}）被拿掉了：請放回去")
     return out
 
 
@@ -1119,17 +1322,23 @@ def _create_then_form_problems(d: "LLMDesign") -> list[str]:
 
 def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: list[str] | None = None,
                     ac_texts: list[str] | None = None, needs_voice: bool = False, needs_photo: bool = False,
-                    ai_talk: dict | None = None, before: dict | None = None, feedback: str = "") -> list[str]:
+                    ai_talk: dict | None = None, before: dict | None = None, feedback: str = "",
+                    keep: list[dict] | None = None, targets: str = "") -> list[str]:
     """只檢查會讓 #3 做錯或 #1 驗不了的硬問題。features＝功能清單（給了才檢查 maps_to_feature）。"""
     p: list[str] = []
     if features:
+        _fix_feature_map(d, features)
         for pg in d.pages:
             if pg.maps_to_feature not in features:
                 p.append(f"頁面「{pg.name}」maps_to_feature={pg.maps_to_feature!r} 必須原文照抄功能清單其中一項：{features}")
         covered = {pg.maps_to_feature for pg in d.pages}
         for f in features:
             if f not in covered:
-                p.append(f"功能「{f}」沒有任何頁面對應")
+                spare = [pg for pg in d.pages if pg.route != "/" and sum(q.maps_to_feature == pg.maps_to_feature for q in d.pages) > 1]
+                best = max(spare, key=lambda pg: _sim(f"{pg.name}{pg.purpose or ''}", f), default=None)
+                how = (f"把頁面「{best.name}」（它的功能還有別頁）的 maps_to_feature 改成「{f}」，或新增一頁" if best
+                       else "新增一頁做這個功能")
+                p.append(f"功能「{f}」沒有任何頁面對應：{how}，maps_to_feature 一字不差照抄「{f}」")
     routes = [pg.route for pg in d.pages]
     if not routes or routes[0] != "/":
         p.append('第一頁 route 必須是 "/"')
@@ -1303,6 +1512,8 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
     p += _ai_talk_problems(d, ai_talk or {})
     if before:
         p += _unchanged_problems(d, before, feedback)
+        if keep:
+            p += _keep_passing_problems(d, before, keep, targets)
     p += _record_link_problems(d)
     p += _card_image_problems(d, ac_texts or [])
     p += _self_link_problems(d)
@@ -1534,7 +1745,9 @@ def _call(messages: list[dict], state: dict, before: dict | None = None) -> LLMD
                                                    "_ai_talk": needs_ai_talk(state),
                                                    # 罐頭 mock 回覆不會依回饋改，不檢查「等於沒改」
                                                    "_before": {} if llm.is_mock() else before or {},
-                                                   "_feedback": "" if llm.is_mock() or not before else _feedback_text(state)})
+                                                   "_feedback": "" if llm.is_mock() or not before else _feedback_text(state),
+                                                   "_keep": [] if llm.is_mock() or not before else keep_passing(state),
+                                                   "_targets": revise_targets(state) if before else ""})
     capped = os.getenv("UIUX_LLM_RETRIES")
     retries = int(capped) if capped else 2
     if "1" in (os.getenv("UIUX_ALLOW_ESCALATE"), os.getenv("UIUX_ESCALATE")):

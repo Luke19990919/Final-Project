@@ -120,6 +120,9 @@ export interface LastFeedback {
 /** 自動修正沒有進展時，trial 把關點 context.no_progress */
 export interface NoProgress { rounds: number; criteria: { id: string; description: string; owner?: 'uiux' | 'dev' | null }[] }
 
+/** 驗收結束還沒通過的需求條件（fail＝未通過，unknown＝無法判定） */
+export interface UnmetCriterion { id: string; description: string; status: 'fail' | 'unknown'; owner?: 'uiux' | 'dev' | null; reason: string; evidence_screenshot?: string | null }
+
 export interface TrialNotes {
   version: number
   usable: TrialItem[]
@@ -127,6 +130,7 @@ export interface TrialNotes {
   simulated: TrialItem[]
   smoke: { works: number; total: number } | null
   feedback?: LastFeedback | null
+  unmet_criteria?: UnmetCriterion[]
 }
 
 export interface Checkpoint {

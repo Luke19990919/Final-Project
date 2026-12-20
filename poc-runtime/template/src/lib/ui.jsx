@@ -5,6 +5,19 @@ import { useStore } from './store.jsx'
 /* ---------- Page shell: supports ?state=empty|loading|error for state preview ---------- */
 const PageCtx = createContext({ query: '', setQuery() {}, filters: {}, setFilter() {}, forced: null })
 export const usePage = () => useContext(PageCtx)
+/** Display value: arrays (e.g. tags) read as 「a、b」, never glued together. */
+export const fmt = (v) => (Array.isArray(v) ? v.join('、') : v)
+/** Capsule chips (rounded outline, spacing, theme colour) — same look as tag_editor's tags. Used for every array value. */
+export const CHIP = 'inline-flex items-center text-sm bg-accent/20 border border-accent/40 text-ink rounded-full px-3 py-0.5'
+export function Chips({ items }) {
+  return (
+    <span role="list" data-testid="chips" className="inline-flex flex-wrap gap-1.5 my-1 align-middle">
+      {items.filter((x) => x != null && x !== '').map((x, i) => <span key={i} role="listitem" data-testid="chip" className={CHIP}>{String(x)}</span>)}
+    </span>
+  )
+}
+/** A cell value: arrays become chips, everything else is shown as is. */
+export const Val = ({ v }) => (Array.isArray(v) ? <Chips items={v} /> : <>{v}</>)
 
 export function Page({ title, purpose, feature, copy = {}, children }) {
   const [sp] = useSearchParams()
@@ -122,13 +135,18 @@ export function SearchBar({ placeholder = '搜尋…' }) {
   )
 }
 
-export function FilterBar({ field, label, options = [] }) {
+/** Filter pills: fixed options from the spec UNION the values currently in the store (arrays flattened), so a tag the user just
+ *  added shows up at once. `collection` says where to look (codegen infers it from the field). */
+export function FilterBar({ field, label, options = [], collection }) {
   const { filters, setFilter } = usePage()
+  const { list } = useStore()
   const cur = filters[field] || ''
+  const live = collection ? list(collection).flatMap((r) => (Array.isArray(r[field]) ? r[field] : [r[field]])).filter((x) => x != null && typeof x !== 'object').map((x) => String(x).trim()).filter(Boolean) : []
+  const all = [...new Set([...options.map(String), ...live])]
   return (
     <div className="flex flex-wrap items-center gap-2" data-filter={field}>
       {label && <span className="text-sm text-muted">{label}</span>}
-      {['', ...options].map((o) => (
+      {['', ...all].map((o) => (
         <button key={o || 'all'} type="button" aria-pressed={cur === o} onClick={() => setFilter(field, o)}
           className={`px-3 py-1 rounded-full text-sm border ${cur === o ? 'bg-primary text-primary-fg border-primary' : 'bg-surface border-line'}`}>
           {o || '全部'}
@@ -144,7 +162,11 @@ export function useFiltered(collection, searchFields) {
   if (forced === 'empty') return []
   const q = query.trim().toLowerCase()
   return list(collection).filter((r) => {
-    for (const [k, v] of Object.entries(filters)) if (v && r[k] !== v) return false
+    for (const [k, v] of Object.entries(filters)) {   // an array field (tags) matches when it CONTAINS the option; other values by text equality
+      if (!v) continue
+      const x = r[k]
+      if (Array.isArray(x) ? !x.map(String).includes(String(v)) : String(x ?? '') !== String(v)) return false
+    }
     if (!q) return true
     return (searchFields || Object.keys(r)).some((k) => String(r[k] ?? '').toLowerCase().includes(q))
   })
@@ -221,12 +243,12 @@ export function CardGrid({ collection, titleField = 'title', subtitleField, meta
         const body = (
           <Card className="h-full hover:shadow-md transition">
             {imageField && <div className="mb-3"><Picture value={r[imageField]} title={String(r[titleField] ?? '')} /></div>}
-            {badgeField && r[badgeField] && <span className="text-xs bg-accent/20 text-ink px-2 py-0.5 rounded-full">{r[badgeField]}</span>}
-            <h3 className="font-semibold mt-2">{r[titleField]}</h3>
-            {subtitleField && <p className="text-sm text-muted">{r[subtitleField]}</p>}
+            {badgeField && r[badgeField] && (Array.isArray(r[badgeField]) ? <Chips items={r[badgeField]} /> : <span className="text-xs bg-accent/20 text-ink px-2 py-0.5 rounded-full">{r[badgeField]}</span>)}
+            <h3 className="font-semibold mt-2"><Val v={r[titleField]} /></h3>
+            {subtitleField && <p className="text-sm text-muted"><Val v={r[subtitleField]} /></p>}
             <dl className="mt-2 text-sm space-y-0.5">
               {metaFields.map((m) => r[m.field] != null && (
-                <div key={m.field} className="flex gap-2"><dt className="text-muted">{m.label}</dt><dd>{m.prefix || ''}{r[m.field]}</dd></div>
+                <div key={m.field} className="flex gap-2"><dt className="text-muted whitespace-nowrap shrink-0">{m.label}</dt><dd className="min-w-0 break-words">{m.prefix || ''}<Val v={r[m.field]} /></dd></div>
               ))}
             </dl>
           </Card>
@@ -250,8 +272,8 @@ export function ListView({ collection, titleField = 'title', subtitleField, meta
       {rows.map((r) => {
         const inner = (
           <Card className="flex justify-between gap-4 items-center">
-            <div><div className="font-medium">{r[titleField]}</div>{subtitleField && <div className="text-sm text-muted">{r[subtitleField]}</div>}</div>
-            <div className="text-sm text-muted text-right">{metaFields.map((m) => r[m.field] != null && <div key={m.field}>{m.label} {m.prefix || ''}{r[m.field]}</div>)}</div>
+            <div><div className="font-medium"><Val v={r[titleField]} /></div>{subtitleField && <div className="text-sm text-muted"><Val v={r[subtitleField]} /></div>}</div>
+            <div className="text-sm text-muted text-right">{metaFields.map((m) => r[m.field] != null && <div key={m.field}>{m.label} {m.prefix || ''}<Val v={r[m.field]} /></div>)}</div>
           </Card>
         )
         return (
@@ -300,7 +322,7 @@ export function Detail({ collection, titleField = 'title', fields = [], actions 
       <h2 className="text-xl font-bold" data-testid="detail-title">{row[titleField]}</h2>
       <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
         {fields.map((f) => (
-          <div key={f.field} className="flex gap-2"><dt className="text-muted w-20 shrink-0">{f.label}</dt><dd>{f.prefix || ''}{String(row[f.field] ?? '—')}</dd></div>
+          <div key={f.field} className="flex gap-2"><dt className="text-muted w-20 shrink-0">{f.label}</dt><dd>{f.prefix || ''}{row[f.field] == null ? '—' : <Val v={row[f.field]} />}</dd></div>
         ))}
       </dl>
       {(shown.length > 0 || quantity) && (
@@ -850,31 +872,84 @@ export function CopyButton({ label = '複製', text, collection, field, target, 
   )
 }
 
-/** Speak text with the browser's speechSynthesis (free, no model). Leaves a trace automation can read: window.__spoken (array)
- *  and the caller's data-spoken attribute. Status texts are always visible. */
+/** Pick a Chinese voice: zh-TW first (macOS Meijia, Chrome 「Google 國語（臺灣）」), then any zh-*. Never an English voice for Chinese text. */
+export function pickVoice(voices, lang = 'zh-TW') {
+  const l = (v) => String(v.lang || '').replace('_', '-').toLowerCase()
+  const want = lang.toLowerCase(), base = want.split('-')[0]
+  return voices.find((v) => l(v) === want) || voices.find((v) => /^zh-(tw|hant)/.test(l(v))) || voices.find((v) => l(v).startsWith(base)) || null
+}
+function loadVoices() {   // resolves once getVoices() has entries (voiceschanged), or [] after 1.5 s
+  return new Promise((res) => {
+    const ss = window.speechSynthesis
+    const have = () => ss.getVoices() || []
+    if (have().length) return res(have())
+    let done = false
+    const fin = () => { if (done) return; done = true; ss.removeEventListener?.('voiceschanged', fin); res(have()) }
+    ss.addEventListener?.('voiceschanged', fin)
+    setTimeout(fin, 1500)
+  })
+}
+/** Pre-synthesised audio (e.g. BreezyVoice WAVs bundled at build time): window.__ttsManifest[text] = url, or, when index.html has <meta name="tts-manifest" content="assets/tts/manifest.json">, that JSON {text:url}. */
+let ttsFile = null
+function ttsUrl(text) {
+  const m = typeof window !== 'undefined' ? window.__ttsManifest : null
+  if (m && m[text]) return Promise.resolve(m[text])
+  const meta = typeof document !== 'undefined' ? document.querySelector('meta[name="tts-manifest"]') : null   // only probe when the build declared one (no 404 noise)
+  if (!meta) return Promise.resolve(null)
+  if (!ttsFile) ttsFile = fetch(meta.content).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
+  return ttsFile.then((j) => j[text] || null)
+}
+
+/** Read text aloud. Order: bundled audio file for exactly this text -> speechSynthesis with an explicit Chinese voice ->
+ *  an honest message (never an English voice reading Chinese). Leaves a trace for automation: window.__spoken (array) and the
+ *  caller's data-spoken attribute. Status texts are always visible. */
 function useSpeaker(lang = 'zh-TW') {
   const supported = typeof window !== 'undefined' && !!window.speechSynthesis && typeof window.SpeechSynthesisUtterance !== 'undefined'
   const [status, setStatus] = useState('')
   const timer = useRef(null)
-  const stop = (msg = '已停止朗讀') => { clearTimeout(timer.current); if (supported) { try { window.speechSynthesis.cancel() } catch (_) { /* ignore */ } } setStatus(msg) }
-  const speak = (text) => {
+  const audio = useRef(null)
+  const seq = useRef(0)
+  const halt = () => { seq.current++; clearTimeout(timer.current); if (audio.current) { try { audio.current.pause() } catch (_) { /* ignore */ } audio.current = null } if (supported) { try { window.speechSynthesis.cancel() } catch (_) { /* ignore */ } } }
+  const stop = (msg = '已停止朗讀') => { halt(); setStatus(msg) }
+  const speak = async (text) => {
     if (!text) return
     ;(window.__spoken = window.__spoken || []).push(text)
+    halt()
+    const my = seq.current
+    setStatus('🔊 正在朗讀…')
+    let url = null
+    try { url = await ttsUrl(text) } catch (_) { /* ignore */ }
+    if (my !== seq.current) return
+    if (url) {                                                                   // pre-synthesised audio
+      try {
+        const a = new Audio(url); audio.current = a
+        a.onended = () => { if (my === seq.current) setStatus('朗讀完成') }
+        a.onerror = () => { if (my === seq.current) setStatus('音檔播放失敗，請直接閱讀文字回覆') }
+        await a.play()
+        return
+      } catch (_) { if (my !== seq.current) return /* fall through to speechSynthesis */ }
+    }
     if (!supported) { setStatus('這個瀏覽器不支援語音朗讀，請直接閱讀文字回覆'); return }
     try {
-      window.speechSynthesis.cancel()
+      let voice = null
+      if (!isAutomated()) {                                                      // automation has no real voices: keep going so the trace works
+        voice = pickVoice(await loadVoices(), lang)
+        if (my !== seq.current) return
+        if (!voice) { setStatus('這台裝置沒有中文語音，無法朗讀，請直接閱讀文字回覆'); return }
+      } else { voice = pickVoice(window.speechSynthesis.getVoices() || [], lang) }
       const u = new window.SpeechSynthesisUtterance(text)
-      u.lang = lang
+      if (voice) u.voice = voice
+      u.lang = voice?.lang || lang
+      u.rate = 0.9
       let started = false
       u.onstart = () => { started = true; setStatus('🔊 正在朗讀…') }
       u.onend = () => { clearTimeout(timer.current); setStatus('朗讀完成') }
       u.onerror = (e) => { clearTimeout(timer.current); if (e.error !== 'canceled' && e.error !== 'interrupted') setStatus(`朗讀失敗（${e.error || '未知原因'}），請直接閱讀文字回覆`) }
-      setStatus('🔊 正在朗讀…')
       timer.current = setTimeout(() => { if (!started) setStatus('這個環境沒有聲音輸出，已顯示文字回覆（朗讀內容已記錄）') }, 2500)
       window.speechSynthesis.speak(u)
     } catch (_) { setStatus('朗讀失敗，請直接閱讀文字回覆') }
   }
-  useEffect(() => () => { clearTimeout(timer.current); if (supported) { try { window.speechSynthesis.cancel() } catch (_) { /* ignore */ } } }, [])
+  useEffect(() => () => { halt() }, [])
   return { supported, status, speak, stop }
 }
 
@@ -987,11 +1062,11 @@ export function TagEditor({ collection, titleField = 'title', tagsField = 'tags'
       <ul className="space-y-3">
         {shown.map((r) => (
           <li key={r.id} data-testid="tag-row" className="bg-surface border border-line rounded-card p-3 space-y-2">
-            <div className="font-medium">{r[titleField]}</div>
-            {subtitleField && <div className="text-sm text-muted">{r[subtitleField]}</div>}
+            <div className="font-medium"><Val v={r[titleField]} /></div>
+            {subtitleField && <div className="text-sm text-muted"><Val v={r[subtitleField]} /></div>}
             <div className="flex gap-2 flex-wrap items-center">
               {toTags(r[tagsField]).map((tg) => (
-                <span key={tg} data-testid="tag-chip" className="inline-flex items-center gap-1 text-sm bg-accent/20 rounded-full pl-3 pr-1 py-0.5">
+                <span key={tg} data-testid="tag-chip" className="inline-flex items-center gap-1 text-sm bg-accent/20 border border-accent/40 rounded-full pl-3 pr-1 py-0.5">
                   {tg}
                   <button type="button" aria-label={`移除標籤 ${tg}`} onClick={() => update(collection, r.id, { [tagsField]: toTags(r[tagsField]).filter((x) => x !== tg) })} className="w-6 h-6 rounded-full hover:bg-black/10">×</button>
                 </span>

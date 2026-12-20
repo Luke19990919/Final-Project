@@ -117,7 +117,13 @@ def notes_md(n: dict) -> str:
         return f"**{title}**\n\n" + "\n".join(f"- {i['name']}" + (f"（{i['page']}）" if i.get("page") else "") + (f"：{i['detail']}" if i.get("detail") else "") for i in items) + "\n"
     sm = n.get("smoke")
     rate = f"功能巡檢：自動逐一操作畫面上的控制項，{sm['works']}/{sm['total']} 項可正常使用。\n\n" if sm and sm.get("total") else ""
-    return ("## 試用前請知道\n\n" + rate
+    um = n.get("unmet_criteria") or []
+    unmet = ""
+    if um:
+        lines = [f"- **{u['id']}**（{'無法判定' if u['status'] == 'unknown' else '未通過'}"
+                 + (f"・{ {'uiux': '介面', 'dev': '功能'}.get(u.get('owner'), '') }問題" if u.get("owner") else "") + f"）{u.get('description', '')}\n  原因：{u.get('reason', '')}" for u in um]
+        unmet = "**還沒通過的驗收條件（請特別留意）**\n\n" + "\n".join(lines) + "\n\n"
+    return ("## 試用前請知道\n\n" + unmet + rate
             + block("可以試用的功能", n["usable"], "（沒有列出）") + "\n"
             + block("尚未實作的功能", n["not_implemented"], "沒有已知尚未實作的功能。") + "\n"
             + block("以模擬方式呈現的功能（不是真的功能）", n["simulated"], "沒有。") + "\n")

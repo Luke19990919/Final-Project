@@ -35,3 +35,4 @@ recordings/
 
 # TypeScript 增量建置快取（每次 build 都會變）
 *.tsbuildinfo
+tts/

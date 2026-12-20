@@ -12,12 +12,20 @@ from pathlib import Path
 
 import pytest
 
+def _free_port() -> int:
+    """每次挑一個空的預覽埠：固定埠會跟其他 session／其他測試同時跑時互相佔用（對方的 server 回 404、結束後連不上）。"""
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 _TMP = Path(tempfile.mkdtemp(prefix="e2e-deliv-"))
 os.environ.update({
     "LLM_MOCK": "1", "IDEA2POC_AGENTS": "auto", "IDEA2POC_DB": str(_TMP / "t.db"),
     "LLM_USAGE_LOG": str(_TMP / "usage.jsonl"), "RESEARCH_CACHE_DIR": str(_TMP / "rcache"),
     "ACCEPTANCE_OUT_DIR": str(_TMP / "acceptance"), "POC_VERSIONS_DIR": str(_TMP / "versions"),
-    "POC_PREVIEW_PORT": "4197",
+    "POC_PREVIEW_PORT": str(_free_port()),
 })
 for k in ("IDEA2POC_MODE", "ACCEPTANCE_STUB"):
     os.environ.pop(k, None)

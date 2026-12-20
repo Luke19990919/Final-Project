@@ -85,6 +85,9 @@ page.on('download', (d) => pendingDownloads.push((async () => {
   const buf = fs.readFileSync(f)
   downloads.push({ filename: d.suggestedFilename(), path: f, size: buf.length, text: buf.toString('utf8').slice(0, 4000) })
 })().catch(() => {})))
+// Native dialogs (confirm/alert/prompt): accept them like a user pressing OK, and report what was asked on the step that caused it (r.dialogs).
+const dialogs = []
+page.on('dialog', async (d) => { dialogs.push({ type: d.type(), message: d.message() }); try { await d.accept() } catch (_) { /* already closed */ } })
 page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()))
 page.on('pageerror', (e) => consoleErrors.push(String(e)))
 
@@ -169,6 +172,7 @@ for (let i = 0; i < all.length; i++) {
     await page.waitForTimeout(150)
     await Promise.all(pendingDownloads.splice(0))
     if (downloads.length) r.downloads = downloads.splice(0)
+    if (dialogs.length) r.dialogs = dialogs.splice(0)
   } catch (e) { r.ok = false; r.error = String(e.message || e).split('\n')[0] }
   try {
     const f = path.resolve(out_dir, `step_${String(i).padStart(2, '0')}_${s.action}.png`)

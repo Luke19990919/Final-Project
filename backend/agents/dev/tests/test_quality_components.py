@@ -181,3 +181,53 @@ class Components(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SpeechVoices(unittest.TestCase):
+    """Reading aloud must use a Chinese voice (or a bundled audio file), never an English voice for Chinese text."""
+    TEXT = "聽到您身體好一點了，真好！記得按時吃藥。"
+    FAKE = """
+      for (const k of ['SpeechRecognition', 'webkitSpeechRecognition']) Object.defineProperty(window, k, { value: undefined, configurable: true })   // mic in simulation: one click
+      class U { constructor(t){ this.text=t } }
+      window.SpeechSynthesisUtterance = U
+      const L = []; const vs = (window.__vs = [])
+      const ss = { getVoices: () => vs, cancel(){}, addEventListener(n, f){ L.push(f) }, removeEventListener(){},
+        speak(u){ const d = document.createElement('div'); d.textContent = `USED:${u.voice && u.voice.name}/${u.lang}/${u.rate}`; document.body.appendChild(d); setTimeout(() => u.onstart && u.onstart(), 20); setTimeout(() => u.onend && u.onend(), 80) } }
+      Object.defineProperty(window, 'speechSynthesis', { value: ss })
+      window.__loadVoices = (list) => { vs.push(...list); L.forEach((f) => f()) }
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        store = VersionStore(Path(cls.tmp.name)); cls.srv = PreviewServer(Path(cls.tmp.name), port=0).start()
+        spec = json.loads((ROOT / "poc-runtime/fixtures/tools_design_spec.json").read_text(encoding="utf-8"))
+        agent.build_poc(spec, project_id="sp", store=store, serve=False)
+        cls.url = f"http://127.0.0.1:{cls.srv.port}/preview/sp/v1/"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.stop(); cls.tmp.cleanup()
+
+    def go(self, init, extra, tag):
+        steps = [{"action": "goto", "value": "#/companion2"}] + extra + [{"action": "wait", "value": "600"}]
+        r = run_steps(self.url, steps, Path(self.tmp.name) / tag, step_timeout_ms=4000, fake_media=True, init_script=self.FAKE + init)
+        self.assertEqual([(s["action"], s["error"]) for s in r["steps"] if not s["ok"]], [])
+        return r
+
+    def test_voices_that_load_late_still_pick_the_taiwan_voice(self):
+        init = "setTimeout(() => window.__loadVoices([{name:'Samantha',lang:'en-US'},{name:'Tingting',lang:'zh-CN'},{name:'Meijia',lang:'zh-TW'}]), 400)"
+        r = self.go(init, [{"action": "click", "selector": "role=button[name=按住說話]"}, {"action": "wait", "value": "800"}, {"action": "assert_text", "value": "朗讀完成"}], "late")
+        self.assertIn("USED:Meijia/zh-TW/0.9", r["steps"][-1]["visible_text"])        # explicit zh-TW voice + lang, slower rate, after voiceschanged
+
+    def test_only_english_voices_is_honest_and_does_not_speak(self):
+        init = "window.__loadVoices([{name:'Samantha',lang:'en-US'}])"
+        r = self.go(init, [{"action": "click", "selector": "role=button[name=按住說話]"}, {"action": "assert_text", "value": "這台裝置沒有中文語音，無法朗讀"}], "en")
+        self.assertNotIn("🔊 正在朗讀", r["steps"][-2]["visible_text"])
+
+    def test_bundled_audio_is_preferred_over_speech_synthesis(self):
+        init = ("window.__loadVoices([{name:'Samantha',lang:'en-US'}]); window.__ttsManifest = { '" + self.TEXT + "': 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=' };"
+                "window.__played = []; const P = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function(){ window.__played.push(this.src.slice(0,20)); setTimeout(() => this.onended && this.onended(), 50); return Promise.resolve() }")
+        r = self.go(init, [{"action": "click", "selector": "role=button[name=按住說話]"}, {"action": "assert_text", "value": "朗讀完成"}], "wav")
+        self.assertEqual(r["steps"][-1]["spoken"], [self.TEXT])                                                       # trace stays
+        self.assertNotIn("沒有中文語音", r["steps"][-1]["visible_text"])                                              # English-only device still reads via the file

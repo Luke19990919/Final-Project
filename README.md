@@ -1,213 +1,192 @@
 # Idea → POC
 
-> 把一句想法丟進來，帶走一個可以點的原型（POC）。
+把一句想法丟進來，帶走一個真的可以點的原型。
 
-**想幫忙測試？** 請看 [測試者指南](docs/TESTER_GUIDE.md)，約 15 分鐘就能在自己的電腦跑起來；問題請到 [Issues](https://github.com/Luke19990919/Final-Project/issues/new/choose) 回報。
+做產品最難的不是寫程式，是一開始就做對東西。很多 AI 工具會把你的想法直接變成一堆漂亮畫面，按下去才發現什麼都不能用。
 
-Idea → POC 是一個多 Agent 協作工具。使用者輸入一個產品想法後：
-- **#0 PM Agent** 會先透過問答把需求釐清。
-- **#1 研究 Agent**、**#2 UIUX Agent**、**#3 開發 Agent** 接著分工，做出一個瀏覽器裡可以實際操作的 POC。
-- 最後由 #1 研究 Agent 對照驗收條件截圖驗收，沒過就退回重做。
+Idea → POC 讓 4 個 AI Agent 分工：先問清楚、再查市場、接著設計、最後做出來，而且做完會自己驗收。每個重要決定都會停下來讓你確認。
 
-每個重要決定都會停下來讓使用者確認，確認過的決定也可以撤回重來。
+想幫忙測試？看[測試者指南](docs/TESTER_GUIDE.md)，大約 15 分鐘就能跑起來。有問題請到 [Issues](https://github.com/Luke19990919/Final-Project/issues/new/choose) 回報。
 
----
+## 安裝（5 分鐘）
 
-## 流程
+### 1. 準備工具
 
-```mermaid
-flowchart LR
-    U([使用者輸入想法]) --> PM["#0 PM Agent<br/>問答釐清需求"]
-    PM --> C1{{把關 1<br/>確認需求}}
-    C1 --> R["#1 研究 Agent<br/>痛點・競品・MVP 建議"]
-    R --> C2{{把關 2<br/>選 MVP 功能}}
-    C2 --> D["#2 UIUX Agent<br/>頁面・流程・風格"]
-    D --> C3{{把關 3<br/>選視覺風格}}
-    C3 --> DEV["#3 開發 Agent<br/>產生並 build POC"]
-    DEV --> V["#1 驗收<br/>Playwright 截圖對照驗收條件"]
-    V -- 未通過（最多 3 輪） --> DEV
-    V -- 介面問題 --> D
-    V -- 通過 --> C4{{把關 4<br/>試用 POC}}
-    C4 --> OUT([交付：可點 POC＋報告])
+你需要 Python 3.11 以上、[uv](https://docs.astral.sh/uv/)、Node.js 18 以上。
+
+<details>
+<summary>macOS / Linux</summary>
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-| 階段 | Agent | 產出 |
-| --- | --- | --- |
-| clarify | #0 PM Agent | `IdeaBrief`：目標使用者、問題、必要功能、驗收條件 |
-| research | #1 研究 Agent | `ResearchReport`：痛點（附原文出處）、競品比較、MVP 建議 |
-| design | #2 UIUX Agent | `DesignSpec`：頁面、元件、使用者流程、設計 tokens |
-| develop | #3 開發 Agent | `POCBuild`：React＋Vite＋Tailwind 原型，可在預覽視窗操作 |
-| verify | #1 研究 Agent | `AcceptanceReport`：逐條驗收結果、截圖證據、問題歸屬 |
+Node.js 到 [nodejs.org](https://nodejs.org/) 下載 LTS 版。
 
-各階段的資料格式定義在 [`shared/schemas/`](shared/schemas/)。
+</details>
 
-## 主要功能
+<details>
+<summary>Windows</summary>
 
-- **4 個把關點**：需求、MVP、風格、試用，每個都要使用者確認才往下走。
-- **自動驗收與退回**：截圖驗收後，問題歸給開發就退回 #3 修正，歸給介面就退回 #2；最多 3 輪，之後交給使用者決定。同樣的問題連續兩輪沒有進展時，先改派另一方，仍沒有進展就直接交給使用者，並說明卡在哪裡。
-- **功能巡檢**：每輪驗收自動點過 POC 上每個按鈕、連結與輸入框，抓出按了沒反應、出錯、連到不存在的頁面、寫著「匯出」「分析」卻只會換頁的按鈕，以及只有文字的空殼頁面，算出「可用功能 N/M」；有問題就退回修正。
-- **誠實標示**：POC 做不到的功能會顯示紅框「此功能尚未實作」，不會用假頁面帶過；試用前列出可以試用、尚未實作、以模擬方式呈現的功能（硬體、推播等歸在模擬）。
-- **回饋處理透明**：試用卡顯示「上次回饋的處理結果」：你說了什麼、交給誰、各 Agent 做了什麼、有沒有真的改到；同樣的要求沒做到會列在「尚未實作」。
-- **撤回決策**：可以回到任一把關點重新選擇。重做前會先顯示要重跑哪些階段和預估花費；舊的產出會保留，並標示為過期。
-- **即時進度**：用 SSE 推送每個 Agent 正在做什麼。
-- **語音輸入**：輸入點子、回答問題（含「其他（自己輸入）」）、試用回饋都能用 🎤 說話輸入（Chrome／Edge，由瀏覽器辨識）。
-- **POC 可用麥克風、相機、匯出與複製**：POC 能做出語音輸入頁與拍照頁，在預覽框內就能真的說話、拍照（拍照後的辨識結果為模擬）；匯出會真的下載 Markdown／CSV／TXT 檔，也能複製到剪貼簿；「AI 分析結果」是標示「模擬 AI」的示範回覆。陪伴、聊天類的點子會做成「AI 對話」：按住麥克風說話，文字直接進對話框，AI 的示範回覆會用瀏覽器內建語音念出來；也有「一鍵」動作（例如緊急求助，按一下就新增紀錄）。
-- **下載完整成果**：交付後一鍵下載 ZIP，內含需求書、研究報告、設計規格、驗收報告與截圖、POC 原始碼，以及打開 POC 的說明。
-- **預錄回放**：專案可以匯出成 `.i2p.zip` 再匯入，Demo 時不用呼叫模型也能完整展示。
-- **額度保護**：所有 Agent 共用一本用量帳，依模型控管每分鐘和每日的呼叫次數；遇到限速或服務過載會自動等待重試。
+啟動腳本是 bash，請先安裝 [WSL](https://learn.microsoft.com/windows/wsl/install)，之後在 WSL 裡照 macOS / Linux 的步驟做。
 
-## 技術架構
+</details>
 
-| 層 | 技術 |
-| --- | --- |
-| 前端 | React 18＋TypeScript＋Vite |
-| 後端 | FastAPI＋LangGraph（流程與中斷點）＋SQLite |
-| Agent | Python，透過 LiteLLM 共用層呼叫模型 |
-| 模型 | Google Gemini（預設 `gemini-3.5-flash-lite`，必要時升級 `gemini-3.8-flash`） |
-| 搜尋 | Tavily（台灣在地化），沒有金鑰時改用免金鑰搜尋 |
-| POC 執行環境 | React＋Vite＋Tailwind 範本、沙盒 build、靜態預覽伺服器 |
-| 驗收截圖 | Playwright（Chromium） |
-
-## 快速開始
-
-### 1. 需求
-
-- **macOS 或 Linux**。啟動腳本是 bash，Windows 請在 [WSL](https://learn.microsoft.com/windows/wsl/install) 裡執行。
-- Python ≥ 3.11、[uv](https://docs.astral.sh/uv/)（安裝：`curl -LsSf https://astral.sh/uv/install.sh | sh`）
-- Node.js ≥ 18、npm
-- Git（或在 GitHub 頁面按「Code → Download ZIP」下載後解壓縮）
+### 2. 下載並安裝
 
 ```bash
 git clone https://github.com/Luke19990919/Final-Project.git
 cd Final-Project
+cd frontend && npm install && cd ..
+cd poc-runtime/screenshot && npm install && npx playwright install chromium && cd ../..
 ```
 
-### 2. 安裝
+後端套件會在第一次啟動時自動安裝。
+
+### 3. 啟動
 
 ```bash
-# 前端
-cd frontend && npm install && cd ..
-
-# 驗收截圖工具（Playwright + Chromium）
-cd poc-runtime/screenshot && npm install && npx playwright install chromium && cd ../..
-
-# 後端依賴：第一次執行 uv run 時會自動安裝
+./backend/demo_up.sh
 ```
 
-### 3. 設定金鑰
+打開 <http://localhost:5173>，看到「Demo 已就緒」就能用了。這個模式只播放 3 個預錄好的專案，不需要金鑰。按 `Ctrl-C` 全部關掉。
+
+<details>
+<summary>想從零做一個新專案（需要金鑰）</summary>
 
 ```bash
 cp backend/agents/common/.env.example .env
 ```
 
-編輯根目錄的 `.env`，填入：
-
-| 變數 | 說明 |
-| --- | --- |
-| `GEMINI_API_KEY` | Google AI Studio 金鑰，免費額度即可 |
-| `TAVILY_API_KEY` | 選填，用於研究階段的網路搜尋 |
-
-> `.env` 已列在 `.gitignore`，**請勿 commit**。沒有金鑰也能用 `LLM_MOCK=1` 離線跑完整流程。
-
-### 4. 啟動
-
-一個指令就能啟動預覽伺服器、後端和前端，並匯入 3 個預錄專案：
+打開根目錄的 `.env`，填入 `GEMINI_API_KEY`（到 [Google AI Studio](https://aistudio.google.com/) 申請，免費額度就夠）。`TAVILY_API_KEY` 可以不填。
 
 ```bash
-# 只看預錄專案（不呼叫模型、不需金鑰）
-./backend/demo_up.sh
-
-# 正常模式：可以從零建立新專案（需要金鑰）
 MODE=live ./backend/demo_up.sh
+```
 
-# 沒有金鑰：用內建模擬回應走完整流程
+`.env` 已經在 `.gitignore` 裡，不會被 commit。
+
+</details>
+
+<details>
+<summary>沒有金鑰，但想走一遍完整流程</summary>
+
+```bash
 LLM_MOCK=1 MODE=live ./backend/demo_up.sh
 ```
 
-啟動後打開 <http://localhost:5173>。看到「Demo 已就緒」才算啟動完成；第一次啟動會安裝依賴，需要多等一下。按 `Ctrl-C` 可以一起關掉。
+所有 Agent 會用內建的模擬回答，不花任何額度。
 
-> 如果瀏覽器顯示「This site can't be reached」，請改用 <http://127.0.0.1:5173>，兩個網址擇一能開即可。
+</details>
 
-| 服務 | 預設埠 | 調整方式 |
-| --- | --- | --- |
-| 前端 | 5173 | `FRONT_PORT` |
-| 後端 API | 8000 | `PORT` |
-| POC 預覽 | 4173 | `POC_PREVIEW_PORT` |
+<details>
+<summary>打不開或出錯</summary>
 
-### 常見問題
+- **瀏覽器顯示「This site can't be reached」**：改用 <http://127.0.0.1:5173>。
+- **`uv: command not found`**：還沒裝 uv，回到第 1 步。
+- **`permission denied`**：改用 `bash backend/demo_up.sh`。
+- **埠被占用（address already in use）**：換埠，例如 `FRONT_PORT=5180 PORT=8100 ./backend/demo_up.sh`。
+- **驗收截圖失敗**：確認第 2 步的 `npx playwright install chromium` 有跑完。
 
-| 狀況 | 處理方式 |
-| --- | --- |
-| `uv: command not found` | 還沒安裝 uv，見「需求」 |
-| `permission denied: ./backend/demo_up.sh` | 改用 `bash backend/demo_up.sh` |
-| 埠被占用（address already in use） | 換埠，例如 `FRONT_PORT=5180 PORT=8100 ./backend/demo_up.sh` |
-| 驗收截圖失敗 | 確認做過「安裝」裡的 `npx playwright install chromium` |
-| 沒有 Gemini 金鑰 | 用 `./backend/demo_up.sh` 看預錄專案，或用 `LLM_MOCK=1 MODE=live` 體驗流程 |
+</details>
 
-只啟動後端時可以用 `./backend/run.sh`，用 curl 走完整流程的範例在 `./backend/demo.sh`。
+## 為什麼做這個
 
-## 測試
+### #1：想法講不清楚
+
+**問題**：腦中的點子通常只有一句話。直接拿去做，做出來的東西很少是你要的。
+
+**解法**：[#0 PM Agent](backend/agents/pm/) 一次問一題，把目標使用者、要解決的問題、必要功能和驗收條件問清楚。不想打字可以直接按麥克風用說的。
+
+### #2：不知道值不值得做
+
+**問題**：花時間做完才發現早就有人做了，或根本沒人需要。
+
+**解法**：[#1 研究 Agent](backend/agents/research/) 到 PTT、App Store 和網路上找真實的抱怨和競品，附上原文出處，再建議第一版該做哪些功能。
+
+### #3：AI 做的原型按了沒反應
+
+**問題**：畫面很漂亮，按鈕卻是裝飾。最後要靠你一個一個點才發現。
+
+**解法**：[#3 開發 Agent](backend/agents/dev/) 做完後，#1 研究 Agent 會用瀏覽器自動點過每個按鈕、截圖對照驗收條件。沒過就退回修，最多 3 輪。真的做不到的功能會標上紅框「此功能尚未實作」，不會用假頁面騙你。
+
+### #4：AI 一路做到底，做歪了才發現
+
+**問題**：全自動聽起來很方便，但方向一錯，後面全部白做。
+
+**解法**：需求、功能、風格、試用，4 個地方都會停下來等你確認。選錯了可以回到任一步重來，重做前會先告訴你要重跑哪些階段。
+
+### 總結
+
+你出想法和做決定，Agent 負責問、查、設計、做和檢查。最後拿到一個可以點的原型，以及一包可以下載的完整成果。
+
+## 參考
+
+### 4 個 Agent
+
+- **[#0 PM Agent](backend/agents/pm/)**：用問答把想法整理成需求書（目標使用者、問題、必要功能、驗收條件）。
+- **[#1 研究 Agent](backend/agents/research/)**：找痛點和競品，建議第一版功能；最後也負責截圖驗收。
+- **[#2 UIUX Agent](backend/agents/uiux/)**：規劃頁面、元件、使用流程和視覺風格。
+- **[#3 開發 Agent](backend/agents/dev/)**：把設計做成 React 原型，在瀏覽器裡就能操作。
+
+### 主要功能
+
+- **4 個把關點**：需求、功能、風格、試用，每一步都要你按確認才往下走。
+- **自動驗收**：截圖對照驗收條件。介面問題退回 #2，功能問題退回 #3；同樣的問題兩輪沒進展就換人修，還是不行就交給你決定。
+- **功能巡檢**：自動點過每個按鈕、連結和輸入框，算出「可用功能 N/M」。
+- **誠實標示**：試用前列出哪些可以用、哪些還沒做、哪些是模擬，以及還沒通過的驗收條件。
+- **語音輸入**：回答問題、試用回饋都能用說的（Chrome / Edge）。
+- **原型能用麥克風、相機、匯出、複製**：在預覽框裡就能真的說話、拍照、下載檔案。
+- **撤回決策**：回到任一把關點重新選，舊的產出會保留並標成過期。
+- **下載完整成果**：交付後一鍵下載 ZIP，裡面有需求書、研究報告、設計規格、驗收報告、截圖和原型原始碼。
+- **預錄回放**：專案可以匯出再匯入，Demo 時不用呼叫模型也能完整展示。
+- **額度保護**：所有 Agent 共用一本用量帳，快超過免費額度會自動等待，不會超支。
+
+### 技術選用
+
+- **[React 18](https://react.dev/) + TypeScript + [Vite 5](https://vitejs.dev/)**：前端畫面。React 生態最大；TypeScript 讓前後端的資料格式對得上；Vite 啟動快。
+- **[FastAPI](https://fastapi.tiangolo.com/)（Python 3.11+）**：後端 API。Agent 都用 Python 寫，前後端共用同一種語言最省事；用 SSE 即時推送每個 Agent 在做什麼。
+- **[LangGraph](https://langchain-ai.github.io/langgraph/)**：串起整個流程。流程裡有分支、退回、暫停等你確認，LangGraph 內建這些能力，重開程式也能從中斷的地方接著跑。
+- **SQLite**：存專案和流程狀態。不用另外架資料庫，資料留在你自己的電腦。
+- **[Pydantic](https://docs.pydantic.dev/)**：定義 Agent 之間交接的資料格式（[`shared/schemas/`](shared/schemas/)），格式不對會直接擋下來。
+- **[LiteLLM](https://docs.litellm.ai/)**：呼叫模型的共用層。換模型只要改設定，不用改程式。
+- **[Google Gemini](https://ai.google.dev/)**：預設用 `gemini-3.5-flash-lite`，需要時才升級 `gemini-3.8-flash`。免費額度夠用，而且看得懂截圖，可以拿來驗收。
+- **網路搜尋**：有金鑰時用 [Tavily](https://tavily.com/) 或 Brave，沒有就用免金鑰的 [ddgs](https://pypi.org/project/ddgs/)。
+- **原型範本：React + Vite + [Tailwind CSS 3](https://tailwindcss.com/) + React Router**：原型只能用範本內建的元件，不能自己加套件，所以 build 穩定又安全。
+- **[Playwright](https://playwright.dev/)（Chromium）**：自動開瀏覽器點按鈕、截圖，給驗收和功能巡檢用。
+- **Web Speech API**：語音輸入和朗讀。瀏覽器內建、免費、不用另外安裝。
+- **[uv](https://docs.astral.sh/uv/)**：管理 Python 套件，一個指令就裝好。
+
+### 測試
 
 ```bash
-# 在 repo 根目錄執行（預設略過較慢的端到端測試）
-uv run --project backend python -m pytest
-
-# 包含會真的 build 和截圖的慢速測試
-uv run --project backend python -m pytest -m slow
+uv run --project backend python -m pytest           # 一般測試，約 5 分鐘
+uv run --project backend python -m pytest -m slow   # 會真的 build 和截圖的慢速測試
 ```
 
-測試預設使用模擬回應，不會消耗模型額度。
+測試都用模擬回答，不花模型額度。
 
-## 目錄結構
+### 文件
 
-```
-.
-├── backend/
-│   ├── app/              # FastAPI、LangGraph 流程、資料庫、預算、匯出入、事件
-│   ├── agents/
-│   │   ├── common/       # LiteLLM 共用層、額度帳本
-│   │   ├── pm/           # #0 PM Agent
-│   │   ├── research/     # #1 研究 Agent＋驗收
-│   │   ├── uiux/         # #2 UIUX Agent
-│   │   └── dev/          # #3 開發 Agent
-│   ├── demo_bundles/     # 預錄專案（.i2p.zip）
-│   ├── demo_up.sh        # 一鍵啟動
-│   └── tests/
-├── frontend/             # React 前端
-├── poc-runtime/          # POC 範本、沙盒 build、預覽伺服器、截圖工具
-├── shared/schemas/       # 各階段資料格式（Pydantic＋JSON Schema）
-├── design/               # 設計 tokens、線框稿、簡報
-├── docs/                 # 計畫書、API 文件、Demo 操作手冊
-└── scripts/              # 錄製備用 Demo 影片
-```
+- **[測試者指南](docs/TESTER_GUIDE.md)**：給測試者：怎麼安裝、測什麼、怎麼回報。
+- **[生產流程與技術說明](docs/生產流程與技術說明.md)**：白話版的完整說明，含 SRS、SAD、SDS。
+- **[PM 計畫書](docs/PM_計畫書.md)**：規劃、分工、時程和每一個決策紀錄。
+- **[API 文件](docs/API.md)**：後端 API 和事件格式。
+- **[Demo 操作手冊](docs/DEMO_RUNBOOK.md)**：Demo 當天的步驟和出狀況時怎麼辦。
+- **[POC 執行環境](poc-runtime/README.md)**：原型範本和可用元件清單。
+- **[模型共用層](backend/agents/common/README.md)**：模型和額度設定。
 
-## 文件
+### 安全設計
 
-| 文件 | 內容 |
-| --- | --- |
-| [`docs/PM_計畫書.md`](docs/PM_計畫書.md) | 專案規劃、Agent 流程圖、分工、時程、決策紀錄 |
-| [`docs/TESTER_GUIDE.md`](docs/TESTER_GUIDE.md) | 給測試者：安裝、測試重點、回報方式 |
-| [`docs/生產流程與技術說明.md`](docs/生產流程與技術說明.md) | 白話版：生產流程、用了哪些技術、遇到的問題；含 SRS、SAD、SDS |
-| [`docs/API.md`](docs/API.md) | 後端 API 與事件格式 |
-| [`docs/DEMO_RUNBOOK.md`](docs/DEMO_RUNBOOK.md) | Demo 當天操作步驟與出狀況時的處理 |
-| [`poc-runtime/README.md`](poc-runtime/README.md) | POC 執行環境與元件清單 |
-| [`backend/agents/common/README.md`](backend/agents/common/README.md) | 模型共用層與額度設定 |
+- 原型在另一個埠的沙盒框裡執行，讀不到主畫面，也不能把主畫面導走。
+- 原型 build 時會清空環境變數，碰不到你的 API 金鑰。
+- 下載的成果和匯出的專案都會掃描並排除金鑰、`.env` 和資料庫。
 
-## 安全設計
+### 團隊
 
-- POC 不能新增 npm 套件，只能使用範本內建的元件。
-- 預覽 iframe 使用 `sandbox="allow-scripts allow-forms allow-same-origin allow-downloads"` 加 `allow="microphone; camera; clipboard-write"`：POC 放在另一個來源（埠 4173），讀不到主畫面，也不能開新視窗或導走主畫面；`allow-downloads`、`clipboard-write` 是為了讓匯出與複製能用。POC 也設有 CSP，只能連回自己的來源。
-- 成果 ZIP 不含金鑰、`.env` 與資料庫，打包後會再掃描一次疑似金鑰。
-- POC build 時會清空環境變數，不會帶到 API 金鑰。
-- 匯出預錄專案時會掃描並排除金鑰，匯入時會擋下路徑穿越。
-
-## 團隊分工
-
-| 角色 | 負責範圍 |
-| --- | --- |
-| PM | 規劃、派工、驗收、決策紀錄 |
-| 架構師 | 後端、LangGraph 流程、資料格式、Demo 工具 |
-| AI 工程師 | #0 PM Agent、#1 研究 Agent 與驗收、模型共用層 |
-| UIUX | #2 UIUX Agent、設計系統、簡報 |
-| 前端工程師 | React 前端 |
-| 開發工程師 | #3 開發 Agent、POC 執行環境 |
+- **PM**：規劃、派工、驗收、決策紀錄。
+- **架構師**：後端、流程、資料格式、Demo 工具。
+- **AI 工程師**：#0 PM Agent、#1 研究 Agent 和驗收、模型共用層。
+- **UIUX**：#2 UIUX Agent、設計系統、簡報。
+- **前端工程師**：前端畫面。
+- **開發工程師**：#3 開發 Agent、原型執行環境。

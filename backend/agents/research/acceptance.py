@@ -123,7 +123,11 @@ selector 寫法：text=刊登｜role=button[name=刊登]｜role=textbox[name=書
      有 speak 時回覆會被念出（程式會檢查念過的文字，不必 assert）；輸入是空的就按送出會用示範內容回覆（顯示「輸入是空的，已使用示範內容」）。
      要測「用說的和 AI 聊天」：click ai-voice-btn → click ai-btn → assert_text 回覆裡的字。
    - action_button（一鍵動作）：testid=action-btn（名稱＝label），點了立刻新增一筆並顯示 success_text，不用填任何欄位。
+   - 有 confirm 的 row_actions（例如刪除）：點了只會先跳出確認框（data-testid=confirm-dialog，按鈕「返回」「確定」），
+     下一步一定要 click [data-testid=confirm-dialog] button:has-text("確定") 才會真的執行，再斷言結果。
    - navbar：返回鍵 testid=nav-back（名稱＝back.label，預設「返回」），頁面標題 testid=nav-title。
+   - 陣列欄位（例如 tags）：每個值畫成一個膠囊 testid=chip（外層 testid=chips）。條件提到標籤／膠囊／標籤數量時，
+     用 assert_count testid=chip（數量依 data_model）或 assert_visible testid=chip 驗證，不要只靠截圖。
    - 任何頁面都可加 ?state=loading|error|empty；voice_input／photo_capture 本身沒有獨立的錯誤狀態。
 
 只輸出 JSON：{"plans": [{"criterion_id": "AC-1", "checks": [], "deterministic": false, "steps": [...], "expect": ""}]}"""
@@ -253,6 +257,10 @@ def plan_steps(brief: IdeaBrief, spec: Optional[dict], build: dict, state: dict,
     if prior:
         prior_txt = ("\n\n## 上一輪的計畫（頁面有改；沒變的部分請沿用步驟和選取器）\n"
                      + json.dumps({k: v.get("steps") for k, v in prior.items()}, ensure_ascii=False)[:5000])
+        gone = {k: v["stale_values"] for k, v in prior.items() if v.get("stale_values")}
+        if gone:
+            prior_txt += ("\n\n## 上一輪計畫用到、但目前 DesignSpec 已經沒有的值（假資料或文字改了：不要再用，改用目前 DesignSpec 裡的值）\n"
+                          + "\n".join(f"- {k}：" + "、".join(f"「{x}」" for x in v) for k, v in gone.items()))
     user = (f"## 驗收條件\n{json.dumps(crit, ensure_ascii=False)}\n\n"
             + (f"## 實際畫面（程式先探測過；選取器的名稱以這裡為準）\n{page_info}\n\n" if page_info else "")
             + f"## DesignSpec\n{_spec_context(spec)}\n\n## POC 原始碼\n{_source_context(build)}{prior_txt}"
@@ -299,6 +307,8 @@ def judge(crit: dict, plan: dict, run: dict, spec: Optional[dict], state: dict, 
     steps_txt = "\n".join(
         f"{s.get('index')}. {s.get('action')} {s.get('note') or ''} → {'OK' if s.get('ok') else 'FAIL: ' + str(s.get('error'))[:150]}"
         + (f"（念出：{json.dumps(s['spoken'][-2:], ensure_ascii=False)[:160]}）" if s.get("spoken") else "")
+        + (f"（瀏覽器對話框：{json.dumps([d.get('message') if isinstance(d, dict) else d for d in s['dialogs']][-2:], ensure_ascii=False)[:160]}，已按確定）"
+           if s.get("dialogs") else "")
         for s in run.get("steps", []))
     last_text = next((s.get("visible_text") for s in reversed(run.get("steps", [])) if s.get("visible_text")), "") or ""
     text = (f"## 驗收條件\n{json.dumps(crit, ensure_ascii=False)}\n\n## 預期\n{plan.get('expect', '')}\n\n"
@@ -626,6 +636,17 @@ def judge_key(c, steps: list[dict], res: dict, url_checks: list[dict], spec: Opt
     return hashlib.sha1(json.dumps(blob, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
 
 
+def verdict_flip(how: str, status: str, prev_how: Optional[str], prev: Optional[dict], prev_version: Any) -> str:
+    """A fresh VLM verdict that turned pass↔fail against last round's VLM (or cached) verdict: a note for people
+    (test6 AC-5: same cards, v1 pass, v3 fail). Nothing changes in the verdict or the routing, no extra call."""
+    before = (prev or {}).get("status")
+    if how != "vlm" or prev_how not in ("vlm", "cache") or {before, status} != {"pass", "fail"}:
+        return ""
+    parts = [x for x in str((prev or {}).get("note") or "").split("｜") if x and "沿用上一輪判讀" not in x]
+    why = (parts[3] if len(parts) > 3 else parts[-1] if parts else "")[:40]
+    return f"｜判讀與上一輪不同（上一輪{f' v{prev_version}' if prev_version is not None else ''}：{before}" + (f"，{why}" if why else "") + "）"
+
+
 _FIX_NOTE = re.compile(r"依驗收問題（([^）]*)）修改\s*(\d+)\s*個檔案")
 
 
@@ -930,6 +951,8 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
     prev_rep = state.get("acceptance_report") or {}
     prev_res = {r.get("criterion_id"): r for r in prev_rep.get("results") or []}
     prev_cache, prev_sig, prev_streak = dict(acc.get("judge_cache") or {}), dict(acc.get("fail_sig") or {}), dict(acc.get("fail_streak") or {})
+    prev_how = dict(acc.get("judged_by") or {})
+    acc["verdict_flips"] = []
     acc["judge_cache"], acc["fail_sig"], acc["fail_streak"], acc["ineffective_fixes"] = {}, {}, {}, {}
     try:
         fix_applied = prev_rep.get("poc_version") is not None and poc_version > int(prev_rep["poc_version"])
@@ -938,13 +961,23 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
     fixed_ids = fixed_criteria(build) if fix_applied else set()
     # same criterion + same spec pages as last round → reuse last round's (repaired) plan, so rounds stay comparable
     prev_plans, prev_keys = dict(acc.get("plans") or {}), dict(acc.get("plan_keys") or {})
+    prev_anchors = dict(acc.get("plan_anchors") or {})
     prev_status = {r.get("criterion_id"): r.get("status") for r in (state.get("acceptance_report") or {}).get("results") or []}
-    reuse = {}
+    reuse, stale = {}, {}
     for cid, c in crits.items():
         old = prev_plans.get(cid)
-        if old and prev_keys.get(cid) and prev_status.get(cid) == "pass" \
+        if not old:
+            continue
+        gone = locators.stale_values(prev_anchors.get(cid) or [], spec)
+        if gone:                         # a value the plan took from the spec (mock data, a label) is gone: never reuse, tell the planner
+            stale[cid] = gone
+            prev_plans[cid] = {**old, "stale_values": gone}
+        elif prev_keys.get(cid) and prev_status.get(cid) == "pass" \
                 and locators.plan_key(c.type, c.description, spec, old.get("steps") or []) == prev_keys[cid]:
             reuse[cid] = {**old, "reused": True}
+    if stale:
+        log("設計規格的資料或文字改了，這些條件的舊計畫用到的值已經不在規格裡，重新規劃：" +
+            "；".join(f"{k}（{'、'.join(v[:3])}）" for k, v in stale.items()))
     to_plan = [cid for cid in crits if cid not in reuse]
     plans = dict(reuse)
     if reuse:
@@ -975,6 +1008,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
                     plans[k] = {**plans[k], "missing_actions": left}
     acc["plans"] = plans
     acc.setdefault("plan_keys", {})
+    acc.setdefault("plan_anchors", {})
     inv_for_prepare = {} if not to_plan or stub else inv
     log(f"開始操作 POC 並截圖（{len(plans)}/{len(crits)} 條已規劃）")
 
@@ -1002,6 +1036,9 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         if extra is not None:
             steps = extra
             plan = {**plan, "steps": steps, "auto_click": True}
+        steps, confirms = locators.add_confirm_steps(steps, spec)
+        if confirms:
+            plan = {**plan, "steps": steps, "auto_confirm": confirms}
         steps, sel_fixes = locators.prepare(steps, inv_for_prepare)
         bad_sel = [st for st in steps if st.get("unusable")]
         if bad_sel:                                        # never guess a generic selector: no verdict on a step we cannot aim
@@ -1020,11 +1057,25 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
             for f in rep_fixes:                            # steps are the same dicts as in the full plan → patch in place
                 steps[f["step"]]["selector"] = f["to"]
             sel_fixes += rep_fixes
+        seen_dialogs = [] if stub or not res.get("steps") else locators.confirm_after_run(steps, res)
+        if seen_dialogs:                                   # a dialog the spec does not describe (custom page): press its confirm, run again
+            for i, sel in reversed(seen_dialogs):
+                at = next(k for k, st in enumerate(full_steps) if st is steps[i])
+                full_steps.insert(at + 1, {"action": "click", "selector": sel, "expect_change": True, "auto_confirm": True,
+                                           "note": "auto: 點擊後跳出確認框，按確認"})
+            plan = {**plan, "auto_confirm": (plan.get("auto_confirm") or []) + [sel for _, sel in seen_dialogs]}
+            steps, url_asserts = _split_local(full_steps)
+            try:
+                res = tool(build["preview_url"], steps, str(out_dir / cid))
+            except Exception as e:
+                res = {"ok": False, "steps": [], "console_errors": [], "error": f"{type(e).__name__}: {e}"}
+            log(f"{cid}：點擊後跳出確認框，計畫沒有按確認，自動補上「按確認」再跑一次")
         if sel_fixes:
             plan = {**plan, "selector_fixes": sel_fixes}
         # the final (normalised + repaired) plan is what next round reuses
         plans[cid] = {**plan, "steps": full_steps}
         acc["plan_keys"][cid] = locators.plan_key(c.type, c.description, spec, full_steps)
+        acc["plan_anchors"][cid] = locators.plan_anchors(full_steps, spec)
         acc.setdefault("runs", {})[cid] = {"ok": res.get("ok"), "error": res.get("error"),
                                           "steps": [{k: s.get(k) for k in ("index", "action", "ok", "error", "screenshot", "url")}
                                                     for s in res.get("steps", [])]}
@@ -1106,9 +1157,12 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
             note += "｜V3 theme.css 與 tokens 不一致：" + "；".join(theme["diffs"][:3])
         if v.get("design_mismatch"):
             note += f"｜與設計規格不符：{v['design_mismatch']}"
+        flip = verdict_flip(how, status, prev_how.get(cid), prev_res.get(cid), prev_rep.get("poc_version"))
+        if flip:                                           # shown to people only: the verdict and the routing stay as judged
+            acc.setdefault("verdict_flips", []).append(cid)
         evidence = (_pick_shots(res) or shots)[-1]
         return CriterionResult(criterion_id=cid, status=status, evidence_screenshot=evidence,
-                               owner=owner if status == "fail" else None, note=note[:400])
+                               owner=owner if status == "fail" else None, note=note[:400 - len(flip)] + flip)
 
     _label = {"pass": "通過", "fail": "未通過", "unknown": "無法判定"}
     results = []
@@ -1123,6 +1177,8 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         log(f"{jb.count('cache')} 條的畫面與上一輪完全相同，沿用上一輪判讀（省下 {jb.count('cache')} 次 VLM 呼叫）")
     if acc["ineffective_fixes"]:
         log("修正無效：" + "、".join(f"{k}（{v['same']}）" for k, v in acc["ineffective_fixes"].items()))
+    if acc["verdict_flips"]:
+        log(f"{len(acc['verdict_flips'])} 條的 VLM 判讀跟上一輪相反（{'、'.join(sorted(acc['verdict_flips']))}），note 已標示，判定照這次的結果")
     if auditor and not stub:
         results += _smoke(state, acc, spec, build, auditor, log)
     return finish(results)

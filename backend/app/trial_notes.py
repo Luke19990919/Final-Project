@@ -15,7 +15,7 @@ import re
 from pathlib import Path
 from typing import Optional
 
-from shared.schemas import FeedbackStep, LastFeedback, SmokeSummary, TrialItem, TrialNotes
+from shared.schemas import FeedbackStep, LastFeedback, SmokeSummary, TrialItem, TrialNotes, UnmetCriterion
 
 from . import bundle
 
@@ -124,6 +124,25 @@ def feedback_info(log: list[dict]) -> tuple[Optional[LastFeedback], list[TrialIt
     return fb, unmet
 
 
+def unmet_criteria(brief: Optional[dict], acc: Optional[dict]) -> list[UnmetCriterion]:
+    """驗收整體不是 pass 時，列出沒通過（fail）與無法判定（unknown）的需求驗收條件；不含 SMOKE-*（巡檢另列在尚未實作）。"""
+    if not acc or acc.get("verdict") == "pass":
+        return []
+    desc = {c["id"]: c.get("description", "") for c in (brief or {}).get("acceptance_criteria", []) or []}
+    out = []
+    for r in acc.get("results", []) or []:
+        cid = str(r.get("criterion_id", ""))
+        if cid.startswith("SMOKE-") or r.get("status") not in ("fail", "unknown"):
+            continue
+        unk = r["status"] == "unknown"
+        note = (r.get("note") or "").strip()
+        out.append(UnmetCriterion(id=cid, description=desc.get(cid, ""), status=r["status"], owner=None if unk else r.get("owner"),
+                                  reason=note or ("AI 無法判定這一條，需要你親自確認" if unk else "驗收沒有通過（沒有留下說明）"),
+                                  evidence_screenshot=r.get("evidence_screenshot")))
+    out.sort(key=lambda u: (u.status != "fail", u.id))
+    return out
+
+
 def build(pid: str, poc: Optional[dict], brief: Optional[dict], design: Optional[dict], acc: Optional[dict],
           mvp: Optional[list] = None, feedback_log: Optional[list] = None) -> dict:
     """回傳 TrialNotes 的 dict（已通過 schema 驗證）。"""
@@ -188,7 +207,7 @@ def build(pid: str, poc: Optional[dict], brief: Optional[dict], design: Optional
     not_impl.extend(unmet)
     ctl = [s for s in smoke if s["outcome"] != "fake_page"]      # fake_page＝頁面層級問題，不是控制項，不計入 works/total（與 Dev B 的 usable/total 一致）
     summary = SmokeSummary(works=sum(1 for s in ctl if s["outcome"] == "works"), total=len(ctl)) if ctl else None
-    return TrialNotes(usable=usable, not_implemented=not_impl, simulated=simulated, smoke=summary, feedback=fb).model_dump(mode="json")
+    return TrialNotes(usable=usable, not_implemented=not_impl, simulated=simulated, smoke=summary, feedback=fb, unmet_criteria=unmet_criteria(brief, acc)).model_dump(mode="json")
 
 
 def for_state(s: dict) -> dict:

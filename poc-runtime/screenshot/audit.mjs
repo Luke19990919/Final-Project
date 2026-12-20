@@ -95,7 +95,8 @@ async function worker() {
   page.on('console', (m) => m.type() === 'error' && errs.push(m.text()))
   page.on('pageerror', (e) => errs.push(String(e.message || e)))
   page.on('download', (d) => dls.push(d.suggestedFilename()))
-  let chooser = false
+  let chooser = false, dialogs = []
+  page.on('dialog', async (d) => { dialogs.push(`${d.type()}：${String(d.message()).slice(0, 60)}`); try { await d.accept() } catch (_) { /* closed */ } })
   page.on('filechooser', () => { chooser = true })
   const load = async (visit) => {
     await page.goto('about:blank')
@@ -158,7 +159,7 @@ async function worker() {
       const needsHistory = (d.testid === 'nav-back' || /^(返回|回上一頁|上一頁|←)/.test(d.label)) && !d.href && p.visit !== '/'
       if (needsHistory) { await load('/'); await page.evaluate((h) => { location.hash = h }, `#${p.visit}`); await page.waitForSelector('main, [data-page]', { timeout: 3000 }).catch(() => {}); await page.waitForTimeout(150) }
       else await load(p.visit)
-      errs = []; dls = []; chooser = false
+      errs = []; dls = []; chooser = false; dialogs = []
       const cur = await enumerate(page)
       let target = cur.find((x) => x.idx === d.idx && x.label === d.label) || cur.find((x) => x.label === d.label && x.kind === d.kind)
       if (target) await fillGroup(target.gid)
@@ -175,6 +176,7 @@ async function worker() {
       await page.waitForTimeout(50)
       if (errs.length) { rec.outcome = 'error'; rec.detail = errs[0].slice(0, 160) }
       else if (hrefRoute != null && !isKnown(hrefRoute)) { rec.outcome = 'dead_link'; rec.to_route = routeAfter; rec.detail = `連結 ${hrefRoute} 不是任何頁面${routeAfter !== routeBefore ? `，被導到 ${routeAfter}` : '，點了仍停在原頁'}` }
+      else if (dialogs.length) { rec.outcome = 'works'; rec.detail = `開啟確認視窗（瀏覽器對話框：${dialogs[0]}，已按確定）` }
       else if (chooser) { rec.outcome = 'works'; rec.detail = '開啟選擇檔案視窗' }
       else if (dls.length) { rec.outcome = 'works'; rec.detail = `下載 ${dls[0]}` }
       else if (routeAfter !== routeBefore) {

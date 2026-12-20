@@ -39,7 +39,7 @@ class ProjectState(TypedDict, total=False):
     chosen_style: dict             # 使用者選定的 StyleOption 完整 dict（uiux task=finalize 才有）
     user_feedback: str             # 使用者在把關點留的文字（修改需求／試用回饋）
     acceptance_first_run: bool     # verify 專用：True＝還沒出現過試用把關；撤回重做後為 False（展示用的指定退回／stub 此時不得再生效）
-    feedback_for: dict             # 驗收退回時給 uiux/dev 的問題清單：{"issues":[CriterionResult…]}
+    feedback_for: dict             # 驗收退回時給 uiux/dev 的問題清單：{"issues":[CriterionResult…], "keep_passing":[{id,description,evidence_screenshot}]（最近一輪已通過的需求驗收條件，修正時不可改壞）, "user_note"?}
     # #0 PM（clarify）
     pm: dict                       # {answers: {qid: text}, pending_questions: [ChatQuestion…], round: int}
     awaiting_user: bool            # True＝還要問使用者，調度器會暫停等回答

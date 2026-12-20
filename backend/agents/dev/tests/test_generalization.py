@@ -7,7 +7,7 @@ from backend.agents.dev import codegen
 ROOT = Path(__file__).resolve().parents[4]
 FIX = ROOT / "poc-runtime/fixtures"
 # fixtures that deliberately contain an honest gap / fake feature (used by test_quality_components and test_audit)
-GAP_FIXTURES = {"tools_design_spec.json", "fake_design_spec.json"}
+GAP_FIXTURES = {"tools_design_spec.json", "fake_design_spec.json", "translate_design_spec.json"}
 
 
 def vocab_specs():

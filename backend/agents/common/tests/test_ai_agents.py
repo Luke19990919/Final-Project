@@ -1199,3 +1199,160 @@ def test_same_screens_reuse_the_verdict_and_ineffective_fix_is_flagged(monkeypat
     st["poc_build"] = {**st["poc_build"], "version": 3, "known_limitations": ["LLM 修正未套用（default：JSONDecodeError）"]}
     st = acc.run(st, None, _dom_tool())
     assert st["acceptance"]["ineffective_fixes"] == {}                              # no applied fix → never flagged
+
+
+# ------------------------------------------------------------------ test6 (prj_0cc1abfc6f): stale data in reused plans, confirm dialogs
+_T6_SPEC = {"app_name": "AI 查詞助手", "nav": [], "pages": [{"route": "/history", "name": "歷史紀錄", "components": [
+    {"type": "search", "placeholder": "輸入關鍵字搜尋..."},
+    {"type": "card_grid", "collection": "history", "title_field": "title",
+     "row_actions": [{"label": "刪除", "kind": "delete", "confirm": "確定要刪除這筆紀錄嗎？", "message": "已成功刪除紀錄"},
+                     {"label": "查看", "kind": "navigate", "to": "/sidebar", "confirm": "要離開嗎？"}]}]}],
+    "data_model": {"history": {"rows": [{"id": 1, "title": "Machine Learning", "tags": ["科技"]}]}, "other": {"rows": []}}}
+
+
+def _t6_spec_v3():
+    import copy
+    sp = copy.deepcopy(_T6_SPEC)
+    sp["data_model"]["history"]["rows"][0] = {"id": 1, "title": "Artificial Intelligence", "tags": ["職場英文", "科技"]}
+    return sp
+
+
+def test_plan_key_and_anchors_follow_the_mock_data():
+    import copy
+    from backend.agents.research import locators
+    from backend.agents.research.acceptance import judge_key
+    from types import SimpleNamespace
+    steps = [{"action": "goto", "value": "#/history"}, {"action": "fill", "selector": "role=textbox[name=搜尋]", "value": "Artificial Intelligence"},
+             {"action": "assert_text", "value": "Machine Learning"}]
+    v2, v3 = _T6_SPEC, _t6_spec_v3()
+    assert locators.plan_key("functional", "d", v2, steps) != locators.plan_key("functional", "d", v3, steps)   # history data changed
+    other = copy.deepcopy(v2)
+    other["data_model"]["other"]["rows"] = [{"id": 9, "title": "x"}]
+    assert locators.plan_key("functional", "d", v2, steps) == locators.plan_key("functional", "d", other, steps)  # unrelated data
+    anchors = locators.plan_anchors(steps, v2)
+    assert "Machine Learning" in anchors and "Artificial Intelligence" not in anchors   # the asserted title is from the spec, the typed text not
+    assert locators.stale_values(anchors, v3) == ["Machine Learning"] and locators.stale_values(anchors, v2) == []
+    c = SimpleNamespace(type="functional", description="d")
+    res = {"steps": [{"action": "goto", "ok": True, "dom_hash": "h", "url": "http://x/#/history", "visible_text": "t"}]}
+    assert judge_key(c, steps, res, [], v2, None) != judge_key(c, steps, res, [], v3, None)   # the verdict cache sees the data too
+
+
+def test_reused_plan_with_vanished_values_is_replanned_and_planner_is_told(monkeypatch):
+    from backend.agents.research import acceptance
+    seen = []
+    stale_plan = {"criterion_id": "AC-1", "deterministic": True, "steps": [
+        {"action": "goto", "value": "#/history"}, {"action": "assert_text", "value": "Machine Learning"}]}
+
+    def planner(brief, spec, build, state, prior=None, only=None, **kw):
+        seen.append((sorted(only or []), {k: v.get("stale_values") for k, v in (prior or {}).items()}))
+        return {c.id: dict(stale_plan, criterion_id=c.id) for c in brief.acceptance_criteria}
+    monkeypatch.setattr(acceptance, "plan_steps", planner)
+    monkeypatch.setattr(acceptance, "judge", lambda *a, **k: {"status": "pass", "owner": None, "note": "ok"})
+    tool = lambda url, steps, out_dir, viewport=(1280, 800): {"ok": True, "console_errors": [], "steps": [
+        {"index": i, "action": s["action"], "ok": True, "screenshot": f"{out_dir}/s{i}.png", "url": "http://x/#/history",
+         "visible_text": "Machine Learning"} for i, s in enumerate(steps)]}
+    st = {**_acc_state(), "design_spec": _T6_SPEC}
+    st = acceptance.run(st, None, tool)
+    assert st["acceptance"]["plan_anchors"]["AC-1"] == ["Machine Learning"]
+    same = acceptance.run({**st, "round": 1}, None, tool)            # control: nothing changed → the passed plan is reused
+    assert same["acceptance"]["plans"]["AC-1"].get("reused")
+    st["design_spec"] = _t6_spec_v3()                             # UIUX replaced the title in the mock data; page structure unchanged
+    n1 = len(seen)
+    st = acceptance.run(st, None, tool)
+    only, stale = seen[n1]                                          # the main planning call of the second run
+    assert "AC-1" in only and stale.get("AC-1") == ["Machine Learning"]
+    assert not st["acceptance"]["plans"]["AC-1"].get("reused")
+    assert any("不在規格裡" in line for line in st["acceptance"]["log"])
+
+
+def test_planner_prompt_lists_values_that_left_the_spec(monkeypatch):
+    from shared.schemas import IdeaBrief
+    from backend.agents.research import acceptance
+    got = {}
+    monkeypatch.setattr(acceptance, "complete_json", lambda messages, **kw: got.update(user=messages[-1]["content"]) or {"plans": []})
+    acceptance.plan_steps(IdeaBrief.model_validate(BRIEF), _t6_spec_v3(), {"source_path": "/nonexistent"}, {},
+                          prior={"AC-3": {"steps": [], "stale_values": ["Machine Learning"]}}, only={"AC-3"})
+    assert "已經沒有的值" in got["user"] and "AC-3：「Machine Learning」" in got["user"]
+
+
+def test_confirm_dialog_click_is_added_from_the_spec():
+    from backend.agents.research.locators import CONFIRM_SEL, add_confirm_steps
+    steps = [{"action": "goto", "value": "#/history"}, {"action": "click", "selector": "role=button[name=刪除]@0", "expect_change": True},
+             {"action": "assert_text", "value": "已成功刪除紀錄"}]
+    out, added = add_confirm_steps(steps, _T6_SPEC)
+    assert [s.get("selector") for s in out] == [None, "role=button[name=刪除]@0", CONFIRM_SEL, None] and added == ["確定要刪除這筆紀錄嗎？"]
+    already = steps[:2] + [{"action": "click", "selector": "role=button[name=確定]"}] + steps[2:]
+    assert add_confirm_steps(already, _T6_SPEC)[1] == []                       # the plan already confirms
+    nav = [steps[0], {"action": "click", "selector": "text=查看"}]
+    assert add_confirm_steps(nav, _T6_SPEC)[1] == []                           # navigate actions never ask
+    assert add_confirm_steps([{"action": "goto", "value": "#/other"}, steps[1]], _T6_SPEC)[1] == []   # not on that page
+
+
+def test_confirm_dialog_seen_on_the_page_gets_confirmed_and_rerun(monkeypatch):
+    from backend.agents.research import acceptance
+    from backend.agents.research.locators import confirm_after_run
+    base = [{"name": "刪除", "scope": "row"}]
+    dialog = base + [{"name": "取消", "scope": "my-confirm"}, {"name": "確定刪除", "scope": "my-confirm"}]
+    steps = [{"action": "goto", "value": "#/x"}, {"action": "click", "selector": "text=刪除"}, {"action": "assert_text", "value": "已刪除"}]
+    res = {"steps": [{"ok": True, "controls": base}, {"ok": True, "controls": dialog}, {"ok": False}]}
+    assert confirm_after_run(steps, res) == [(1, '[data-testid=my-confirm] button:has-text("確定刪除")')]
+    assert confirm_after_run(steps, {"steps": [{"ok": True, "controls": base}, {"ok": True, "controls": base + [{"name": "確定", "scope": "f"}]},
+                                                {"ok": False}]}) == []            # a lone 確定 (e.g. a form) is not a dialog
+    form = steps[:2] + [{"action": "fill", "selector": "role=textbox", "value": "x"}]
+    assert confirm_after_run(form, res) == []                                     # the plan goes on typing: leave it
+    calls = []
+
+    def tool(url, st, out_dir, viewport=(1280, 800)):
+        calls.append([s.get("selector") for s in st])
+        confirmed = any("my-confirm" in str(s.get("selector")) for s in st)
+        out = []
+        for i, s in enumerate(st):
+            ctrls = dialog if s.get("selector") == "text=刪除" else base
+            ok = s["action"] != "assert_text" or confirmed
+            out.append({"index": i, "action": s["action"], "ok": ok, "controls": ctrls, "screenshot": f"{out_dir}/s{i}.png",
+                        "url": "http://x/#/x", "visible_text": "已刪除" if confirmed else "", "dom_hash": f"h{i}{confirmed}"})
+        return {"ok": all(o["ok"] for o in out), "steps": out, "console_errors": []}
+    acc = _plans(monkeypatch, lambda c: {"criterion_id": c.id, "deterministic": True, "steps": [dict(s) for s in steps]})
+    monkeypatch.setattr(acc, "judge", lambda *a, **k: {"status": "fail", "owner": "dev", "note": "x"})
+    st = acc.run(_acc_state(smoke=False), None, tool)
+    p = st["acceptance"]["plans"]["AC-1"]
+    assert any(s.get("auto_confirm") for s in p["steps"]) and p.get("auto_confirm")
+    assert sum(1 for c in calls if "text=刪除" in c) >= 2                           # ran again with the confirm click
+    assert any("跳出確認框" in line for line in st["acceptance"]["log"])
+
+
+def test_coverage_typed_and_filter_values_are_one_action():
+    from backend.agents.research.coverage import ac_actions
+    assert ac_actions("在歷史紀錄頁面點擊搜尋框輸入「Artificial Intelligence」後，列表僅出現符合該關鍵字的查詢記錄項目") == \
+        [{"kind": "fill", "target": "Artificial Intelligence"}]
+    assert ac_actions("在篩選下拉選單點擊「職場英文」標籤後，列表僅顯示包含該標籤的紀錄項目") == [{"kind": "click", "target": "職場英文"}]
+    assert ac_actions("點擊「新增」後輸入「書名」") == [{"kind": "click", "target": "新增"}, {"kind": "fill", "target": "書名"}]
+
+
+def test_vlm_verdict_flip_is_marked_for_people_only(monkeypatch):
+    from backend.agents.research.acceptance import verdict_flip
+    prev = {"status": "pass", "note": "/history｜V4｜卡片顯示 4 欄｜畫面正確顯示這四個欄位"}
+    assert verdict_flip("vlm", "fail", "vlm", prev, 1) == "｜判讀與上一輪不同（上一輪 v1：pass，畫面正確顯示這四個欄位）"
+    assert verdict_flip("cache", "fail", "vlm", prev, 1) == ""            # a reused verdict cannot flip
+    assert verdict_flip("vlm", "fail", "program", prev, 1) == ""          # the program passed it: a real change, not a flip
+    assert verdict_flip("vlm", "unknown", "vlm", prev, 1) == ""           # only pass ↔ fail
+    acc = _plans(monkeypatch, lambda c: {"criterion_id": c.id, "deterministic": False, "steps": [{"action": "goto", "value": "#/"}, *_cover(c)]})
+    verdict = {"status": "pass"}
+    monkeypatch.setattr(acc, "judge", lambda crit, *a, **k: {"status": verdict["status"], "owner": "uiux", "note": "/｜V4｜x｜看到的畫面"})
+
+    def tool_with(tag):
+        def tool(url, steps, out_dir, viewport=(1280, 800)):
+            out = [{"index": i, "action": s["action"], "ok": True, "screenshot": f"{out_dir}/s{i}.png", "url": "http://x/#/",
+                    "visible_text": "書換書", "dom_hash": f"{tag}{i}"} for i, s in enumerate(steps)]
+            return {"ok": True, "steps": out, "console_errors": []}
+        return tool
+    st = acc.run(_acc_state(smoke=False), None, tool_with("a"))
+    assert st["acceptance"]["verdict_flips"] == []
+    verdict["status"] = "fail"
+    st = acc.run({**st, "round": 1}, None, tool_with("b"))                  # the page changed: no cache, the VLM now says fail
+    r = {x["criterion_id"]: x for x in st["acceptance_report"]["results"]}
+    visual = [a["id"] for a in BRIEF["acceptance_criteria"] if a["type"] == "visual"]
+    assert r[visual[0]]["status"] == "fail" and r[visual[0]]["owner"] == "uiux"          # the verdict itself is untouched
+    assert "判讀與上一輪不同（上一輪 v1：pass，看到的畫面）" in r[visual[0]]["note"]
+    assert sorted(st["acceptance"]["verdict_flips"]) == sorted(x for x in r if "判讀與上一輪不同" in r[x]["note"])
+    assert any("跟上一輪相反" in line for line in st["acceptance"]["log"])

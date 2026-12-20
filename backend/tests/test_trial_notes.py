@@ -215,3 +215,52 @@ def test_fake_hardware_features_land_in_simulated_not_usable():
         n = TrialNotes(**s["pending_checkpoint"]["context"]["trial_notes"])
         assert {i.name: i.source for i in n.simulated} == {"結合智慧手環的心率異常自動通報": "mechanism", "手機推播通知提醒": "mechanism"}
         assert "結合智慧手環的心率異常自動通報" not in [i.name for i in n.usable] and len(n.usable) == 3
+
+
+# ---------------------------------------------------------------- 還沒通過的驗收條件（unmet_criteria）／keep_passing
+def test_unmet_criteria_unit_fail_then_unknown_and_none_when_pass():
+    brief = {"acceptance_criteria": [{"id": "AC-1", "description": "能搜尋"}, {"id": "AC-2", "description": "能匯出"}, {"id": "AC-3", "description": "能分享"}]}
+    acc = {"verdict": "fail", "results": [
+        {"criterion_id": "AC-1", "status": "pass"},
+        {"criterion_id": "AC-3", "status": "unknown", "note": ""},
+        {"criterion_id": "AC-2", "status": "fail", "owner": "dev", "note": "按匯出沒反應", "evidence_screenshot": "a.png"},
+        {"criterion_id": "SMOKE-1", "status": "fail", "owner": "dev", "note": "no_effect｜x｜y"}]}
+    um = trial_notes.build("p", None, brief, None, acc)["unmet_criteria"]
+    assert [(u["id"], u["status"], u["owner"]) for u in um] == [("AC-2", "fail", "dev"), ("AC-3", "unknown", None)]   # 先未通過、後無法判定；不含 SMOKE
+    assert um[0]["description"] == "能匯出" and um[0]["reason"] == "按匯出沒反應" and um[1]["reason"]               # 空 note 有預設白話原因
+    assert trial_notes.build("p", None, brief, None, {**acc, "verdict": "pass"})["unmet_criteria"] == []
+    assert trial_notes.build("p", None, brief, None, None)["unmet_criteria"] == []
+
+
+def test_trial_card_and_readme_list_unmet_criteria_when_three_rounds_fail():
+    with TestClient(app) as c:
+        pid, s = _to_trial(c, fake_stuck=True, fake_fix_noop=True)          # 3 輪都沒過、沒有 no_progress（修正沒套用）
+        cp = s["pending_checkpoint"]
+        assert cp["context"]["no_progress"] is None and "仍未通過" in cp["question"]
+        n = TrialNotes(**cp["context"]["trial_notes"])
+        assert [u.id for u in n.unmet_criteria] == ["AC-2"] and n.unmet_criteria[0].status == "fail" and n.unmet_criteria[0].owner == "dev"
+        assert n.unmet_criteria[0].description and n.unmet_criteria[0].reason
+        ver = c.get(f"/api/projects/{pid}/artifacts/poc_build").json()["version"]
+        import os
+        d = os.path.join(os.environ["POC_VERSIONS_DIR"], pid, f"v{ver}", "dist")
+        os.makedirs(d, exist_ok=True)
+        open(os.path.join(d, "index.html"), "w").write("<html></html>")
+        readme = zipfile.ZipFile(io.BytesIO(c.get(f"/api/projects/{pid}/deliverable.zip").content)).read(f"idea2poc_{pid}/README.md").decode()
+        assert "還沒通過的驗收條件" in readme and "AC-2" in readme and "未通過" in readme
+        assert readme.index("還沒通過的驗收條件") < readme.index("可以試用的功能")        # 放最前面
+
+
+def test_keep_passing_is_given_to_fix_agents(monkeypatch):
+    seen = []
+
+    def make(key, orig):
+        def wrap(state):
+            if (state.get("feedback_for") or {}).get("issues"):
+                seen.append((key, [k["id"] for k in state["feedback_for"].get("keep_passing", [])]))
+            return orig(state)
+        return wrap
+    for key in ("dev", "uiux"):
+        monkeypatch.setitem(registry.FAKES, key, make(key, registry.FAKES[key]))
+    with TestClient(app) as c:
+        _to_trial(c, fake_stuck=True)
+    assert seen and all("AC-2" not in ids and ids for _, ids in seen)         # 已通過的 AC（AC-2 以外）帶給修正方；失敗的不在裡面
