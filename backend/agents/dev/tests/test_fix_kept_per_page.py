@@ -1,5 +1,5 @@
 """A spec change only throws away the LLM fixes of the files that really changed: a page whose generated source is identical keeps the old (fixed) file."""
-import json, tempfile, unittest
+import tempfile, unittest
 from pathlib import Path
 
 from backend.agents.dev import agent, codegen

@@ -5,7 +5,7 @@ import { useStore } from './store.jsx'
 import { FRAME, useLayout, useVariant } from './layout.jsx'
 import { CalendarView, MapView, Timeline } from './views.jsx'
 export { Kpi, Chart } from './views.jsx'
-import { extract, reply } from './extract.js'
+import { reply } from './extract.js'
 import { understand, askFirst, AI_BUSY_TEXT } from './aifill.js'
 
 /* ---------- Page shell: supports ?state=empty|loading|error for state preview ---------- */

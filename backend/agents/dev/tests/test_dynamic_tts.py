@@ -146,7 +146,6 @@ class InThePage(Base):
         self.assertEqual(self.said(), ["請先坐下休息。"])
 
     def test_lang_switch_pocs_warm_the_engine_and_others_do_not(self):
-        import time
         base = {"app_name": "測試", "chosen_style": {"tokens": TOK}, "pages": [{"name": "首頁", "route": "/", "purpose": "p", "maps_to_feature": "f", "components": [{"type": "navbar", "lang_switch": True}, {"type": "text", "text": "你好"}]}]}
         self.build(base, "w1")
         run_steps(f"http://127.0.0.1:{self.srv.port}/preview/w1/v1/", [{"action": "goto", "value": "#/"}, {"action": "wait", "value": "1200"}], Path(self.tmp.name) / "w1", step_timeout_ms=6000)

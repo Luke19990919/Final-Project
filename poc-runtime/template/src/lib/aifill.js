@@ -2,15 +2,12 @@
 // understand() 回傳和 extract() 同樣的形狀（values / filled / missing / required_missing / leftover），另外多：
 //   source: 'ai' | 'rules'   heard: AI 聽到的句子   records: 多筆（只有 AI 會給）   reason: 退回規則的原因（給測試和除錯看）
 // source 是 'ai' 時只用 AI 的值，不和規則混在一起（規則曾把「11月」當成金額）。
-import { extract } from './extract.js'
+import { extract, fid, iso, pad } from './extract.js'
 
 export const AI_TIMEOUT_MS = 8000
 export const MAX_RECORDS = 6
 export const AI_BUSY_TEXT = 'AI 理解中…'
 
-const fid = (f) => f.id ?? f.name
-const pad = (n) => String(n).padStart(2, '0')
-const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const kind = (f) => (f.type === 'select' || f.type === 'option' || (Array.isArray(f.options) && f.options.length) ? 'option' : f.type || 'text')
 
 /** 同源的 /_fill（預覽伺服器轉給後端的 /api/poc/fill；比照 /_tts，不把後端位址寫進產出的程式）。

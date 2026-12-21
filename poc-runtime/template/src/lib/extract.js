@@ -20,7 +20,7 @@ export function cnNum(s) {
   return total + cur
 }
 
-const pad = (n) => String(n).padStart(2, '0')
+export const pad = (n) => String(n).padStart(2, '0')
 const blank = (s, a, b) => s.slice(0, a) + ' '.repeat(b - a) + s.slice(b)   // consume a span, keep indices stable
 
 /** First time of day: returns {value:'08:00', start, end} or null. */
@@ -49,7 +49,7 @@ export function findTime(text) {
 }
 
 const WEEK = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 日: 0, 天: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 0 }
-const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+export const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const addDays = (d, n) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); return x }
 
 /** First calendar date: 今天/明天/後天、下週三、3月5日、3/5、2026-12-25. Returns {value:'YYYY-MM-DD', start, end} or null. */
@@ -214,7 +214,7 @@ const kindOf = (f) => {
   if (t === 'select' || (Array.isArray(f.options) && f.options.length)) return 'option'
   return 'text'
 }
-const fid = (f) => f.id ?? f.name
+export const fid = (f) => f.id ?? f.name
 
 /** extract(text, fields, {now}) → { values:{id:value}, filled:[{id,label,value}], missing:[field], required_missing:[field], leftover:string }
  *  fields: [{id|name, label, type: text|textarea|number|date|time|select|tel|email, options?, unit?, keywords?|synonyms?, values?, required?}] */

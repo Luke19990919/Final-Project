@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { NAN_SPEAK_NOTE, useLang, useRecognizer, useSpeaker, setFieldByName, useMicSlot, useAutoSave } from './ui.jsx'
 import { useLayout } from './layout.jsx'
-import { extract, reply } from './extract.js'
+import { reply } from './extract.js'
 import { understand, askFirst, askMissing, AI_BUSY_TEXT } from './aifill.js'
 
 /** chat_home: an AI-chat style home page (greeting, big input, ＋, mic, voice chat). What you say or type is parsed with plain rules

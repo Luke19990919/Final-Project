@@ -1,6 +1,5 @@
 """Dynamic Taiwanese sentences (PM 2026-12-20): numbers as Taigi Han, prepare() for Dev B's POST /_tts, template checks,
 names read as written (never a made-up reading). Pure functions; no model, no TTS."""
-import importlib.util
 import subprocess
 import sys
 from pathlib import Path

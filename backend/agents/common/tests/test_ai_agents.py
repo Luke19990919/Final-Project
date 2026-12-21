@@ -394,7 +394,6 @@ _BAD: dict = {}
 
 
 def test_pm_escalates_to_strong_when_cheap_brief_fails_quality(monkeypatch):
-    from backend.agents.common import llm
     from backend.agents.pm import agent as pm_agent, mock as pm_mock
     import json as _json
     bad = _json.loads(_json.dumps(pm_mock.BRIEF))
@@ -1413,7 +1412,6 @@ def test_confirm_dialog_click_is_added_from_the_spec():
 
 
 def test_confirm_dialog_seen_on_the_page_gets_confirmed_and_rerun(monkeypatch):
-    from backend.agents.research import acceptance
     from backend.agents.research.locators import confirm_after_run
     base = [{"name": "刪除", "scope": "row"}]
     dialog = base + [{"name": "取消", "scope": "my-confirm"}, {"name": "確定刪除", "scope": "my-confirm"}]

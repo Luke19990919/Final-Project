@@ -14,7 +14,6 @@ import re
 
 import pytest
 
-from backend.agents.pm import mock as pm_mock
 from backend.agents.uiux import agent, style_tweak
 from backend.agents.uiux.styles import ELDER_PRESETS, STYLE_IDS, STYLE_PRESETS, contrast, get_preset, metrics, text_pairs
 

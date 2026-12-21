@@ -84,7 +84,7 @@ def build_spec(arch, nav, style, data):
             "pages": [{"name": n, "route": r, "purpose": "p", "maps_to_feature": "F", "components": cs, "copy": {"empty": "目前沒有資料"}, "states": []} for n, r, cs in pages]}
 
 
-def run(out, combos, vps, data, tag=None, keep_build=False, specs_dir=None):
+def run(out, combos, vps, data, tag=None, specs_dir=None):
     out = Path(out); out.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp()); store = VersionStore(tmp / "v"); srv = PreviewServer(tmp / "v", port=0).start()
     rows, t0 = [], time.time()
@@ -161,7 +161,7 @@ def functional_steps(spec):
             v = _sample(f, k)
             if v is None:
                 continue
-            sel = f"[data-form={col}] [name={f['name']}]" if False else f"form [name={f['name']}]"
+            sel = f"form [name={f['name']}]"
             steps.append({"action": "select", "selector": sel, "value": v[1]} if isinstance(v, tuple) else {"action": "fill", "selector": sel, "value": v})
             if primary is None and isinstance(v, str) and (f.get("type") in ("text", "textarea", None, "")):
                 primary = v

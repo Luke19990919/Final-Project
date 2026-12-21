@@ -87,7 +87,6 @@ class RuntimeFilter(unittest.TestCase):
         self.assertIn("whitespace-nowrap", line); self.assertIn("shrink-0", line); self.assertIn("break-words", line)
 
     def test_chip_style_is_the_themed_capsule(self):
-        import subprocess
         ui = (ROOT / "poc-runtime/template/src/lib/ui.jsx").read_text(encoding="utf-8")
         self.assertIn("rounded-full", ui.split("export const CHIP =")[1].split("\n")[0])
         self.assertIn("border-accent", ui.split("export const CHIP =")[1].split("\n")[0])

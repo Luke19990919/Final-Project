@@ -71,14 +71,6 @@ export function CheckRow({ on, onClick, label, desc, disabled }: { on: boolean; 
     </button>
   )
 }
-export function RadioRow({ on, onClick, label, desc, disabled }: { on: boolean; onClick: () => void; label: string; desc?: string; disabled?: boolean }) {
-  return (
-    <button type="button" className={`nx-choice nx-radio ${on ? 'sel' : ''}`} role="radio" aria-checked={on} disabled={disabled} onClick={onClick}>
-      <i aria-hidden />
-      <span className="nx-opt-t"><b>{label}</b>{desc && <small>{desc}</small>}</span>
-    </button>
-  )
-}
 
 /** 研究降級提示（research_report.warnings）：淡黃提示列，照實列出，沒有就不顯示 */
 export function ResearchWarnings({ p }: { p: Project }) {

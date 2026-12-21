@@ -130,7 +130,6 @@ def test_c1_one_mic_per_page():
 
 def test_c1_chat_home_handing_off_to_ai_chat_is_one_mic():
     sp = _good()
-    ai = copy.deepcopy(_comp(sp, "/ai", "ai_result"))
     _page(sp, "/ai")["components"].insert(1, {"type": "chat_home", "voice": True, "fields": []})
     assert "C1" not in _codes(sp)
 

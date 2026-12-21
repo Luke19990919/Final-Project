@@ -3,7 +3,6 @@
 回歸來源：12/18 使用者實測 prj_fda46e421d（長者用藥語音記錄）——語音頁的按鈕連回自己、文案承諾語音辨識，
 以及 Dev B 新增的 voice_input 元件。
 """
-import copy
 import json
 from pathlib import Path
 

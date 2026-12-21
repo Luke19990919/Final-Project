@@ -48,7 +48,6 @@ class Audit(unittest.TestCase):
         self.assertIn("ai_result", next(p for p in r["pages"] if p["route"] == "/remind")["comps"])        # exposed for smoke.py
 
     def test_microphone_only_page_does_not_back_an_ai_analysis_promise(self):
-        import re
         src = (ROOT / "poc-runtime/screenshot/audit.mjs").read_text(encoding="utf-8")
         self.assertIn("weak: { voice_input:", src); self.assertIn("tag_editor: /標籤/", src)
         # behaviour: the voice fixture has a voice_input page; a link that promises 「AI 分析」 to it must still be flagged

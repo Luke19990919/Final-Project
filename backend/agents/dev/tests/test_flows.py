@@ -97,7 +97,6 @@ class Flows(unittest.TestCase):
         self.assertIn("$75", t["both"]); self.assertIn("總計 $245", t["both"])             # + one plain 中杯
 
     def test_surcharge_parser_forms(self):
-        import re
         ui = (Path(__file__).resolve().parents[4] / "poc-runtime/template/src/lib/ui.jsx").read_text(encoding="utf-8")
         self.assertIn("export const surcharge", ui)
         out = subprocess.run(["node", "-e", "const src=process.argv[1];const m=src.match(/export const surcharge = (.*)\\n/);const f=eval(m[1]);"

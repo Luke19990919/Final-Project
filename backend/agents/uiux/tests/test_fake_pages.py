@@ -8,7 +8,7 @@ fixtures/t4_fixed、med3_full＝用 Dev B 12/19 新元件修好的版本（要 0
 import json
 from pathlib import Path
 
-from backend.agents.uiux.agent import COMPONENT_TYPES, LLMDesign, _fake_page_problems, design_problems
+from backend.agents.uiux.agent import COMPONENT_TYPES, LLMDesign, _fake_page_problems
 from backend.agents.uiux.prompts import COMPONENT_VOCAB, SYSTEM
 from backend.agents.uiux.tests.test_ac_coverage import RESULTS, ROOT, _ac, _brief, _fixture, _hits, _problems
 

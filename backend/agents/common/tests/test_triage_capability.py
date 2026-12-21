@@ -1,6 +1,5 @@
 """#0 trial-feedback triage (PM 2026-12-20): asking for something the POC cannot do while it runs (going online, crawling, live
 data) is never a fix handed to Dev — it is new_capability: web_lookup (looked up before the build, with sources) or unsupported."""
-import json
 
 import pytest
 

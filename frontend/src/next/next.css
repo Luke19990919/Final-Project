@@ -59,11 +59,8 @@
 .nx-rp-info small { font: 500 12px var(--pv-font-sans); color: var(--pv-start-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nx-rp-info small.wait { color: var(--pv-start-brand); }
 .nx-rp time { font: 500 11px var(--pv-font-sans); color: var(--pv-text-muted); flex: none; }
-.nx-allproj { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px; border-radius: 12px; font: 600 13px var(--pv-font-sans); color: var(--pv-start-text-secondary); }
-.nx-allproj:hover { background: #2B1D120A; }
 .nx-start-main { position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; overflow: auto; }
 .nx-topbar { width: 100%; display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 24px 40px; min-height: 92px; }
-.nx-reopen { margin-right: auto; }
 .nx-pill { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 18px; border-radius: 999px; background: #FFFFFFBF; border: 1px solid #2B1D121F; font: 500 13px var(--pv-font-sans); color: var(--pv-start-text-secondary); max-width: 100%; }
 .nx-pill b { font-size: 14px; font-weight: 700; color: var(--pv-start-text); }
 .nx-stage { width: 760px; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 28px; padding: 72px 0 80px; }
@@ -73,7 +70,6 @@
 .nx-composer textarea { width: 100%; min-height: 29px; max-height: 220px; field-sizing: content; resize: none; border: 0; outline: 0; background: transparent; font: 500 18px/1.6 var(--pv-font-sans); color: var(--pv-start-text); }
 .nx-composer textarea::placeholder { color: #7A6A5C; }
 .nx-composer-actions { display: flex; align-items: center; gap: 14px; }
-.nx-attach { width: 44px; height: 44px; border-radius: 50%; border: 1px solid #2B1D1224; background: #FFFAF3; color: var(--pv-start-text); font-size: 22px; cursor: pointer; }
 .nx-mic-hint { font: 600 13px var(--pv-font-sans); color: var(--pv-start-text-secondary); }
 .nx-go { height: 44px; padding: 0 22px; border-radius: 999px; border: 0; background: var(--pv-action-primary); color: #fff; font: 700 15px var(--pv-font-sans); cursor: pointer; }
 .nx-go:disabled { opacity: .5; cursor: default; }
@@ -112,7 +108,6 @@
 .nx-top-meta { width: 260px; display: flex; justify-content: flex-end; gap: 16px; font: 600 13px var(--pv-font-sans); color: var(--pv-text-muted); }
 .nx-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 232px minmax(0, 1fr) 380px; }
 .nx-pnav { display: flex; flex-direction: column; gap: 4px; padding: 16px 14px; border-right: 1px solid var(--pv-border-default); background: var(--pv-bg-surface); overflow: auto; }
-.nx-pnav-label { padding: 0 0 6px 4px; font: 600 13px var(--pv-font-sans); color: var(--pv-text-tertiary); }
 .nx-prow { display: flex; align-items: center; gap: 4px; padding: 10px 0 6px; min-width: 0; }
 .nx-back { width: 32px; height: 44px; display: grid; place-items: center; color: var(--pv-text-secondary); flex: none; }
 .nx-prow div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -149,7 +144,6 @@
   .nx-start { flex-direction: column; height: auto; min-height: 100vh; overflow: visible; }
   .nx-sidebar { width: 100%; border-right: 0; border-bottom: 1px solid #2B1D1214; padding: 14px 16px; }
   .nx-sidebar .nx-recent, .nx-sidebar .nx-sb-label { display: none; }
-  .nx-sidebar .nx-allproj { display: none; }
   .nx-sb-head { margin-bottom: 4px; }
   .nx-topbar { padding: 12px 16px; min-height: 0; }
   .nx-stage { padding: 12px 16px 56px; gap: 22px; }
@@ -275,7 +269,6 @@
 /* 左側專案導覽 */
 .nx-pnav-head { display: flex; align-items: center; justify-content: space-between; padding: 0 0 6px 4px; font: 600 13px var(--pv-font-sans); color: var(--pv-text-tertiary); }
 .nx-pnav-head .nx-icon-btn { width: 28px; height: 28px; color: var(--pv-text-secondary); }
-.nx-pnav-label { display: none; }
 .nx-body.nav-closed { grid-template-columns: minmax(0, 1fr) 380px; }
 .nx-body.nav-closed .nx-pnav { display: none; }
 .nx-prow small.err { color: var(--pv-error); }

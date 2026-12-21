@@ -18,7 +18,6 @@ import re
 from . import field_rules as fr
 
 _DRAWER = {"chat_first", "dashboard", "feed", "calendar", "map_list"}
-_GO = re.compile(r"^(前往|查看|去|看|進入|打開)")
 _AVATAR = re.compile(r"^(author|owner|user|username|nickname|poster|seller|sitter|host|name)$|作者|發文|賣家|保母|姓名|暱稱|會員|使用者", re.I)
 _BODY = re.compile(r"^(content|body|text|description|desc|note|memo|message|summary)$|內容|內文|描述|說明|心得|備註|摘要", re.I)
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")

@@ -38,7 +38,7 @@ from typing import Any, Callable, Optional
 from shared.schemas import AcceptanceReport, CriterionResult, IdeaBrief
 
 from ..common import complete_json, is_mock, progress_handler
-from ..common.amounts import amount_parts, has_number, parts_in
+from ..common.amounts import amount_parts, parts_in
 from . import coverage, locators, ownership, smoke
 
 AGENT = "research"
@@ -828,7 +828,6 @@ def deterministic_verdict(c, plan: dict, res: dict, url_checks: list[dict], them
             and not plan.get("removed_fills") and not plan.get("preexisting") \
             and not (needs_value and not has_value and not plan.get("saved_not_filled")) \
             and not plan.get("missing_actions"):
-        what = [str(s.get("note") or "") for s in asserts]
         n = len(asserts) + len(url_checks)
         sem = semantic_matches(c, plan)
         why = f"；依語意比對：{'；'.join(sem)}（拆欄或金額格式不同也算）" if sem else ""

@@ -176,13 +176,6 @@ def get_artifact(pid: str, type_: str, version: Optional[int] = None) -> Optiona
     return json.loads(r["data"]) if r else None
 
 
-def list_artifact_versions(pid: str) -> list[dict]:
-    with conn() as c:
-        rows = c.execute("SELECT type,version,created_by,created_at FROM artifacts WHERE project_id=?"
-                         " ORDER BY type,version", (pid,)).fetchall()
-    return [dict(r) for r in rows]
-
-
 # ---- tasks
 def start_task(pid: str, agent: str, task: str, stage: str, round_: int) -> int:
     with conn() as c:

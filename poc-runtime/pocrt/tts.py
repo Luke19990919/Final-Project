@@ -48,10 +48,6 @@ class TtsResult:
     engine: str = ""                 # which engine actually recorded (nan: guahang | mms | cmd)
     fallback_reason: str = ""        # why the preferred engine was not used (e.g. Guā-hâng not installed -> MMS)
 
-    @property
-    def manifest(self) -> dict[str, str]:
-        return dict(self.files)
-
 
 class Engine(Protocol):
     def synthesize(self, items: list[tuple[str, str]], out_dir: Path, deadline: float) -> dict[str, str | None]:

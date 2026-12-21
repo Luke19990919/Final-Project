@@ -103,7 +103,7 @@ def test_pet_round3_typed_gaps_skip_model_and_change_nothing(monkeypatch):
 def test_route_rename_reorder_and_delete_are_undone():
     before = _base()
     new = copy.deepcopy(before)
-    lst, settings = new["pages"][1], new["pages"][2]
+    lst = new["pages"][1]
     lst["route"] = "/items"                                                   # 改 route（連結跟著改）
     lst["components"][0]["success_to"] = "/items"
     new["pages"][0]["components"][2]["to"] = "/items?from=home"

@@ -51,7 +51,7 @@ def test_daily_quota_stops_and_keeps_project(monkeypatch, tmp_path):
     assert not (tmp_path / "y.i2p.zip").exists()
     pid = str(e.value).split("專案 ")[1].split(" ")[0]
     # 隔天額度恢復：--resume 從失敗處續錄
-    monkeypatch.setitem(registry.FAKES, "research", registry.FAKES.get("research") if False else __import__("backend.app.fakes.research", fromlist=["run"]).run)
+    monkeypatch.setitem(registry.FAKES, "research", __import__("backend.app.fakes.research", fromlist=["run"]).run)
     out = str(tmp_path / "z.i2p.zip")
     demo_record.record("", out, say=lambda m: None, resume=pid, backoff=0)
     assert (tmp_path / "z.i2p.zip").exists()

@@ -4,7 +4,7 @@ Run: PYTHONPATH=. python3 -m unittest backend.agents.dev.tests.test_degradation_
 import json, re, tempfile, unittest
 from pathlib import Path
 
-from backend.agents.dev import agent, codegen, llm
+from backend.agents.dev import agent, codegen
 
 ROOT = Path(__file__).resolve().parents[4]
 # Same pattern #1 uses (keep in sync with backend/agents/research/acceptance.py)

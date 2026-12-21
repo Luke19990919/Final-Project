@@ -30,7 +30,6 @@ from ..common.robust import guard
 
 AGENT = "research"
 MAX_SUBJECTS, MAX_TOPICS, MAX_PAGES, MAX_QUOTES = 5, 6, 3, 3
-NOT_FOUND = "沒有查到"
 OFFLINE_NOTE = "離線模式的示範資料：沒有真的上網查詢，內容不是真的查詢結果"
 
 # Per topic domain (PM 2026-12-20): words that identify it, words added to the query, and the sites that come first.

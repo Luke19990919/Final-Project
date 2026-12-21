@@ -2,7 +2,6 @@
 只有 fill_fields 換成假的（不打任何模型）；其餘（路由、上限、Referer 帶專案、用量記帳、同源轉送、頁面存檔）都是真的。
 標 browser：要開 Playwright chromium，CI 的 backend-browser job 跑。"""
 import json
-import socket
 import sys
 import tempfile
 import threading
@@ -26,15 +25,10 @@ from backend.agents.dev import agent                      # noqa: E402
 from pocrt import PreviewServer, VersionStore             # noqa: E402
 from pocrt.screenshot import run_steps                    # noqa: E402
 import test_ledger as L                                   # noqa: E402
+from backend.tests.real_ideas_batch import _free_port     # noqa: E402
 
 LITE = "gemini/gemini-3.5-flash-lite"
 ON = "window.__I2P_FILL__ = true;"
-
-
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 class Backend:

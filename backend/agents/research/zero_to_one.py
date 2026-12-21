@@ -47,15 +47,6 @@ def _grams(t: Any) -> set[str]:
     return {s[i:i + 2] for i in range(len(s) - 1)}
 
 
-def _similar(a: Any, b: Any) -> bool:
-    na, nb = _norm(a), _norm(b)
-    if not na or not nb:
-        return False
-    if na in nb or nb in na:
-        return True
-    return len(_grams(na) & _grams(nb)) >= 2
-
-
 def _clip(t: Any, n: int) -> str:
     return str(t or "").strip()[:n]
 

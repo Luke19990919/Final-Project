@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from './store.jsx'
+import { pad } from './extract.js'
 
 /* Alternative ways to show a list of records. They are generic: callers pass `renderItem(row)` so every row keeps its links and row actions. */
 
@@ -12,7 +13,6 @@ export const timeFieldOf = (rows) => {
   const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))]
   return keys.find((k) => rows.some((r) => /^\d{1,2}:\d{2}$/.test(String(r[k])))) || null
 }
-const pad = (n) => String(n).padStart(2, '0')
 const WEEK = ['日', '一', '二', '三', '四', '五', '六']
 
 /** Vertical timeline: rows ordered by their time (or date) field, each with a dot and the time as its label. */

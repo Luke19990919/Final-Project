@@ -1,6 +1,6 @@
 """Topic-independence checks: the template must not hardcode text from the textbook demo.
 Run: PYTHONPATH=. python3 -m unittest backend.agents.dev.tests.test_generalization -v"""
-import json, re, unittest
+import json, unittest
 from pathlib import Path
 from backend.agents.dev import codegen
 

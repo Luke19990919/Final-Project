@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "poc-runtime"))
-from backend.agents.dev import agent, codegen
+from backend.agents.dev import agent
 from pocrt import VersionStore, PreviewServer
 from pocrt.screenshot import run_steps
 
@@ -151,7 +151,6 @@ class Components(unittest.TestCase):
                         {"action": "assert_count", "selector": "[data-collection=alerts] li", "value": "1"},
                         {"action": "click", "selector": "role=button[name=發送緊急求助]"},
                         {"action": "assert_count", "selector": "[data-collection=alerts] li", "value": "2"}], "action")
-        import re
         self.assertRegex(r["steps"][-3]["visible_text"], r"\d\d:\d\d")                    # {now} token became a time
 
     def test_tag_editor_follows_the_page_search_box(self):

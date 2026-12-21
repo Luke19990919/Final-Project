@@ -1,5 +1,5 @@
 """design_spec.layout: archetype / nav / variants. Unknown values fall back to today's look; each variant really renders."""
-import json, sys, tempfile, unittest
+import sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]

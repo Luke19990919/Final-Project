@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from backend.agents.common import llm
-from backend.agents.uiux import agent, guard, invariants
+from backend.agents.uiux import agent, invariants
 from backend.agents.uiux.tests.test_salvage import _llm_out
 
 FX = Path(__file__).resolve().parent / "fixtures"
@@ -192,7 +192,7 @@ def test_invariant_rule_crash_strict_mode_raises():
 
 
 def test_finalize_keeps_design_warnings(monkeypatch):
-    calls = _fake_llm(monkeypatch, ROOMS)
+    _fake_llm(monkeypatch, ROOMS)
     st = agent.run(_state(ROOMS_BRIEF))
     before = [x for x in st["design_spec"]["warnings"] if x["kind"] == "fixed"]
     st.update(task="finalize", chosen_style=st["design_spec"]["style_options"][0]["id"])

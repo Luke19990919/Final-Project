@@ -347,7 +347,6 @@ def use_speech(description: str, steps: list[dict]) -> tuple[list[dict], list[st
 
 # ------------------------------------------------------------------ voice entries that save by themselves (Dev B 2026-12-21)
 SAVED_TEXT = "已記下"          # the template's fixed line once a spoken / chatted record is saved (「已記下 ✓」)
-MISSING_TEXT = "還差"          # only while a required field is still missing (「還差「{label}」，直接講就好。」)
 
 
 def autosaves(spec: Optional[dict], route: str) -> bool:

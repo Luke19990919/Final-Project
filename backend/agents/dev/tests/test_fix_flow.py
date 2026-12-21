@@ -182,7 +182,6 @@ class FixFlow(unittest.TestCase):
         self.assertEqual(self.page(b), self.page(self.base))
 
     def test_strong_allowed_needs_explicit_yes(self):
-        import types
         llm.strong_allowed = self._strong
         old = os.environ.pop("LLM_MOCK", None)
         try:

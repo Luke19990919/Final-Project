@@ -1,6 +1,6 @@
 """Text front-end for the Chinese TTS: numbers, dates, times, percentages and money -> how a person reads them.
 The VITS lexicon only knows Chinese characters, so anything else would be silently dropped; Latin letters can't be read at all
-(has_latin tells the caller to leave that reply to the browser voice instead of producing a broken sentence)."""
+(prepare() reports that, so the caller can leave that reply to the browser voice instead of producing a broken sentence)."""
 from __future__ import annotations
 
 import re
@@ -15,7 +15,7 @@ def digits(s: str) -> str:
     return "".join(D[int(c)] for c in s if c.isdigit())
 
 
-def _four(n: int, lead_zero_ok: bool = False) -> str:   # 0 < n < 10000 -> 一千零五
+def _four(n: int) -> str:   # 0 < n < 10000 -> 一千零五
     out, zero = "", False
     for i in range(3, -1, -1):
         d = (n // 10 ** i) % 10
@@ -94,11 +94,6 @@ def normalize(text: str) -> str:
     t = re.sub(r"(\d+(?:\.\d+)?)\s*[%％]", lambda m: "百分之" + _plain(m[1]), t)
     t = re.sub(r"(?:NT\$|NTD|TWD|\$|＄)\s*(\d[\d,]*(?:\.\d+)?)", lambda m: m[1] + "元", t)
     return re.sub(r"\d[\d,]*(?:\.\d+)?", lambda m: _num(m, t), t)
-
-
-def has_latin(text: str) -> bool:
-    """True if any Latin letter remains after normalising (the model cannot pronounce it)."""
-    return re.search(r"[A-Za-z]", normalize(text)) is not None
 
 
 def prepare(text: str) -> tuple[str, bool]:
