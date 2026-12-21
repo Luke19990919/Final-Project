@@ -22,6 +22,7 @@ import os
 import re
 import shutil
 import socket
+import subprocess
 import sys
 import sqlite3
 import tempfile
@@ -50,11 +51,24 @@ def load_ideas(path: str | None, ideas: list[str]) -> list[dict]:
     out = []
     if path:
         for x in json.loads(Path(path).read_text("utf-8")):
-            out.append({"title": x.get("title") or x["idea"][:12], "idea": x["idea"]} if isinstance(x, dict) else {"title": x[:12], "idea": x})
+            out.append({"title": x.get("title") or x["idea"][:12], "idea": x["idea"], "category": x.get("category") or "", "group": x.get("group") or ""}
+                       if isinstance(x, dict) else {"title": x[:12], "idea": x, "category": "", "group": ""})
     out += [{"title": i[:12], "idea": i} for i in ideas]
     if not out:
         raise SystemExit("請給點子：--ideas ideas.json 或 --idea \"…\"")
     return out
+
+
+def git_meta() -> dict:
+    """這份結果對應的版本：短 SHA、未 commit 的改動檔數（含未追蹤）、開跑時間。只讀 git，不寫。"""
+    def g(*a):
+        try:
+            return subprocess.run(["git", *a], cwd=str(Path(__file__).resolve().parents[2]), capture_output=True, text=True, timeout=20).stdout
+        except Exception:  # noqa: BLE001
+            return ""
+    sha = g("rev-parse", "--short", "HEAD").strip() or "unknown"
+    dirty = len([ln for ln in g("status", "--porcelain").splitlines() if ln.strip()])
+    return {"git_commit": sha, "uncommitted_files": dirty, "started_at": time.strftime("%Y-%m-%d %H:%M:%S")}
 
 
 def count_calls(pid: str) -> dict:
@@ -212,7 +226,7 @@ def run_one(c, idea: dict, tag: str, out_dir: Path, real: bool, say, with_shots:
         stopped = f"{type(e).__name__}: {str(e)[:160]}"
         tb = traceback.format_exc()
         s = c.get(f"/api/projects/{pid}").json()
-    row = {"tag": tag, "title": idea["title"], "idea": idea["idea"], "project_id": pid, "seconds": round(time.time() - t0), "stopped": stopped}
+    row = {"tag": tag, "title": idea["title"], "category": idea.get("category") or "", "idea": idea["idea"], "project_id": pid, "seconds": round(time.time() - t0), "stopped": stopped}
     bad = s.get("status") != "delivered" or bool(stopped)
     row.update(collect(c, pid, s, out_dir, tag, with_shots and not bad))
     if bad:
@@ -225,14 +239,14 @@ def run_one(c, idea: dict, tag: str, out_dir: Path, real: bool, say, with_shots:
     return row
 
 
-def table_md(rows: list[dict], real: bool) -> str:
-    head = "| # | 點子 | 狀態 | 版面 | 導覽 | 風格 | 功能巡檢 | 驗收 | 誠實擋下 | 未實作／模擬 | lite | Flash（other） | 秒 | 備註 |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n"
+def table_md(rows: list[dict], real: bool, meta: dict | None = None) -> str:
+    head = "| # | 點子 | 分類 | 狀態 | 版面 | 導覽 | 風格 | 功能巡檢 | 驗收 | 誠實擋下 | 未實作／模擬 | lite | Flash（other） | 秒 | 備註 |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n"
     lines = []
     for r in rows:
         note = r.get("stopped") or ("；".join(r.get("honesty_notes") or [])[:60])
         flash = " Flash!" if real and r.get("other_calls") else ""
         other = r.get("other_calls") or 0
-        lines.append(f"| {r['tag']} | {r['title']} | {r.get('status')} | {r.get('archetype') or '-'} | {r.get('nav') or '-'} | {r.get('style') or '-'} | "
+        lines.append(f"| {r['tag']} | {r['title']} | {r.get('category') or '-'} | {r.get('status')} | {r.get('archetype') or '-'} | {r.get('nav') or '-'} | {r.get('style') or '-'} | "
                      f"{r.get('audit') or '-'} | {r.get('criteria')}（{r.get('verdict')}，第 {r.get('round')} 輪） | {'是' if r.get('honesty_blocked') else '否'} | "
                      f"{r.get('not_implemented')}／{r.get('simulated')} | {r.get('lite_calls')}{flash} | {other} | {r.get('seconds')} | {note} |")
     mode = "真實模型（lite）" if real else "LLM_MOCK（沒有呼叫真模型）"
@@ -243,7 +257,9 @@ def table_md(rows: list[dict], real: bool) -> str:
             f"- **{r['tag']} {r['title']}**（專案 {r['project_id']}）：{r['failure'].get('message')}\n"
             f"  - 步驟：{r['failure'].get('stage')}／{r['failure'].get('agent')}／{r['failure'].get('step')}；種類：{r['failure'].get('kind')}；可重試：{r['failure'].get('retryable')}\n"
             f"  - 原始錯誤：{str(r['failure'].get('detail'))[:300]}\n  - 證據：`{r.get('failed_dir')}`（含 traceback、DB 副本；重跑：`--replay`）" for r in fails) + "\n"
-    return f"# 多點子批次結果\n\n模式：{mode}　點子數：{len(rows)}\n\n{head}" + "\n".join(lines) + "\n" + detail
+    ver = (f"版本：git `{meta['git_commit']}`　未 commit 的改動：{meta['uncommitted_files']} 個檔"
+           f"{'（跑的不是這個 commit 的純淨內容）' if meta['uncommitted_files'] else ''}　開跑時間：{meta['started_at']}\n\n") if meta else ""
+    return f"# 多點子批次結果\n\n{ver}模式：{mode}　點子數：{len(rows)}\n\n{head}" + "\n".join(lines) + "\n" + detail
 
 
 def montage(rows: list[dict], out_dir: Path) -> Path | None:
@@ -325,12 +341,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--replay", metavar="FAILED_DIR", help="用保留的失敗資料夾（out/failed/<pid>）以 LLM_MOCK 重跑失敗的那一步，不花額度")
     ap.add_argument("--real", action="store_true", help="用真模型（lite）；還需要環境變數 BATCH_REAL_APPROVED=1")
     ap.add_argument("--no-shots", action="store_true")
+    ap.add_argument("--group", choices=["A", "B"], help="只跑題庫（--ideas 檔，例如 benchmark_ideas.json）裡 group 為 A 或 B 的點子")
     a = ap.parse_args(argv)
     if a.replay:
         return replay(a.replay)
     if not a.out:
         ap.error("需要 --out")
     ideas = load_ideas(a.ideas, a.idea)
+    if a.group:
+        ideas = [i for i in ideas if i.get("group") == a.group]
+        if not ideas:
+            ap.error(f"--group {a.group}：題庫裡沒有這一組的點子")
     if a.real and os.environ.get("BATCH_REAL_APPROVED") != "1":
         print("拒絕：真模型批次要 PM 核准後設 BATCH_REAL_APPROVED=1。", file=sys.stderr)
         return 2
@@ -346,6 +367,7 @@ def main(argv: list[str] | None = None) -> int:
         os.environ["LLM_MOCK"] = "1"
     from fastapi.testclient import TestClient
     from backend.app.main import app
+    meta = {**git_meta(), "mode": "real" if a.real else "mock", "group": a.group, "ideas": [i["title"] for i in ideas]}
     rows: list[dict] = []
     say = lambda m: print(m, flush=True)  # noqa: E731
     with TestClient(app) as c:
@@ -355,10 +377,10 @@ def main(argv: list[str] | None = None) -> int:
                 say(f"停止：今天 lite 剩 {left} 次，少於 {MIN_LITE_LEFT}；第 {i} 個點子起不跑。")
                 break
             rows.append(run_one(c, idea, f"{i:02d}", out, a.real, say, not a.no_shots))
-            (out / "summary.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2), "utf-8")
-    (out / "summary.md").write_text(table_md(rows, a.real), "utf-8")
+            (out / "summary.json").write_text(json.dumps({"meta": meta, "rows": rows}, ensure_ascii=False, indent=2), "utf-8")
+    (out / "summary.md").write_text(table_md(rows, a.real, meta), "utf-8")
     m = montage(rows, out)
-    print(table_md(rows, a.real))
+    print(table_md(rows, a.real, meta))
     print(f"總表：{out / 'summary.md'}　並排圖：{m or '（沒有截圖）'}")
     shutil.rmtree(tmp, ignore_errors=True)
     return 0 if rows and all(not r.get("stopped") for r in rows) else 1

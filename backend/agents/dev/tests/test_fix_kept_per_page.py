@@ -57,6 +57,19 @@ class KeptPerPage(unittest.TestCase):
         self.assertEqual([x["files"] for x in b2["fix_lost"]], [[p2]])
         self.assertTrue(any("沒有保留" in n and p2 in n for n in b2["known_limitations"]))
 
+    def test_changed_pages_that_disagree_with_the_files_are_logged_internally_only(self):
+        b1 = self.build(spec())
+        sp = spec("第二頁改了"); sp["changed_pages"] = ["/"]                 # claims page 1 changed, but only page 2's source did
+        b2 = self.build(sp, prev_version=b1["version"])
+        self.assertEqual(len(b2["internal_warnings"]), 1)
+        self.assertIn("以檔案內容為準", b2["internal_warnings"][0]); self.assertIn("'/two'", b2["internal_warnings"][0])
+        self.assertIn("內部檢查", b2["build_log"])
+        self.assertFalse(any("內部檢查" in n for n in b2["known_limitations"]))   # not shown to the user
+        sp["changed_pages"] = ["/two"]                                        # agrees with the files -> no warning
+        self.assertEqual(self.build(spec("又改了"), prev_version=b2["version"])["internal_warnings"], [])
+        sp3 = spec("再改"); sp3["changed_pages"] = ["/two"]
+        self.assertEqual(self.build(sp3, prev_version=b2["version"])["internal_warnings"], [])
+
     def test_old_version_without_gen_sha_regenerates_everything_as_before(self):
         b1 = self.build(spec())
         p1, _ = sorted(r for r in codegen.generate_full(spec())[0] if "pages/Page" in r)

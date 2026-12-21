@@ -204,6 +204,13 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
     gen_sha = {rel: _text_sha(src) for rel, src in files.items()}
     # Regenerating from the spec must not throw away earlier LLM fixes of pages the spec change did not touch: a generated file whose
     # new source is identical to what the old version was generated from keeps the old (fixed) content. Only files that really changed are regenerated.
+    internal: list[str] = []                         # (內部檢查) lines: build_log + poc_meta only, never shown to the user
+    if spec.get("changed_pages") is not None and old_meta.get("gen_sha"):
+        by_hash = sorted((pg.get("route") or "/") for i, pg in enumerate(spec.get("pages") or [])
+                         if old_meta["gen_sha"].get(f"src/generated/pages/Page{i}.jsx") != gen_sha.get(f"src/generated/pages/Page{i}.jsx"))
+        claimed = sorted(str(r) for r in spec["changed_pages"] if r in {(pg.get("route") or "/") for pg in spec.get("pages") or []})   # a deleted page is not in pages: nothing to compare
+        if by_hash != claimed:
+            internal.append(f"（內部檢查）changed_pages 與產出檔案比對不一致，以檔案內容為準：changed_pages={claimed}，實際有變={by_hash}")
     kept: dict[str, str] = {}                        # rel -> content of the old version's (possibly patched) file
     if not keep_base and old_ver and old_meta.get("gen_sha") and old_meta.get("fix_patch_files") is not None:
         old_dir = store.get(project_id, old_ver).path
@@ -317,6 +324,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
         notes[:] = [n for n in notes if not n.startswith("依驗收問題（")]            # a patch note may say the feedback was satisfied: only the true statement stays
         notes.append("使用者要求的功能 POC 做不到，沒有做到：" + "；".join(unmet))
     log.extend(style_notes)
+    log.extend(internal)
     limits = ["POC 為前端＋假資料：資料存在瀏覽器記憶體，重新整理會重置", "無登入／無真實後端"] + notes + speech_notes + warnings
     for s in spec.get("known_limitations") or []:                     # written by #2 for the user: copied verbatim
         if isinstance(s, str) and s.strip() and s.strip() not in limits:
@@ -331,7 +339,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
         "preview_url": preview_url(project_id, info.version) if ok else None,
         "source_path": str(info.path), "features_implemented": features if ok else [],
         "known_limitations": limits, "build_log": "\n".join(log)[-8000:],
-        "created_by": "dev", "failed_step": failed_step, "spec_sha": sha, "gen_sha": gen_sha,
+        "created_by": "dev", "failed_step": failed_step, "spec_sha": sha, "gen_sha": gen_sha, "internal_warnings": internal,
         "vocabulary_gaps": gaps, "fix_patch_files": patch_files, "fix_summary": fix_summary,
         "fix_history": history + ([{"version": info.version, "files": patch_files, "summary": fix_summary}] if patch_files else []),
         "speech": speech, "fix_lost": lost, "fix_rejections": rejections, "fix_attempts": attempts, "fix_escalated": any(x["tier"] == "strong" and x["outcome"] != "skipped（Flash 沒有一般額度或未設定）" for x in attempts), "fix_llm_reply": (raw_reply or "")[:30000],

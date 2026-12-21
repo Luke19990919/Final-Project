@@ -117,7 +117,9 @@ def _fits(pg: dict, data: dict, routes: list[str], plans: set[str]) -> str:
 
 # ---------------------------------------------------------------- 這次要修的範圍
 def _named(text: str, pages: list[dict]) -> set[str]:
-    return {p.get("route") for p in pages if len(n := _bare(p.get("name"))) >= 2 and n in (text or "")}
+    """文字點名的頁。引號裡的字是按鈕或畫面文字（「看清單」），不算點名；「「我的交換」頁」這種後面接「頁」的才算。"""
+    text = re.sub(r"「[^「」]*」(?!\s*頁)", " ", text or "")
+    return {p.get("route") for p in pages if len(n := _bare(p.get("name"))) >= 2 and n in text}
 
 
 def _issue_routes(issue: dict, desc: str, pages: list[dict]) -> set[str]:
@@ -183,10 +185,17 @@ def _norm(s: str) -> str:
     return re.sub(r"\s+", "", str(s)).lower()
 
 
+_TYPED_CHAIN = re.compile(r"(?:輸入|填寫|填入|鍵入|打入)[^「」，。；按點並後]{0,8}「[^「」]{1,40}」"
+                         r"(?:\s*(?:、|，|,|與|和|及|以及)\s*[^「」，。；按點並後]{0,6}「[^「」]{1,40}」)*")
+
+
 def typed_values(desc: str, steps: list | None = None) -> set[str]:
-    """驗收時使用者自己輸入的值：條件寫的「輸入／填入「X」」＋驗收計畫 fill 的值。"""
-    from .agent import _typed_values
+    """驗收時使用者自己輸入的值：條件寫的「輸入／填入「X」」（含「填入姓名「A」、學號「B」」這種接著寫的）＋驗收計畫 fill 的值。"""
+    from .agent import _BUTTON_Q, _PLACEHOLDER_Q, _typed_values
     out = set(_typed_values([desc]))
+    buttons = {q for pat in _BUTTON_Q for q in pat.findall(desc)}
+    out |= {q for m in _TYPED_CHAIN.finditer(desc) for q in _Q.findall(m.group(0))
+            if len(q) >= 2 and not _PLACEHOLDER_Q.search(q) and q not in buttons}
     for st in steps or []:
         if isinstance(st, dict) and st.get("action") in _FILL and isinstance(st.get("value"), (str, int, float)):
             v = str(st["value"]).strip()
@@ -336,8 +345,8 @@ def pin(before: dict, spec: dict, scope_routes: set[str] | None, allow_nav: bool
             notes.append(f"集合 {c} 的示範資料被清空，放回上一版的 {len(col['rows'])} 筆（空白狀態另外驗，不用清空資料）")
     if scope_routes is not None:
         hot = set().union(*[_cols(p) for p in spec["pages"] if p.get("route") in target]) if target else set()
-        for c, col in bdata.items():
-            if c not in hot and json.dumps(data.get(c), sort_keys=True, ensure_ascii=False) != json.dumps(col, sort_keys=True, ensure_ascii=False):
+        for c, col in bdata.items():                  # 模型整個拿掉或改名的集合不放回（範圍內的頁可能已改用新的，放回會一頁一個）
+            if c not in hot and c in data and json.dumps(data[c], sort_keys=True, ensure_ascii=False) != json.dumps(col, sort_keys=True, ensure_ascii=False):
                 data[c] = copy.deepcopy(col)
                 notes.append(f"集合 {c} 只有這次不用改的頁在用，資料沿用上一版")
     if typed:                                          # 這次新加、寫著測試值的示範資料 → 拿掉（驗收看不出是輸入的）

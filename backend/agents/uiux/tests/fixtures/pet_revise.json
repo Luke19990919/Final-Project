@@ -1,0 +1,1863 @@
+{
+ "_source": "12/21 早上真實批次 寵物照顧小幫手 prj_2d3fbf124a：v2→v3 修訂清空 records、第 3 輪把測試值當規格缺口",
+ "brief": {
+  "title": "毛孩管家",
+  "one_liner": "幫新手爸媽記錄寵物疫苗、驅蟲與餵食時間，並提供快到期提醒與健康日誌管理",
+  "target_users": [
+   "新手爸媽"
+  ],
+  "pain_points": [
+   "常常忘記寵物下一次的疫苗或驅蟲時間",
+   "每天餵食和照顧事項繁多容易混亂",
+   "寵物身體狀況或就醫紀錄散亂難以查詢",
+   "用手機行事曆記錄常常找不到特定事項"
+  ],
+  "must_have": [
+   "記錄毛小孩照顧事項",
+   "設定到期提醒",
+   "編寫健康日誌"
+  ],
+  "nice_to_have": [
+   "多人共用",
+   "開支記帳"
+  ],
+  "constraints": [
+   "假設：POC 以模擬方式呈現提醒功能，不發送真實推播通知",
+   "假設：資料僅儲存在瀏覽器本機端，不提供雲端同步功能",
+   "POC 以模擬方式呈現：推播通知：不會真的發送手機通知，以畫面上的提醒列表與彈窗代替"
+  ],
+  "acceptance_criteria": [
+   {
+    "id": "AC-1",
+    "description": "在首頁點擊新增按鈕並填入事項名稱「狂犬病疫苗」、日期「2026-06-01」後按儲存，清單出現項目「狂犬病疫苗」、日期「2026-06-01」的記錄",
+    "type": "functional",
+    "maps_to_feature": "記錄毛小孩照顧事項",
+    "source": null
+   },
+   {
+    "id": "AC-2",
+    "description": "在設定頁將提醒天數改成「1」並按儲存後，首頁顯示「即將到期」提醒狀態",
+    "type": "functional",
+    "maps_to_feature": "設定到期提醒",
+    "source": null
+   },
+   {
+    "id": "AC-3",
+    "description": "在健康日誌頁輸入標題「今天食慾很好」並按儲存後，日誌列表出現標題「今天食慾很好」",
+    "type": "functional",
+    "maps_to_feature": "編寫健康日誌",
+    "source": null
+   },
+   {
+    "id": "AC-4",
+    "description": "首頁上方固定顯示導覽列，下方以卡片清單排列各項照顧紀錄",
+    "type": "visual",
+    "maps_to_feature": null,
+    "source": null
+   },
+   {
+    "id": "AC-5",
+    "description": "每筆照顧紀錄卡片顯示項目名稱、日期、狀態 3 個欄位",
+    "type": "visual",
+    "maps_to_feature": null,
+    "source": null
+   },
+   {
+    "id": "AC-6",
+    "description": "當清單沒有任何紀錄時，畫面顯示「尚無照顧紀錄」的空白狀態文案",
+    "type": "visual",
+    "maps_to_feature": null,
+    "source": null
+   },
+   {
+    "id": "AC-7",
+    "description": "在首頁點擊新增按鈕並填入事項名稱「杜蟲藥」、日期「2026-05-15」後按儲存，清單出現項目「杜蟲藥」、日期「2026-05-15」的記錄",
+    "type": "functional",
+    "maps_to_feature": "記錄毛小孩照顧事項",
+    "source": null
+   },
+   {
+    "id": "AC-8",
+    "description": "在健康日誌頁輸入標題「精神很好有活力」並按儲存後，日誌列表出現標題「精神很好有活力」",
+    "type": "functional",
+    "maps_to_feature": "編寫健康日誌",
+    "source": null
+   }
+  ],
+  "open_questions": [
+   "未來是否需要支援多隻寵物切換管理？"
+  ],
+  "quality_warnings": [],
+  "ai_items": {
+   "pain_points": [
+    "寵物身體狀況或就醫紀錄散亂難以查詢"
+   ],
+   "constraints": [
+    "假設：POC 以模擬方式呈現提醒功能，不發送真實推播通知",
+    "假設：資料僅儲存在瀏覽器本機端，不提供雲端同步功能"
+   ]
+  },
+  "field_sources": {
+   "target_users": "user",
+   "pain_points": "ai_guess",
+   "must_have": "user",
+   "constraints": "ai_guess"
+  },
+  "assumptions": [
+   {
+    "id": "AS-1",
+    "kind": "alternative",
+    "text": "使用者目前主要使用手機行事曆來記錄照顧時間。",
+    "source": "user"
+   },
+   {
+    "id": "AS-2",
+    "kind": "demand",
+    "text": "新手爸媽需要專屬介面集中管理寵物事項，勝過通用日事。",
+    "source": "ai_guess"
+   },
+   {
+    "id": "AS-3",
+    "kind": "decision_rule",
+    "text": "找 5 位新手爸媽試用一週，若至少 3 位每天使用並回報有效減少漏打疫苗，即代表方向正確。",
+    "source": "ai_guess"
+   }
+  ]
+ },
+ "v2": {
+  "app_name": "毛孩管家",
+  "nav": [
+   {
+    "label": "照顧紀錄",
+    "to": "/"
+   },
+   {
+    "label": "健康日誌",
+    "to": "/logs"
+   },
+   {
+    "label": "提醒設定",
+    "to": "/settings"
+   }
+  ],
+  "data_model": {
+   "records": {
+    "rows": [
+     {
+      "id": 1,
+      "title": "綜合健檢",
+      "date": "2027-05-10",
+      "status": "待辦"
+     },
+     {
+      "id": 2,
+      "title": "狂犬病疫苗",
+      "date": "2026-06-01",
+      "status": "待辦"
+     },
+     {
+      "id": 3,
+      "title": "杜蟲藥",
+      "date": "2026-05-15",
+      "status": "待辦"
+     },
+     {
+      "id": 4,
+      "title": "洗澡美容",
+      "date": "2027-05-20",
+      "status": "待辦"
+     }
+    ]
+   },
+   "logs": {
+    "rows": [
+     {
+      "id": 1,
+      "title": "今天狀況很好",
+      "content": "早上吃完飼料很有精神。",
+      "date": "2027-05-01"
+     },
+     {
+      "id": 2,
+      "title": "今天食慾很好",
+      "content": "把整碗飼料都吃光光了。",
+      "date": "2027-05-02"
+     },
+     {
+      "id": 3,
+      "title": "精神很好有活力",
+      "content": "下午帶去公園跑跳非常開心。",
+      "date": "2027-05-03"
+     }
+    ]
+   },
+   "settings": {
+    "rows": [
+     {
+      "id": 1,
+      "days": "3"
+     },
+     {
+      "id": 2,
+      "days": "1"
+     }
+    ]
+   }
+  },
+  "user_flow": "flowchart LR\n  A[\"首頁\"] --> B[\"健康日誌頁\"]\n  A --> C[\"設定頁\"]\n  B --> A\n  C --> A",
+  "pages": [
+   {
+    "name": "首頁",
+    "route": "/",
+    "purpose": "檢視照顧紀錄與快速新增照顧事項",
+    "maps_to_feature": "記錄毛小孩照顧事項",
+    "components": [
+     {
+      "type": "navbar",
+      "title": "毛孩管家"
+     },
+     {
+      "type": "list",
+      "collection": "records",
+      "section": "現有照顧紀錄",
+      "title_field": "title",
+      "subtitle_field": "date",
+      "variant": "calendar",
+      "lead": true,
+      "date_field": "date"
+     },
+     {
+      "type": "section_title",
+      "text": "照顧事項紀錄"
+     },
+     {
+      "type": "text",
+      "text": "參考日期示範：2026-06-01 與 2026-05-15"
+     },
+     {
+      "type": "form",
+      "collection": "records",
+      "submit_label": "儲存",
+      "success_message": "照顧事項已成功新增",
+      "success_to": "/",
+      "default_status": "待辦",
+      "fields": [
+       {
+        "name": "title",
+        "label": "事項名稱",
+        "type": "text",
+        "required": true,
+        "placeholder": "例：狂犬病疫苗"
+       },
+       {
+        "name": "date",
+        "label": "日期",
+        "type": "date",
+        "required": true,
+        "placeholder": "2027-06-01"
+       }
+      ]
+     }
+    ],
+    "states": [
+     "空白：尚無照顧紀錄",
+     "載入中：正在載入照顧紀錄...",
+     "錯誤：無法載入紀錄，請重新整理"
+    ],
+    "copy": {
+     "subtitle": "輕鬆記錄毛小孩的每個重要時刻",
+     "empty": "尚無照顧紀錄",
+     "loading": "正在載入照顧紀錄...",
+     "error": "無法載入紀錄，請重新整理"
+    }
+   },
+   {
+    "name": "健康日誌頁",
+    "route": "/logs",
+    "purpose": "編寫與檢視寵物健康日誌",
+    "maps_to_feature": "編寫健康日誌",
+    "components": [
+     {
+      "type": "navbar",
+      "title": "健康日誌",
+      "back": {
+       "label": "返回",
+       "to": "/"
+      }
+     },
+     {
+      "type": "section_title",
+      "text": "新增健康日誌"
+     },
+     {
+      "type": "form",
+      "collection": "logs",
+      "submit_label": "儲存",
+      "success_message": "健康日誌已儲存",
+      "success_to": "/logs",
+      "default_status": "正常",
+      "fields": [
+       {
+        "name": "title",
+        "label": "標題",
+        "type": "text",
+        "required": true,
+        "placeholder": "例：今天食慾很好"
+       },
+       {
+        "name": "content",
+        "label": "內容說明",
+        "type": "textarea",
+        "required": true,
+        "placeholder": "記錄今天寶貝的狀況..."
+       }
+      ]
+     },
+     {
+      "type": "list",
+      "collection": "logs",
+      "section": "日誌列表",
+      "title_field": "title",
+      "subtitle_field": "content"
+     }
+    ],
+    "states": [
+     "空白：目前沒有健康日誌",
+     "載入中：載入日誌中...",
+     "錯誤：日誌載入失敗"
+    ],
+    "copy": {
+     "subtitle": "記錄日常身體狀況與飲食狀況",
+     "empty": "目前沒有健康日誌",
+     "loading": "載入日誌中...",
+     "error": "日誌載入失敗"
+    }
+   },
+   {
+    "name": "設定頁",
+    "route": "/settings",
+    "purpose": "設定到期提醒天數",
+    "maps_to_feature": "設定到期提醒",
+    "components": [
+     {
+      "type": "navbar",
+      "title": "提醒設定",
+      "back": {
+       "label": "返回",
+       "to": "/"
+      }
+     },
+     {
+      "type": "section_title",
+      "text": "提醒天數設定"
+     },
+     {
+      "type": "form",
+      "collection": "settings",
+      "submit_label": "儲存",
+      "success_message": "提醒天數已更新，首頁將顯示即將到期狀態",
+      "success_to": "/",
+      "default_status": "生效中",
+      "fields": [
+       {
+        "name": "days",
+        "label": "提醒天數",
+        "type": "text",
+        "required": true,
+        "placeholder": "例：1"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": "當設定提醒天數後，首頁的紀錄將會依設定顯示即將到期提醒。"
+     }
+    ],
+    "states": [
+     "空白：尚未設定提醒",
+     "載入中：設定載入中...",
+     "錯誤：無法讀取設定"
+    ],
+    "copy": {
+     "subtitle": "調整疫苗與驅蟲的提醒時間",
+     "empty": "尚未設定提醒",
+     "loading": "設定載入中...",
+     "error": "無法讀取設定"
+    }
+   }
+  ],
+  "style_options": [
+   {
+    "id": "clean",
+    "name": "清爽專業",
+    "rationale": "清爽專業風格適合追求效率的使用者，但對新手爸媽稍顯嚴肅　樣子：黑體標題、方角按鈕、細框卡片、資訊密集、透明頁首。",
+    "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+    "recommended": false,
+    "tokens": {
+     "primary": "#0E7D7F",
+     "primary_fg": "#FFFFFF",
+     "accent": "#CFE9EA",
+     "bg": "#F3F8F9",
+     "surface": "#FFFFFF",
+     "ink": "#12303A",
+     "muted": "#5B757E",
+     "line": "#D3E3E6",
+     "danger": "#B42318",
+     "success": "#1F7A4D",
+     "radius": "6px",
+     "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "font_size": "15px",
+     "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "shadow": "none",
+     "density": "compact",
+     "font_weight_heading": "600",
+     "button_shape": "square",
+     "card_style": "outline",
+     "header": "minimal"
+    },
+    "metrics": {
+     "contrast": 13.0,
+     "button_contrast": 4.9,
+     "body_px": 15
+    }
+   },
+   {
+    "id": "young",
+    "name": "夜色活力",
+    "rationale": "夜色活力風格色彩強烈，較適合深夜年輕社群，不適合溫馨日常照顧　樣子：圓體標題、膠囊按鈕、浮起的卡片、間距適中、主色實心頁首。",
+    "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者，常在晚上滑手機",
+    "recommended": false,
+    "tokens": {
+     "primary": "#FFD23F",
+     "primary_fg": "#101114",
+     "accent": "#FFD23F",
+     "bg": "#101114",
+     "surface": "#22242B",
+     "ink": "#FFFFFF",
+     "muted": "#B8BAC2",
+     "line": "#3A3D47",
+     "danger": "#FF8A80",
+     "success": "#6EE7A0",
+     "radius": "20px",
+     "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "font_size": "16px",
+     "font_heading": "'Yuanti TC', 'Yuppy TC', 'PingFang TC', 'Noto Sans TC', sans-serif",
+     "shadow": "0 4px 14px rgba(0,0,0,0.45)",
+     "density": "cozy",
+     "font_weight_heading": "800",
+     "button_shape": "pill",
+     "card_style": "raised",
+     "header": "solid"
+    },
+    "metrics": {
+     "contrast": 18.9,
+     "button_contrast": 13.1,
+     "body_px": 16
+    }
+   },
+   {
+    "id": "warm",
+    "name": "暖陽生活",
+    "rationale": "暖陽生活風格擁有溫暖柔和的視覺與人情味，最適合照顧寵物的新手爸媽日常記錄　樣子：明體標題、圓角按鈕、淡色無框卡片、留白寬鬆、置中大標題。",
+    "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+    "recommended": true,
+    "tokens": {
+     "primary": "#B65314",
+     "primary_fg": "#FFFFFF",
+     "accent": "#FFD9B8",
+     "bg": "#FFF4E6",
+     "surface": "#FFFFFF",
+     "ink": "#3A2A1A",
+     "muted": "#866B52",
+     "line": "#F1DEC6",
+     "danger": "#B42318",
+     "success": "#1F7A4D",
+     "radius": "14px",
+     "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "font_size": "16px",
+     "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+     "shadow": "0 2px 8px rgba(58,42,26,0.08)",
+     "density": "roomy",
+     "font_weight_heading": "700",
+     "button_shape": "rounded",
+     "card_style": "flat",
+     "header": "centered"
+    },
+    "metrics": {
+     "contrast": 12.7,
+     "button_contrast": 5.0,
+     "body_px": 16
+    }
+   }
+  ],
+  "chosen_style": {
+   "id": "warm",
+   "name": "暖陽生活",
+   "rationale": "暖陽生活風格擁有溫暖柔和的視覺與人情味，最適合照顧寵物的新手爸媽日常記錄　樣子：明體標題、圓角按鈕、淡色無框卡片、留白寬鬆、置中大標題。",
+   "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+   "recommended": true,
+   "tokens": {
+    "primary": "#B65314",
+    "primary_fg": "#FFFFFF",
+    "accent": "#FFD9B8",
+    "bg": "#FFF4E6",
+    "surface": "#FFFFFF",
+    "ink": "#3A2A1A",
+    "muted": "#866B52",
+    "line": "#F1DEC6",
+    "danger": "#B42318",
+    "success": "#1F7A4D",
+    "radius": "14px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_size": "16px",
+    "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+    "shadow": "0 2px 8px rgba(58,42,26,0.08)",
+    "density": "roomy",
+    "font_weight_heading": "700",
+    "button_shape": "rounded",
+    "card_style": "flat",
+    "header": "centered"
+   },
+   "metrics": {
+    "contrast": 12.7,
+    "button_contrast": 5.0,
+    "body_px": 16
+   }
+  },
+  "key_screens": [
+   {
+    "route": "/",
+    "name": "首頁",
+    "why": "首頁"
+   },
+   {
+    "route": "/logs",
+    "name": "健康日誌頁",
+    "why": "對應功能「編寫健康日誌」"
+   },
+   {
+    "route": "/settings",
+    "name": "設定頁",
+    "why": "對應功能「設定到期提醒」"
+   }
+  ],
+  "layout": {
+   "archetype": "calendar",
+   "nav": "bottom_tabs",
+   "variants": {
+    "list": "calendar",
+    "card_grid": "list"
+   },
+   "why": "版面用「行事曆」：功能「設定到期提醒」、點子「做一個寵物照顧小幫手，記錄每隻毛小孩…」，事情跟日期時間綁在一起，用日曆看哪天要做什麼最直覺。導覽用「底部分頁」：每天會打開好幾次看今天要做什麼，底部分頁一按就到。"
+  },
+  "lookup_plan": [],
+  "warnings": [
+   {
+    "plain": "驗收要的「今天食慾很好」在畫面上可能找不到",
+    "detail": "（自我檢查沒過）驗收條件 AC-3 要在操作後才出現「今天食慾很好」，但假資料裡 「今天食慾很好」 一開始就是「今天食慾很好」，看不出操作有沒有成功：請把這些欄位改成別的值",
+    "kind": "unresolved"
+   },
+   {
+    "plain": "驗收要的「精神很好有活力」在畫面上可能找不到",
+    "detail": "（自我檢查沒過）驗收條件 AC-8 要在操作後才出現「精神很好有活力」，但假資料裡 「精神很好有活力」 一開始就是「精神很好有活力」，看不出操作有沒有成功：請把這些欄位改成別的值",
+    "kind": "unresolved"
+   }
+  ],
+  "known_limitations": [],
+  "main_task": {
+   "name": "記錄毛小孩照顧事項",
+   "steps": 1,
+   "path": [
+    "/"
+   ]
+  }
+ },
+ "v3": {
+  "app_name": "毛孩管家",
+  "nav": [
+   {
+    "label": "照顧紀錄",
+    "to": "/"
+   },
+   {
+    "label": "健康日誌",
+    "to": "/logs"
+   },
+   {
+    "label": "提醒設定",
+    "to": "/settings"
+   }
+  ],
+  "data_model": {
+   "records": {
+    "rows": []
+   },
+   "logs": {
+    "rows": [
+     {
+      "id": 1,
+      "title": "晨間散步狀況",
+      "content": "早上吃完飼料很有精神。",
+      "date": "2027-05-01"
+     },
+     {
+      "id": 2,
+      "title": "午後點心時間",
+      "content": "把整碗飼料都吃光光了。",
+      "date": "2027-05-02"
+     }
+    ]
+   },
+   "settings": {
+    "rows": [
+     {
+      "id": 1,
+      "days": "3"
+     },
+     {
+      "id": 2,
+      "days": "1"
+     }
+    ]
+   }
+  },
+  "user_flow": "flowchart LR\n  A[\"首頁\"] --> B[\"健康日誌頁\"]\n  A --> C[\"設定頁\"]\n  B --> A\n  C --> A",
+  "pages": [
+   {
+    "name": "首頁",
+    "route": "/",
+    "purpose": "檢視照顧紀錄與快速新增照顧事項",
+    "maps_to_feature": "記錄毛小孩照顧事項",
+    "components": [
+     {
+      "type": "navbar",
+      "title": "毛孩管家"
+     },
+     {
+      "type": "list",
+      "collection": "records",
+      "section": "現有照顧紀錄",
+      "title_field": "title",
+      "subtitle_field": "date",
+      "variant": "timeline",
+      "lead": true
+     },
+     {
+      "type": "section_title",
+      "text": "照顧事項紀錄"
+     },
+     {
+      "type": "text",
+      "text": "參考日期示範：2026-06-01 與 2026-05-15"
+     },
+     {
+      "type": "form",
+      "collection": "records",
+      "submit_label": "儲存",
+      "success_message": "照顧事項已成功新增",
+      "success_to": "/",
+      "default_status": "待辦",
+      "fields": [
+       {
+        "name": "title",
+        "label": "事項名稱",
+        "type": "text",
+        "required": true,
+        "placeholder": "例：狂犬病疫苗"
+       },
+       {
+        "name": "date",
+        "label": "日期",
+        "type": "date",
+        "required": true,
+        "placeholder": "2027-06-01"
+       }
+      ]
+     }
+    ],
+    "states": [
+     "空白：尚無照顧紀錄",
+     "載入中：正在載入照顧紀錄...",
+     "錯誤：無法載入紀錄，請重新整理"
+    ],
+    "copy": {
+     "subtitle": "輕鬆記錄毛小孩的每個重要時刻",
+     "empty": "尚無照顧紀錄",
+     "loading": "正在載入照顧紀錄...",
+     "error": "無法載入紀錄，請重新整理"
+    }
+   },
+   {
+    "name": "健康日誌頁",
+    "route": "/logs",
+    "purpose": "編寫與檢視寵物健康日誌",
+    "maps_to_feature": "編寫健康日誌",
+    "components": [
+     {
+      "type": "navbar",
+      "title": "健康日誌",
+      "back": {
+       "label": "返回",
+       "to": "/"
+      }
+     },
+     {
+      "type": "section_title",
+      "text": "新增健康日誌"
+     },
+     {
+      "type": "form",
+      "collection": "logs",
+      "submit_label": "儲存",
+      "success_message": "健康日誌已儲存",
+      "success_to": "/logs",
+      "default_status": "正常",
+      "fields": [
+       {
+        "name": "title",
+        "label": "標題",
+        "type": "text",
+        "required": true,
+        "placeholder": "例：今天食慾很好"
+       },
+       {
+        "name": "content",
+        "label": "內容說明",
+        "type": "textarea",
+        "required": true,
+        "placeholder": "記錄今天寶貝的狀況..."
+       }
+      ]
+     },
+     {
+      "type": "list",
+      "collection": "logs",
+      "section": "日誌列表",
+      "title_field": "title",
+      "subtitle_field": "content"
+     }
+    ],
+    "states": [
+     "空白：目前沒有健康日誌",
+     "載入中：載入日誌中...",
+     "錯誤：日誌載入失敗"
+    ],
+    "copy": {
+     "subtitle": "記錄日常身體狀況與飲食狀況",
+     "empty": "目前沒有健康日誌",
+     "loading": "載入日誌中...",
+     "error": "日誌載入失敗"
+    }
+   },
+   {
+    "name": "設定頁",
+    "route": "/settings",
+    "purpose": "設定到期提醒天數",
+    "maps_to_feature": "設定到期提醒",
+    "components": [
+     {
+      "type": "navbar",
+      "title": "提醒設定",
+      "back": {
+       "label": "返回",
+       "to": "/"
+      }
+     },
+     {
+      "type": "section_title",
+      "text": "提醒天數設定"
+     },
+     {
+      "type": "form",
+      "collection": "settings",
+      "submit_label": "儲存",
+      "success_message": "提醒天數已更新，首頁將顯示即將到期狀態",
+      "success_to": "/",
+      "default_status": "生效中",
+      "fields": [
+       {
+        "name": "days",
+        "label": "提醒天數",
+        "type": "text",
+        "required": true,
+        "placeholder": "例：1"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": "當設定提醒天數後，首頁的紀錄將會依設定顯示即將到期提醒。"
+     }
+    ],
+    "states": [
+     "空白：尚未設定提醒",
+     "載入中：設定載入中...",
+     "錯誤：無法讀取設定"
+    ],
+    "copy": {
+     "subtitle": "調整疫苗與驅蟲的提醒時間",
+     "empty": "尚未設定提醒",
+     "loading": "設定載入中...",
+     "error": "無法讀取設定"
+    }
+   }
+  ],
+  "style_options": [
+   {
+    "id": "clean",
+    "name": "清爽專業",
+    "rationale": "清爽專業風格適合追求效率的使用者，但對新手爸媽稍顯嚴肅　樣子：黑體標題、方角按鈕、細框卡片、資訊密集、透明頁首。",
+    "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+    "recommended": false,
+    "tokens": {
+     "primary": "#0E7D7F",
+     "primary_fg": "#FFFFFF",
+     "accent": "#CFE9EA",
+     "bg": "#F3F8F9",
+     "surface": "#FFFFFF",
+     "ink": "#12303A",
+     "muted": "#5B757E",
+     "line": "#D3E3E6",
+     "danger": "#B42318",
+     "success": "#1F7A4D",
+     "radius": "6px",
+     "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "font_size": "15px",
+     "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "shadow": "none",
+     "density": "compact",
+     "font_weight_heading": "600",
+     "button_shape": "square",
+     "card_style": "outline",
+     "header": "minimal"
+    },
+    "metrics": {
+     "contrast": 13.0,
+     "button_contrast": 4.9,
+     "body_px": 15
+    }
+   },
+   {
+    "id": "young",
+    "name": "夜色活力",
+    "rationale": "夜色活力風格色彩強烈，較適合深夜年輕社群，不適合溫馨日常照顧　樣子：圓體標題、膠囊按鈕、浮起的卡片、間距適中、主色實心頁首。",
+    "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者，常在晚上滑手機",
+    "recommended": false,
+    "tokens": {
+     "primary": "#FFD23F",
+     "primary_fg": "#101114",
+     "accent": "#FFD23F",
+     "bg": "#101114",
+     "surface": "#22242B",
+     "ink": "#FFFFFF",
+     "muted": "#B8BAC2",
+     "line": "#3A3D47",
+     "danger": "#FF8A80",
+     "success": "#6EE7A0",
+     "radius": "20px",
+     "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "font_size": "16px",
+     "font_heading": "'Yuanti TC', 'Yuppy TC', 'PingFang TC', 'Noto Sans TC', sans-serif",
+     "shadow": "0 4px 14px rgba(0,0,0,0.45)",
+     "density": "cozy",
+     "font_weight_heading": "800",
+     "button_shape": "pill",
+     "card_style": "raised",
+     "header": "solid"
+    },
+    "metrics": {
+     "contrast": 18.9,
+     "button_contrast": 13.1,
+     "body_px": 16
+    }
+   },
+   {
+    "id": "warm",
+    "name": "暖陽生活",
+    "rationale": "暖陽生活風格擁有溫暖柔和的視覺與人情味，最適合照顧寵物的新手爸媽日常記錄　樣子：明體標題、圓角按鈕、淡色無框卡片、留白寬鬆、置中大標題。",
+    "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+    "recommended": true,
+    "tokens": {
+     "primary": "#B65314",
+     "primary_fg": "#FFFFFF",
+     "accent": "#FFD9B8",
+     "bg": "#FFF4E6",
+     "surface": "#FFFFFF",
+     "ink": "#3A2A1A",
+     "muted": "#866B52",
+     "line": "#F1DEC6",
+     "danger": "#B42318",
+     "success": "#1F7A4D",
+     "radius": "14px",
+     "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "font_size": "16px",
+     "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+     "shadow": "0 2px 8px rgba(58,42,26,0.08)",
+     "density": "roomy",
+     "font_weight_heading": "700",
+     "button_shape": "rounded",
+     "card_style": "flat",
+     "header": "centered"
+    },
+    "metrics": {
+     "contrast": 12.7,
+     "button_contrast": 5.0,
+     "body_px": 16
+    }
+   }
+  ],
+  "chosen_style": {
+   "id": "warm",
+   "name": "暖陽生活",
+   "rationale": "暖陽生活風格擁有溫暖柔和的視覺與人情味，最適合照顧寵物的新手爸媽日常記錄　樣子：明體標題、圓角按鈕、淡色無框卡片、留白寬鬆、置中大標題。",
+   "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+   "recommended": true,
+   "tokens": {
+    "primary": "#B65314",
+    "primary_fg": "#FFFFFF",
+    "accent": "#FFD9B8",
+    "bg": "#FFF4E6",
+    "surface": "#FFFFFF",
+    "ink": "#3A2A1A",
+    "muted": "#866B52",
+    "line": "#F1DEC6",
+    "danger": "#B42318",
+    "success": "#1F7A4D",
+    "radius": "14px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_size": "16px",
+    "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+    "shadow": "0 2px 8px rgba(58,42,26,0.08)",
+    "density": "roomy",
+    "font_weight_heading": "700",
+    "button_shape": "rounded",
+    "card_style": "flat",
+    "header": "centered"
+   },
+   "metrics": {
+    "contrast": 12.7,
+    "button_contrast": 5.0,
+    "body_px": 16
+   }
+  },
+  "key_screens": [
+   {
+    "route": "/",
+    "name": "首頁",
+    "why": "首頁"
+   },
+   {
+    "route": "/logs",
+    "name": "健康日誌頁",
+    "why": "對應功能「編寫健康日誌」"
+   },
+   {
+    "route": "/settings",
+    "name": "設定頁",
+    "why": "對應功能「設定到期提醒」"
+   }
+  ],
+  "layout": {
+   "archetype": "calendar",
+   "nav": "bottom_tabs",
+   "variants": {
+    "list": "calendar"
+   },
+   "why": "版面用「行事曆」：功能「設定到期提醒」、點子「做一個寵物照顧小幫手，記錄每隻毛小孩…」，事情跟日期時間綁在一起，用日曆看哪天要做什麼最直覺。導覽用「底部分頁」：每天會打開好幾次看今天要做什麼，底部分頁一按就到。"
+  },
+  "lookup_plan": [],
+  "warnings": [
+   {
+    "plain": "示範資料只有一兩筆，列表和統計看起來比較空",
+    "detail": "（A6）集合 logs 只有 2 筆示範資料：請在 data_model.logs.rows 補到 3～5 筆貼近題目的資料（列表、統計才看得出意義；要空白狀態就整個留空）",
+    "kind": "invariant"
+   }
+  ],
+  "known_limitations": [],
+  "main_task": {
+   "name": "記錄毛小孩照顧事項",
+   "steps": 1,
+   "path": [
+    "/"
+   ]
+  }
+ },
+ "ar2": {
+  "results": [
+   {
+    "criterion_id": "AC-1",
+    "status": "unknown",
+    "owner": null,
+    "note": "/｜F｜清單出現項目「狂犬病疫苗」、日期「2026-06-01」｜點擊儲存後雖出現「照顧事項已成功新增」提示，但清單未渲染新增的記錄｜驗收計畫漏了 點擊「新增」，不判開發的錯（下一輪重新規劃）"
+   },
+   {
+    "criterion_id": "AC-2",
+    "status": "pass",
+    "owner": null,
+    "note": "/settings｜F｜設定提醒天數後首頁顯示即將到期｜首頁顯示即將到期提醒狀態｜判讀與上一輪不同（上一輪 v1：fail，首頁畫面上未顯示即將到期提醒狀態）"
+   },
+   {
+    "criterion_id": "AC-3",
+    "status": "fail",
+    "owner": "dev",
+    "note": "/logs｜F｜日誌列表出現標題「今天食慾很好」｜點擊儲存後列表未即時更新顯示該標題｜（畫面與上一輪完全相同，沿用上一輪判讀）｜修正無效：v1→v2 已依這條修改，失敗處相同（assert_visible [data-testid=logs-list-2] [data-component=list]:has-text(\"今天食慾很好\"；連續第 2 輪）"
+   },
+   {
+    "criterion_id": "AC-4",
+    "status": "pass",
+    "owner": null,
+    "note": "/｜V1/V2/V4｜3 項斷言｜全部成立（程式判定）"
+   },
+   {
+    "criterion_id": "AC-5",
+    "status": "pass",
+    "owner": null,
+    "note": "/｜V4/V5｜2 項斷言｜全部成立（程式判定）"
+   },
+   {
+    "criterion_id": "AC-6",
+    "status": "fail",
+    "owner": "dev",
+    "note": "/?state=empty｜V6｜copy.empty=「尚無照顧紀錄」｜畫面未顯示空白狀態文案｜修正無效：v1→v2 已依這條修改，失敗處相同（assert_text 尚無照顧紀錄；連續第 2 輪）"
+   },
+   {
+    "criterion_id": "AC-7",
+    "status": "unknown",
+    "owner": null,
+    "note": "/｜F｜清單出現杜蟲藥與2026-05-15｜表單填寫後點擊儲存，但清單未正確顯示新增的項目與日期｜驗收計畫漏了 點擊「新增」，不判開發的錯（下一輪重新規劃）"
+   },
+   {
+    "criterion_id": "AC-8",
+    "status": "fail",
+    "owner": "dev",
+    "note": "/logs｜F｜日誌列表出現標題「精神很好有活力」｜日誌列表未出現「精神很好有活力」｜（畫面與上一輪完全相同，沿用上一輪判讀）｜修正無效：v1→v2 已依這條修改，失敗處相同（assert_visible [data-testid=logs-list-2] [data-component=list]:has-text(\"精神很好有活力；連續第 2 輪）"
+   },
+   {
+    "criterion_id": "SMOKE-1",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜照顧紀錄｜導到 /（/settings）"
+   },
+   {
+    "criterion_id": "SMOKE-2",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜照顧紀錄｜已在這個頁面（/）"
+   },
+   {
+    "criterion_id": "SMOKE-3",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜照顧紀錄｜導到 /（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-4",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜健康日誌｜已在這個頁面（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-5",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜健康日誌｜導到 /logs（/settings）"
+   },
+   {
+    "criterion_id": "SMOKE-6",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜健康日誌｜導到 /logs（/）"
+   },
+   {
+    "criterion_id": "SMOKE-7",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜提醒設定｜已在這個頁面（/settings）"
+   },
+   {
+    "criterion_id": "SMOKE-8",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜提醒設定｜導到 /settings（該頁提供「儲存／新增」功能）（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-9",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜提醒設定｜導到 /settings（該頁提供「儲存／新增」功能）（/）"
+   },
+   {
+    "criterion_id": "SMOKE-10",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜上個月｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-11",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜儲存｜顯示提示訊息（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-12",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜儲存｜導到 /（/settings）"
+   },
+   {
+    "criterion_id": "SMOKE-13",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜下個月｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-14",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜收起｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-15",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜返回｜導到 /（/settings）"
+   },
+   {
+    "criterion_id": "SMOKE-16",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月1日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-17",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜上個月｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-18",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜毛孩管家｜導到 /（/settings）"
+   },
+   {
+    "criterion_id": "SMOKE-19",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月2日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-20",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜下個月｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-21",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月3日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-22",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月1日，1 筆｜這一項已是目前選取的狀態，再按不會變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-23",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月4日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-24",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月2日，1 筆｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-25",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月5日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-26",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月3日，1 筆｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-27",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月6日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-28",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月4日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-29",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月7日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-30",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月5日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-31",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月8日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-32",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月6日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-33",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月9日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-34",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月7日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-35",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月10日，1 筆｜這一項已是目前選取的狀態，再按不會變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-36",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月8日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-37",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月11日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-38",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月9日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-39",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月12日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-40",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月10日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-41",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月13日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-42",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月11日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-43",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月14日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-44",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月12日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-45",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月15日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-46",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月13日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-47",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月16日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-48",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月14日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-49",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月17日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-50",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月15日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-51",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月18日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-52",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月16日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-53",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月19日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-54",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月17日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-55",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月20日，1 筆｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-56",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月18日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-57",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月21日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-58",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月22日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-59",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月19日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-60",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月20日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-61",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月23日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-62",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月24日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-63",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月21日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-64",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月25日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-65",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月22日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-66",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月26日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-67",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月23日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-68",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月27日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-69",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月24日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-70",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月28日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-71",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月25日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-72",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月29日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-73",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月26日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-74",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月27日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-75",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月30日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-76",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月31日｜畫面內容改變（/）"
+   },
+   {
+    "criterion_id": "SMOKE-77",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月28日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-78",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月29日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-79",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜儲存｜顯示提示訊息（/）"
+   },
+   {
+    "criterion_id": "SMOKE-80",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月30日｜畫面內容改變（/logs）"
+   }
+  ]
+ },
+ "ar3": {
+  "results": [
+   {
+    "criterion_id": "AC-1",
+    "status": "pass",
+    "owner": null,
+    "note": "/｜F｜首頁清單顯示狂犬病疫苗與日期｜清單卡片顯示「狂犬病疫苗」與「2026-06-01」"
+   },
+   {
+    "criterion_id": "AC-2",
+    "status": "fail",
+    "owner": "dev",
+    "note": "/｜F｜首頁顯示即將到期提醒狀態｜畫面顯示「尚無照顧紀錄」，沒有出現即將到期提醒狀態｜判讀與上一輪不同（上一輪 v2：pass，首頁顯示即將到期提醒狀態）"
+   },
+   {
+    "criterion_id": "AC-3",
+    "status": "fail",
+    "owner": "uiux",
+    "note": "/logs｜F｜日誌列表出現標題「今天食慾很好」｜日誌列表未顯示新增的標題｜設計規格沒有：「今天食慾很好」 → 先由 UIUX 補進 DesignSpec（程式判定歸屬）"
+   },
+   {
+    "criterion_id": "AC-4",
+    "status": "pass",
+    "owner": null,
+    "note": "/｜V1/V2/V4｜3 項斷言｜全部成立（程式判定）"
+   },
+   {
+    "criterion_id": "AC-5",
+    "status": "pass",
+    "owner": null,
+    "note": "/｜V1/V4/V5｜2 項斷言｜全部成立（程式判定）"
+   },
+   {
+    "criterion_id": "AC-6",
+    "status": "pass",
+    "owner": null,
+    "note": "/｜V1/V6｜1 項斷言｜全部成立（程式判定）"
+   },
+   {
+    "criterion_id": "AC-7",
+    "status": "pass",
+    "owner": null,
+    "note": "/｜F｜list collection=records｜同一張卡片顯示「杜蟲藥」與「2026-05-15」記錄"
+   },
+   {
+    "criterion_id": "AC-8",
+    "status": "fail",
+    "owner": "uiux",
+    "note": "/logs｜F｜日誌列表出現標題「精神很好有活力」｜點擊儲存後日誌列表未顯示新日誌｜設計規格沒有：「精神很好有活力」 → 先由 UIUX 補進 DesignSpec（程式判定歸屬）"
+   },
+   {
+    "criterion_id": "SMOKE-1",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜照顧紀錄｜已在這個頁面（/）"
+   },
+   {
+    "criterion_id": "SMOKE-2",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜照顧紀錄｜導到 /（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-3",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜照顧紀錄｜導到 /（/settings）"
+   },
+   {
+    "criterion_id": "SMOKE-4",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜健康日誌｜已在這個頁面（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-5",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜健康日誌｜導到 /logs（/settings）"
+   },
+   {
+    "criterion_id": "SMOKE-6",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜健康日誌｜導到 /logs（/）"
+   },
+   {
+    "criterion_id": "SMOKE-7",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜提醒設定｜已在這個頁面（/settings）"
+   },
+   {
+    "criterion_id": "SMOKE-8",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜提醒設定｜導到 /settings（該頁提供「儲存／新增」功能）（/）"
+   },
+   {
+    "criterion_id": "SMOKE-9",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜提醒設定｜導到 /settings（該頁提供「儲存／新增」功能）（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-10",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜儲存｜顯示提示訊息（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-11",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜儲存｜顯示提示訊息（/）"
+   },
+   {
+    "criterion_id": "SMOKE-12",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜儲存｜導到 /（/settings）"
+   },
+   {
+    "criterion_id": "SMOKE-13",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜毛孩管家｜已在這個頁面（/）"
+   },
+   {
+    "criterion_id": "SMOKE-14",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜收起｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-15",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜返回｜導到 /（/settings）"
+   },
+   {
+    "criterion_id": "SMOKE-16",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜上個月｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-17",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜下個月｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-18",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月1日，1 筆｜這一項已是目前選取的狀態，再按不會變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-19",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月2日，1 筆｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-20",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月3日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-21",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月4日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-22",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月5日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-23",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月6日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-24",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月7日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-25",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月8日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-26",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月9日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-27",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月10日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-28",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月11日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-29",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月12日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-30",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月13日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-31",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月14日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-32",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月15日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-33",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月16日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-34",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月17日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-35",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月18日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-36",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月19日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-37",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月20日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-38",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月21日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-39",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月22日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-40",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月23日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-41",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月24日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-42",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月25日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-43",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月26日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-44",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月27日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-45",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月28日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-46",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月29日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-47",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月30日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-48",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜5月31日｜畫面內容改變（/logs）"
+   },
+   {
+    "criterion_id": "SMOKE-49",
+    "status": "pass",
+    "owner": null,
+    "note": "works｜返回｜導到 /（/logs）"
+   }
+  ]
+ }
+}

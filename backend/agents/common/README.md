@@ -224,3 +224,41 @@ not fail.
 - **Failed replies.** When `complete_json` cannot parse or validate a reply, it sends one extra record to the sinks only, with
   `tag="json_invalid"`, the error and the reply text. That record has zero tokens and zero cost, and it is not in the log or
   the ledger. `usage.sink` never counts it as a call: the batch runner counts lite calls by rows.
+
+## Step time limits (`llm.remaining`, `StepDeadline`)
+
+Each graph step has a time limit (`backend/app/runner.DEFAULT_TIMEOUTS`, scaled by `IDEA2POC_TIMEOUT_SCALE`). A model call must
+never use more time than the step has left. In the 12/21 morning batch, a strong-model repair with the default 120-second timeout
+took down `pm_clarify`, whose own limit was also 120 seconds.
+
+- **Where the time comes from.** `remaining(state)` is the smaller of two values: the backend's provider (`runner.remaining`,
+  registered automatically by `usage.try_register_sink` through `set_deadline_provider`) and `state["_step_deadline"]` minus
+  now. The state value also reaches threads an agent starts itself. Outside a step it is `None`, and nothing changes.
+- **Every attempt is capped.** The first call, every retry, the longer retry after truncation, every backup model and the
+  escalation to the strong model each use `min(timeout, time left - 5 s)`. The cap is checked again after a rate-limit wait. A
+  retry is not started if waiting for it would run past the limit.
+- **Too little time means no call.** `StepDeadline` (`error_kind="timeout"`) is raised before anything is sent: under 8 seconds
+  for an ordinary call, under 30 seconds for the strong model, both after the 5-second margin. To change them, set
+  `LLM_DEADLINE_MIN_CALL_S`, `LLM_DEADLINE_MIN_STRONG_S` and `LLM_DEADLINE_MARGIN_S`. `time_for(tier, state)` asks first, and
+  `complete_json` does not escalate without time for it.
+- **#0 never fails because of it.** If the step has no time to escalate, or the escalation times out or fails, the lite brief
+  is handed over with a plain sentence in `quality_warnings`.
+
+## Acceptance fixes from the 12/21 morning batch (`research/`)
+
+- **A value the run typed is never a spec gap** (`ownership.typed_values`, `is_typed`). The values of plan `fill` steps and every
+  「輸入／填入…「X」」 in the criterion are typed by the check itself. If one was saved and never appeared, the developer fixes it,
+  and the judge is told the same (`acceptance._presence_txt`). A real gap, such as a button the spec lacks, still goes to UIUX
+  first. An auto-filled value (「自動填入」) is not typed by the run.
+- **A skipped click is added by code before running** (`coverage.insert_missing_clicks`). When the criterion names a click the
+  plan does not perform and the spec page has a control with that text, a click step goes in before the criterion's next
+  action. The control can be a button, a form submit, a row or card action, the back button or a nav entry. A section heading
+  with that text needs no click, because its content is already on the page. Only what is left after that counts as
+  `missing_actions`. This runs before the re-plan, so the re-plan model call is often not needed.
+- **SMOKE field checks** (`smoke.tool_miss`). When the audit tool's locator lands on something that is not an input (「Node is
+  not an <input>, <textarea> or <select> element」), the POC is not at fault. The field gets no SMOKE entry and is listed in
+  `smoke_summary["skipped_fields"]` with the reason. Input fallbacks in `locators.candidates` are now only real inputs
+  (`role=textbox`, `role=searchbox` and `role=combobox`, and `input`, `textarea` and `select` elements), never a bare
+  `[aria-label]`.
+
+Tests: `common/tests/test_batch_am_fixes.py`.

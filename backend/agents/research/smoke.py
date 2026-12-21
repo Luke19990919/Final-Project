@@ -13,6 +13,9 @@ The page's DOM overrules the audit's wording-based guess (test7 /remind): when t
 promised action (pages[].comps = its data-component values, or the testids of controls the audit operated there, see dom_components),
 a fake_feature_page gets no entry and a nav_only_action to it counts as works; both are listed in summary["dismissed"].
 Audit result with an "error" key → no audit happened → no SMOKE entries, the report is unchanged.
+A field "error" that is the audit tool's own locator reaching something that is not an input (PM 2026-12-21, club project SMOKE-1
+「搜尋」: 「Node is not an <input>, <textarea> or <select> element」) says nothing about the POC: no entry, listed in
+summary["skipped_fields"] with the reason instead (only input / textarea / select — or role searchbox / textbox — count as fields).
 """
 from __future__ import annotations
 
@@ -123,6 +126,15 @@ def dom_components(audit: dict, route: str) -> Optional[set[str]]:
     return found if (found or known) else None
 
 
+# the tool's locator landed on a non-input / a node that went away: not evidence against the POC
+_TOOL_MISS = re.compile(r"is not an? <input>|not an <input>, <textarea>|is not an? (?:input|textarea|select)\b"
+                        r"|Element is not attached to the DOM|element was detached", re.I)
+
+
+def tool_miss(c: dict) -> bool:
+    return c.get("kind") == "field" and c.get("outcome") == "error" and bool(_TOOL_MISS.search(str(c.get("detail") or "")))
+
+
 def _clip(t: str, n: int) -> str:
     t = re.sub(r"\s+", " ", str(t or "")).strip()
     return t if len(t) <= n else t[: n - 1] + "…"
@@ -133,9 +145,16 @@ def to_results(audit: dict, spec: Optional[dict]) -> tuple[list[CriterionResult]
     out: list[CriterionResult] = []
     issues: list[str] = []
     dismissed: list[str] = []                         # audit flags overruled because the page's DOM really has the component
+    skipped_fields: list[str] = []                    # the tool could not reach a real input: skipped with the reason, not a fail
     for c in audit.get("controls") or []:
+        if not isinstance(c, dict):
+            continue
         outcome = c.get("outcome")
         kind = c.get("kind")
+        if tool_miss(c):
+            skipped_fields.append(f"{c.get('route') or '/'}「{_clip(c.get('label') or c.get('testid') or '欄位', 20)}」："
+                                  "巡檢工具定位到的不是輸入框（只認 input／textarea／select），這一格略過，不算 POC 的錯")
+            continue
         if outcome == "skipped" or outcome not in ("works",) + BAD + ("nav_only_action",):
             continue
         if kind == "field" and outcome != "error":
@@ -192,7 +211,8 @@ def to_results(audit: dict, spec: Optional[dict]) -> tuple[list[CriterionResult]
     page_issues = [f"{p.get('route')}：{i}" for p in audit.get("pages") or [] for i in p.get("issues") or []
                    if not str(i).startswith("fake_feature_page")]
     return out, {"usable": usable, "total": len(controls), "fake_pages": len(out) - len(controls), "issues": issues, "page_issues": page_issues,
-                 "dismissed": dismissed, "truncated": bool(audit.get("truncated")), "elapsed_sec": audit.get("elapsed_sec")}
+                 "dismissed": dismissed, "skipped_fields": skipped_fields, "truncated": bool(audit.get("truncated")),
+                 "elapsed_sec": audit.get("elapsed_sec")}
 
 
 def run_audit(preview_url: str, spec: Optional[dict], source: Optional[str], auditor: Auditor,

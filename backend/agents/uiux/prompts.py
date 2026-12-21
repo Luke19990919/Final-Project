@@ -250,6 +250,8 @@ def revise_messages(state: dict, current: dict, issues: list[dict]) -> list[dict
           "新條件需要資料時用新增一筆或在既有資料加值（例：標籤陣列多加一個），不要替換或刪掉原有資料（已通過的驗收會用到）；"
           "回饋或驗收問題提到的頁面一定要真的改：詞彙表做得到就換元件或改設定（例：語音聊天改用 ai_result 的 mode／voice／speak），"
           "做不到就在那一頁加 custom 標缺口；只調元件順序不算修改，會被退回。"
+          "既有頁面的 route、名稱、順序一律不改，也不要刪頁（要加頁就接在最後）；跟問題無關的頁面整頁原樣照抄。"
+          "驗收時使用者自己輸入的測試值（條件裡「輸入／填入「…」」的字）不用出現在規格裡，不要寫成固定文字或示範資料，最多放在輸入框的 placeholder。"
           "changes 逐條寫「條件 id：改了什麼」。style_notes／recommended_style 照舊填。"
     )
     return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]

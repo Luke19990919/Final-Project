@@ -256,3 +256,30 @@ def test_click_on_a_control_the_spec_lacks_stays_missing():
         {"type": "form", "submit_label": "建立", "fields": [{"name": "title", "label": "活動名稱"}]}]}]}
     steps, added, needless = coverage.insert_missing_clicks(_CLUB_AC1, _CLUB_PLAN, spec)
     assert not added and not needless and coverage.missing_actions(_CLUB_AC1, steps, spec) == ["點擊「新增活動」"]
+
+
+# ---------------------------------------------------------------- 4. SMOKE: the tool missing a real input is not a POC failure
+_CLUB_SMOKE_ERR = "locator.inputValue: Error: Node is not an <input>, <textarea> or <select> element"
+
+
+def test_smoke_search_tool_miss_is_skipped_with_a_note_not_failed():
+    from backend.agents.research import smoke
+    audit = {"controls": [
+        {"route": "/", "label": "搜尋", "kind": "field", "testid": None, "outcome": "error", "detail": _CLUB_SMOKE_ERR},
+        {"route": "/", "label": "活動名稱", "kind": "field", "outcome": "error", "detail": "輸入後值為 \"\""},     # a real field failure
+        {"route": "/", "label": "建立", "kind": "button", "outcome": "works", "detail": ""}],
+        "pages": [{"route": "/", "issues": []}]}
+    items, summary = smoke.to_results(audit, {"pages": [_CLUB_HOME]})
+    notes = [r.note for r in items]
+    assert not any("搜尋" in n for n in notes)                              # no SMOKE entry, no fail
+    assert any(n.startswith("error｜活動名稱") for n in notes)              # a field the tool did type into still counts
+    assert summary["usable"] == 1 and summary["total"] == 2
+    assert len(summary["skipped_fields"]) == 1 and "搜尋" in summary["skipped_fields"][0] and "略過" in summary["skipped_fields"][0]
+
+
+def test_input_candidates_are_only_real_inputs():
+    from backend.agents.research.locators import candidates
+    c = candidates({"action": "fill", "selector": "role=textbox[name=搜尋]", "value": "迎新"}, {"pages": [_CLUB_HOME]}, "/")
+    assert c and all(x.startswith(("role=textbox", "role=searchbox", "role=combobox", "input", "textarea", "select", "[data-testid="))
+                     for x in c), c
+    assert not any(x.startswith("[aria-label") for x in c)

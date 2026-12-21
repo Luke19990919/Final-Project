@@ -1284,6 +1284,8 @@ def _smoke(state: dict, acc: dict, spec: Optional[dict], build: dict, auditor: s
         + ("（已達時間或數量上限，部分元件沒檢查）" if summary["truncated"] else ""))
     if summary["page_issues"]:
         log("巡檢頁面提醒：" + "；".join(i[:90] for i in summary["page_issues"][:5]))
+    if summary.get("skipped_fields"):
+        log("巡檢略過（工具沒有定位到輸入框，不算 POC 的錯）：" + "；".join(i[:90] for i in summary["skipped_fields"][:5]))
     if summary.get("dismissed"):
         log("巡檢依按鈕文字猜沒有提供、但頁面上確實有對應元件，不列為問題：" + "、".join(summary["dismissed"][:5]))
     return items

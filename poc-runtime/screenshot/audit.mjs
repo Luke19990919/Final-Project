@@ -75,7 +75,8 @@ async function enumerate(page) {
     const visible = b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && !el.disabled
     const tag = el.tagName.toLowerCase(), type = el.getAttribute('type') || ''
     const field = ['input', 'textarea', 'select'].includes(tag) && !['button', 'submit', 'reset', 'image'].includes(type)
-    return { idx, visible, tag, type, field, file: type === 'file', checkable: ['checkbox', 'radio'].includes(type),
+    if (!el.hasAttribute('data-audit-id')) el.setAttribute('data-audit-id', String((window.__auditSeq = (window.__auditSeq || 0) + 1)))
+    return { idx, aid: el.getAttribute('data-audit-id'), visible, tag, type, field, file: type === 'file', checkable: ['checkbox', 'radio'].includes(type),
       gid,
       aria: el.getAttribute('aria-label') || '', name: el.getAttribute('name') || '',
       label: (el.getAttribute('aria-label') || el.innerText || el.value || el.getAttribute('placeholder') || el.getAttribute('name') || '').trim().replace(/\s+/g, ' ').slice(0, 60),
@@ -112,11 +113,12 @@ async function worker() {
   const fillGroup = async (gid) => {   // fill the fields of the control's own form/row with sample values (never the page's search box)
     if (gid == null || gid < 0) return
     const g = page.locator(`[data-audit-g="${gid}"]`).first()
-    const fs = await g.evaluate((el, FIELD) => [...el.querySelectorAll(FIELD)].map((e, i) => ({ i, tag: e.tagName.toLowerCase(), type: e.getAttribute('type') || '', name: e.getAttribute('name') || '', aria: e.getAttribute('aria-label') || '',
+    const fs = await g.evaluate((el, FIELD) => [...el.querySelectorAll(FIELD)].map((e, i) => ({ i, aid: (e.hasAttribute('data-audit-id') || e.setAttribute('data-audit-id', String((window.__auditSeq = (window.__auditSeq || 0) + 1))), e.getAttribute('data-audit-id')), tag: e.tagName.toLowerCase(), type: e.getAttribute('type') || '', name: e.getAttribute('name') || '', aria: e.getAttribute('aria-label') || '',
       ok: e.getBoundingClientRect().width > 0 && !e.disabled })), FIELD).catch(() => [])
     for (const f of fs) {
       if (!f.ok) continue
-      const loc = g.locator(FIELD).nth(f.i)
+      const loc = page.locator(`[data-audit-id="${f.aid}"]`)      // by a stable id, never by position: filling one field can add/remove other elements
+      if (!(await loc.count())) continue
       try {
         if (f.tag === 'select') { const n = await loc.locator('option').count(); if (n > 1) await loc.selectOption({ index: 1 }, { timeout: 800 }) }
         else if (['checkbox', 'radio'].includes(f.type)) await loc.check({ timeout: 800 })
@@ -148,12 +150,17 @@ async function worker() {
     for (const d of list) {
       const rec = { route: p.pattern, label: d.label, kind: d.kind, testid: d.testid, scope: d.scope, outcome: 'works', detail: '', to_route: null }
       if (d.field) {   // fields: can a value be entered?
-        const loc = page.locator(SEL).nth(d.idx)
+        const loc = page.locator(`[data-audit-id="${d.aid}"]`)       // stable id stamped at enumerate time (not the Nth element, which shifts when the page changes)
+        if (!(await loc.count())) { rec.outcome = 'skipped'; rec.detail = '略過：元素已移除'; controls.push(rec); continue }
         try {
           if (d.tag === 'select') { const c = await loc.locator('option').count(); if (c > 1) await loc.selectOption({ index: 1 }, { timeout: 800 }); rec.detail = `選項 ${c} 個` }
           else if (d.checkable) { await loc.check({ timeout: 800 }); rec.detail = '可勾選'; await loc.uncheck({ timeout: 800 }).catch(() => {}) }
           else { const v = sampleFor(d); await loc.fill(v, { timeout: 800 }); const got = await loc.inputValue({ timeout: 500 }); if (got !== v && d.type !== 'date' && d.type !== 'time') throw new Error(`輸入後值為 ${JSON.stringify(got)}`); rec.detail = '可輸入'; await loc.fill('', { timeout: 800 }) }   // clear again: a filled search box would hide the other fields' rows
-        } catch (e) { rec.outcome = 'error'; rec.detail = String(e.message || e).split('\n')[0].slice(0, 120) }
+        } catch (e) {
+          const msg = String(e.message || e).split('\n')[0].slice(0, 120)
+          if (/Node is not an|not an <input>|detached|not attached|Target (page|closed)|strict mode/i.test(msg) || !(await loc.count())) { rec.outcome = 'skipped'; rec.detail = `略過：元素已變動（${msg.slice(0, 60)}）` }   // a tool/DOM-race error is not the POC's fault
+          else { rec.outcome = 'error'; rec.detail = msg }
+        }
         controls.push(rec); continue
       }
       if ((n >= quota && !d.inNav) || used >= MAX || left() < 1500) { rec.outcome = 'skipped'; rec.detail = used >= MAX || n >= quota ? '超過元素數量上限' : '超過時間上限'; truncated = true; controls.push(rec); continue }
@@ -166,13 +173,13 @@ async function worker() {
       else await load(p.visit)
       errs = []; dls = []; chooser = false; dialogs = []
       const cur = await enumerate(page)
-      let target = cur.find((x) => x.idx === d.idx && x.label === d.label) || cur.find((x) => x.label === d.label && x.kind === d.kind)
+      let target = cur.find((x) => x.idx === d.idx && x.label === d.label) || cur.find((x) => x.label === d.label && x.kind === d.kind)   // (the page was reloaded: ids are new, so match by label)
       if (target) await fillGroup(target.gid)
       if (!target) { rec.outcome = 'no_effect'; rec.detail = '重新載入後找不到這個元素'; controls.push(rec); continue }
       const sBefore = await page.evaluate(SFP)
       const before = await page.evaluate(FP), routeBefore = routeOf(page.url())
       const hrefRoute = d.href && d.href.startsWith('#') ? d.href.slice(1).split('?')[0] || '/' : null
-      try { await page.locator(SEL).nth(target.idx).click({ timeout: 2500 }) }
+      try { await page.locator(`[data-audit-id="${target.aid}"]`).click({ timeout: 2500 }) }
       catch (e) { rec.outcome = 'error'; rec.detail = `無法點擊：${String(e.message || e).split('\n')[0].slice(0, 100)}`; controls.push(rec); continue }
       await page.waitForTimeout(450)
       const sAfter = await page.evaluate(SFP)

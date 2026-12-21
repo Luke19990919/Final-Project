@@ -321,8 +321,9 @@ def candidates(step: dict, spec: Optional[dict], route: str) -> list[str]:
     inputish = act in ("fill", "select", "assert_value", "upload") or re.search(r"role=(textbox|combobox|searchbox)", sel)
     if inputish:
         if q:
-            out += [f"role=textbox[name={q}]", f"role=combobox[name={q}]", f'[aria-label*="{q}"]', f'input[placeholder*="{q}"]',
-                    f'textarea[placeholder*="{q}"]']
+            # only real inputs (PM 2026-12-21, SMOKE 「搜尋」 hit a non-input): never a bare [aria-label] that may be a button
+            out += [f"role=textbox[name={q}]", f"role=searchbox[name={q}]", f"role=combobox[name={q}]", f'input[aria-label*="{q}"]',
+                    f'textarea[aria-label*="{q}"]', f'select[aria-label*="{q}"]', f'input[placeholder*="{q}"]', f'textarea[placeholder*="{q}"]']
         for n, c in comps:
             for f in c.get("fields") or []:
                 if isinstance(f, dict) and f.get("name") and q and (q in str(f.get("label") or "") or str(f.get("label") or "") in q):

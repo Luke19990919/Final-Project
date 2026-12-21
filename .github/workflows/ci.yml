@@ -1,0 +1,68 @@
+# CI 草稿（尚未推上去；要不要推由使用者決定）。
+# 原則：不放任何金鑰——後端測試一律 LLM_MOCK=1（backend/conftest.py 也會強制，沒有金鑰一樣全過）；不連真模型、不連真搜尋。
+# 目標：15 分鐘內跑完。後端與前端兩個 job 平行跑。
+# 本機 TTS 模型（tts/ 約 4.3GB，.gitignore 不收）CI 裝不起來：相關測試用 skipif／假 TTS 伺服器（backend/agents/dev/tests/fake_tts_serve.py）涵蓋，
+#   真模型的測試不在 CI 跑（沒有模型就跳過，不是失敗）。台語漢字轉白話字（taibun）是純 Python 套件，會跟著 uv sync 安裝。
+# Playwright 瀏覽器（chromium）裝得起來：下面兩個步驟安裝；裝不起來時 `-m "not slow"` 之外的截圖測試會失敗，請看 job 日誌。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      LLM_MOCK: "1"          # 不放任何金鑰；也不設 GEMINI_API_KEY／TAVILY_API_KEY
+      PYTHONPATH: "."
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install backend (frozen lock)
+        run: uv sync --project backend --frozen
+
+      - name: Install Playwright chromium (Python)
+        run: uv run --project backend playwright install --with-deps chromium
+
+      - name: Install screenshot runner (node)
+        run: npm ci
+        working-directory: poc-runtime/screenshot
+
+      - name: Backend tests (LLM_MOCK, no secrets)
+        # 根目錄 pytest.ini 已列出 4 個 testpaths，預設不跑 slow；PM 全量也是同一個指令
+        run: uv run --project backend pytest -q -p no:cacheprovider --durations=15
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx tsc -b
+      - run: npx vite build

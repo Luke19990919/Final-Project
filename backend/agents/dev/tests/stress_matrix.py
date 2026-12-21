@@ -153,7 +153,7 @@ def functional_steps(spec):
     for k, (route, form, col, lists, has_param) in enumerate(_form_plan(spec)):
         fields = [f for f in form.get("fields") or [] if isinstance(f, dict) and f.get("name")]
         stepped = (form.get("variant") == "stepped" or (arch == "wizard" and form.get("variant") is None)) and len(fields) > 2
-        steps.append({"action": "goto", "value": f"#{route}?drawer=closed"})
+        steps.append({"action": "goto", "value": f"#{route}"})        # no ?drawer=closed: like the acceptance bot, folded forms start open for automation
         steps.append({"action": "wait", "value": "300"})
         primary = None
         for i, f in enumerate(fields):
@@ -169,11 +169,36 @@ def functional_steps(spec):
         steps.append({"action": "click", "selector": f"role=button[name={form.get('submit_label') or '送出'}]"})
         steps.append({"action": "wait", "value": "400"})
         at = len(steps) - 1
+        ok_at = None
+        if form.get("success_message"):                  # (assert steps, not visible_text: the runner keeps only the first 2000 characters of a page)
+            steps.append({"action": "assert_text", "value": str(form["success_message"])}); ok_at = len(steps) - 1
         shown = []
         for lr in lists:
-            steps.append({"action": "goto", "value": f"#{lr}?drawer=closed"}); steps.append({"action": "wait", "value": "300"}); shown.append((len(steps) - 1, lr))
-        checks.append({"form": f"{route}:{col}", "submit_at": at, "success": form.get("success_message"), "value": primary, "lists": shown})
+            steps.append({"action": "goto", "value": f"#{lr}"}); steps.append({"action": "wait", "value": "300"})
+            if primary:
+                steps.append({"action": "assert_text", "value": primary}); shown.append((len(steps) - 1, lr))
+        checks.append({"form": f"{route}:{col}", "submit_at": at, "success": form.get("success_message"), "success_at": ok_at, "value": primary, "lists": shown})
     return steps, checks
+
+
+def evaluate_functional(checks, res):
+    """[(defects, check)] for the step results of one combination: success text shown, new value listed in every list of the collection."""
+    bad = {i for i, s in enumerate(res) if not s["ok"]}
+    out = []
+    for c in checks:
+        d = []
+        at = c["submit_at"]
+        first = next((i for i in sorted(bad) if max(0, at - 40) <= i <= at), None)
+        if first is not None:
+            d.append({"type": "form_step_failed", "detail": f"{res[first].get('action')}: {str(res[first].get('error'))[:100]}", "where": c["form"]})
+        else:
+            if c.get("success_at") is not None and c["success_at"] in bad:
+                d.append({"type": "no_success_text", "detail": f"「{c['success']}」沒有出現", "where": c["form"]})
+            for idx, lr in c["lists"]:
+                if idx in bad:
+                    d.append({"type": "new_row_not_listed", "detail": f"{c['value']} 沒有出現在 {lr}", "where": c["form"]})
+        out.append((d, c))
+    return out
 
 
 def run_functional(out, combos, data, specs_dir=None):
@@ -197,20 +222,7 @@ def run_functional(out, combos, data, specs_dir=None):
             if not checks:
                 rows.append({"combo": (arch, nav, style), "vp": 1280, "route": "(no form)", "defects": [], "shot": None}); continue
             r = run_steps(f"http://127.0.0.1:{srv.port}/preview/{pid}/v1/", steps, out / "shots" / pid, viewport=(1280, 800), step_timeout_ms=4000)
-            res = r["steps"]
-            bad = {i for i, s in enumerate(res) if not s["ok"]}
-            for c in checks:
-                d = []
-                at = c["submit_at"]
-                first = next((i for i in sorted(bad) if i <= at and i >= max(0, at - 40)), None)
-                if first is not None:
-                    d.append({"type": "form_step_failed", "detail": f"{res[first].get('action')}: {str(res[first].get('error'))[:100]}", "where": c["form"]})
-                else:
-                    if c["success"] and c["success"] not in (res[at].get("visible_text") or ""):
-                        d.append({"type": "no_success_text", "detail": f"「{c['success']}」沒有出現", "where": c["form"]})
-                    for idx, lr in c["lists"]:
-                        if c["value"] and (idx in bad or c["value"] not in (res[idx].get("visible_text") or "")):
-                            d.append({"type": "new_row_not_listed", "detail": f"{c['value']} 沒有出現在 {lr}", "where": c["form"]})
+            for d, c in evaluate_functional(checks, r["steps"]):
                 rows.append({"combo": (arch, nav, style), "vp": 1280, "route": c["form"], "defects": d, "shot": None})
             if r.get("console_errors"):
                 rows.append({"combo": (arch, nav, style), "vp": 1280, "route": "console", "defects": [{"type": "console_error", "detail": str(r["console_errors"][0])[:140], "where": ""}], "shot": None})

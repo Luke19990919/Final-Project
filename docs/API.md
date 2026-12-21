@@ -400,3 +400,12 @@ UIUX 修訂（revise）後：設計規格內容指紋（不含版本／時間／
 ## `design_spec.changed_pages`
 `DesignSpec.changed_pages: Optional[list[str]] = None`（頁面 route，例 `["/logs"]`）：UIUX 修訂時標出這次有變動的頁面。`None`＝第一次設計或不是修訂；`[]`＝修訂了但沒有頁面變動（規格不用改）；**新增的頁面與被刪除的頁面都列入**（被刪除的 route 不會出現在 `pages`，讀的人用 `pages` 是否含該 route 判斷是新增／修改還是刪除）。
 定位：Dev B 以每頁規格 hash 為準決定哪些頁要重產；`changed_pages` 只是提示與交叉檢查，兩者不一致時以 hash 為準並記 internal warning。
+
+## 批次跑測器：版本、題庫、分組
+- `summary.md` 開頭與 `summary.json` 的 `meta`：git 短 SHA（`git_commit`）、未 commit 的改動檔數（`uncommitted_files`，含未追蹤）、開跑時間（`started_at`）、模式、組別、點子清單。**`summary.json` 現在是 `{"meta": {…}, "rows": [每個點子…]}`**（原本是直接的陣列）。
+- 固定題庫 `backend/tests/benchmark_ideas.json`：12 個點子，每個有 `category`（交易／預約行事曆／記帳／查詢／長者／學習／醫療資訊／估價）和 `group`（A、B 各 6 個，一天跑一組）。A：空教室查詢、語音記帳、社團報名點名、寵物疫苗提醒、長輩用藥提醒、小吃店叫號；B：二手教科書交換、健身營養查詢、二手家具估價、英文單字卡、志工排班、讀書會心得牆。
+- `--group A|B`：只跑題庫裡該組。總表多「分類」欄。
+  `uv run --project backend python -m backend.tests.real_ideas_batch --ideas backend/tests/benchmark_ideas.json --group A --out DIR`
+
+## CI 草稿
+`.github/workflows/ci.yml`（草稿，尚未推）：backend job（uv sync --frozen、Playwright chromium、`LLM_MOCK=1` 跑 pytest、不放任何金鑰）與 frontend job（`npm ci`、`tsc -b`、`vite build`）平行。本機 TTS 模型不在 CI 裝（約 4.3GB），相關測試用 skipif／假 TTS 伺服器，沒有模型就跳過。
