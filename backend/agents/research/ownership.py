@@ -7,12 +7,15 @@
   in_spec(item, ...)  → whether the DesignSpec contains it (texts anywhere incl. mock data; input values only as a real value
                         source such as voice_input.sample_text — a placeholder is NOT a value; elements per component options)
   decide(...)         → (owner, note suffix) or None to keep the judge's owner
+  typed_values(...)   → what the acceptance run typed itself (plan fill steps, 「輸入…「X」」 in the criterion): such a value is
+                        never a spec gap — saved and not shown is the developer's (PM rule 2026-12-21, prj_2d3fbf124a AC-3)
 """
 from __future__ import annotations
 
 import re
 from typing import Any, Optional
 
+from ..common.amounts import amount_parts
 from .locators import label_of, spec_page
 
 _QUOTED = re.compile(r"「([^「」]{1,40})」")
@@ -96,7 +99,8 @@ def spec_values(spec: Optional[dict]) -> set[str]:
 
 def text_in_spec(text: str, spec: Optional[dict], blob: Optional[str] = None) -> bool:
     blob = spec_text_blob(spec) if blob is None else blob
-    parts = [x for x in re.split(r"[\s，。、,：:]+", str(text or "")) if x]
+    # 「午餐 120 元」: the item and the amount (the spec may write it 120 / NT$ 120 in its own column); else the words as written
+    parts = amount_parts(text) or [x for x in re.split(r"[\s，。、,：:]+", str(text or "")) if x]
     return bool(parts) and all(_norm(x) in blob for x in parts)
 
 
@@ -149,6 +153,23 @@ def data_contradiction(description: str, spec: Optional[dict]) -> Optional[str]:
             return (f"條件要求「{term}」只顯示{'、'.join('「' + e + '」' for e in expected)}，但設計規格的假資料（{name}）裡 "
                     f"{'、'.join(hits[:3])} 也符合「{term}」，結果不可能只有這一筆 → UIUX 要調整假資料或條件")
     return None
+
+
+def typed_values(description: str, plan: dict) -> set[str]:
+    """Normalised values the run types itself: every plan fill step's value and every 「輸入／填入…「X」」 in the criterion.
+    (A select / option is not here: an option the spec never defines is a real spec gap.)"""
+    from .coverage import ac_actions
+    out = {_norm(st.get("value")) for st in plan.get("steps") or []
+           if isinstance(st, dict) and st.get("action") == "fill" and str(st.get("value") or "").strip()}
+    out |= {_norm(a["target"]) for a in ac_actions(description) if a["kind"] == "fill" and a.get("target")}
+    return {v for v in out if v}
+
+
+def is_typed(item: str, typed: set[str]) -> bool:
+    """The expected text is (part of) a value the run typed itself, or contains one (「今天食慾很好」 typed → 「今天食慾很好」 /
+    「食慾很好」 / 「今天食慾很好 2026-06-01」 expected)."""
+    p = _norm(item)
+    return bool(p) and any(p == v or (len(p) >= 2 and p in v) or (len(v) >= 2 and v in p) for v in typed)
 
 
 def failing_items(description: str, plan: dict, res: dict, verdict: dict) -> list[tuple[str, str]]:
@@ -273,10 +294,13 @@ def decide(description: str, plan: dict, res: dict, verdict: dict, spec: Optiona
         return "uiux", "｜" + comp + "（程式判定歸屬）"
     blob = spec_text_blob(spec)
     values = spec_values(spec)
+    typed = typed_values(description, plan)
     navbar_scope = bool(re.search(r"導覽列|導航列|頂部列|nav", description or "", re.I))
-    gaps, present = [], []
+    gaps, present, own = [], [], []
     for kind, item in failing_items(description, plan, res, verdict):
-        if kind == "value":
+        if kind in ("text", "value", "target") and is_typed(item, typed):
+            own.append(f"「{item}」")                # typed by the run itself: the spec never has to contain it
+        elif kind == "value":
             ok = _norm(item) in values
             (present if ok else gaps).append(f"「{item}」（輸入框的值；placeholder 不算）" if not ok else f"「{item}」")
         elif kind == "element":
@@ -285,11 +309,14 @@ def decide(description: str, plan: dict, res: dict, verdict: dict, spec: Optiona
             (present if text_in_spec(item, spec, blob) else gaps).append(f"「{item}」")
     for act in missing or []:                       # e.g. 點擊「新增標籤」 when no spec component offers it
         m = re.match(r"(點擊|選擇)「(.+)」$", act)
-        if m and not text_in_spec(m.group(2), spec, blob):
+        if m and not text_in_spec(m.group(2), spec, blob) and not is_typed(m.group(2), typed):
             gaps.append(f"「{m.group(2)}」（要{m.group(1)}的元件）")
     gaps = list(dict.fromkeys(gaps))
     if gaps:
         return "uiux", "｜設計規格沒有：" + "、".join(gaps[:4]) + " → 先由 UIUX 補進 DesignSpec（程式判定歸屬）"
+    if own:
+        return "dev", ("｜" + "、".join(dict.fromkeys(own[:4])) + " 是驗收時自己輸入的值，不需要寫在設計規格裡；"
+                       "輸入並儲存後沒有出現 → 由開發修正（程式判定歸屬）")
     if present and verdict.get("owner") == "uiux":
         return "dev", "｜設計規格有：" + "、".join(dict.fromkeys(present[:4])) + "，但 POC 沒做到 → 由開發修正（程式判定歸屬）"
     return None

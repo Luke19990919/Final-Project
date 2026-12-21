@@ -26,7 +26,8 @@ export function styleCheckpoint(p: Project): Checkpoint | undefined {
   return all.find((c) => c.status === 'pending') ?? all[all.length - 1]
 }
 
-export default function Step8Styles({ p, replay }: { p: Project; replay: boolean }) {
+export default function Step8Styles({ p, replay, sel, setSel }: { p: Project; replay: boolean; sel?: string; setSel?: (id: string) => void }) {
+  const controlled = !!setSel   // 有 setSel：只選取，送出由右欄決定卡負責
   const cp = styleCheckpoint(p)
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
@@ -58,7 +59,7 @@ export default function Step8Styles({ p, replay }: { p: Project; replay: boolean
           <b>每個提案都截這 {k} 張</b>
           {names.map((n, i) => <span key={i} className="s8-pill" title={n.why}>{i + 1} {n.name}</span>)}
           <span className="s8-grow" />
-          {mainSteps != null && <span className="s8-main">主流程 {mainSteps} 步・{cp.options.length} 個提案相同</span>}
+          {typeof mainSteps === 'number' && mainSteps >= 0 && <span className="s8-main">{mainSteps === 0 ? '主流程從首頁就能進到主要功能' : `主流程 ${mainSteps} 步`}・{cp.options.length} 個提案相同</span>}
         </div>
       )}
       {err && <p className="s8-err" role="alert">{err}</p>}
@@ -66,7 +67,7 @@ export default function Step8Styles({ p, replay }: { p: Project; replay: boolean
         const pv = previews[o.id]
         const tok = (o.preview ?? {}) as Record<string, unknown>
         const m = pv?.metrics ?? {}
-        const on = decided ? decided === o.id : !!o.recommended
+        const on = decided ? decided === o.id : controlled ? sel === o.id : !!o.recommended
         const shots = pv && !pv.error && pv.screens?.length ? pv.screens : null
         return (
           <section key={o.id} className={`s8-card${on ? ' on' : ''}`} data-testid={`style-${o.id}`}>
@@ -80,9 +81,15 @@ export default function Step8Styles({ p, replay }: { p: Project; replay: boolean
                 {m.contrast != null && <div><dt>文字對比</dt><dd>{m.contrast} : 1</dd></div>}
                 {m.button_contrast != null && <div><dt>按鈕對比</dt><dd>{m.button_contrast} : 1</dd></div>}
               </dl>
-              <button className={`s8-pick${decided === o.id ? ' done' : ''}`} disabled={!pending || !!busy} aria-pressed={decided === o.id} onClick={() => pick(o.id)}>
-                {decided === o.id ? '已選這個' : busy === o.id ? '送出中…' : '選這個'}
-              </button>
+              {controlled ? (
+                <button className={`s8-pick${on ? ' done' : ''}`} disabled={!pending} aria-pressed={on} data-testid={`style-pick-${o.id}`} onClick={() => setSel!(o.id)}>
+                  {on ? '已選' : '選這個'}
+                </button>
+              ) : (
+                <button className={`s8-pick${decided === o.id ? ' done' : ''}`} disabled={!pending || !!busy} aria-pressed={decided === o.id} onClick={() => pick(o.id)}>
+                  {decided === o.id ? '已選這個' : busy === o.id ? '送出中…' : '選這個'}
+                </button>
+              )}
             </div>
             <div className="s8-shots">
               {shots
@@ -97,7 +104,7 @@ export default function Step8Styles({ p, replay }: { p: Project; replay: boolean
                 : (
                   <div className="s8-fallback">
                     <div className="s8-sample"><StyleSample tokens={tok} spec={p.artifacts.design_spec} /></div>
-                    <p className="s8-none">{pv?.error ? `這個提案的預覽沒有做成功：${pv.error}（提案還是可以選）` : '這個提案還沒有實際截圖，先用色票樣張。'}</p>
+                    <p className="s8-none">{pv?.error ? (pv.error.startsWith('這個提案還沒有') ? `${pv.error}，先用色票樣張。` : `這個提案的預覽沒有做成功：${pv.error}（提案還是可以選）`) : '這個提案還沒有實際截圖，先用色票樣張。'}</p>
                   </div>
                 )}
             </div>

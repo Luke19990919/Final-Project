@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Mic, Square } from 'lucide-react'
 import { appendText, useSpeech } from '../useSpeech'
 
 const SEEN = 'idea2poc.mic-hint-seen'
@@ -22,7 +23,7 @@ export default function MicButton({ onText, disabled, label = '語音輸入', ic
         type="button" className={`btn btn-ghost btn-sm mic ${listening ? 'on' : ''}`} onClick={click} disabled={disabled}
         aria-pressed={listening} aria-label={listening ? '停止語音輸入' : label} title={`${listening ? '再按一次停止' : label}（${HINT}）`}
       >
-        {listening ? '■' : (icon ?? '🎤')}
+        {listening ? <Square size={14} aria-hidden /> : (icon ?? <Mic size={16} aria-hidden />)}
       </button>
       {listening && <span className="mic-status" role="status">聆聽中…</span>}
       {!listening && error && <span className="mic-status err" role="status">{error}</span>}

@@ -164,7 +164,7 @@ class Guardrails(unittest.TestCase):
             meta = store.read_meta(store.get("p", b1["version"]))
             meta.update(fix_patch_files=["src/generated/pages/Page0.jsx"], fix_summary="補上確認文字")
             store.write_meta(store.get("p", b1["version"]), meta)
-            spec2 = json.loads(json.dumps(SPEC)); spec2["app_name"] = "改名後"
+            spec2 = json.loads(json.dumps(SPEC)); spec2["pages"][0]["purpose"] = "改過的目的"; spec2["pages"][0]["components"].insert(1, {"type": "text", "text": "新增的一段說明"})
             b2 = agent.build_poc(spec2, project_id="p", store=store, serve=False, prev_version=b1["version"])
             self.assertTrue(any("沒有保留" in n and "Page0.jsx" in n and "補上確認文字" in n for n in b2["known_limitations"]))
             self.assertEqual(b2["fix_lost"][0]["version"], b1["version"])

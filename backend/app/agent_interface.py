@@ -12,6 +12,9 @@
 進入點（模組路徑 → 找不到時自動退回 backend/app/fakes 的假資料）：
   pm_clarify  backend.agents.pm.agent.run           讀 idea, pm.answers → 寫 pm.pending_questions / awaiting_user / idea_brief
   pm_mvp      backend.agents.pm.mvp.run             讀 research_report, user_feedback → 寫 mvp_candidates
+  persona_debate backend.agents.research.debate.run 讀 idea_brief, research_report, selected_pain_* → 寫 persona_debate（程式再整理：免責聲明、引用查證、次數）
+  gap_analysis   backend.agents.research.gap.run    讀 idea_brief, research_report, persona_debate, debate_choice → 寫 gap_questionnaire（opportunities/gaps/questions；matrix 由程式組）
+  evidence_extract backend.agents.research.evidence.run 讀 state['evidence_extract_input']={file_id,name,text,respondent_label,hypotheses[{id,text}]} → 寫 state['evidence_extract_output']={testimonies:[{quote,respondent_label,hypothesis_ids}],findings:[{statement,stance,quotes[]}]}（quote 必須逐字出現在原檔，否則被程式丟掉）
   research    backend.agents.research.agent.run     讀 idea_brief → 寫 research_report
   uiux        backend.agents.uiux.agent.run         依 state["task"]: design | finalize | revise
   dev         backend.agents.dev.agent.run          依 state["task"]: build | fix

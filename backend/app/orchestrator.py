@@ -9,7 +9,7 @@ from typing import Any
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 
-from . import db, events
+from . import db, events, failure
 from .graph import build_graph
 
 
@@ -38,7 +38,7 @@ class Orchestrator:
                 self.graph.invoke(inp, cfg or self._cfg(pid))
             except Exception as e:  # noqa: BLE001
                 db.update_project(pid, status="failed", error=str(e) or repr(e), waiting_for=None)
-                events.emit(pid, "error", {"error": str(e) or repr(e), "retryable": True})
+                events.emit(pid, "error", failure.on_graph_error(pid, e))
                 return
             snap = self.graph.get_state(self._cfg(pid))
             if snap.next:

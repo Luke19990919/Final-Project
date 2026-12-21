@@ -68,9 +68,9 @@ async function enumerate(page) {
   return await page.evaluate(([SEL, FIELD]) => [...document.querySelectorAll(SEL)].map((el, idx) => {
     // group = nearest ancestor (below <main>) that holds input fields: the form / row the control belongs to
     let g = el.parentElement
-    while (g && g.tagName !== 'MAIN' && g !== document.body && g.id !== 'root') { if (g.querySelector(FIELD)) break; g = g.parentElement }
+    while (g && g.tagName !== 'MAIN' && !g.classList.contains('arch-body') && g !== document.body && g.id !== 'root') { if (g.querySelector(FIELD)) break; g = g.parentElement }
     let gid = -1
-    if (g && g.tagName !== 'MAIN' && g !== document.body && g.id !== 'root') { if (!g.hasAttribute('data-audit-g')) g.setAttribute('data-audit-g', String(document.querySelectorAll('[data-audit-g]').length)); gid = Number(g.getAttribute('data-audit-g')) }
+    if (g && g.tagName !== 'MAIN' && !g.classList.contains('arch-body') && g !== document.body && g.id !== 'root') { if (!g.hasAttribute('data-audit-g')) g.setAttribute('data-audit-g', String(document.querySelectorAll('[data-audit-g]').length)); gid = Number(g.getAttribute('data-audit-g')) }
     const b = el.getBoundingClientRect(), cs = getComputedStyle(el)
     const visible = b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && !el.disabled
     const tag = el.tagName.toLowerCase(), type = el.getAttribute('type') || ''
@@ -131,7 +131,7 @@ async function worker() {
     await load(p.visit)
     const here = routeOf(page.url())
     const info = await page.evaluate(() => ({ len: document.body.innerText.trim().length, main: document.querySelector('main')?.innerText.trim().length ?? 0,
-      body: document.querySelector('main > :not(header)') !== null, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, text: document.body.innerText }))
+      body: document.querySelector('main > .arch-body > *, main > :not(header):not(.arch-body)') !== null, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, text: document.body.innerText }))
     if (!isKnown(here) || here !== p.visit && !p.re.test(here)) issues.push(`route_redirected: 打開 ${p.visit} 卻停在 ${here}`)
     if (info.len < 20 || (!info.body && info.main < 40)) issues.push('blank_page: 頁面沒有實質內容')
     const ph = info.text.match(PLACEHOLDER); if (ph) issues.push(`placeholder_text: 出現占位字樣「${ph[0]}」`)
@@ -179,7 +179,7 @@ async function worker() {
       const after = await page.evaluate(FP), routeAfter = routeOf(page.url())
       const state = await page.evaluate(() => ({ toast: !!document.querySelector('[data-testid=toast]'), dialog: !!document.querySelector('[role=dialog]'),
         len: document.body.innerText.trim().length, main: document.querySelector('main')?.innerText.trim().length ?? 0,
-        body: document.querySelector('main > :not(header)') !== null }))
+        body: document.querySelector('main > .arch-body > *, main > :not(header):not(.arch-body)') !== null }))
       await page.waitForTimeout(50)
       if (errs.length) { rec.outcome = 'error'; rec.detail = errs[0].slice(0, 160) }
       else if (hrefRoute != null && !isKnown(hrefRoute)) { rec.outcome = 'dead_link'; rec.to_route = routeAfter; rec.detail = `連結 ${hrefRoute} 不是任何頁面${routeAfter !== routeBefore ? `，被導到 ${routeAfter}` : '，點了仍停在原頁'}` }

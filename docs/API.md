@@ -60,9 +60,12 @@ Checkpoint：`{id, stage, kind, seq, question, options:[{id,label,description,re
 | kind | 選項 | 備註 |
 | --- | --- | --- |
 | `confirm_brief` | `approve`／`revise` | `revise` 必須帶 `text`，回到 #0 重整需求 |
-| `select_pain` | 研究報告的痛點（`pain-1`…），**多選**，`allow_text=true`；`research` 之後、`select_mvp` 之前（第 3 步） | 至少選 1（畫面預設全勾，`context.default_selected`）。**預設關**（舊介面不會顯示這一關；新介面第 3 步驗收後由 PM 決定改預設開）：建立專案 `options.pain_gate=true` 或環境變數 `IDEA2POC_PAIN_GATE=1` 才會出現。`context.pain_points[]`＝`{id, summary, evidence_count, by_source:{爬蟲,搜尋,AI推測}, quotes:[{quote,url|null,source_type}], frequency_estimate, frequency_label:"AI 估計"}`：`evidence_count`／`by_source` 是程式數的真實引用；`frequency_estimate` 是模型估的，畫面一律標「AI 估計」，不要當「N 則貼文」。決定後 `state.selected_pain_points`（摘要陣列）、`state.selected_pain_ids`（`["pain-2",…]`，順序＝`research_report.pain_points`、從 1 起，對 `MvpSuggestion.pain_refs`）與 `state.pain_note`（文字）給 `pm_mvp` 讀 |
+| `select_pain` | 研究報告的痛點（`pain-1`…），**多選**，`allow_text=true`；`research` 之後、`select_mvp` 之前（第 3 步） | 至少選 1（畫面預設全勾，`context.default_selected`）。**預設開**（新介面 `#/` 與舊介面 `#/classic` 都會顯示這一關）：建立專案 `options.pain_gate=false` 或環境變數 `IDEA2POC_PAIN_GATE=0` 可關（測試的 conftest 預設設成 0）。`context.pain_points[]`＝`{id, summary, evidence_count, by_source:{爬蟲,搜尋,AI推測}, quotes:[{quote,url|null,source_type}], frequency_estimate, frequency_label:"AI 估計"}`：`evidence_count`／`by_source` 是程式數的真實引用；`frequency_estimate` 是模型估的，畫面一律標「AI 估計」，不要當「N 則貼文」。決定後 `state.selected_pain_points`（摘要陣列）、`state.selected_pain_ids`（`["pain-2",…]`，順序＝`research_report.pain_points`、從 1 起，對 `MvpSuggestion.pain_refs`）與 `state.pain_note`（文字）給 `pm_mvp` 讀 |
+| `debate_decide` | 第 4 步：`focus-<persona_id>`（先服務誰，可複選，`preview.group:"focus"`）、`hyp-N`（要排進驗證的假設，`preview.group:"hypothesis"`）、`skip`（略過驗證，**不能和其他選項併選**），**多選**，`allow_text=true`；`research` 之後（有選痛點則在其後）、`select_mvp` 之前 | **預設關**：建立專案 `options.validation:"on"`（或環境變數 `IDEA2POC_VALIDATION=1`）才會有第 4～6 步。`context`＝`{artifact:"persona_debate", source:"ai_simulated", disclaimer, personas[], questions[], hypotheses[]}`。**畫面一律標「AI 模擬，不是真人」**（`disclaimer` 由程式寫死，模型不能改；`personas[].is_synthetic` 固定 true；`grounded_in` 只留研究報告裡真的有的引用，沒有就空陣列；`pro_turns`／`con_turns` 由程式從 `turns` 算；`stance_before/after` 是模型估的，標「AI 估計」）。決定後 `state.debate_choice={focus,hypotheses[],note}`；選 `skip` → `state.validation="skipped"`，直接進 `select_mvp` |
+| `expert_decide` | 第 5 步：`export`（複製／下載題目）、`interview`（下載訪談大綱）、`skip`，單選 | `context`＝`{artifact:"gap_questionnaire", matrix, opportunities[], gaps[], questions[], delivery, competitor_meta[], questionnaire_url, interview_url}`。`matrix.cells[競品][功能]` ∈ has｜partial｜none｜unknown，由程式從研究報告組（模型沒提到＝`unknown`，不是 `none`）；`opportunities[].evidence_count` 程式數的；`invites` 一定是空陣列（本機沒有寄出功能，`delivery.mode:"copy"`，畫面寫「複製或下載後自己寄出」）；`competitor_meta[].ai_inferred=true`＝沒有網址、來源是 AI 推測。選 `skip` → 直接進 `select_mvp`；選 export／interview **不會**自動等回覆，流程進第 6 步等使用者補資料 |
+| `evidence` | 第 6 步：`adopt`（採納目前的真人資料結論）、`skip`，單選 | `context`＝`{artifact:"evidence_report", empty, counts{files,respondents,verified,pending}, evidence_url, max_bytes, allowed_types, empty_text}`。**沒有審核通過（verified）的證言時，決定 `adopt` 回 409**（「還沒有審核通過的真人資料…」）；畫面在 `counts.verified==0` 時把採納按鈕停用。`empty:true` 顯示 `empty_text`。資料在等待期間由下面的 `/real-evidence` 端點更新，畫面請重新 GET，不要靠 `context` |
 | `select_mvp` | 研究建議的功能（`mvp-1`…），**多選** | 至少選 1 |
-| `select_style` | 風格 id（`clean`…），單選 | `allow_text=true`（選風格＋可選的一句「調整」，例如「字再大一點」）。決定後 `state.chosen_style`、`state.style_note`（沒寫就空字串）；對話會說「你選了「X」，並要求調整：…」；**不會**重跑風格提案、也沒有多一個關卡，UIUX finalize 讀 `style_note`。`context.style_previews`（選配，預設關：`options.style_previews=true` 或 `IDEA2POC_STYLE_PREVIEWS=1` 才建，要真的建置＋截圖所以慢）＝`{風格id:{preview_url, screens:[{route,name,image_url}], metrics:{contrast,button_contrast,body_px}, error|null}}`；`error` 非 null 的提案畫面顯示「這個提案的預覽沒有做成」，`metrics` 缺的鍵＝算不出來，不顯示 |
+| `select_style` | 風格 id（`clean`…），單選 | `allow_text=true`（選風格＋可選的一句「調整」，例如「字再大一點」）。決定後 `state.chosen_style`、`state.style_note`（沒寫就空字串）；對話會說「你選了「X」，並要求調整：…」；**不會**重跑風格提案、也沒有多一個關卡，UIUX finalize 讀 `style_note`。`context.style_previews`（選配，預設關：`options.style_previews=true` 或 `IDEA2POC_STYLE_PREVIEWS=1` 才建，要真的建置＋截圖所以慢；放背景執行，最多等 60 秒（`STYLE_PREVIEWS_TIMEOUT`），超時或失敗就照常出提案、每個提案 `error:"這個提案還沒有實際截圖"`、`screens:[]`，不擋流程）＝`{風格id:{preview_url, screens:[{route,name,image_url}], metrics:{contrast,button_contrast,body_px}, error|null}}`；`error` 非 null 的提案卡片就顯示那句 `error`（「這個提案還沒有實際截圖」或建置失敗的原因），仍可選，`metrics` 缺的鍵＝算不出來，不顯示 |
 | `trial` | `accept`／`revise`；3 輪驗收仍未過時多 `back_uiux`／`back_dev` | `revise` 必須帶 `text`，回到 MVP 範圍確認；`context`：`preview_url, poc_version, acceptance_verdict, acceptance_round, escalated` |
 
 ### 撤回決策（reopen）
@@ -221,6 +224,37 @@ ZIP 的 README「試用前請知道」最上方也有「還沒通過的驗收條
 - **選項說明**：`messages.meta.questions[].options` 每項可以是字串（舊）或 `{label, desc}`（新，desc 是第二行說明）；前端一律當 `{label, desc}` 讀（字串＝label、desc 空）。`questions[].field`（選填）＝這題在補哪一欄（`pain_points`／`target_users`／`alternative`／`demand`…），草稿表格據此亮起那一列。
 - **專案短名稱**：快照與清單多 `short_title`＝需求書 `title`（還沒有需求書就退回 `title`＝使用者原句截斷）。
 
+### 第 4～6 步：驗證（`options.validation:"on"`）
+流程：`research → [select_pain] → persona_debate → debate_decide → gap_analysis → expert_decide → evidence → pm_mvp → select_mvp → …`。預設關（舊流程、預錄包都不變）；`select_mvp` 的 `context.concept_url` 是概念書端點。Persona 辯論呼叫 1 次模型，缺口分析＋問卷 1 次，擷取證言每個檔案 1 次。新交接物（`GET /projects/{id}/artifacts/<type>`，Schema 在 `shared/schemas/`）：`persona_debate`、`gap_questionnaire`、`evidence_report`。
+- `GET /api/projects/{id}/questionnaire.md`（`text/markdown`）、`GET /api/projects/{id}/interview-outline.md`：可複製／下載的題目，開頭註明「AI 草擬、不會寄出」。還沒有缺口分析 → 404。
+- **真人資料**（路徑是 `/real-evidence`，因為 `/evidence/…` 已經是驗收截圖；回放模式的寫入一律 403）：
+  - `GET /api/projects/{id}/real-evidence` → `EvidenceReport{files[], testimonies[], findings[], counts{files,respondents,verified,pending}, empty, dropped, extract_status:"idle"|"running"|"error", extract_error}`；沒有資料時 `empty:true`（200，不是 404）。`counts`、`respondent_count`、`status` 全由程式算（驗證過的證言數、不同受訪者數）。
+  - `POST /api/projects/{id}/real-evidence/files`，**JSON** `{name, text, consent_scope, reviewer?, respondent_label?}`（沒有用 multipart：前端把檔案讀成文字送出）。只收 `.txt/.md/.csv`、≤ 1 MB（413）；音訊／影片／圖片／PDF／docx 回 **415**「請先轉成逐字稿文字檔」；`consent_scope` 必填（422）。回 `EvidenceFile`。
+  - `DELETE …/real-evidence/files/{fid}`（連同它的證言）；`GET …/real-evidence/files/{fid}/raw?line=N`（回查：回第 N 行前後各 2 行 `{from, lines:[{n,text}]}`；不給 line 回全文）。
+  - `POST …/real-evidence/extract` → 202，背景擷取（每檔 1 次模型呼叫），進度看 `extract_status`。**模型回的每句 `quote` 必須是原檔的子字串（程式比對），找不到的丟棄並累加 `dropped`；`locator{line_start,line_end}` 由程式填**；擷取出來的證言全是 `review_status:"pending"`。
+  - `POST …/real-evidence/testimonies/{tid}/review` `{review_status:"verified"|"rejected"}`：使用者逐則審核；`rejected` 的證言不算進結論。結論（`findings[]`）要**全部證言都 verified** 才是 `verified`，否則 `pending_review`；沒有證言＝`unverified`。
+- **一面倒提醒（程式判斷，畫面必須顯示，不能看起來像共識）**：`persona_debate.questions[].one_sided`＋`one_sided_note`（最後一輪沒有任何人反對或保留時＝「這次模擬沒有出現反對意見，不代表真人也同意」）；`evidence_report.one_sided`＋`one_sided_note`（有結論且全是支持時＝「這次擷取到的結論都是支持的；AI 可能漏掉反對或保留的話，請對照原文檢查」）。
+- 透明檢查欄位（選填，可不顯示或放在「看細節」）：`persona_debate.dropped[]`、`evidence_report.dropped[]`＝被程式擋掉的發言／假設／引述 `{kind,text,reason}`（例如統計數字、原檔找不到的引述）；`gap_questionnaire.matrix.cell_basis`＝每格依據的研究原文（與 `cells` 同形狀，可當 tooltip；`none` 一定要有否定字的依據，否則降為 `partial`）。
+- 送到雲端模型前，上傳畫面要先告知「這份逐字稿會送到雲端模型整理」（PM 規則，由前端顯示）；擷取每約 1 萬字 1 次呼叫。
+- 概念書：沒有審核通過的真人資料時 `unverified[]` 一定有 `no_human_evidence`；`persona_debate` 有資料時 audience 的 persona 項目 `source:"ai_simulated"`。
+
+### POC 動態句語音：預覽伺服器 `POST /_tts`（Dev B 已實作：`pocrt/ttsd.py`、`preview.py`）
+不在後端 8000，而在預覽伺服器（與 POC 同源，免 CORS）。請求 `{"text": str, "lang": "zh"|"nan"}`（text ≤ 300 字；格式不對回 400）。
+- 成功 → `200 audio/wav`，標頭 `X-Tts-Cache: hit|miss`、`X-Tts-Engine: breeze2|guahang`；台語另有 `X-Tts-As-Is`（照原字唸的專有名詞，url 編碼、逗號分隔）。
+- 引擎沒裝／失敗／逾時 → **仍回 `200 application/json {"ok":false,"fallback":"browser"|"none","why":"…"}`**（不用 4xx／5xx：瀏覽器會把失敗請求記成 console 錯誤，驗收會誤判成缺陷）。頁面看 `Content-Type` 區分：`audio/wav`＝音檔、`application/json`＝退回。`zh` 的 fallback 是 `"browser"`（瀏覽器內建朗讀）、`nan` 是 `"none"`（不唸；頁面改念國語並顯示「台語語音尚未支援，先用國語念」）。
+- 快取：`<versions>/.tts-cache/<sha256(text|lang|engine)>.wav`（`poc-runtime/versions/.tts-cache/`，已被 git 忽略；`engine` 含引擎、版本與尾端靜音設定）。國語 Breeze2、台語外行（Guā-hâng）。
+- `poc_meta.json` 的 `speech.seconds`＝預錄（國語＋台語）總耗時。`ai_result` 有 speak 的回覆缺台語版（`text_nan`）而 POC 開了 `lang_switch` 時，`known_limitations` 會多一行說明。
+- **ZIP 離線版沒有這個端點**（頁面偵測不到端點就退回原本做法，`file://` 不會發請求）：預錄句仍可唸，動態句退回瀏覽器朗讀或不唸；成果包 README 已照實說明。
+- 實測（Dev B）：第一句含載入，國語 0.7～0.8 秒、台語 4.3～5.5 秒；暖機後每句國語 0.4～0.8 秒、台語 0.17～0.27 秒；常駐記憶體國語約 350 MB、台語約 650 MB，閒置 15 分鐘釋放。開了 `lang_switch` 的 POC 頁面載入時會背景暖機。
+
+### 需求草稿的逐項來源：`IdeaBrief.ai_items`
+`ai_items: {欄位名: [AI 自己補、使用者沒說過的項目]}`（選填，預設空）。一欄裡只要有一項是 AI 補的，`field_sources[欄位]` 整欄就是 `ai_guess`；`ai_items` 再逐項標示。草稿（`meta.draft`／`context.draft`）的列多一個選填 `ai_items:[…]`（只有這一列有 AI 補的項目時才有，該列 `source` 一定是 `ai_guess`）；畫面可把這幾項標成「AI 補的」，其餘照 value 顯示，不認得就忽略。
+
+### 複選（第 2 步問答、第 4 步先服務誰）
+- `ChatQuestion.multi: bool`（預設 false）：true＝這題可以複選，前端畫勾選。第 8 步選風格、第 9 步試用決定維持單選（一次只 build 一個原型）。
+- `POST /projects/{id}/messages` 的 `answers` 值可以是**字串**（單選或自由文字）或 **字串清單**（複選：選項文字，清單裡可以混使用者自己打的字）。空清單＝略過。後端存成：`pm.answers[qid]`＝清單用「、」串成的字串（舊 Agent 照讀）、`pm.answers_multi[qid]`＝原始清單、`pm.skipped`＝略過的題；使用者訊息 `meta.answers_multi` 也有。舊格式（全是字串）照常。
+- `debate_decide` 的 `focus-<persona_id>` 可以多選（和 `hyp-N` 一起）；`skip` 仍不能和其他併選。決定後 `state.debate_choice={focus（第一個，相容）, focus_ids[], hypotheses[]（artifact 的假設 id，如 "H1"）, note}`。
+
 ### 第 7 步概念書：`GET /api/projects/{id}/concept`（唯讀、即時組、0 次 LLM）
 需求書還沒產生 → **404**。回傳：
 ```json
@@ -250,3 +284,119 @@ ZIP 的 README「試用前請知道」最上方也有「還沒通過的驗收條
 使用者試用後提的新功能（分流 kind=new_feature）被選進 MVP（候選 id `mvp-new-N`）時，程式（`graph._feedback_acs`）為每一項補 1 條 AC 並存成**新版 idea_brief**（版本 +1），沒有模型呼叫：
 `{id: "AC-<下一號>", description（agents/pm/feedback_acs.criterion_for 產生，原話不放進「」）, type, maps_to_feature: 原話前 40 字, source: "feedback"}`；`must_have` 也加一筆；對話裡 PM 會說「已經寫進需求書的驗收條件（AC-n）」。
 `AcceptanceCriterion.source`：`"feedback"`｜`null`（新欄位，向下相容）。
+
+## 主題個性 token 與新元件欄位（視覺差異度）
+
+`chosen_style.tokens`／`StyleOption.tokens` 仍是自由 dict，以下鍵全為**選填**，沒給就維持預設外觀，舊資料照常能讀；不認得的值 Dev B 略過並寫警告，不會讓 build 失敗。
+
+| 鍵 | 值 |
+|---|---|
+| `card_style` | `outline`（預設）｜`flat`｜`raised`｜`bold` |
+| `density` | `cozy`（預設，`comfortable` 同義）｜`compact`｜`roomy` |
+| `header` | `bar`（預設）｜`solid`｜`glass`｜`minimal` |
+| `button_shape` | `rounded`（預設）｜`pill`｜`square` |
+| `font_heading` | CSS font-family 值 |
+| `shadow` | CSS box-shadow 值（沒有 `card_style` 時套在卡片） |
+| `font_size` | 14～32px |
+
+`Page.components` 的元件本來就是自由 dict，新元件／屬性不需改 schema（格式以 `design/prodvigator_0to1/SPEC.md` 為準）：`threshold_alert`、`card_grid`／`list` 的 `tone`／`icon`、欄位的 `derive`／`takes_rest`／`item_keywords`。`layout` 沒有新欄位。
+
+### 證據擷取的漏抽提醒（第 6 步）
+`EvidenceFile.lines`：原文行數（與原文檢視器行號同一套；舊資料為 0＝不知道）。`EvidenceReport.recall_note`：「這次擷取 N 段，AI 可能漏掉，原文共 M 行：請回頭對照原文」，程式算；N＝AI 擷取的證詞數（不論審核狀態），M＝各檔 `lines` 加總（沒有就省略行數、不編數字），多檔加「（K 個檔案）」，沒有檔案為 null。
+
+### 需求書品質提醒 `quality_warnings`
+`IdeaBrief.quality_warnings: list[str] = []`（選填，舊資料為空）：#0 自查後仍存在的品質問題，一條一句白話。把關 1 的 `context.draft.quality_warnings` 和 `GET /concept` 的 `quality_warnings` 都原樣帶出（去掉空字串）；沒有就是空陣列，畫面不要顯示。
+
+## build 前查資料（ai_lookup）
+
+POC 執行時不連網，所以「AI 去網路查資料自動填入」改成 **build 前查好**。流程：`uiux_finalize →（spec 有 lookup_plan 才進）lookup → dev_build`。
+
+**1. spec（UIUX 寫）** `DesignSpec.lookup_plan: [{id, domain?, subjects:[名稱], topics:[{key,label}]}]`；元件 `{type:"ai_lookup", plan_id}`。`subject_field`（選填）＝表單裡讓使用者填名稱的欄位名稱，元件用它的值去比對 `subjects`／`aliases`；`subjects` 去重、最多 5 個；`topics` 最多 6 個；`topics[].key` **必須等於表單要填的欄位名稱**（例「副作用」），按鈕才知道填哪一格；`domain` 可填 `medical｜food｜price｜spec｜place｜general`：只有 `medical`（含寵物）用「僅供參考，請以醫師、藥師、獸醫師等專業人員說明為準」，其他為「資料是建置時從網路查得，可能已過時，請以官方來源為準」；沒填時才用 topics 的字猜（含藥、副作用、禁忌…猜醫療）。寵物疫苗等也寫 `medical`。
+
+**2. 資料 `lookup_data`**（交接物，GET /artifacts 與 state 都有；`LookupData`）
+`{status: ok|partial|off|offline|failed, searched_at, items:[{plan_id, subject, aliases:[], topics:{<key>:{found, text, sources:[{url,title,retrieved_at}]}}}], not_found:[名稱], disclaimer, note, searches}`
+- 程式強制的誠實規則：沒有 http(s) url＋日期的 topic 一律 `found:false`、`text:""`；`not_found`（一個主題都沒查到的名稱）、`status`、`disclaimer` 全由程式算，不信模型。
+- `disclaimer` 固定：醫療類（含寵物）「僅供參考，請以醫師、藥師、獸醫師等專業人員說明為準」，其他「資料是建置時從網路查得，可能已過時，請以官方來源為準」；元件照抄。`sources[]` 另有選填 `site`（來源名稱，例「食藥署」「品牌官網」）和 `kind`（official｜professional｜brand｜market｜other），畫面可顯示。
+- `off`＝`options.lookup=off` 或 `IDEA2POC_LOOKUP=0`（預設開）；`offline`＝沒網路／沒有搜尋工具（LLM_MOCK 的假 Agent 就是這個，不編資料）；`failed`＝搜尋失敗或全沒查到。有 `lookup_plan` 時，關掉也會留一筆 `off`，元件才能照實說「示範版沒有查到資料」。
+- 元件查詢：比對 `subject` 和 `aliases`；對不到或 `found:false` → 顯示「示範版沒有查到資料」。Dev B 把它放進 POC 的 `data/lookup_data.json`，執行時只讀這份。
+
+**3. Agent 介面** registry key `lookup`（AI 工程師：`zero_to_one.lookup(state)`，把上面格式寫進 `state["lookup_data"]`，`searches` 填實際搜尋次數；`items` 只要給 `plan_id／subject／aliases／topics`，其餘程式會整理）。
+
+**4. 試用說明** `trial_notes`：`looked_up[]`（source=`lookup`，「真實資料，建置時從網路查的，有出處，不是模擬」）、`lookup_not_found[]`、`lookup_disclaimer`；一筆都沒查到（含 off／offline／failed）歸 `not_implemented`（source=`lookup_empty`），說明固定寫「AI 查詢：這次沒有查到資料（原因：…）」，原因取 `lookup_data.note`，沒有就用狀態的預設說法。README 也有同一段。
+
+
+## 使用者回饋的驗收守門（USER-FB）
+試用回饋被分流為「修正」時，程式為每一項補 1 條驗收條件到新版 `idea_brief`（`source:"feedback"`、`id:"AC-n"`，不呼叫模型），驗收一定會檢查原文。驗收報告存檔前，`feedback_guard` 再覆核這些條件：這一輪修正沒有真的改到程式或設計規格，或 POC 原始碼寫了「已從…爬取／查詢／取得」卻沒有 `lookup_data`（ok／partial）支持，一律改判 `fail`（owner 依分流對象），`verdict` 同步改成 fail。
+
+## 多點子批次跑測器（backend/tests/real_ideas_batch.py）
+`uv run --project backend python -m backend.tests.real_ideas_batch --ideas ideas.json --out DIR`（預設 LLM_MOCK）。每個點子走完整流程（關卡選推薦、試用接受），輸出 `summary.md`／`summary.json`（版面、導覽、風格、功能巡檢、驗收、誠實擋下、lite 呼叫數）、每點子首頁＋兩內頁的手機／桌面截圖，和 `homes.png`（各點子首頁並排）。`--real` 需環境變數 `BATCH_REAL_APPROVED=1`；每點子最多 55 次 lite、當天剩不到 `BATCH_MIN_LITE_LEFT`（預設 120）次就停、`LLM_USE_RESERVE` 固定 0。總表有「Flash（other）」欄（非 lite 的呼叫數）。狀態不是 delivered 的點子（failed／waiting／被中止），`failed/<pid>/` 另含 `poc_versions/`（POC 各版原始碼，不含 node_modules）與 `acceptance/`（驗收截圖）。
+
+### 回饋分流多了 `new_capability`
+`feedback_triage.kind` 可為 `fix｜new_feature｜new_capability`；`items[]` 可有 `{kind:"new_capability", capability:"web_lookup|unsupported", quote, maps_to, summary}`，頂層有 `capabilities[]`。有 fix 時 kind 仍是 fix（capabilities 的原話會在訊息裡說這一輪不處理）；只有 capability 時：`web_lookup` → 回 UIUX 在 `maps_to` 那頁加 `lookup_plan`＋`ai_lookup` 元件 → `lookup` → 重新 build（`uiux_revise → lookup → dev_rebuild`，只在 UIUX 真的新增或改了查資料計畫時）；`unsupported` → 照實說「POC 執行時不能連網，只能用模擬資料，並清楚標示是模擬的」，直接回到試用；試用卡 `not_implemented` 會多一筆「這個 POC 做不到：<原話>」（source=`unmet_request`，說明「原因：…」）。`LastFeedback.kind` 也可為 `new_capability`。
+
+### 已知限制 `DesignSpec.known_limitations`
+`known_limitations: list[str] = []`（選填，舊資料為空）：UIUX 依通用類別條件寫的、使用者看得懂的一句話（例：語言學習類寫「外語單字不會念出來」）。Dev B 原文複製到 `poc_meta.known_limitations`，試用卡列出。
+
+## 失敗要說得出哪一步、為什麼（`failure`）
+
+`GET /api/projects/{id}`（與列表）多一個 `failure`：沒失敗（`status != failed`）是 `null`。
+
+| 欄位 | 說明 |
+|---|---|
+| `step` | 失敗的節點代碼（`pm_clarify`、`research`、`persona_debate`、`gap_analysis`、`uiux_design`、`lookup`、`dev_build`、`verify`…）；非 agent 節點失敗時為 stage |
+| `stage` / `stage_label` | `clarify｜research｜design｜develop｜verify` ／ 中文名 |
+| `agent` / `task` | 哪個 Agent、哪個任務（可能是 null：後端重啟中斷） |
+| `kind` | `rate_limit｜unavailable｜timeout｜validation｜quota｜budget｜exception｜interrupted` |
+| `message` | 白話一兩句：「『研究』階段的 research（…）失敗：…」 |
+| `detail` | 原始錯誤訊息（放「技術細節」收合區） |
+| `traceback` | 完整 Python traceback（可能是 null；回報用，別直接顯示成主訊息） |
+| `retryable` | `quota`、`budget` 為 false；其餘 true（`POST /retry` 會從失敗那一步續跑） |
+| `failed_at` | 時間 |
+
+資料來源：`agent_failed` 事件（step／stage／agent／task／kind／error／problems／traceback）與 orchestrator 的 `error` 事件（同欄位）。
+驗證沒過（`kind=validation`）時另有 `agent_output_rejected` 事件，帶被擋下的原始輸出（截斷 20000 字），事後可看 AI 到底回了什麼。
+
+### 批次跑測器的失敗證據
+`real_ideas_batch` 每個沒交付的點子都把證據放在 `--out/failed/<pid>/`：`failure.json`、`tasks.json`、`events.json`（含 traceback）、`artifacts.json`（各 artifact 最新版）、`llm_calls.json`、`batch.db`（＋`.langgraph`）。`summary.md`「失敗細節」與 `summary.json` 的 `failure` 欄位記步驟／agent／原因。
+`--replay <out/failed/<pid>>`：用保留的 DB 以 `LLM_MOCK=1` 從失敗的那一步重跑，不花額度（真 AI 輸出問題看 `events.json` 的 `agent_output_rejected` 與 traceback）。
+
+## `design_spec.warnings`
+`DesignSpec.warnings: list[str] = []`：#2 自我檢查最後一次仍沒修好的問題、或內部檢查本身出錯（已略過）。一句一個字串，開頭帶類別，例「（AC 覆蓋）…」「（C2）…」「（內部檢查）…」。給開發者與 #1 驗收照實判斷，**不顯示在使用者畫面**；#2 修不好時專案不因此失敗。
+
+## 研究結果降級交出（`research_report.warnings`、`mvp_suggestions[].source`）
+模型輸出不夠時不讓專案失敗（PM 12/21 核准）：
+- `competitors` 不再要求 ≥3 家（0 家也交出，不編競品）；不足 3 家時 `warnings` 加「這次只找到 N 家競品…」／「這次沒有找到競品」，研究卡照實顯示。
+- `mvp_suggestions` 是空的 → 由 `idea_brief.must_have` 組成（`source="brief_features"`、`priority="must"`），並在 `warnings` 說明。需求書也沒有必要功能時才失敗（原因寫在 `failure`）。
+- `ResearchReport.warnings: list[str]`（研究 Agent 與契約的 `degrade_research` 都會寫，不重複）。
+
+### 契約降級清單（`contracts.degrade`，PM 12/21 核准）
+模型輸出不夠時能照實降級就降級，不編造；降級後仍不可用的才失敗，原因寫在 `failure.detail`。
+| 節點 | 輸出不夠時 |
+|---|---|
+| pm_clarify | `must_have` 空 → 用一句話描述當唯一必要功能（`field_sources.must_have=ai_guess`、`ai_items`、`quality_warnings`）；一句話也空才失敗。`pending_questions` >3 截成前 3 題；0 題＝不用問，往下走。`acceptance_criteria` 空仍失敗（#0 先重試，再自己產生並標 ai_guess）。 |
+| research | `competitors`／`mvp_suggestions` 見上節。`pain_points` 空 → 用 `idea_brief.pain_points`，每個 `unsupported=true`、`evidence=[]`，`warnings` 加「研究沒有找到佐證，以下是需求摘要裡的痛點（未經研究驗證）」；需求書也沒有才失敗。痛點沒有 evidence → 自動 `PainPoint.unsupported=true`（**不補 AI推測 冒充證據**；研究卡與第 5 步要寫「沒有找到佐證」）。 |
+| persona_debate | 沒有任何 persona → 不失敗：`validation="skipped"`、`persona_debate.skipped_reason`（白話原因），第 4～6 步略過直接進 pm_mvp。 |
+| pm_mvp | `mvp_candidates` 空 → 退回 research 的 `mvp_suggestions`，再退回 `must_have`；都空才失敗。 |
+| pm_triage | `summary` 空 → 依 kind 補預設說明句。 |
+| uiux（design） | `style_options` 空 → 預設 3 組（STYLE_PRESETS），`design_spec.warnings` 加一句；`pages` 空仍失敗（原因：沒有設計出任何頁面）。 |
+| verify | 漏驗的驗收條件補 `unknown`（不是 pass）；`verdict`、`round` 一律由程式重算。`poc_version` 不符、含不存在的條件仍失敗。 |
+Pydantic 必填欄位缺漏維持失敗。
+
+`PainPoint.rationale: str = ""`：模型推測這個痛點的理由，固定寫成「AI 推測：〈理由〉」，畫面可當說明顯示，**絕不放進 evidence**。痛點卡（第 2 步 select_pain 的 `context.pain_points[]`）多 `unsupported`（bool；evidence 為空就是 true）與 `rationale`；沒有佐證的選項說明寫「沒有找到佐證（AI 推測，未經研究驗證）」。假 Agent 的 AI 推測痛點也改成 `evidence=[]、unsupported=true、rationale`。
+
+## 試用卡 `trial_notes.auto_fixed` 與 LLM 原始輸出
+- `design_spec.warnings` 每筆是 `{plain, detail, kind}`（`DesignWarning`）：`plain`＝給使用者看的白話一句（空＝不顯示）；`detail`＝工程版（給開發者與 #1 驗收）；`kind`＝`fixed`（系統補的）｜`unresolved`（自我檢查沒過、照樣交出）｜`invariant`（不變條件剩下的）｜`internal`（內部檢查出錯，永遠不給使用者看）。舊資料的字串自動轉成 `{plain:"", detail:字串, kind:""}`（「（內部檢查）」開頭的 kind=internal）。
+- `trial_notes.auto_fixed: [{text, kind}]`：只列 `plain` 非空的（去重），`kind` 為 fixed／unresolved／invariant。畫面放在預設收合的「設計時自動修補了 N 處」（N＝長度）：fixed 標「系統補的」，其餘標「可能看得出來的小問題」。內部檢查錯誤只寫 log。舊字串資料沒有 plain，不列。
+- `llm_raw` 表：模型每次回覆的原始文字（每筆 ≤20000 字、每專案只留最後 20 筆、遮掉長得像金鑰的字串；不存 headers 與請求內容）。來源是 `common.llm` 的 usage 記錄多帶一個 `raw_output`（沒帶就不存）。批次跑測器失敗時匯出到 `failed/<pid>/llm_raw/NNN_<agent>_<model>_<ok|FAILED>.txt`。
+
+補送的 `tag=json_invalid` usage 記錄（回覆解析／驗證失敗）：`usage.sink` 只把原始輸出存進 `llm_raw`（標失敗），不算一次呼叫、不重複計用量。
+
+## 步驟截止時間（agent 的每次 LLM 呼叫不可超過）
+`runner.run_with_timeout` 在每個 agent 步驟開始時設定截止時間：`state["_step_deadline"]`（epoch 秒，步驟結束後移除）與 contextvar `runner.remaining()`（剩餘秒數；不在步驟裡回 None）、`runner.cap_timeout(want)`（把一次呼叫的 timeout 限制在剩餘時間內）。`common.llm` 若有 `set_deadline_provider(fn)`，`usage.try_register_sink()` 會自動註冊 `runner.remaining`，讓 llm.py 在每次呼叫（含升級 Flash）前把 timeout 限制在剩餘時間內。
+
+## 驗收退回後的修正路徑
+UIUX 修訂（revise）後：設計規格內容指紋（不含版本／時間／warnings）沒變 → 一律走 `dev_fix`（不整份重產 POC），原本交給 UIUX 的問題改派給 dev 並註明「設計規格這輪檢視後沒有需要修改」；規格有變且頁面結構變了才 `dev_rebuild`。`dev_rebuild` 前一定寫 `state["rebuild_from"]={version, source_path, preview_url}`（上一版）與 `state["keep_passing"]`（上一輪已通過的條件），Dev B 以上一版為底沿用修好的部分。
+
+## `design_spec.changed_pages`
+`DesignSpec.changed_pages: Optional[list[str]] = None`（頁面 route，例 `["/logs"]`）：UIUX 修訂時標出這次有變動的頁面。`None`＝第一次設計或不是修訂；`[]`＝修訂了但沒有頁面變動（規格不用改）；**新增的頁面與被刪除的頁面都列入**（被刪除的 route 不會出現在 `pages`，讀的人用 `pages` 是否含該 route 判斷是新增／修改還是刪除）。
+定位：Dev B 以每頁規格 hash 為準決定哪些頁要重產；`changed_pages` 只是提示與交叉檢查，兩者不一致時以 hash 為準並記 internal warning。

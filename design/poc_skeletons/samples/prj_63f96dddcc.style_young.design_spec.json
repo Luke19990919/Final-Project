@@ -1,0 +1,613 @@
+{
+ "app_name": "全家記帳本",
+ "user_flow": "flowchart LR\n  A[首頁] --> B[管理全家人會計收支]\n  A --> C[新增家庭記帳收支資料]\n  A --> D[拍照辨識發票小幫手]\n  A --> E[查看收支明細列表]\n  A --> F[檢視每月圖表分析]\n  C --> E",
+ "nav": [
+  {
+   "label": "首頁",
+   "to": "/"
+  },
+  {
+   "label": "管理收支",
+   "to": "/manage"
+  },
+  {
+   "label": "新增記帳",
+   "to": "/add"
+  },
+  {
+   "label": "拍照辨識",
+   "to": "/scan"
+  },
+  {
+   "label": "明細列表",
+   "to": "/list"
+  },
+  {
+   "label": "圖表分析",
+   "to": "/chart"
+  }
+ ],
+ "data_model": {
+  "records": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "晚餐",
+     "amount": "500",
+     "category": "伙食費",
+     "date": "2027-05-15",
+     "note": "全家聚餐"
+    },
+    {
+     "id": 2,
+     "title": "生活用品",
+     "amount": "980",
+     "category": "日用品",
+     "date": "2027-05-14",
+     "note": "衛生紙與洗面乳"
+    },
+    {
+     "id": 3,
+     "title": "水電費",
+     "amount": "1500",
+     "category": "居家",
+     "date": "2027-05-10",
+     "note": "本期水電"
+    },
+    {
+     "id": 4,
+     "title": "幼兒園學費",
+     "amount": "12000",
+     "category": "教育",
+     "date": "2027-05-01",
+     "note": "五月份學費"
+    },
+    {
+     "id": 5,
+     "title": "採購記帳",
+     "amount": "888",
+     "category": "日用品",
+     "date": "2027-05-18",
+     "note": "生活大採購"
+    }
+   ]
+  }
+ },
+ "pages": [
+  {
+   "name": "首頁",
+   "route": "/",
+   "purpose": "快速綜覽家庭收支概況並提供各功能快速入口，支援點擊新增收支1200",
+   "maps_to_feature": "管理全家人會計收支",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "kpi",
+     "items": [
+      {
+       "label": "合計",
+       "collection": "records",
+       "agg": "sum",
+       "field": "amount",
+       "prefix": "NT$ "
+      },
+      {
+       "label": "平均",
+       "collection": "records",
+       "agg": "avg",
+       "field": "amount",
+       "prefix": "NT$ "
+      },
+      {
+       "label": "筆數",
+       "collection": "records",
+       "agg": "count"
+      }
+     ],
+     "lead": true
+    },
+    {
+     "type": "chart",
+     "kind": "donut",
+     "title": "各類別合計",
+     "collection": "records",
+     "group_by": "category",
+     "agg": "sum",
+     "field": "amount"
+    },
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "每日合計",
+     "collection": "records",
+     "group_by": "date",
+     "agg": "sum",
+     "field": "amount"
+    },
+    {
+     "type": "list",
+     "collection": "records",
+     "section": "最近紀錄",
+     "title_field": "title",
+     "subtitle_field": "date",
+     "badge_field": "category",
+     "meta": [
+      {
+       "field": "amount",
+       "label": "金額 $",
+       "prefix": "$"
+      }
+     ],
+     "to": "/list",
+     "variant": "compact",
+     "limit": 5
+    }
+   ],
+   "states": [
+    "空白：目前尚無家庭收支紀錄，請點擊新增按鈕",
+    "載入中：正在載入家庭收支資料...",
+    "錯誤：無法取得收支資料，請檢查網路連線"
+   ],
+   "copy": {
+    "empty": "目前尚無家庭收支紀錄，請點擊新增按鈕",
+    "loading": "正在載入家庭收支資料...",
+    "error": "無法取得收支資料，請檢查網路連線",
+    "subtitle": "輕鬆釐清每月家庭開銷，帳目清清楚楚"
+   }
+  },
+  {
+   "name": "管理全家人會計收支",
+   "route": "/manage",
+   "purpose": "集中管理全家人的收支項目與明細",
+   "maps_to_feature": "管理全家人會計收支",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "管理收支"
+    },
+    {
+     "type": "section_title",
+     "text": "全家收支列表"
+    },
+    {
+     "type": "button",
+     "label": "新增收支",
+     "to": "/add",
+     "variant": "primary"
+    },
+    {
+     "type": "list",
+     "collection": "records",
+     "title_field": "title",
+     "subtitle_field": "note",
+     "badge_field": "category",
+     "meta": [
+      {
+       "field": "amount",
+       "label": "金額",
+       "prefix": "$"
+      },
+      {
+       "field": "date",
+       "label": "日期"
+      }
+     ],
+     "to": "/list"
+    }
+   ],
+   "states": [
+    "空白：尚無收支管理資料",
+    "載入中：讀取收支中...",
+    "錯誤：讀取失敗"
+   ],
+   "copy": {
+    "empty": "尚無收支管理資料",
+    "loading": "讀取收支中...",
+    "error": "讀取失敗"
+   }
+  },
+  {
+   "name": "新增家庭記帳收支資料",
+   "route": "/add",
+   "purpose": "填寫金額、分類、日期與備註 4 個輸入欄位快速新增一筆記帳",
+   "maps_to_feature": "新增家庭記帳收支資料",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "新增收支"
+    },
+    {
+     "type": "form",
+     "collection": "records",
+     "submit_label": "儲存",
+     "success_message": "已成功新增收支紀錄",
+     "success_to": "/list",
+     "default_status": "已記錄",
+     "fields": [
+      {
+       "name": "amount",
+       "label": "金額",
+       "type": "number",
+       "required": true,
+       "placeholder": "例如 500"
+      },
+      {
+       "name": "category",
+       "label": "分類",
+       "type": "select",
+       "required": true,
+       "placeholder": "請選擇分類",
+       "options": [
+        "伙食費",
+        "日用品",
+        "居家",
+        "教育",
+        "其他"
+       ]
+      },
+      {
+       "name": "date",
+       "label": "日期",
+       "type": "date",
+       "required": true,
+       "placeholder": "2027-05-15"
+      },
+      {
+       "name": "note",
+       "label": "備註",
+       "type": "textarea",
+       "required": false,
+       "placeholder": "輸入備註說明"
+      }
+     ]
+    }
+   ],
+   "states": [
+    "空白：請填寫收支欄位",
+    "載入中：正在儲存...",
+    "錯誤：請確實填寫金額與分類必填欄位"
+   ],
+   "copy": {
+    "empty": "請填寫收支欄位",
+    "loading": "正在儲存...",
+    "error": "請確實填寫金額與分類必填欄位"
+   }
+  },
+  {
+   "name": "拍照辨識發票小幫手",
+   "route": "/scan",
+   "purpose": "透過模擬拍照辨識發票自動帶入記帳資料",
+   "maps_to_feature": "拍照辨識發票小幫手",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "拍照辨識"
+    },
+    {
+     "type": "text",
+     "text": "點擊下方按鈕模擬拍攝發票，系統將自動辨識金額與項目。"
+    },
+    {
+     "type": "photo_capture",
+     "label": "拍攝發票",
+     "fills": {
+      "amount": "350",
+      "category": "伙食費",
+      "note": "超商購物"
+     },
+     "success_to": "/add",
+     "success_text": "發票辨識完成，已帶入資料"
+    },
+    {
+     "type": "button",
+     "label": "直接前往新增頁",
+     "to": "/add",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：尚未進行拍照辨識",
+    "載入中：正在進行相機模擬與辨識...",
+    "錯誤：無法啟動相機，請手動輸入"
+   ],
+   "copy": {
+    "empty": "尚未進行拍照辨識",
+    "loading": "正在進行相機模擬與辨識...",
+    "error": "無法啟動相機，請手動輸入"
+   }
+  },
+  {
+   "name": "查看收支明細列表",
+   "route": "/list",
+   "purpose": "檢視所有收支明細並支援分類篩選與空白狀態提示",
+   "maps_to_feature": "查看收支明細列表",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "收支明細列表"
+    },
+    {
+     "type": "search",
+     "placeholder": "搜尋收支項目..."
+    },
+    {
+     "type": "filter",
+     "field": "category",
+     "label": "選擇分類"
+    },
+    {
+     "type": "list",
+     "collection": "records",
+     "title_field": "title",
+     "subtitle_field": "note",
+     "badge_field": "category",
+     "meta": [
+      {
+       "field": "amount",
+       "label": "金額",
+       "prefix": "$"
+      },
+      {
+       "field": "date",
+       "label": "日期"
+      }
+     ],
+     "to": "/manage"
+    }
+   ],
+   "states": [
+    "空白：目前尚無收支明細資料，請點擊新增收支按鈕",
+    "載入中：正在載入明細...",
+    "錯誤：載入明細失敗"
+   ],
+   "copy": {
+    "empty": "目前尚無收支明細資料，請點擊新增收支按鈕",
+    "loading": "正在載入明細...",
+    "error": "載入明細失敗"
+   }
+  },
+  {
+   "name": "檢視每月圖表分析",
+   "route": "/chart",
+   "purpose": "透過圖表視覺化呈現每月開銷結構與分類金額，支援月份切換",
+   "maps_to_feature": "檢視每月圖表分析",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "每月圖表分析"
+    },
+    {
+     "type": "text",
+     "text": "請在下方選擇月份檢視開銷："
+    },
+    {
+     "type": "filter",
+     "field": "date",
+     "label": "選擇月份"
+    },
+    {
+     "type": "section_title",
+     "text": "每月開銷分析"
+    },
+    {
+     "type": "ai_result",
+     "label": "AI 圖表分析助理",
+     "placeholder": "請輸入想查詢的月份或項目...",
+     "button_label": "開始分析",
+     "samples": [
+      "請分析 114年5月開銷"
+     ],
+     "replies": [
+      {
+       "keywords": [
+        "114年5月"
+       ],
+       "text": "114年5月開銷分析：伙食費、日用品、居家、教育總計正常。"
+      }
+     ],
+     "default_reply": "請點擊上方範例或輸入查詢月份進行分析。"
+    },
+    {
+     "type": "list",
+     "collection": "records",
+     "section": "各分類金額列表",
+     "title_field": "category",
+     "subtitle_field": "date",
+     "badge_field": "title",
+     "meta": [
+      {
+       "field": "amount",
+       "label": "金額",
+       "prefix": "$"
+      }
+     ],
+     "to": "/list"
+    }
+   ],
+   "states": [
+    "空白：本月尚無圖表數據",
+    "載入中：圖表分析運算中...",
+    "錯誤：無法產生圖表分析"
+   ],
+   "copy": {
+    "empty": "本月尚無圖表數據",
+    "loading": "圖表分析運算中...",
+    "error": "無法產生圖表分析"
+   }
+  }
+ ],
+ "style_options": [
+  {
+   "id": "clean",
+   "name": "清爽專業",
+   "rationale": "過於冷靜專業，不符合雙薪爸媽溫馨記帳的居家情境。　樣子：黑體標題、方角按鈕、細框卡片、資訊密集、透明頁首。",
+   "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+   "tokens": {
+    "primary": "#0E7D7F",
+    "primary_fg": "#FFFFFF",
+    "accent": "#CFE9EA",
+    "bg": "#F3F8F9",
+    "surface": "#FFFFFF",
+    "ink": "#12303A",
+    "muted": "#5B757E",
+    "line": "#D3E3E6",
+    "danger": "#B42318",
+    "success": "#1F7A4D",
+    "radius": "6px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_size": "15px",
+    "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "shadow": "none",
+    "density": "compact",
+    "font_weight_heading": "600",
+    "button_shape": "square",
+    "card_style": "outline",
+    "header": "minimal"
+   },
+   "metrics": {
+    "contrast": 13.0,
+    "button_contrast": 4.9,
+    "body_px": 15
+   },
+   "recommended": false
+  },
+  {
+   "id": "young",
+   "name": "夜色活力",
+   "rationale": "色彩過於鮮艷活潑，較適合學生族群社群，不適合家庭理財嚴謹感。　樣子：圓體標題、膠囊按鈕、浮起的卡片、間距適中、主色實心頁首。",
+   "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者，常在晚上滑手機",
+   "tokens": {
+    "primary": "#FFD23F",
+    "primary_fg": "#101114",
+    "accent": "#FFD23F",
+    "bg": "#101114",
+    "surface": "#22242B",
+    "ink": "#FFFFFF",
+    "muted": "#B8BAC2",
+    "line": "#3A3D47",
+    "danger": "#FF8A80",
+    "success": "#6EE7A0",
+    "radius": "20px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_size": "16px",
+    "font_heading": "'Yuanti TC', 'Yuppy TC', 'PingFang TC', 'Noto Sans TC', sans-serif",
+    "shadow": "0 4px 14px rgba(0,0,0,0.45)",
+    "density": "cozy",
+    "font_weight_heading": "800",
+    "button_shape": "pill",
+    "card_style": "raised",
+    "header": "solid"
+   },
+   "metrics": {
+    "contrast": 18.9,
+    "button_contrast": 13.1,
+    "body_px": 16
+   },
+   "recommended": false
+  },
+  {
+   "id": "warm",
+   "name": "暖陽生活",
+   "rationale": "採用溫暖生活風格，營造親切、有人情味的大地色系與柔和背景，最適合雙薪爸媽管理家庭日常開銷。　樣子：明體標題、圓角按鈕、淡色無框卡片、留白寬鬆、置中大標題。",
+   "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+   "tokens": {
+    "primary": "#B65314",
+    "primary_fg": "#FFFFFF",
+    "accent": "#FFD9B8",
+    "bg": "#FFF4E6",
+    "surface": "#FFFFFF",
+    "ink": "#3A2A1A",
+    "muted": "#866B52",
+    "line": "#F1DEC6",
+    "danger": "#B42318",
+    "success": "#1F7A4D",
+    "radius": "14px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_size": "16px",
+    "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+    "shadow": "0 2px 8px rgba(58,42,26,0.08)",
+    "density": "roomy",
+    "font_weight_heading": "700",
+    "button_shape": "rounded",
+    "card_style": "flat",
+    "header": "centered"
+   },
+   "metrics": {
+    "contrast": 12.7,
+    "button_contrast": 5.0,
+    "body_px": 16
+   },
+   "recommended": true
+  }
+ ],
+ "chosen_style": {
+  "id": "young",
+  "name": "夜色活力",
+  "rationale": "色彩過於鮮艷活潑，較適合學生族群社群，不適合家庭理財嚴謹感。　樣子：圓體標題、膠囊按鈕、浮起的卡片、間距適中、主色實心頁首。",
+  "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者，常在晚上滑手機",
+  "tokens": {
+   "primary": "#FFD23F",
+   "primary_fg": "#101114",
+   "accent": "#FFD23F",
+   "bg": "#101114",
+   "surface": "#22242B",
+   "ink": "#FFFFFF",
+   "muted": "#B8BAC2",
+   "line": "#3A3D47",
+   "danger": "#FF8A80",
+   "success": "#6EE7A0",
+   "radius": "20px",
+   "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+   "font_size": "16px",
+   "font_heading": "'Yuanti TC', 'Yuppy TC', 'PingFang TC', 'Noto Sans TC', sans-serif",
+   "shadow": "0 4px 14px rgba(0,0,0,0.45)",
+   "density": "cozy",
+   "font_weight_heading": "800",
+   "button_shape": "pill",
+   "card_style": "raised",
+   "header": "solid"
+  },
+  "metrics": {
+   "contrast": 18.9,
+   "button_contrast": 13.1,
+   "body_px": 16
+  },
+  "recommended": false
+ },
+ "key_screens": [
+  {
+   "route": "/",
+   "name": "首頁",
+   "why": "首頁"
+  },
+  {
+   "route": "/manage",
+   "name": "管理全家人會計收支",
+   "why": "對應功能「管理全家人會計收支」"
+  },
+  {
+   "route": "/add",
+   "name": "新增家庭記帳收支資料",
+   "why": "對應功能「新增家庭記帳收支資料」"
+  }
+ ],
+ "layout": {
+  "archetype": "dashboard",
+  "nav": "top",
+  "variants": {
+   "list": "compact",
+   "hero": "minimal"
+  },
+  "why": "版面用「儀表板」：功能「檢視每月圖表分析」「新增家庭記帳收支資料」，使用者回來主要是看數字和進度，首頁先放總覽。導覽用「上方導覽列」：6 個頁面，分頁放不下，用上方導覽列。"
+ },
+ "main_task": {
+  "name": "管理全家人會計收支",
+  "steps": 0,
+  "path": [
+   "/"
+  ]
+ },
+ "source": "data/test8.db:prj_63f96dddcc（只重跑 #2 規則，沒有呼叫模型）；第 8 步三個提案對照：chosen_style 換成 young（推薦是 warm）"
+}

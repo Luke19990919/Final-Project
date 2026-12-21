@@ -1,0 +1,738 @@
+{
+ "app_name": "AI 閱讀小幫手",
+ "user_flow": "flowchart LR\n  A[首頁] --> B[右鍵選單分析文字]\n  B --> C[彈出分析視窗]\n  C --> D[知識卡片庫]\n  D --> E[標籤分類與搜尋]\n  E --> F[匯出為 Markdown 筆記]\n  F --> G[AI 自動生成標籤]",
+ "nav": [
+  {
+   "label": "首頁",
+   "to": "/"
+  },
+  {
+   "label": "分析視窗",
+   "to": "/popup"
+  },
+  {
+   "label": "知識卡片庫",
+   "to": "/cards"
+  },
+  {
+   "label": "標籤搜尋",
+   "to": "/search"
+  },
+  {
+   "label": "匯出筆記",
+   "to": "/export"
+  },
+  {
+   "label": "AI 自動標籤",
+   "to": "/auto-tag"
+  }
+ ],
+ "data_model": {
+  "cards": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "人工智慧發展迅速",
+     "original_text": "人工智慧發展迅速，在各個產業中掀起巨大的變革浪潮，改變了人類的工作與生活方式。",
+     "ai_summary": "人工智慧技術正快速發展並全面改變人類的工作與生活模式。",
+     "tag": "科技",
+     "url": "local://example/ai-news",
+     "emoji": "emoji:🤖"
+    },
+    {
+     "id": 2,
+     "title": "區塊鏈技術應用",
+     "original_text": "區塊鏈具有去中心化與不可篡改的特性，為金融與供應鏈帶來全新的信任機制。",
+     "ai_summary": "利用去中心化特性建立無法篡改的信任紀錄，適用於金融與供應鏈。",
+     "tag": "科技",
+     "url": "local://example/blockchain",
+     "emoji": "emoji:⛓️"
+    },
+    {
+     "id": 3,
+     "title": "高效能時間管理",
+     "original_text": "透過番茄鐘工作法與時間區塊管理，能夠有效減少干擾並提升個人專注力。",
+     "ai_summary": "使用番茄鐘與時間區塊來降低干擾並增進專注力。",
+     "tag": "生活",
+     "url": "local://example/time-management",
+     "emoji": "emoji:⏰"
+    },
+    {
+     "id": 4,
+     "title": "永續能源與發展",
+     "original_text": "全球積極推動風力與太陽能發電，以減少碳排放並達成淨零碳排的永續目標。",
+     "ai_summary": "發展風力與太陽能等永續能源以達成淨零碳排目標。",
+     "tag": "環保",
+     "url": "local://example/green-energy",
+     "emoji": "emoji:🌱"
+    }
+   ]
+  }
+ },
+ "pages": [
+  {
+   "name": "首頁",
+   "route": "/",
+   "purpose": "展示 AI 閱讀小幫手的功能介紹與入口，讓一般大眾快速了解如何選取網頁文字進行分析。",
+   "maps_to_feature": "右鍵選單分析文字",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "AI 閱讀小幫手"
+    },
+    {
+     "type": "hero",
+     "title": "快速分析艱澀文字與建立知識卡片庫",
+     "subtitle": "在網頁中隨選隨看白話文解釋，並一鍵儲存精華片段。",
+     "cta": {
+      "label": "開始分析文字",
+      "to": "/popup"
+     }
+    },
+    {
+     "type": "search",
+     "placeholder": "搜尋…"
+    },
+    {
+     "type": "card_grid",
+     "collection": "cards",
+     "title_field": "title",
+     "subtitle_field": "ai_summary",
+     "badge_field": "tag",
+     "meta": [
+      {
+       "field": "url",
+       "label": "來源"
+      }
+     ],
+     "to": "/cards/:id"
+    },
+    {
+     "type": "section_title",
+     "text": "快速操作導覽"
+    },
+    {
+     "type": "button",
+     "label": "開啟右鍵選單分析",
+     "to": "/popup",
+     "variant": "primary"
+    },
+    {
+     "type": "button",
+     "label": "查看知識卡片庫",
+     "to": "/cards",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：尚無導覽內容時顯示提示與開始按鈕",
+    "載入中：正在載入擴充功能模組...",
+    "錯誤：無法連線至本地端擴充功能服務"
+   ],
+   "copy": {
+    "empty": "目前尚未初始化閱讀小幫手，請點擊下方按鈕開始使用",
+    "loading": "正在載入閱讀小幫手擴充功能...",
+    "error": "載入失敗，請重新整理頁面"
+   }
+  },
+  {
+   "name": "右鍵選單分析文字（示範）",
+   "route": "/popup",
+   "purpose": "模擬使用者在網頁中選取文字並點擊右鍵選單的「AI 重點分析」，觸發分析互動流程。",
+   "maps_to_feature": "右鍵選單分析文字",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "右鍵選單分析",
+     "back": {
+      "label": "返回首頁",
+      "to": "/"
+     }
+    },
+    {
+     "type": "hero",
+     "title": "右鍵選單「AI 重點分析」",
+     "subtitle": "模擬選取網頁文字並點擊右鍵選單項目的情境。",
+     "cta": {
+      "label": "前往彈出分析視窗",
+      "to": "/analysis"
+     }
+    },
+    {
+     "type": "section_title",
+     "text": "選取測試文字"
+    },
+    {
+     "type": "text",
+     "text": "已選取文字：「人工智慧發展迅速，在各個產業中掀起巨大的變革浪潮，改變了人類的工作與生活方式。」"
+    },
+    {
+     "type": "button",
+     "label": "AI 重點分析",
+     "to": "/analysis",
+     "variant": "primary"
+    }
+   ],
+   "states": [
+    "空白：未選取任何網頁文字",
+    "載入中：正在讀取選取的網頁文字...",
+    "錯誤：選取的文字內容過長或格式不支援"
+   ],
+   "copy": {
+    "empty": "請在網頁中選取一段文字後進行分析",
+    "loading": "正在讀取選取文字...",
+    "error": "文字解析失敗，請重新選取"
+   }
+  },
+  {
+   "name": "彈出分析視窗（示範）",
+   "route": "/analysis",
+   "purpose": "展示彈出分析視窗，呈現人工智慧發展迅速的模擬白話文解釋與重點懶人包，並提供儲存按鈕。",
+   "maps_to_feature": "彈出分析視窗",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "AI 分析彈出視窗",
+     "back": {
+      "label": "返回",
+      "to": "/popup"
+     }
+    },
+    {
+     "type": "hero",
+     "title": "AI 分析結果",
+     "subtitle": "提供白話文解釋與重點懶人包，並支援一鍵儲存。",
+     "cta": {
+      "label": "前往知識卡片庫",
+      "to": "/cards"
+     }
+    },
+    {
+     "type": "section_title",
+     "text": "分析詳情"
+    },
+    {
+     "type": "detail",
+     "collection": "cards",
+     "title_field": "title",
+     "image_field": "emoji",
+     "record_id": 1,
+     "fields": [
+      {
+       "field": "original_text",
+       "label": "原文"
+      },
+      {
+       "field": "ai_summary",
+       "label": "AI 解釋"
+      },
+      {
+       "field": "tag",
+       "label": "標籤"
+      },
+      {
+       "field": "url",
+       "label": "來源網址"
+      }
+     ],
+     "actions": [
+      {
+       "label": "儲存到卡片庫",
+       "kind": "create",
+       "target": "cards",
+       "status": "已儲存",
+       "message": "成功儲存至知識卡片庫！",
+       "to": "/cards"
+      }
+     ]
+    }
+   ],
+   "states": [
+    "空白：尚無分析結果",
+    "載入中：AI 正在生成白話文解釋...",
+    "錯誤：AI 模型回應超時，請點擊重試"
+   ],
+   "copy": {
+    "empty": "目前沒有可顯示的分析結果",
+    "loading": "AI 正在分析選取文字中...",
+    "error": "分析失敗，請檢查網路連線"
+   }
+  },
+  {
+   "name": "知識卡片庫",
+   "route": "/cards",
+   "purpose": "展示已儲存的知識卡片列表，支援點擊卡片查看完整內容與來源，並具備空白狀態引導。",
+   "maps_to_feature": "知識卡片庫",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "知識卡片庫",
+     "back": {
+      "label": "返回",
+      "to": "/analysis"
+     }
+    },
+    {
+     "type": "hero",
+     "title": "您的個人知識卡片庫",
+     "subtitle": "所有儲存的重點精華與 AI 分析結果都在這裡。",
+     "cta": {
+      "label": "前往標籤與搜尋",
+      "to": "/search"
+     }
+    },
+    {
+     "type": "section_title",
+     "text": "已儲存的卡片"
+    },
+    {
+     "type": "card_grid",
+     "collection": "cards",
+     "title_field": "title",
+     "subtitle_field": "ai_summary",
+     "badge_field": "tag",
+     "meta": [
+      {
+       "field": "url",
+       "label": "來源"
+      }
+     ],
+     "to": "/cards/:id"
+    },
+    {
+     "type": "button",
+     "label": "前往標籤分類與搜尋",
+     "to": "/search",
+     "variant": "primary"
+    }
+   ],
+   "states": [
+    "空白：目前尚無任何儲存的知識卡片，請使用右鍵選單分析文字並點擊儲存來建立您的第一張卡片",
+    "載入中：正在讀取本地端知識卡片...",
+    "錯誤：無法讀取本地儲存空間資料"
+   ],
+   "copy": {
+    "empty": "目前尚無任何儲存的知識卡片，請使用右鍵選單分析文字並點擊儲存來建立您的第一張卡片",
+    "loading": "正在載入知識卡片庫...",
+    "error": "載入卡片庫失敗，請重新整理"
+   }
+  },
+  {
+   "name": "卡片詳細內容",
+   "route": "/cards/:id",
+   "purpose": "點擊卡片後展開顯示完整的原始文字、來源網址與 AI 分析結果。",
+   "maps_to_feature": "知識卡片庫",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "卡片詳細內容",
+     "back": {
+      "label": "返回卡片庫",
+      "to": "/cards"
+     }
+    },
+    {
+     "type": "section_title",
+     "text": "卡片完整資訊"
+    },
+    {
+     "type": "detail",
+     "collection": "cards",
+     "title_field": "title",
+     "image_field": "emoji",
+     "fields": [
+      {
+       "field": "title",
+       "label": "標題"
+      },
+      {
+       "field": "original_text",
+       "label": "原始文字"
+      },
+      {
+       "field": "ai_summary",
+       "label": "AI 分析結果"
+      },
+      {
+       "field": "tag",
+       "label": "標籤"
+      },
+      {
+       "field": "url",
+       "label": "來源網址"
+      }
+     ],
+     "actions": [
+      {
+       "label": "返回卡片列表",
+       "to": "/cards"
+      }
+     ]
+    }
+   ],
+   "states": [
+    "空白：找不到對應的卡片內容",
+    "載入中：正在讀取卡片詳細資料...",
+    "錯誤：讀取卡片失敗"
+   ],
+   "copy": {
+    "empty": "找不到此卡片的詳細資料",
+    "loading": "正在載入卡片詳細資料...",
+    "error": "讀取失敗，請返回列表"
+   }
+  },
+  {
+   "name": "標籤分類與搜尋",
+   "route": "/search",
+   "purpose": "提供標籤分類與搜尋功能，讓使用者輸入或篩選關鍵字（如「科技」）快速尋找目標卡片。",
+   "maps_to_feature": "標籤分類與搜尋",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "標籤分類與搜尋",
+     "back": {
+      "label": "返回卡片庫",
+      "to": "/cards"
+     }
+    },
+    {
+     "type": "hero",
+     "title": "標籤與搜尋管理",
+     "subtitle": "透過關鍵字搜尋與標籤分類，輕鬆管理龐大知識庫。",
+     "cta": {
+      "label": "前往筆記匯出",
+      "to": "/export"
+     }
+    },
+    {
+     "type": "section_title",
+     "text": "搜尋與篩選"
+    },
+    {
+     "type": "search",
+     "placeholder": "輸入關鍵字搜尋，例如「科技」"
+    },
+    {
+     "type": "filter",
+     "field": "tag",
+     "label": "依標籤篩選"
+    },
+    {
+     "type": "section_title",
+     "text": "搜尋結果列表"
+    },
+    {
+     "type": "list",
+     "collection": "cards",
+     "title_field": "title",
+     "subtitle_field": "ai_summary",
+     "meta": [
+      {
+       "field": "tag",
+       "label": "標籤"
+      }
+     ],
+     "to": "/cards/:id"
+    },
+    {
+     "type": "button",
+     "label": "前往匯出筆記",
+     "to": "/export",
+     "variant": "primary"
+    }
+   ],
+   "states": [
+    "空白：沒有找到符合條件的知識卡片",
+    "載入中：正在搜尋知識卡片...",
+    "錯誤：搜尋過程發生錯誤"
+   ],
+   "copy": {
+    "empty": "沒有找到符合條件的知識卡片",
+    "loading": "正在進行搜尋與篩選...",
+    "error": "搜尋失敗，請稍後再試"
+   }
+  },
+  {
+   "name": "匯出為 Markdown 筆記（示範）",
+   "route": "/export",
+   "purpose": "滿足進階使用者希望將整理好的知識卡片備份或帶到其他筆記軟體的需求。",
+   "maps_to_feature": "匯出為 Markdown 筆記",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "匯出 Markdown 筆記",
+     "back": {
+      "label": "返回搜尋",
+      "to": "/search"
+     }
+    },
+    {
+     "type": "hero",
+     "title": "一鍵匯出筆記",
+     "subtitle": "將卡片庫轉換為 Markdown 格式，方便備份至 Notion 或 Obsidian。",
+     "cta": {
+      "label": "前往 AI 自動標籤",
+      "to": "/auto-tag"
+     }
+    },
+    {
+     "type": "section_title",
+     "text": "預覽匯出內容"
+    },
+    {
+     "type": "list",
+     "collection": "cards",
+     "title_field": "title",
+     "subtitle_field": "ai_summary",
+     "meta": [
+      {
+       "field": "tag",
+       "label": "標籤"
+      }
+     ],
+     "to": "/cards/:id"
+    },
+    {
+     "type": "button",
+     "label": "前往AI 自動生成標籤（示範）",
+     "to": "/auto-tag",
+     "variant": "primary"
+    }
+   ],
+   "states": [
+    "空白：目前沒有可匯出的筆記內容",
+    "載入中：正在產生 Markdown 格式...",
+    "錯誤：匯出過程發生異常"
+   ],
+   "copy": {
+    "empty": "目前沒有可匯出的筆記內容",
+    "loading": "正在產生 Markdown...",
+    "error": "匯出失敗，請稍後再試"
+   }
+  },
+  {
+   "name": "AI 自動生成標籤（示範）",
+   "route": "/auto-tag",
+   "purpose": "減輕使用者手動分類的負擔，由 AI 自動為新加入的卡片推薦並生成標籤。",
+   "maps_to_feature": "AI 自動生成標籤",
+   "components": [
+    {
+     "type": "navbar",
+     "title": "AI 自動標籤",
+     "back": {
+      "label": "返回匯出",
+      "to": "/export"
+     }
+    },
+    {
+     "type": "hero",
+     "title": "AI 自動標籤生成",
+     "subtitle": "智慧識別文章內容並自動推薦最適合的分類標籤。",
+     "cta": {
+      "label": "返回首頁",
+      "to": "/"
+     }
+    },
+    {
+     "type": "section_title",
+     "text": "等待自動標籤的卡片"
+    },
+    {
+     "type": "card_grid",
+     "collection": "cards",
+     "title_field": "title",
+     "subtitle_field": "ai_summary",
+     "badge_field": "tag",
+     "to": "/cards/:id"
+    },
+    {
+     "type": "button",
+     "label": "前往知識卡片庫",
+     "to": "/cards",
+     "variant": "primary"
+    }
+   ],
+   "states": [
+    "空白：所有卡片皆已完成自動標籤",
+    "載入中：AI 正在分析內容並生成標籤...",
+    "錯誤：自動標籤服務暫時無法回應"
+   ],
+   "copy": {
+    "empty": "所有卡片皆已完成自動標籤",
+    "loading": "AI 正在分析內容並生成標籤...",
+    "error": "自動標籤失敗，請重試"
+   }
+  }
+ ],
+ "style_options": [
+  {
+   "id": "clean",
+   "name": "清爽專業",
+   "rationale": "非常適合一般大眾作為工具型產品使用，冷靜專業的色調與大量留白能降低閱讀疲勞，突顯知識卡片的高效與可靠。　樣子：黑體標題、方角按鈕、細框卡片、資訊密集、透明頁首。",
+   "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+   "tokens": {
+    "primary": "#0E7D7F",
+    "primary_fg": "#FFFFFF",
+    "accent": "#CFE9EA",
+    "bg": "#F3F8F9",
+    "surface": "#FFFFFF",
+    "ink": "#12303A",
+    "muted": "#5B757E",
+    "line": "#D3E3E6",
+    "danger": "#B42318",
+    "success": "#1F7A4D",
+    "radius": "6px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_size": "15px",
+    "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "shadow": "none",
+    "density": "compact",
+    "font_weight_heading": "600",
+    "button_shape": "square",
+    "card_style": "outline",
+    "header": "minimal"
+   },
+   "metrics": {
+    "contrast": 13.0,
+    "button_contrast": 4.9,
+    "body_px": 15
+   },
+   "recommended": true
+  },
+  {
+   "id": "young",
+   "name": "夜色活力",
+   "rationale": "色彩活潑但對於強調閱讀分析與知識管理的工具而言，過於年輕的視覺可能無法傳達專業穩重的信賴感。　樣子：圓體標題、膠囊按鈕、浮起的卡片、間距適中、主色實心頁首。",
+   "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者，常在晚上滑手機",
+   "tokens": {
+    "primary": "#FFD23F",
+    "primary_fg": "#101114",
+    "accent": "#FFD23F",
+    "bg": "#101114",
+    "surface": "#22242B",
+    "ink": "#FFFFFF",
+    "muted": "#B8BAC2",
+    "line": "#3A3D47",
+    "danger": "#FF8A80",
+    "success": "#6EE7A0",
+    "radius": "20px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_size": "16px",
+    "font_heading": "'Yuanti TC', 'Yuppy TC', 'PingFang TC', 'Noto Sans TC', sans-serif",
+    "shadow": "0 4px 14px rgba(0,0,0,0.45)",
+    "density": "cozy",
+    "font_weight_heading": "800",
+    "button_shape": "pill",
+    "card_style": "raised",
+    "header": "solid"
+   },
+   "metrics": {
+    "contrast": 18.9,
+    "button_contrast": 13.1,
+    "body_px": 16
+   },
+   "recommended": false
+  },
+  {
+   "id": "warm",
+   "name": "暖陽生活",
+   "rationale": "大地色系雖然親切，但本產品訴求快速分析與乾淨利落的知識庫管理，清爽專業風格更符合使用情境。　樣子：明體標題、圓角按鈕、淡色無框卡片、留白寬鬆、置中大標題。",
+   "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+   "tokens": {
+    "primary": "#B65314",
+    "primary_fg": "#FFFFFF",
+    "accent": "#FFD9B8",
+    "bg": "#FFF4E6",
+    "surface": "#FFFFFF",
+    "ink": "#3A2A1A",
+    "muted": "#866B52",
+    "line": "#F1DEC6",
+    "danger": "#B42318",
+    "success": "#1F7A4D",
+    "radius": "14px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_size": "16px",
+    "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+    "shadow": "0 2px 8px rgba(58,42,26,0.08)",
+    "density": "roomy",
+    "font_weight_heading": "700",
+    "button_shape": "rounded",
+    "card_style": "flat",
+    "header": "centered"
+   },
+   "metrics": {
+    "contrast": 12.7,
+    "button_contrast": 5.0,
+    "body_px": 16
+   },
+   "recommended": false
+  }
+ ],
+ "chosen_style": {
+  "id": "clean",
+  "name": "清爽專業",
+  "rationale": "非常適合一般大眾作為工具型產品使用，冷靜專業的色調與大量留白能降低閱讀疲勞，突顯知識卡片的高效與可靠。　樣子：黑體標題、方角按鈕、細框卡片、資訊密集、透明頁首。",
+  "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+  "tokens": {
+   "primary": "#0E7D7F",
+   "primary_fg": "#FFFFFF",
+   "accent": "#CFE9EA",
+   "bg": "#F3F8F9",
+   "surface": "#FFFFFF",
+   "ink": "#12303A",
+   "muted": "#5B757E",
+   "line": "#D3E3E6",
+   "danger": "#B42318",
+   "success": "#1F7A4D",
+   "radius": "6px",
+   "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+   "font_size": "15px",
+   "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+   "shadow": "none",
+   "density": "compact",
+   "font_weight_heading": "600",
+   "button_shape": "square",
+   "card_style": "outline",
+   "header": "minimal"
+  },
+  "metrics": {
+   "contrast": 13.0,
+   "button_contrast": 4.9,
+   "body_px": 15
+  },
+  "recommended": true
+ },
+ "key_screens": [
+  {
+   "route": "/",
+   "name": "首頁",
+   "why": "首頁"
+  },
+  {
+   "route": "/popup",
+   "name": "右鍵選單分析文字（示範）",
+   "why": "對應功能「右鍵選單分析文字」"
+  },
+  {
+   "route": "/analysis",
+   "name": "彈出分析視窗（示範）",
+   "why": "對應功能「彈出分析視窗」"
+  }
+ ],
+ "layout": {
+  "archetype": "catalog",
+  "nav": "top",
+  "variants": {
+   "card_grid": "grid"
+  },
+  "why": "點子沒有特別指向哪種版面，用最通用的「市集目錄」：使用者是來找東西、比一比再決定，首頁放可搜尋的卡片目錄。導覽用「上方導覽列」：6 個頁面，分頁放不下，用上方導覽列。"
+ },
+ "main_task": {
+  "name": "右鍵選單分析文字",
+  "steps": 0,
+  "path": [
+   "/"
+  ]
+ },
+ "source": "data/test4.db:prj_a7a41c5c15（只重跑 #2 規則，沒有呼叫模型）"
+}

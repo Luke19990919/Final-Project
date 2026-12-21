@@ -165,7 +165,7 @@ def feature_name_issues(brief, idea: str = "") -> list[str]:
     for f in brief.must_have:
         if is_component_name(f):
             out.append(f"{FEATURE_TAG} must_have「{f}」是畫面元件的名稱，不是使用者得到的價值：改成使用者的說法"
-                       f"（例：「和 AI 陪伴聊天（用說的，AI 也用說的回）」「吃藥提醒」「一鍵緊急求助」「長輩基本資料」），"
+                       f"（例：「和 AI 陪伴聊天（用說的，AI 也用說的回）」「〈事項〉提醒」「一鍵求助」「〈對象〉基本資料」），"
                        f"對應驗收條件的 maps_to_feature 和頁面名稱也要一起改")
     for a in brief.acceptance_criteria:
         for m in re.finditer(r"在\s*「?([^「」，。、在]{1,10}?)」?\s*頁", a.description or ""):

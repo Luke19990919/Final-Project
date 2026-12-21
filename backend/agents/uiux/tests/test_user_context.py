@@ -8,6 +8,7 @@ import copy
 
 from backend.agents.common import llm
 from backend.agents.uiux import agent
+from backend.agents.uiux import chat_home as chat_homes
 from backend.agents.uiux.agent import _ac_pages, core_home, design_problems, user_context
 from backend.agents.uiux.prompts import COMPONENT_VOCAB, SYSTEM
 from backend.agents.uiux.tests.test_ac_coverage import _design
@@ -60,16 +61,21 @@ def test_text_nan_is_asked_twice_then_kept_and_only_for_taigi_contexts():
     ps = design_problems(_design(copy.deepcopy(sp)), None, [], [], ctx=ctx)
     assert len(ps) == 1 and '要加 "text_nan"' in ps[0] and "「AI 陪伴」" in ps[0]           # 前 2 次請模型補
     assert design_problems(_design(copy.deepcopy(sp)), None, [], [], ctx=ctx, lenient=True) == []   # 最後一次保留原樣
-    assert design_problems(_design(copy.deepcopy(sp)), None, [], [], ctx={"auto_speak": "視障"}) == []   # 沒觸發台語：不要求
+    ps = design_problems(_design(copy.deepcopy(sp)), None, [], [], ctx={"auto_speak": "視障"})   # 會唸（回饋 12/20 第 4 點）：也要求
+    assert len(ps) == 1 and "AI 回覆會唸出來" in ps[0]
+    quiet = copy.deepcopy(sp)
+    quiet["pages"][1]["components"][0].pop("speak", None)
+    assert design_problems(_design(quiet), None, [], []) == []                                     # 不會唸、不是長輩：不要求
     ai = sp["pages"][1]["components"][0]
     ai["replies"][0]["text_nan"], ai["default_reply_nan"] = "聽著你較好矣，我真歡喜", "我佇遮陪你"
     assert design_problems(_design(copy.deepcopy(sp)), None, [], [], ctx=ctx) == []
 
 
-def _menu_spec() -> dict:
-    """選單式首頁：hero＋3 顆按鈕、沒有功能元件（test7 v3 那種）。"""
+def _menu_spec(voice: bool = True) -> dict:
+    """選單式首頁：hero＋3 顆按鈕、沒有功能元件（test7 v3 那種）。voice＝新增頁有 voice_input（→ 首頁會改成 chat_home）。"""
     form = {"type": "form", "collection": "logs", "fields": [{"name": "title", "label": "藥名", "required": True}], "submit_label": "新增"}
-    sp = _spec(_page("語音新增藥品", "/add", {"type": "voice_input", "target": "title", "sample_text": "降血壓藥"}, form),
+    mic = [{"type": "voice_input", "target": "title", "sample_text": "降血壓藥"}] if voice else []
+    sp = _spec(_page("語音新增藥品", "/add", *mic, form),
                _page("吃藥紀錄", "/logs", {"type": "list", "collection": "logs", "title_field": "title"}))
     sp["pages"][0]["components"] = [{"type": "navbar"}, {"type": "hero", "title": "歡迎"}] + \
         [{"type": "button", "label": f"前往{x}", "to": r} for x, r in (("新增", "/add"), ("紀錄", "/logs"), ("首頁說明", "/logs"))]
@@ -86,17 +92,28 @@ def _menu_design(sp):
 
 def test_menu_home_is_a_problem_and_the_last_attempt_copies_the_first_feature():
     feats = ["用語音新增藥品", "檢視吃藥紀錄"]
-    ps = [x for x in design_problems(_menu_design(_menu_spec()), None, [], []) if "首頁是選單" in x]
-    assert len(ps) == 1 and "頁面「語音新增藥品」的 voice_input、form" in ps[0]
-    d = _menu_design(_menu_spec())
+    ps = [x for x in design_problems(_menu_design(_menu_spec(voice=False)), None, [], []) if "首頁是選單" in x]
+    assert len(ps) == 1 and "頁面「語音新增藥品」的 form" in ps[0]
+    d = _menu_design(_menu_spec(voice=False))
     assert not [x for x in design_problems(d, feats, [], [], lenient=True) if "首頁是選單" in x]
     home = next(p for p in d.pages if p.route == "/")
-    assert [c["type"] for c in home.components] == ["navbar", "voice_input", "form", "hero", "button", "button", "button"]
-    assert [c["type"] for c in next(p for p in d.pages if p.route == "/add").components] == ["voice_input", "form"]   # 原頁保留
+    assert [c["type"] for c in home.components] == ["navbar", "form", "hero", "button", "button", "button"]
+    assert [c["type"] for c in next(p for p in d.pages if p.route == "/add").components] == ["form"]   # 原頁保留
     feats.reverse()                                                                         # 第一項功能是紀錄 → 複製 list
-    d = _menu_design(_menu_spec())
+    d = _menu_design(_menu_spec(voice=False))
     design_problems(d, feats, [], [], lenient=True)
     assert [c["type"] for c in next(p for p in d.pages if p.route == "/").components][:2] == ["navbar", "list"]
+
+
+def test_voice_menu_home_becomes_chat_home():
+    """有語音輸入（回饋 12/20 第 3 點）：選單式首頁改成 chat_home，自動填新增頁的表單；hero 拿掉、按鈕留著。"""
+    d = _menu_design(_menu_spec())
+    assert not [x for x in design_problems(d, None, [], []) if "首頁是選單" in x]
+    home = next(p for p in d.pages if p.route == "/")
+    assert [c["type"] for c in home.components] == ["navbar", "chat_home", "button", "button", "button"]
+    ch = home.components[1]
+    assert ch["form_route"] == "/add" and ch["collection"] == "logs" and [f["id"] for f in ch["fields"]] == ["title"]
+    assert ch["voice"] is True and chat_homes.uncovered(ch) == []
 
 
 def test_menu_home_with_content_or_core_talk_is_left_to_other_rules():
@@ -116,11 +133,12 @@ def test_core_talk_home_must_be_the_chat_at_the_top():
 
     below = copy.deepcopy(menu)                                                             # 對話放首頁但在 hero 下面
     below["pages"][0]["components"].append(copy.deepcopy(CHAT))
-    ps = [x for x in design_problems(_design(copy.deepcopy(below)), None, [], [], home=home) if "就是對話頁" in x]
-    assert len(ps) == 1 and "放在首頁最上面" in ps[0]
-    d = _design(below)
-    assert not [x for x in design_problems(d, None, [], [], home=home, lenient=True) if "就是對話頁" in x]
-    assert next(p for p in d.pages if p.route == "/").components[0]["type"] == "ai_result"   # 補救：搬到最上面
+    d = _design(below)                    # 回饋 12/20 第 3 點：首頁改成 chat_home，對話直接搬到它下面，不用再請模型重寫
+    assert not [x for x in design_problems(d, None, [], [], home=home) if "就是對話頁" in x]
+    comps = next(p for p in d.pages if p.route == "/").components
+    assert [c["type"] for c in comps] == ["navbar", "chat_home", "ai_result", "list", "button"]
+    assert comps[0]["lang_switch"] is True                                       # 會唸 → 國語／台語（回饋 12/20 第 4 點）
+    assert comps[4] == {"type": "button", "label": "開始聊天", "to": "/ai", "variant": "primary"}   # hero 拿掉，連結留著
 
     top = copy.deepcopy(below)
     top["pages"][0]["components"].insert(0, top["pages"][0]["components"].pop())

@@ -24,6 +24,7 @@ pythonpath = [".."]
 testpaths = ["tests", "agents/common/tests", "agents/dev/tests", "agents/uiux/tests"]
 addopts = "-m 'not slow'"
 markers = [
+  "real_llm: 明確允許打真模型的測試（預設所有測試強制 LLM_MOCK=1；還要自己設 LLM_ALLOW_REAL_IN_TESTS=1）",
   "slow: 真 Agent（LLM_MOCK）端到端，會真的 build／截圖；用 -m slow 執行",
   "pain_gate: 測試「研究後採納痛點」關卡（其他測試預設關掉它，見 backend/conftest.py）",
 ]

@@ -1,0 +1,137 @@
+{
+ "project_id": "prj_2ac1e6263f",
+ "version": 1,
+ "created_by": "pm",
+ "title": "說說記帳",
+ "one_liner": "幫忙碌上班族用說的快速記帳並掌握預算",
+ "target_users": [
+  "忙碌上班族"
+ ],
+ "pain_points": [
+  "手動輸入數字和項目很花時間又麻煩",
+  "常常忘記記帳導致月底對不上花費",
+  "傳統記帳 App 的分類和欄位太多很難持續使用",
+  "不知道自己每月的錢花在哪裡"
+ ],
+ "must_have": [
+  "用講的自動記帳",
+  "自動分類記帳",
+  "自訂預算上限",
+  "圖表花費分析",
+  "預算超支提醒"
+ ],
+ "nice_to_have": [
+  "匯出記帳資料成 Excel",
+  "設定固定支出提醒"
+ ],
+ "constraints": [
+  "假設：POC 以模擬方式呈現語音辨識與自動分類結果",
+  "假設：資料僅儲存於瀏覽器 LocalStorage 中",
+  "假設：幣別固定為新台幣且不顯示符號",
+  "POC 以模擬方式呈現：語音輸入：在預覽畫面允許麥克風時會真的語音辨識；拒絕麥克風或沒有麥克風時，按下麥克風會填入標示「模擬」的示範內容",
+  "POC 以模擬方式呈現：推播通知：不會真的發送手機通知，以畫面上的提醒列表與彈窗代替"
+ ],
+ "acceptance_criteria": [
+  {
+   "id": "AC-1",
+   "description": "在首頁點擊麥克風按鈕模擬語音輸入「午餐花了120元」並按「確認」後，記帳列表出現項目「午餐」、金額 120 的記錄",
+   "type": "functional",
+   "maps_to_feature": "用講的自動記帳",
+   "source": null
+  },
+  {
+   "id": "AC-2",
+   "description": "在首頁點擊麥克風按鈕模擬語音輸入「計程車車費250元」後，記帳列表出現的項目被自動歸類到「交通」分類",
+   "type": "functional",
+   "maps_to_feature": "自動分類記帳",
+   "source": null
+  },
+  {
+   "id": "AC-3",
+   "description": "在設定頁將每月預算上限改成「1000」並點擊「儲存」後，設定頁顯示預算金額 1000",
+   "type": "functional",
+   "maps_to_feature": "自訂預算上限",
+   "source": null
+  },
+  {
+   "id": "AC-4",
+   "description": "在圖表頁點擊「本月分析」後，畫面上顯示呈現餐飲與交通比例的圓餅圖表",
+   "type": "functional",
+   "maps_to_feature": "圖表花費分析",
+   "source": null
+  },
+  {
+   "id": "AC-5",
+   "description": "在首頁新增一筆金額 1500 的記錄且超過預算上限後，畫面上方出現「已超過預算」提醒",
+   "type": "functional",
+   "maps_to_feature": "預算超支提醒",
+   "source": null
+  },
+  {
+   "id": "AC-6",
+   "description": "導覽列顯示 App 名稱與切換首頁、圖表、設定的按鈕",
+   "type": "visual",
+   "maps_to_feature": null,
+   "source": null
+  },
+  {
+   "id": "AC-7",
+   "description": "記帳列表卡片顯示項目名稱、分類、金額 3 個欄位",
+   "type": "visual",
+   "maps_to_feature": null,
+   "source": null
+  },
+  {
+   "id": "AC-8",
+   "description": "當記帳列表沒有資料時，首頁顯示「尚無記帳記錄」的空白狀態文案",
+   "type": "visual",
+   "maps_to_feature": null,
+   "source": null
+  }
+ ],
+ "open_questions": [
+  "語音辨識失敗時的錯誤提示要設計成對話框還是畫面上方橫幅？"
+ ],
+ "quality_warnings": [],
+ "ai_items": {
+  "pain_points": [
+   "手動輸入數字和項目很花時間又麻煩",
+   "不知道自己每月的錢花在哪裡"
+  ],
+  "must_have": [
+   "自訂預算上限",
+   "圖表花費分析"
+  ],
+  "constraints": [
+   "假設：資料僅儲存於瀏覽器 LocalStorage 中",
+   "假設：幣別固定為新台幣且不顯示符號",
+   "POC 以模擬方式呈現：語音輸入：在預覽畫面允許麥克風時會真的語音辨識；拒絕麥克風或沒有麥克風時，按下麥克風會填入標示「模擬」的示範內容"
+  ]
+ },
+ "field_sources": {
+  "target_users": "user",
+  "pain_points": "ai_guess",
+  "must_have": "ai_guess",
+  "constraints": "ai_guess"
+ },
+ "assumptions": [
+  {
+   "id": "AS-1",
+   "kind": "alternative",
+   "text": "忙碌上班族現在主要用手機記事本手動記錄花費。",
+   "source": "user"
+  },
+  {
+   "id": "AS-2",
+   "kind": "demand",
+   "text": "上班族需要極低操作門檻的記帳工具才能維持習慣。",
+   "source": "ai_guess"
+  },
+  {
+   "id": "AS-3",
+   "kind": "decision_rule",
+   "text": "找 5 位上班族試用 3 天，每人每天至少成功用講的記帳 2 次，即代表語音記帳體驗成立。",
+   "source": "ai_guess"
+  }
+ ]
+}

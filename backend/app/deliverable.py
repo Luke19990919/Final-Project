@@ -126,7 +126,19 @@ def notes_md(n: dict) -> str:
     return ("## 試用前請知道\n\n" + unmet + rate
             + block("可以試用的功能", n["usable"], "（沒有列出）") + "\n"
             + block("尚未實作的功能", n["not_implemented"], "沒有已知尚未實作的功能。") + "\n"
-            + block("以模擬方式呈現的功能（不是真的功能）", n["simulated"], "沒有。") + "\n")
+            + block("以模擬方式呈現的功能（不是真的功能）", n["simulated"], "沒有。") + "\n"
+            + lookup_block(n))
+
+
+def lookup_block(n: dict) -> str:
+    if not n.get("looked_up") and not n.get("lookup_not_found"):
+        return ""
+    lines = [f"- **{i['name']}**：{i.get('detail', '')}" for i in n.get("looked_up") or []]
+    if n.get("lookup_not_found"):
+        lines.append("- 建置時查不到的名稱（執行時會顯示「示範版沒有查到資料」）：" + "、".join(n["lookup_not_found"]))
+    if n.get("lookup_disclaimer"):
+        lines.append(f"- {n['lookup_disclaimer']}")
+    return "\n**真實資料（建置時從網路查的，有出處；不是模擬）**\n\n" + "\n".join(lines) + "\n"
 
 
 def readme_md(p: dict, poc: dict, vdir: str, has_dist: bool, acc: Optional[dict], brief: Optional[dict], notes: Optional[dict] = None) -> str:
@@ -138,6 +150,10 @@ def readme_md(p: dict, poc: dict, vdir: str, has_dist: bool, acc: Optional[dict]
             "2. 瀏覽器開 http://127.0.0.1:8080\n\n"
             "> 不要直接雙擊 `index.html`：瀏覽器會因為安全限制擋掉用 file:// 開啟的模組化網頁，畫面會是空白。\n"
             "> 沒有 Python 的話，也可以用 `npx serve poc/dist`。\n\n"
+            "### 朗讀／語音（如果這個 POC 有「念出來」的功能）\n\n"
+            "- 預先錄好的句子（建置時就知道的文字）已經存成音檔放在 `poc/dist` 裡，**離線也能唸**（國語、台語都可以）。\n"
+            "- 執行時才產生的句子（例如 AI 回答、「已幫你設定早上八點吃降血壓藥」）需要原本的預覽伺服器提供的語音端點（`POST /_tts`）。**這份離線包沒有這個端點**：國語會退回瀏覽器內建朗讀（要看瀏覽器支援），台語這類句子**不會唸**，畫面會標示「台語語音尚未支援」。\n"
+            "- 例如 AI 對話首頁的確認句是依你輸入的內容組成的，沒辦法事先錄好，所以在這份離線包裡**不會出聲**（文字照常顯示）。\n\n"
             "想改程式碼：`cd poc && npm install && npx vite`（開發模式）；`npx vite build` 重新產生 dist。\n"
             ) if has_dist else ("## 怎麼打開 POC\n\n這份成果包沒有已建置的 dist，請在 `poc/` 裡執行：`npm install && npx vite`。\n")
     limits = _bullets(poc.get("known_limitations", []), "（無）")
@@ -202,7 +218,7 @@ def build(pid: str) -> tuple[bytes, str]:
             by_hash[digest] = shots[ev] = name
             members[f"screenshots/{name}"] = data
 
-    notes = trial_notes.build(pid, poc, brief, design, acc)
+    notes = trial_notes.build(pid, poc, brief, design, acc, lookup_data=db.get_artifact(pid, "lookup_data"))
     members["README.md"] = readme_md(p, poc, vname, has_dist, acc, brief, notes).encode()
     if brief:
         members["需求書.md"] = brief_md(brief).encode()

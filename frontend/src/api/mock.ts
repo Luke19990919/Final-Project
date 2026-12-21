@@ -75,9 +75,9 @@ const REPORT: ResearchReport = {
 const MVP_OPTIONS = REPORT.mvp_suggestions.map((s) => ({ id: s.id, label: s.title, description: s.rationale }))
 
 const STYLES = [
-  { id: 'clean', label: '清爽專業', description: '藍白為主、資訊密度高，適合找書比價的理性使用者', preview: { primary: '#2563EB', primary_fg: '#FFFFFF', accent: '#0EA5E9', bg: '#F8FAFC', surface: '#FFFFFF', ink: '#0F172A', muted: '#64748B', line: '#E2E8F0', radius: '8px', shadow: '0 1px 2px rgba(15,23,42,0.06)' } },
-  { id: 'young', label: '活潑年輕', description: '高彩度圓角卡片，貼近大學生社群習慣', preview: { primary: '#7C3AED', primary_fg: '#FFFFFF', accent: '#FACC15', bg: '#FAF5FF', surface: '#FFFFFF', ink: '#1E1B4B', muted: '#6B7280', line: '#E9D5FF', radius: '16px', shadow: '0 4px 14px rgba(124,58,237,0.12)' } },
-  { id: 'warm', label: '溫暖生活', description: '暖色系、手寫感，強調互助與面交的人情味', preview: { primary: '#C2410C', primary_fg: '#FFFFFF', accent: '#65A30D', bg: '#FFF7ED', surface: '#FFFDF9', ink: '#3F2A1D', muted: '#8A7060', line: '#F1DFCC', radius: '12px', shadow: '0 2px 8px rgba(63,42,29,0.08)' } },
+  { id: 'clean', label: '清爽專業', description: '青綠主色配淺色底、資訊密度高，適合找書比價的理性使用者', preview: { primary: '#0E7D7F', primary_fg: '#FFFFFF', accent: '#CFE9EA', bg: '#F3F8F9', surface: '#FFFFFF', ink: '#12303A', muted: '#5B757E', line: '#D3E3E6', radius: '6px', shadow: 'none' } },
+  { id: 'young', label: '夜色活力', description: '深色底配亮黃按鈕、大圓角，貼近大學生晚上滑手機的習慣', preview: { primary: '#FFD23F', primary_fg: '#101114', accent: '#FFD23F', bg: '#101114', surface: '#22242B', ink: '#FFFFFF', muted: '#B8BAC2', line: '#3A3D47', radius: '20px', shadow: '0 4px 14px rgba(0,0,0,0.45)' } },
+  { id: 'warm', label: '暖陽生活', description: '暖橘主色配米色柔和背景，強調互助與面交的人情味', preview: { primary: '#B65314', primary_fg: '#FFFFFF', accent: '#FFD9B8', bg: '#FFF4E6', surface: '#FFFFFF', ink: '#3A2A1A', muted: '#866B52', line: '#F1DEC6', radius: '14px', shadow: '0 2px 8px rgba(58,42,26,0.08)' } },
 ]
 
 interface Internal {
@@ -155,7 +155,7 @@ function askQuestion(s: Internal) {
 function finishClarify(s: Internal) {
   say(s, 'pm', '資訊夠了，我整理成需求摘要與驗收條件，請確認。')
   s.project.artifacts.idea_brief = BRIEF
-  card(s, 'pm', '', { kind: 'idea_brief', label: 'Idea Brief（需求摘要＋3 條驗收條件）', version: 1 })
+  card(s, 'pm', '', { kind: 'idea_brief', label: '需求書', version: 1 })
   ask(s, {
     stage: 'clarify',
     kind: 'confirm_brief',
@@ -171,7 +171,7 @@ function runResearch(s: Internal) {
   say(s, 'system', '#1 研究 Agent：蒐集痛點、分析競品中…')
   later(s, () => {
     s.project.artifacts.research_report = REPORT
-    card(s, 'research', '找到 3 個痛點、3 家競品。', { kind: 'research_report', label: 'Research Report', version: s.loops + 1 })
+    card(s, 'research', '找到 3 個痛點、3 家競品。', { kind: 'research_report', label: '研究報告', version: s.loops + 1 })
     say(s, 'pm', '研究完成：找到 3 個痛點、3 家競品。請選定這次 MVP 要做的功能範圍。')
     ask(s, { stage: 'research', kind: 'select_mvp', question: '選定 MVP 範圍（可複選）', multi_select: true, options: MVP_OPTIONS }, 'research')
   })
@@ -220,7 +220,7 @@ function runAcceptance(s: Internal) {
         { criterion_id: 'AC3', status: 'unknown', note: '截圖無法判斷版本欄位是否清楚，建議人工確認' },
       ],
     }
-    card(s, 'research', '2 條通過、1 條無法判定。', { kind: 'acceptance_report', label: 'Acceptance Report', version: s.loops + 1 })
+    card(s, 'research', '2 條通過、1 條無法判定。', { kind: 'acceptance_report', label: '驗收報告', version: s.loops + 1 })
     say(s, 'pm', '自動驗收完成。請試用 POC，確認是否符合需求。')
     ask(s, {
       stage: 'verify',

@@ -2,6 +2,11 @@
 // 在 docs/API.md 出來前為前端自訂（見檔尾）。
 
 export type StageId = 'clarify' | 'research' | 'design' | 'develop' | 'verify'
+export interface Failure {
+  step: string; stage?: string; stage_label?: string; agent?: string | null; task?: string | null
+  kind: 'rate_limit' | 'unavailable' | 'timeout' | 'validation' | 'quota' | 'budget' | 'exception' | 'interrupted' | string
+  message?: string; detail?: string | null; traceback?: string | null; retryable?: boolean; failed_at?: string | null
+}
 export type StageStatus = 'pending' | 'running' | 'waiting' | 'done' | 'failed'
 
 export interface Stage {
@@ -17,6 +22,8 @@ export interface Question {
   text: string
   options: string[]
   allow_free_text?: boolean
+  /** true＝可複選（勾選）；預設單選 */
+  multi?: boolean
   /** 這題補需求草稿的哪一列 */
   field?: string
   /** 選項的第二行說明（key＝選項文字） */
@@ -27,7 +34,7 @@ export type ArtifactKind = 'idea_brief' | 'research_report' | 'poc_build' | 'acc
 
 /** 澄清階段 PM 輸出的需求草稿（messages.meta.draft）：value＝null 表示還沒說 */
 export interface Draft {
-  rows: { field: string; label: string; value: string | null; source: 'user' | 'ai_guess' | null; editable?: boolean }[]
+  rows: { field: string; label: string; value: string | null; source: 'user' | 'ai_guess' | null; editable?: boolean; ai_items?: string[] }[]
   missing: number
 }
 
@@ -60,6 +67,8 @@ interface ArtifactBase {
 export interface IdeaBrief extends ArtifactBase {
   /** 各欄位來源：user＝使用者說的、ai_guess＝AI 推測（沒有這個欄位＝不標） */
   field_sources?: Record<string, 'user' | 'ai_guess'>
+  /** 各欄位裡 AI 自己補的項目（逐項標示用）；驗收條件放條文（description） */
+  ai_items?: Record<string, string[]>
   title: string
   one_liner: string
   target_users: string[]
@@ -76,13 +85,19 @@ export interface MvpSuggestion {
   title: string
   rationale: string
   priority: 'must' | 'should' | 'could'
+  /** brief_features＝研究沒產出建議，由需求書必要功能整理 */
+  source?: 'research' | 'brief_features' | null
 }
 
 export interface ResearchReport extends ArtifactBase {
   keywords: string[]
+  /** 降級交出的原因（白話一句一條）；沒有＝完整 */
+  warnings?: string[]
   pain_points: {
     summary: string
     frequency: number
+    /** true＝沒有找到佐證（降級交出） */
+    unsupported?: boolean
     evidence: { url: string | null; quote: string; source_type: '爬蟲' | '搜尋' | 'AI推測' }[]
   }[]
   competitors: {
@@ -145,6 +160,8 @@ export interface TrialNotes {
   smoke: { works: number; total: number } | null
   feedback?: LastFeedback | null
   unmet_criteria?: UnmetCriterion[]
+  /** 設計時自動修補的地方（只列白話非空的）：fixed＝系統補的，其他＝可能看得出來的小問題 */
+  auto_fixed?: { text: string; kind: 'fixed' | 'unresolved' | 'invariant' | string }[]
 }
 
 export interface Checkpoint {
@@ -225,6 +242,8 @@ export interface Project {
   created_at?: string
   /** 失敗原因分類（最後一個失敗任務的 error_kind）：rate_limit / quota / timeout / validation / budget … */
   error_kind?: string | null
+  /** 失敗細節（後端 failure；沒失敗＝null）：哪一步、原因、能不能重試 */
+  failure?: Failure | null
   /** 撤回決策時使用者寫的原因，key＝被修改的舊把關卡 id */
   reopen_reasons?: Record<string, string>
   /** 所有交接物版本（含 stale），對話流的交接物卡與版本切換用 */
@@ -264,6 +283,8 @@ export interface PainCluster {
   evidence_count: number
   by_source: Partial<Record<'爬蟲' | '搜尋' | 'AI推測', number>>
   quotes: { quote: string; url: string | null; source_type: string }[]
+  /** true＝沒有找到佐證 */
+  unsupported?: boolean
 }
 
 /** 第 7 步：GET /projects/:id/concept（唯讀、即時組） */
@@ -304,7 +325,7 @@ export interface GapQuestionnaire {
 }
 
 /** 第 6 步：evidence_report（GET /evidence） */
-export interface EvidenceFile { id: string; name: string; kind: 'transcript' | 'survey_csv' | 'note'; size: number; uploaded_at: string; consent: { scope: string; reviewer: string | null } }
+export interface EvidenceFile { id: string; name: string; kind: 'transcript' | 'survey_csv' | 'note'; size: number; lines?: number; uploaded_at: string; consent: { scope: string; reviewer: string | null } }
 export interface Testimony { id: string; quote: string; file_id: string; locator: { line_start: number; line_end: number }; respondent_label: string; extracted_by: 'ai' | 'user'; review_status: 'pending' | 'verified' | 'rejected'; hypothesis_ids: string[] }
 export interface EvidenceFinding { id: string; statement: string; stance: 'support' | 'refute' | 'mixed'; testimony_ids: string[]; respondent_count: number; status: 'verified' | 'pending_review' | 'unverified' }
-export interface EvidenceReport { version?: number; files: EvidenceFile[]; testimonies: Testimony[]; findings: EvidenceFinding[]; counts: { files: number; respondents: number; verified: number; pending: number }; empty: boolean }
+export interface EvidenceReport { version?: number; files: EvidenceFile[]; testimonies: Testimony[]; findings: EvidenceFinding[]; counts: { files: number; respondents: number; verified: number; pending: number }; empty: boolean; dropped?: { text: string; reason: string }[]; one_sided?: boolean; one_sided_note?: string | null; recall_note?: string | null; extract_status?: 'idle' | 'running' | 'error'; extract_error?: string }

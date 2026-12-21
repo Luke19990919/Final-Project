@@ -24,6 +24,9 @@
       "enum": [
         "confirm_brief",
         "select_pain",
+        "debate_decide",
+        "expert_decide",
+        "evidence",
         "select_mvp",
         "select_style",
         "trial"

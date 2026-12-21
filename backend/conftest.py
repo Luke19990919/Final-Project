@@ -9,3 +9,15 @@ def _pain_gate_default_off(request, monkeypatch):
         monkeypatch.setenv("IDEA2POC_PAIN_GATE", "1")
     else:
         monkeypatch.setenv("IDEA2POC_PAIN_GATE", "0")
+
+
+@pytest.fixture(autouse=True)
+def _never_call_real_models(request, monkeypatch):
+    """所有測試一律 LLM_MOCK=1、LLM_RPM=0：忘了設定的測試也不會打真模型花掉免費額度。
+    只有明確標 @pytest.mark.real_llm 的測試例外（而且還要自己設 LLM_ALLOW_REAL_IN_TESTS=1，llm.py 的守門才放行）；
+    需要「沒有 LLM_MOCK」的測試在測試裡自己 monkeypatch.delenv。"""
+    if request.node.get_closest_marker("real_llm"):
+        return
+    monkeypatch.setenv("LLM_MOCK", "1")
+    monkeypatch.setenv("LLM_RPM", "0")
+    monkeypatch.delenv("LLM_USE_RESERVE", raising=False)

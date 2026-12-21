@@ -12,6 +12,10 @@ WARM = {"primary": "#C2410C", "primary_fg": "#FFFFFF", "bg": "#FFF4E8", "ink": "
 DARK = {"primary": "#FFD23F", "primary_fg": "#101114", "bg": "#101114", "ink": "#FFD23F", "font_size": "24px"}
 
 
+def store_versions(d):
+    return [p.name for p in Path(d).glob("*/v*")]
+
+
 class Metrics(unittest.TestCase):
     def test_contrast_matches_wcag(self):
         self.assertEqual(sp.contrast("#000000", "#FFFFFF"), 21.0)
@@ -51,6 +55,29 @@ class Build(unittest.TestCase):
             finally:
                 srv.stop()
         self.assertEqual(store.list_versions("demo"), [])                                    # the real project's versions are untouched
+
+    def test_time_limit_skips_pictures_but_keeps_the_proposal(self):
+        spec = json.loads((FIX / "tools_design_spec.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as d:
+            out = sp.build_style_previews(spec, [{"id": "a", "preview": WARM}, {"id": "b", "preview": DARK}], "demo", store=VersionStore(Path(d)), time_limit=0)
+            self.assertEqual(store_versions(d), [])                                         # nothing was built
+        for r in out.values():
+            self.assertEqual((r["screens"], r["timed_out"], r.get("error")), ([], True, None))
+            self.assertIn("contrast", r["metrics"])                                          # numbers from tokens are still there
+
+    def test_rebuild_one_option_after_a_tweak(self):
+        spec = json.loads((FIX / "tools_design_spec.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as d:
+            store = VersionStore(Path(d)); srv = PreviewServer(Path(d), port=0).start()
+            try:
+                base = f"http://127.0.0.1:{srv.port}"
+                first = sp.rebuild_style_preview(spec, {"id": "a", "label": "暖陽大字", "preview": WARM}, "demo", store=store, base_url=base)
+                bigger = sp.rebuild_style_preview(spec, {"id": "a", "label": "暖陽大字", "preview": dict(WARM, font_size="26px")}, "demo", store=store, base_url=base)
+            finally:
+                srv.stop()
+        self.assertEqual((len(first["screens"]), len(bigger["screens"])), (3, 3))
+        self.assertEqual(bigger["metrics"]["body_px"], 26)
+        self.assertNotEqual(first["screens"][0]["image_url"], bigger["screens"][0]["image_url"])     # a new build -> a new URL
 
     def test_failure_is_reported_not_raised(self):
         with tempfile.TemporaryDirectory() as d:

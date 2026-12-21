@@ -58,9 +58,22 @@ def mentions(value: Any, user_text: str) -> bool:
     return False
 
 
+def ai_items(value: Any, user_text: str) -> list[str]:
+    """With several values (a LIST: a string is one phrase even with 、 inside), the ones the user never said — but only when the
+    user did say some of them (the user picked 2 options, the AI added a 3rd). All unsaid → [] (a paraphrase is judged by settle's
+    usual rule)."""
+    if not isinstance(value, (list, tuple)):
+        return []
+    items = [str(x).strip() for x in value if str(x).strip()]
+    if len(items) < 2:
+        return []
+    unsaid = [x for x in items if not mentions(x, user_text)]
+    return unsaid if len(unsaid) < len(items) else []
+
+
 def _text(v: Any) -> Optional[str]:
     if isinstance(v, (list, tuple)):
-        v = "；".join(str(x).strip() for x in v if str(x).strip())
+        v = "、".join(str(x).strip() for x in v if str(x).strip())     # several values: one string joined with 「、」 (contract)
     v = v.strip() if isinstance(v, str) else (None if v is None else str(v))
     return v or None
 
@@ -116,6 +129,8 @@ def settle(field: str, value: Any, source: Any, *, skipped: set[str], answered: 
         src = "ai_guess"
     if src == "user" and field not in answered and not mentions(value, user_text):
         src = "ai_guess"
+    if src == "user" and ai_items(value, user_text):         # several values and some the user never said: never "user"
+        src = "ai_guess"
     if src is None and (assume or field in skipped) and not (field in answered or mentions(value, user_text)):
         src = "ai_guess"
     return val, src
@@ -129,8 +144,12 @@ def draft(raw: Any, history: list[dict], user_text: str) -> dict:
     for field, label in DRAFT_ROWS:
         cell = raw.get(field)
         value, source = (cell.get("value"), cell.get("source")) if isinstance(cell, dict) else (cell, None)
+        extra = ai_items(value, user_text) if value else []
         value, source = settle(field, value, source, skipped=sk, answered=ans, user_text=user_text)
-        rows.append({"field": field, "label": label, "value": value, "source": source, "editable": True})
+        row = {"field": field, "label": label, "value": value, "source": source, "editable": True}
+        if extra and value:
+            row["ai_items"] = extra                       # the values in a multi-value row that the AI added (the row is ai_guess)
+        rows.append(row)
     return {"rows": rows, "missing": sum(1 for r in rows if r["value"] is None)}
 
 
@@ -150,6 +169,12 @@ def apply_to_brief(brief: Any, history: list[dict], user_text: str, start_now: b
             if s:
                 fs[f] = s
     brief.field_sources = fs
+    extra = {f: ai_items(getattr(brief, f, None), user_text) for f in list(BRIEF_FIELDS) + [f for f in fs if f not in BRIEF_FIELDS]}
+    extra = {f: v for f, v in extra.items() if v}
+    for f in extra:
+        fs[f] = "ai_guess"                             # a field with any AI-added item is never "user" as a whole
+    if hasattr(brief, "ai_items"):
+        brief.ai_items = extra                         # which items the AI added, so the screen can mark them one by one
     kept = []
     for a in brief.assumptions or []:
         if a.kind not in KINDS:

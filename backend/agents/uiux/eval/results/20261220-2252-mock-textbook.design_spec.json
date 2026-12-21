@@ -1,0 +1,712 @@
+{
+  "app_name": "書換書",
+  "user_flow": "flowchart LR\n  A[首頁] -->|開始找書| B[找書]\n  A -->|我要賣書| E[刊登書籍]\n  B -->|點書籍卡片| C[書籍詳情]\n  C -->|預約面交| D[預約面交]\n  C -->|用書換這本| F[我的交換]\n  D -->|送出| F\n  E -->|刊登成功| B",
+  "nav": [
+    {
+      "label": "首頁",
+      "to": "/"
+    },
+    {
+      "label": "找書",
+      "to": "/browse"
+    },
+    {
+      "label": "刊登書籍",
+      "to": "/post"
+    },
+    {
+      "label": "我的交換",
+      "to": "/my"
+    }
+  ],
+  "data_model": {
+    "books": {
+      "rows": [
+        {
+          "id": 1,
+          "title": "微積分（第八版）",
+          "author": "Stewart",
+          "course": "微積分（一）",
+          "department": "數學系",
+          "condition": "九成新",
+          "price": 350,
+          "trade": "可賣可換",
+          "wants": "線性代數",
+          "seller": "小明",
+          "spot": "總圖一樓",
+          "status": "上架中"
+        },
+        {
+          "id": 2,
+          "title": "經濟學原理",
+          "author": "Mankiw",
+          "course": "經濟學原理",
+          "department": "經濟系",
+          "condition": "八成新",
+          "price": 400,
+          "trade": "只賣",
+          "wants": "—",
+          "seller": "小華",
+          "spot": "社科院大廳",
+          "status": "上架中"
+        },
+        {
+          "id": 3,
+          "title": "資料結構（C++ 版）",
+          "author": "Weiss",
+          "course": "資料結構",
+          "department": "資工系",
+          "condition": "全新",
+          "price": 500,
+          "trade": "只換",
+          "wants": "演算法導論",
+          "seller": "阿傑",
+          "spot": "資工系館",
+          "status": "上架中"
+        },
+        {
+          "id": 4,
+          "title": "普通物理學",
+          "author": "Halliday",
+          "course": "普通物理",
+          "department": "物理系",
+          "condition": "七成新",
+          "price": 300,
+          "trade": "可賣可換",
+          "wants": "任何理工書",
+          "seller": "小美",
+          "spot": "理學院",
+          "status": "上架中"
+        },
+        {
+          "id": 5,
+          "title": "中級會計學",
+          "author": "Kieso",
+          "course": "中級會計",
+          "department": "會計系",
+          "condition": "九成新",
+          "price": 380,
+          "trade": "只賣",
+          "wants": "—",
+          "seller": "大雄",
+          "spot": "管院咖啡廳",
+          "status": "上架中"
+        },
+        {
+          "id": 6,
+          "title": "線性代數",
+          "author": "Lay",
+          "course": "線性代數",
+          "department": "數學系",
+          "condition": "八成新",
+          "price": 280,
+          "trade": "可賣可換",
+          "wants": "微積分",
+          "seller": "靜香",
+          "spot": "總圖一樓",
+          "status": "上架中"
+        }
+      ]
+    },
+    "trades": {
+      "rows": [
+        {
+          "id": 101,
+          "title": "預約面交：資料結構（C++ 版）",
+          "kind": "預約面交",
+          "status": "等對方確認",
+          "when": "週三 12:30・資工系館"
+        },
+        {
+          "id": 102,
+          "title": "以書換書：線性代數 ⇄ 微積分",
+          "kind": "以書換書",
+          "status": "已成交",
+          "when": "上週五"
+        },
+        {
+          "id": 103,
+          "title": "預約面交：經濟學原理",
+          "kind": "預約面交",
+          "status": "已取消",
+          "when": "—"
+        }
+      ]
+    }
+  },
+  "pages": [
+    {
+      "name": "首頁",
+      "route": "/",
+      "purpose": "一眼看懂「校內交換二手教科書」，快速進入找書或刊登",
+      "maps_to_feature": "依課程／書名搜尋",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "hero",
+          "title": "用不到的課本，換你需要的那一本",
+          "subtitle": "同校同學直接面交，省錢又不用在社團爬文",
+          "cta": {
+            "label": "開始找書",
+            "to": "/browse"
+          },
+          "secondary_cta": {
+            "label": "我要賣書",
+            "to": "/post"
+          }
+        },
+        {
+          "type": "card_grid",
+          "section": "最新上架",
+          "collection": "books",
+          "title_field": "title",
+          "subtitle_field": "course",
+          "badge_field": "trade",
+          "meta": [
+            {
+              "field": "condition",
+              "label": "書況"
+            },
+            {
+              "field": "price",
+              "label": "參考價",
+              "prefix": "$"
+            }
+          ],
+          "to": "/book/:id"
+        }
+      ],
+      "states": [
+        "空白：還沒有任何書上架時，顯示插圖與「成為第一個上架的人」按鈕",
+        "載入中：卡片區顯示 4 張骨架卡",
+        "錯誤：卡片區顯示錯誤訊息與「重新整理」按鈕"
+      ],
+      "copy": {
+        "empty": "還沒有人上架，成為第一個吧！",
+        "loading": "正在載入最新上架的書…",
+        "error": "書單載入失敗，請重新整理"
+      }
+    },
+    {
+      "name": "找書",
+      "route": "/browse",
+      "purpose": "依課程名稱或書名快速找到想要的教科書，並用科系篩選",
+      "maps_to_feature": "依課程／書名搜尋",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "section_title",
+          "text": "找書"
+        },
+        {
+          "type": "search",
+          "placeholder": "輸入課程名稱或書名，例如：微積分"
+        },
+        {
+          "type": "filter",
+          "field": "department",
+          "label": "科系"
+        },
+        {
+          "type": "card_grid",
+          "collection": "books",
+          "title_field": "title",
+          "subtitle_field": "course",
+          "badge_field": "trade",
+          "meta": [
+            {
+              "field": "condition",
+              "label": "書況"
+            },
+            {
+              "field": "price",
+              "label": "參考價",
+              "prefix": "$"
+            },
+            {
+              "field": "wants",
+              "label": "想換"
+            }
+          ],
+          "to": "/book/:id"
+        }
+      ],
+      "states": [
+        "空白：搜尋沒有結果時，顯示「找不到」文案與清除篩選按鈕",
+        "載入中：搜尋中卡片區顯示骨架",
+        "錯誤：搜尋失敗顯示錯誤訊息與重試"
+      ],
+      "copy": {
+        "empty": "找不到符合的書，換個關鍵字或清除篩選試試",
+        "loading": "搜尋中…",
+        "error": "搜尋失敗，請再試一次"
+      }
+    },
+    {
+      "name": "書籍詳情",
+      "route": "/book/:id",
+      "purpose": "看清楚書況、價格、賣家想換什麼，決定預約面交或用書交換",
+      "maps_to_feature": "預約面交",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "detail",
+          "collection": "books",
+          "title_field": "title",
+          "fields": [
+            {
+              "field": "author",
+              "label": "作者"
+            },
+            {
+              "field": "course",
+              "label": "課程"
+            },
+            {
+              "field": "department",
+              "label": "科系"
+            },
+            {
+              "field": "condition",
+              "label": "書況"
+            },
+            {
+              "field": "price",
+              "label": "參考價",
+              "prefix": "$"
+            },
+            {
+              "field": "trade",
+              "label": "交易方式"
+            },
+            {
+              "field": "wants",
+              "label": "賣家想換"
+            },
+            {
+              "field": "seller",
+              "label": "賣家"
+            },
+            {
+              "field": "spot",
+              "label": "常用面交地點"
+            }
+          ],
+          "actions": [
+            {
+              "label": "預約面交",
+              "to": "/reserve"
+            },
+            {
+              "label": "用我的書換這本",
+              "kind": "create",
+              "target": "trades",
+              "status": "等對方確認",
+              "message": "已送出以書換書邀請，等對方回覆",
+              "to": "/my"
+            },
+            {
+              "label": "回到找書",
+              "to": "/browse"
+            }
+          ]
+        }
+      ],
+      "states": [
+        "空白：書已下架或找不到時，顯示「這本書已經被換走了」與回到找書",
+        "載入中：詳情區顯示骨架",
+        "錯誤：載入失敗顯示錯誤訊息與重試"
+      ],
+      "copy": {
+        "empty": "這本書已經被換走了，看看其他書吧",
+        "loading": "載入書籍資訊…",
+        "error": "書籍資訊載入失敗，請再試一次"
+      }
+    },
+    {
+      "name": "預約面交",
+      "route": "/reserve",
+      "purpose": "選好時間與地點送出預約，讓面交不用來回私訊",
+      "maps_to_feature": "預約面交",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "section_title",
+          "text": "預約面交"
+        },
+        {
+          "type": "text",
+          "text": "選一個你方便的時間和地點，賣家確認後會出現在「我的交換」。"
+        },
+        {
+          "type": "form",
+          "collection": "trades",
+          "submit_label": "送出預約",
+          "success_message": "預約已送出！等賣家確認",
+          "success_to": "/my",
+          "default_status": "等對方確認",
+          "fields": [
+            {
+              "name": "title",
+              "label": "要預約的書",
+              "type": "text",
+              "required": true,
+              "placeholder": "例：微積分（第八版）"
+            },
+            {
+              "name": "when",
+              "label": "面交時間",
+              "type": "select",
+              "required": true,
+              "options": [
+                "週一 12:30",
+                "週三 12:30",
+                "週五 17:30"
+              ]
+            },
+            {
+              "name": "spot",
+              "label": "面交地點",
+              "type": "select",
+              "required": true,
+              "options": [
+                "總圖一樓",
+                "學生活動中心",
+                "各系館大廳"
+              ]
+            },
+            {
+              "name": "note",
+              "label": "想對賣家說的話",
+              "type": "textarea",
+              "placeholder": "選填"
+            }
+          ]
+        }
+      ],
+      "states": [
+        "空白：表單初始狀態，時間與地點未選",
+        "載入中：送出後按鈕顯示「送出中…」並停用",
+        "錯誤：必填未填時欄位下方紅字「請選擇面交時間／地點」；送出失敗時表單上方顯示錯誤"
+      ],
+      "copy": {
+        "empty": "選一個你方便的時間和地點",
+        "loading": "送出中…",
+        "error": "預約送出失敗，請再試一次",
+        "required": "這個欄位必填"
+      }
+    },
+    {
+      "name": "刊登書籍",
+      "route": "/post",
+      "purpose": "四個必填欄位內完成上架，降低賣書門檻",
+      "maps_to_feature": "刊登書籍",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "section_title",
+          "text": "刊登一本書"
+        },
+        {
+          "type": "form",
+          "collection": "books",
+          "submit_label": "刊登",
+          "success_message": "刊登成功！同學很快就能找到你的書",
+          "success_to": "/browse",
+          "default_status": "上架中",
+          "fields": [
+            {
+              "name": "title",
+              "label": "書名",
+              "type": "text",
+              "required": true,
+              "placeholder": "例：微積分（第八版）"
+            },
+            {
+              "name": "course",
+              "label": "使用課程",
+              "type": "text",
+              "required": true,
+              "placeholder": "例：微積分（一）"
+            },
+            {
+              "name": "price",
+              "label": "參考價（元）",
+              "type": "number",
+              "required": true,
+              "placeholder": "例：300"
+            },
+            {
+              "name": "condition",
+              "label": "書況",
+              "type": "select",
+              "required": true,
+              "options": [
+                "全新",
+                "九成新",
+                "八成新",
+                "七成新以下"
+              ]
+            },
+            {
+              "name": "trade",
+              "label": "交易方式",
+              "type": "select",
+              "options": [
+                "可賣可換",
+                "只賣",
+                "只換"
+              ]
+            },
+            {
+              "name": "wants",
+              "label": "想換的書",
+              "type": "text",
+              "placeholder": "選填，例：線性代數"
+            }
+          ]
+        }
+      ],
+      "states": [
+        "空白：表單初始狀態",
+        "載入中：送出後按鈕顯示「刊登中…」並停用",
+        "錯誤：必填未填時欄位下方紅字「這個欄位必填」；價格非數字顯示「請輸入數字」"
+      ],
+      "copy": {
+        "empty": "填好四個欄位就能上架",
+        "loading": "刊登中…",
+        "error": "刊登失敗，請檢查欄位後再試一次",
+        "required": "這個欄位必填"
+      }
+    },
+    {
+      "name": "我的交換",
+      "route": "/my",
+      "purpose": "追蹤自己送出的預約面交與以書換書狀態",
+      "maps_to_feature": "以書換書配對",
+      "components": [
+        {
+          "type": "navbar"
+        },
+        {
+          "type": "section_title",
+          "text": "我的交換"
+        },
+        {
+          "type": "list",
+          "collection": "trades",
+          "title_field": "title",
+          "subtitle_field": "when",
+          "meta": [
+            {
+              "field": "kind",
+              "label": "類型"
+            },
+            {
+              "field": "status",
+              "label": "狀態"
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "label": "再去找書",
+          "to": "/browse",
+          "variant": "secondary"
+        }
+      ],
+      "states": [
+        "空白：還沒有任何交易時，顯示「去找書」按鈕",
+        "載入中：列表顯示 3 列骨架",
+        "錯誤：載入失敗顯示錯誤訊息與重試"
+      ],
+      "copy": {
+        "empty": "還沒有交易紀錄，去找本書看看吧",
+        "loading": "載入交易紀錄…",
+        "error": "交易紀錄載入失敗，請再試一次"
+      }
+    }
+  ],
+  "style_options": [
+    {
+      "id": "clean",
+      "name": "清爽專業",
+      "rationale": "資訊清楚、找書效率高，但對大學生來說偏冷淡，缺少「同學互助」的社群感。　樣子：黑體標題、方角按鈕、細框卡片、資訊密集、透明頁首。",
+      "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+      "tokens": {
+        "primary": "#0E7D7F",
+        "primary_fg": "#FFFFFF",
+        "accent": "#CFE9EA",
+        "bg": "#F3F8F9",
+        "surface": "#FFFFFF",
+        "ink": "#12303A",
+        "muted": "#5B757E",
+        "line": "#D3E3E6",
+        "danger": "#B42318",
+        "success": "#1F7A4D",
+        "radius": "6px",
+        "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "font_size": "15px",
+        "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "shadow": "none",
+        "density": "compact",
+        "font_weight_heading": "600",
+        "button_shape": "square",
+        "card_style": "outline",
+        "header": "minimal"
+      },
+      "metrics": {
+        "contrast": 13.0,
+        "button_contrast": 4.9,
+        "body_px": 15
+      },
+      "recommended": false
+    },
+    {
+      "id": "young",
+      "name": "夜色活力",
+      "rationale": "目標客群是 18–24 歲大學生，常用 IG／Dcard，活潑配色與口語文案最能拉近距離、提高上架與分享意願。　樣子：圓體標題、膠囊按鈕、浮起的卡片、間距適中、主色實心頁首。",
+      "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者，常在晚上滑手機",
+      "tokens": {
+        "primary": "#FFD23F",
+        "primary_fg": "#101114",
+        "accent": "#FFD23F",
+        "bg": "#101114",
+        "surface": "#22242B",
+        "ink": "#FFFFFF",
+        "muted": "#B8BAC2",
+        "line": "#3A3D47",
+        "danger": "#FF8A80",
+        "success": "#6EE7A0",
+        "radius": "20px",
+        "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "font_size": "16px",
+        "font_heading": "'Yuanti TC', 'Yuppy TC', 'PingFang TC', 'Noto Sans TC', sans-serif",
+        "shadow": "0 4px 14px rgba(0,0,0,0.45)",
+        "density": "cozy",
+        "font_weight_heading": "800",
+        "button_shape": "pill",
+        "card_style": "raised",
+        "header": "solid"
+      },
+      "metrics": {
+        "contrast": 18.9,
+        "button_contrast": 13.1,
+        "body_px": 16
+      },
+      "recommended": true
+    },
+    {
+      "id": "warm",
+      "name": "暖陽生活",
+      "rationale": "二手交換本身有人情味，適合強調互助；但大地色系對大學生略顯成熟。　樣子：明體標題、圓角按鈕、淡色無框卡片、留白寬鬆、置中大標題。",
+      "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+      "tokens": {
+        "primary": "#B65314",
+        "primary_fg": "#FFFFFF",
+        "accent": "#FFD9B8",
+        "bg": "#FFF4E6",
+        "surface": "#FFFFFF",
+        "ink": "#3A2A1A",
+        "muted": "#866B52",
+        "line": "#F1DEC6",
+        "danger": "#B42318",
+        "success": "#1F7A4D",
+        "radius": "14px",
+        "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+        "font_size": "16px",
+        "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+        "shadow": "0 2px 8px rgba(58,42,26,0.08)",
+        "density": "roomy",
+        "font_weight_heading": "700",
+        "button_shape": "rounded",
+        "card_style": "flat",
+        "header": "centered"
+      },
+      "metrics": {
+        "contrast": 12.7,
+        "button_contrast": 5.0,
+        "body_px": 16
+      },
+      "recommended": false
+    }
+  ],
+  "chosen_style": {
+    "id": "young",
+    "name": "夜色活力",
+    "rationale": "目標客群是 18–24 歲大學生，常用 IG／Dcard，活潑配色與口語文案最能拉近距離、提高上架與分享意願。　樣子：圓體標題、膠囊按鈕、浮起的卡片、間距適中、主色實心頁首。",
+    "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者，常在晚上滑手機",
+    "tokens": {
+      "primary": "#FFD23F",
+      "primary_fg": "#101114",
+      "accent": "#FFD23F",
+      "bg": "#101114",
+      "surface": "#22242B",
+      "ink": "#FFFFFF",
+      "muted": "#B8BAC2",
+      "line": "#3A3D47",
+      "danger": "#FF8A80",
+      "success": "#6EE7A0",
+      "radius": "20px",
+      "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+      "font_size": "16px",
+      "font_heading": "'Yuanti TC', 'Yuppy TC', 'PingFang TC', 'Noto Sans TC', sans-serif",
+      "shadow": "0 4px 14px rgba(0,0,0,0.45)",
+      "density": "cozy",
+      "font_weight_heading": "800",
+      "button_shape": "pill",
+      "card_style": "raised",
+      "header": "solid"
+    },
+    "metrics": {
+      "contrast": 18.9,
+      "button_contrast": 13.1,
+      "body_px": 16
+    },
+    "recommended": true
+  },
+  "key_screens": [
+    {
+      "route": "/",
+      "name": "首頁",
+      "why": "首頁"
+    },
+    {
+      "route": "/post",
+      "name": "刊登書籍",
+      "why": "主要任務「刊登書籍」會經過"
+    },
+    {
+      "route": "/browse",
+      "name": "找書",
+      "why": "對應功能「依課程／書名搜尋」"
+    }
+  ],
+  "layout": {
+    "archetype": "catalog",
+    "nav": "top",
+    "variants": {
+      "card_grid": "grid"
+    },
+    "why": "版面用「市集目錄」：功能「刊登書籍」「以書換書配對」，使用者是來找東西、比一比再決定，首頁放可搜尋的卡片目錄。導覽用「上方導覽列」：像一般網站，上方導覽列大家最熟悉。"
+  },
+  "known_limitations": [],
+  "main_task": {
+    "name": "刊登書籍",
+    "steps": 2,
+    "path": [
+      "/",
+      "/post"
+    ]
+  }
+}

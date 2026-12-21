@@ -6,18 +6,18 @@ DECIDE_BY_ROUND = {
         "known": "想做大學生二手教科書交換平台",
         "missing": ["目標客群範圍", "交易方式", "必要功能"],
         "questions": [
-            {"text": "主要想服務哪些學生？", "field": "target_users",
+            {"text": "主要想服務哪些學生？", "field": "target_users", "multi": False,      # a scope: pick one
              "options": [{"label": "同一所學校的學生", "desc": "先做單校，面交最方便"}, {"label": "同一城市的大學生", "desc": "跨校，但還能約面交"},
                          {"label": "全台大學生", "desc": "範圍最大，要考慮寄送"}]},
-            {"text": "書要怎麼交換？", "field": "must_have",
+            {"text": "書要怎麼交換？", "field": "must_have", "multi": True,
              "options": [{"label": "面交", "desc": "約時間地點當面交書"}, {"label": "用書換書", "desc": "不用錢，拿自己的書換"},
                          {"label": "賣錢＋面交", "desc": "談好價格再約面交"}]},
-            {"text": "最想先解決哪個問題？", "field": "pain_points",
+            {"text": "最想先解決哪個問題？", "field": "pain_points", "multi": True,
              "options": [{"label": "找不到要的書", "desc": "社團貼文太多，搜不到"}, {"label": "舊書賣不掉", "desc": "學期結束書都堆著"},
                          {"label": "價格不透明", "desc": "不知道開多少才合理"}]},
         ],
         "draft": {
-            "pain_points": {"value": "二手教科書不好找、不好交換", "source": "user"},
+            "pain_points": {"value": ["二手教科書不好找", "新課本太貴，只用一學期"], "source": "user"},   # 2nd item: AI added → ai_items
             "target_users": {"value": "大學生", "source": "user"},
             "alternative": {"value": "臉書社團買賣二手書", "source": "ai_guess"},
             "demand": {"value": None, "source": None}, "business": {"value": None, "source": None},
@@ -31,16 +31,16 @@ DECIDE_BY_ROUND = {
         "known": "同校學生、賣錢＋面交、找不到要的書",
         "missing": ["必要功能", "平台"],
         "questions": [
-            {"text": "找書時最常用什麼條件？", "field": "must_have",
+            {"text": "找書時最常用什麼條件？", "field": "must_have", "multi": True,
              "options": [{"label": "課名／課號", "desc": "照選課系統的名稱找"}, {"label": "書名／ISBN", "desc": "照課本封面找"},
                          {"label": "授課老師", "desc": "同一位老師用同一本"}]},
-            {"text": "買賣雙方怎麼聯絡？", "field": "constraints",
+            {"text": "買賣雙方怎麼聯絡？", "field": "constraints", "multi": True,
              "options": [{"label": "站內訊息", "desc": "不用交換個人帳號"}, {"label": "留 LINE", "desc": "大家都習慣用"},
                          {"label": "直接約面交地點", "desc": "在 App 上選時間地點"}]},
         ],
         "draft": {
             "pain_points": {"value": "找不到要的書", "source": "user"},
-            "target_users": {"value": "同一所學校的學生", "source": "user"},
+            "target_users": {"value": ["同一所學校的學生", "想出清舊課本的高年級學生"], "source": "user"},   # 2nd: AI added
             "alternative": {"value": "臉書社團買賣二手書", "source": "ai_guess"},
             "demand": {"value": "每學期都要買課本的學生想省錢", "source": "ai_guess"}, "business": {"value": None, "source": None},
             "research_method": {"value": None, "source": None}, "decision_rule": {"value": None, "source": None},
@@ -93,3 +93,21 @@ BRIEF = {
          "description": "每一頁頂部都有導覽列，包含「首頁」「找書」「刊登書籍」「我的交換」4 個入口"},
     ],
 }
+
+
+def brief_for(idea: str) -> dict:
+    """PM 2026-12-20 (12-idea batch, minimal): the offline brief carries the user's idea in its title, one-liner, first target-user
+    line and first pain point, labelled 「離線示範」; everything else is BRIEF unchanged. No idea → BRIEF as it is."""
+    import copy
+    import re
+    b = copy.deepcopy(BRIEF)
+    idea = re.sub(r"\s+", " ", str(idea or "")).strip()
+    if not idea:
+        return b
+    short = re.split(r"[，。！？；,.!?;\n]", idea)[0].strip()[:16] or idea[:16]
+    b["title"] = short
+    b["one_liner"] = f"（離線示範）{idea[:60]}"
+    b["target_users"] = [f"想用「{short}」的人（離線示範）"] + b["target_users"][1:]
+    b["pain_points"] = [f"（離線示範）{short}：現在的做法不方便"] + b["pain_points"][1:]
+    return b
+

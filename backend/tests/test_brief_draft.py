@@ -43,6 +43,8 @@ def test_rows_come_from_the_brief_with_sources_and_missing_count():
     old = brief_draft.build({"title": "x", "one_liner": "只有一句話"})       # 舊需求書：沒有來源資訊 → 不貼標籤、不亂猜
     assert all(r["source"] is None for r in old["rows"]) and {r["field"]: r["value"] for r in old["rows"]}["pain_points"] == "只有一句話"
     assert brief_draft.build(None)["missing"] == 9
+    assert brief_draft.build(None)["quality_warnings"] == []
+    assert brief_draft.build({"title": "x", "quality_warnings": ["第 4 條 AC 仍缺少測試字串", " "]})["quality_warnings"] == ["第 4 條 AC 仍缺少測試字串"]
 
 
 @pytest.fixture
@@ -104,3 +106,11 @@ def test_questions_message_handles_label_desc_options_and_passes_draft(_env, mon
         pid = c.post("/api/projects?wait=true", json={"idea": "x"}).json()["id"]
         m = [x for x in c.get(f"/api/projects/{pid}/messages").json() if x["role"] == "assistant"][-1]
         assert "誰用？（長輩自己 / 子女）" in m["content"] and m["meta"]["draft"] == draft and m["meta"]["questions"][0]["field"] == "target_users"
+
+
+def test_ai_items_mark_the_row_as_ai_guess_and_are_listed():
+    b = {"title": "t", "target_users": ["大學生", "研究生"], "must_have": ["刊登"], "field_sources": {"target_users": "user", "must_have": "user"},
+         "ai_items": {"target_users": ["研究生"]}}
+    rows = {r["field"]: r for r in brief_draft.build(b)["rows"]}
+    assert rows["target_users"]["source"] == "ai_guess" and rows["target_users"]["ai_items"] == ["研究生"]
+    assert rows["must_have"]["source"] == "user" and "ai_items" not in rows["must_have"]

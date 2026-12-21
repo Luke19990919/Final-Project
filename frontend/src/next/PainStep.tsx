@@ -10,7 +10,8 @@ export default function PainStep({ p }: { p: Project }) {
   useEffect(() => { if (sel >= clusters.length) setSel(0) }, [clusters.length, sel])
   if (!clusters.length) return null
   const total = clusters.reduce((a, c) => a + c.evidence_count, 0)
-  const allAi = clusters.every(onlyAi)
+  const allAi = clusters.every((c) => c.unsupported || onlyAi(c))
+  const nosup = clusters.filter((c) => c.unsupported).length
   const maxExt = Math.max(1, ...clusters.map(external))
   const sums = (['爬蟲', '搜尋', 'AI推測'] as const).map((k) => [k, clusters.reduce((a, c) => a + (c.by_source[k] ?? 0), 0)] as const).filter(([, n]) => n > 0)
   const cur = clusters[Math.min(sel, clusters.length - 1)]
@@ -28,6 +29,7 @@ export default function PainStep({ p }: { p: Project }) {
       </div>
       <div className="nx-srcrow">
         {sums.map(([k, n]) => <span key={k} className="nx-srctag">{k === 'AI推測' ? 'AI 推測' : k} <b>{n}</b> 則</span>)}
+        {nosup > 0 && <span className="nx-srctag nx-nosup-tag">沒有找到佐證 <b>{nosup}</b> 群</span>}
         <span className="nx-grow" />
         <span className="nx-srcnote">依引用則數排列，則數不代表聲量</span>
       </div>
@@ -41,11 +43,11 @@ export default function PainStep({ p }: { p: Project }) {
                 <span className="nx-pc-head">
                   <i className="nx-num">{i + 1}</i>
                   <b>{c.summary}</b>
-                  {onlyAi(c) ? <span className="nx-aitag">AI 推測</span> : <em>{c.evidence_count} 則引用</em>}
+                  {c.unsupported ? <span className="nx-nosup">沒有找到佐證</span> : onlyAi(c) ? <span className="nx-aitag">AI 推測</span> : <em>{c.evidence_count} 則引用</em>}
                   {on && <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m9 18 6-6-6-6" /></svg>}
                 </span>
                 {ext > 0 && <span className="nx-bar"><i style={{ width: `${(ext / maxExt) * 100}%` }} /></span>}
-                <span className="nx-pc-quote">{c.quotes[0] && c.quotes[0].url ? `「${c.quotes[0].quote}」` : '（沒有外部引用）'}</span>
+                <span className="nx-pc-quote">{c.unsupported ? '（沒有找到佐證）' : c.quotes[0] && c.quotes[0].url ? `「${c.quotes[0].quote}」` : '（沒有外部引用）'}</span>
               </button>
             )
           })}
@@ -62,12 +64,13 @@ function Detail({ c, i }: { c: PainCluster; i: number }) {
       <small>痛點 {i + 1}</small>
       <h3>{c.summary}</h3>
       <div className="nx-tags">
-        <span className="nx-srctag"><b>{c.evidence_count}</b> 則引用</span>
+        {c.unsupported ? <span className="nx-nosup">沒有找到佐證</span> : <span className="nx-srctag"><b>{c.evidence_count}</b> 則引用</span>}
         <span className="nx-aitag">AI 分群</span>
       </div>
-      <small className="nx-sec">原文引述</small>
-      {c.quotes.length === 0 && <p className="nx-empty-text">這一群沒有引用</p>}
-      {c.quotes.map((q, k) => {
+      {c.unsupported && <p className="nx-empty-text">研究沒有找到支持這一群的外部資料，這一群只是 AI 的推測，還沒有任何佐證。</p>}
+      {!c.unsupported && <small className="nx-sec">原文引述</small>}
+      {!c.unsupported && c.quotes.length === 0 && <p className="nx-empty-text">這一群沒有引用</p>}
+      {!c.unsupported && c.quotes.map((q, k) => {
         const dom = domainOf(q.url)
         return (
           <div key={k} className="nx-quote">

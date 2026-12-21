@@ -200,3 +200,38 @@ def test_fix_then_acceptance_reject_loop_still_capped():
             from backend.app.fakes import research as f_research
             registry.FAKES["verify"] = f_research.verify
         assert s["pending_checkpoint"]["kind"] == "trial" and s["pending_checkpoint"]["context"]["escalated"] and s["round"] == 3
+
+
+def test_new_capability_unsupported_is_honest_and_returns_to_trial():
+    with TestClient(app) as c:
+        pid, s, decide = _to_trial(c, fake_triage="new_capability", fake_capability="unsupported")
+        n = len(_labels(pid))
+        s = decide({"option_ids": ["revise"], "text": "幫我即時查股價"})
+        assert s["status"] == "waiting" and s["pending_checkpoint"]["kind"] == "trial"
+        assert _labels(pid)[n:] == ["triage"]                                  # 不交給 UIUX／Dev，也不重選 MVP
+        msgs = [m["content"] for m in c.get(f"/api/projects/{pid}/messages").json()]
+        assert any("POC 執行時不能連網，只能用模擬資料，並清楚標示是模擬的" in m for m in msgs)
+        tn = s["pending_checkpoint"]["context"]["trial_notes"]
+        assert any(i["name"].startswith("這個 POC 做不到：") and "原因：" in i["detail"] for i in tn["not_implemented"]), tn["not_implemented"]
+
+
+def test_new_capability_web_lookup_goes_uiux_then_lookup_then_rebuild(monkeypatch):
+    from backend.app import registry
+    plan = [{"id": "lk1", "subjects": ["A"], "topics": [{"key": "副作用"}]}]
+    orig = registry.FAKES["uiux"]
+
+    def uiux(s):
+        s = orig(s)
+        if s.get("task") == "revise":
+            s["design_spec"]["lookup_plan"] = plan
+            s["design_spec"]["pages"][0]["components"].append({"type": "ai_lookup", "plan_id": "lk1"})
+        return s
+    monkeypatch.setitem(registry.FAKES, "uiux", uiux)
+    with TestClient(app) as c:
+        pid, s, decide = _to_trial(c, fake_triage="new_capability")
+        n = len(_labels(pid))
+        s = decide({"option_ids": ["revise"], "text": "藥品要能自動查副作用"})
+        assert s["pending_checkpoint"]["kind"] == "trial"
+        assert _labels(pid)[n:] == ["triage", "revise", "lookup", "build", "verify"]
+        assert db.get_artifact(pid, "lookup_data")["status"] in ("offline", "ok", "partial", "failed")
+        assert any(a.get("source") == "feedback" for a in db.get_artifact(pid, "idea_brief")["acceptance_criteria"])

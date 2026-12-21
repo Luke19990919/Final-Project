@@ -202,6 +202,81 @@ PYTHONPATH=. python3 -m unittest backend.agents.dev.tests.test_fix_flow backend.
 - **導覽連結 vs 承諾動作的按鈕**：標籤是導覽式（以「前往／查看／進入／回到／返回／開啟…」開頭、以「頁／視窗／列表／清單／庫…」結尾、或是 navbar 項目）的連結，導到沒有對應功能的假頁面時，連結本身算 `works`，改在**目的頁**的 `pages[].issues` 記一次 `fake_feature_page: …「<承諾的動作>」…`，並列在結果的 `fake_feature_pages`；只有真正承諾動作的按鈕（「立即匯出」「執行 AI 自動標籤」「複製 Markdown 格式」「開始分析文字」…）才記控制項層級的 `nav_only_action`。`usable`／`total` 規則不變（只算實際檢查的 link／button，`nav_only_action` 算不可用；假頁面另由 `fake_feature_pages` 計）。
 - **輸入模式**：`audit_poc(url, spec=…)` 用設計規格的頁面清單；`audit_poc(url, source=…)` 從 `src/generated/App.jsx` 讀路由（沒有規格或看舊版本時用）。兩者都需要真的預覽網址 `url`。有規格就傳 spec；結果只會因頁面清單不同而略有差異。
 
+## 版面客製化（design_spec.layout）
+
+每個 POC 不再都套同一個版面。`design_spec.layout = {archetype, nav, variants, why}`（`why` 只給人看）；沒寫或值不認得時維持原樣（catalog／top／預設元件），並在 warnings 記一筆。
+
+- **archetype**（外框與排列，不改 pages 結構）：`catalog`（預設，原本的樣子）、`chat_first`（窄欄置中）、`dashboard`（寬版、功能區塊卡片化、兩欄排列）、`feed`（單欄窄版動態牆）、`wizard`（窄欄＋頂部「步驟 n / N」進度條，表單預設分步）、`map_list`（卡片／清單預設為示意地圖＋清單）、`calendar`（清單預設為月曆；資料沒有日期欄位就退回時間軸）。每個 archetype 另有預設變體（見 `lib/layout.jsx` 的 DEFAULTS），spec 寫的 variants 優先。
+- **nav**：`top`（預設）、`bottom_tabs`（頂部只留品牌／返回／語言，連結改成固定在底部的分頁列 `tabbar`）、`sidebar`（桌面左側固定欄，手機退回頂部橫列）、`none`（不顯示連結，仍保留返回與語言切換）。導覽元素一律是 `[data-testid=navbar]`，連結都在裡面。
+- **variants**（元件 type → 值，也可在單一元件上寫 `variant`）：`card_grid`：grid／list／compact／feed／map；`list`：plain／timeline／compact／calendar／map；`hero`：banner／split／minimal；`form`：card／stepped（每 2 欄一步，下一步只檢查該步必填，最後一步才送出）。
+- 地圖變體是**示意地圖**（畫面上標明「位置只是示意，不是真實地圖」），資料有 `lat`／`lng` 就依座標排，否則平均散開；按圖釘會選取下方對應的那一列。月曆變體用資料裡第一個日期欄位（`YYYY-MM-DD`），點日期看當天的資料。時間軸依 `HH:MM` 欄位（沒有就依日期欄位）排序。
+- 巡檢：頁面內容在 `main > .arch-body` 裡（audit.mjs 已配合）。
+
+## 首頁骨架與風格個性（design/poc_skeletons/SPEC.md 的 #3 端）
+同一個 archetype 的首頁不只換外框，而是由 #2 排好元件順序，這裡負責畫。舊 spec 沒有這些鍵時行為不變；不認得的值退回預設並在 warnings 記一筆。
+- **`placement:"drawer"`＋`drawer_label`**（任何元件，主要是 form）：平常收起，只顯示右下角浮動按鈕，點了從底部滑出。元件一直掛在 DOM 裡（chat／語音用 name 填欄位時抽屜自動打開）。自動化執行（`navigator.webdriver`）預設是打開的，讓驗收流程能直接填欄位；`?drawer=open|closed` 強制。
+- **`lead:true`**：骨架主角。對話、表單、hero 類拿掉卡片外框；資料型元件（清單、卡片、kpi、圖表）保留自己的卡片。
+- **chat_home `full:true`**：整頁對話串，輸入列固定底部，空對話問候語置中。archetype 是 chat_first 且沒寫 `full` 時預設為 true。
+- **card_grid／list**：`limit`（取前 N 筆）、`date_field`（calendar）、`place_field`（map）；feed 變體另有 `avatar_field`／`body_field`／`time_field`（貼文：頭像加名稱加時間加內文加讚／留言列）；`tone:{field,map}`（值→success|danger|warning|primary|accent|muted，只收主題色）、`icon:{field,map?}`。
+- **`kpi`**：`{items:[{label, collection, agg:count|sum|avg|net, field, where, by/plus/minus(net), prefix, suffix, tone}]}`。字串數字會轉成數字，金額類平均四捨五入成整數，數字帶千分位，一律標示「示範資料」。沒有 `label` 的項目不會畫。
+- **`chart`**：`{kind:donut|bar|line, title, collection, group_by, agg, field, where}`，純 SVG／CSS。`group_by` 是 ISO 日期時依日期排序最多 14 根；其他欄依值分組，最多 8 塊（其餘併「其他」）。標示「示範資料」。
+- **`threshold_alert`**：`{label, collection, sum, where, limit:數字|{collection,field}, over_text, under_text, tone_over, tone_under}`，變數 `{total}`／`{limit}`／`{over}`／`{left}`，即時重算。
+- **chat_home／voice_input 欄位**：`takes_rest`、`item_keywords`、`derive:{from,map,default,editable}`（editable:false 為唯讀欄位並一律跟隨來源；derive 帶出的值也會進確認句的變數）。
+- **主題個性 token**（`chosen_style.tokens`，皆選填）：`card_style`（outline／flat／raised／bold）、`density`（compact／cozy／roomy）、`header`（bar／solid／glass／minimal／centered）、`button_shape`（rounded／pill／square），再加 `font_heading`、`shadow`、`font_weight_heading`。沒寫 `card_style`／`button_shape` 時，會從 `radius`（≤4px 粗框方鈕、≥18px 膠囊鈕）和 `shadow`（有陰影則卡片無框線）推導。不認得的值只警告。
+- 沒有新的 layout 欄位。測試：`test_skeletons.py`、`test_ledger.py`。
+
+## 壓力矩陣（模板在任何點子下都要穩）
+目的：不是一個點子出錯修一個，而是在「任何點子」的排版下都找不到版面缺陷。
+- 工具：`backend/agents/dev/tests/stress_matrix.py`（產生器＋執行）和 `poc-runtime/screenshot/stress.mjs`（瀏覽器內偵測器）。不呼叫模型。
+- 組合：7 archetype × 4 nav × 風格 × 手機 390／桌面 1280，每個組合 5～12 頁，內容用極端值（60 字標題、不斷行的長英文、千萬級數字、emoji、空欄位、空資料、30 筆資料）。
+- 偵測：文字重疊、整頁橫向溢出、文字被切掉、文字超出卡片、被固定元素蓋住、頁首品牌重複、文字對比 <4.5、console error、沒有名稱的控制項、空白頁、同頁超過一個麥克風。
+- 指令（完整集各約 20～30 分鐘；結果 JSON 與缺陷截圖在 `--out` 目錄）：
+  - 我的合成集（112 組合）：`PYTHONPATH=. uv run --project backend python backend/agents/dev/tests/stress_matrix.py --out /tmp/stress_mine`
+  - UIUX 的 84 份 spec：`PYTHONPATH=. uv run --project backend python backend/agents/dev/tests/stress_matrix.py --specs design/poc_skeletons/stress --out /tmp/stress_uiux`
+  - 空資料／30 筆資料：加 `--quick --data empty` 或 `--quick --data many`；快速集（約 2～4 分鐘）：加 `--quick`。
+- pytest 內有快速集（`test_stress_detector.QuickMatrix`）和偵測器的正反向對照測試：每一種放寬（捲動容器內的文字、浮動輸入列、省略號）都有「同類真缺陷仍抓得到」的案例。偵測器變鬆時，要同時補對照。
+- 偵測器看不到的：兩片圖表顏色太像、文案語意、實機的字型差異、真正的瀏覽器語音。
+- 同頁一支麥克風：`useMicSlot`（`lib/ui.jsx`）依優先序 chat_home > voice_input > ai_result 只畫一個；被隱藏的那個說的話走原本的 `poc:chat-input` 交給可見的對話。
+
+## 文字對比自動調整
+風格 token 不會被改（theme.css 照寫，#1 驗收要比對）。build 時 `codegen.contrast_css` 檢查「文字用途」：primary 當文字、muted、success、danger（對 bg 與 surface），以及主色按鈕上的字。**只有不到 4.5 才動**，且往黑或白移動「最小」的一步到剛好 4.5（二分搜尋），輸出成 `.text-primary{color:…!important}` 等覆寫放在 theme.css；通過的組合完全不動。pen.dev 三組（clean／young／warm）全部本來就過，所以不會被改色。調整了哪些 token 寫進 build_log（`風格色票…`），不進使用者看到的已知限制，供 UIUX 回頭從 token 源頭修。
+
+## 誠實檢查（task=fix 的補丁）
+LLM 修正（task=fix）產出的檔案會先過 `fixer.check_honest`，任何一個檔案違規就整份補丁拒收（記進 `poc_meta.json` 的 `fix_rejections`，`kind: "honesty"`，並把原因回給模型重試）：
+- 宣稱 POC 沒有的能力：聯網、爬取／爬蟲、即時／自動更新、「自動從…取得／帶入」、「從衛福部／資料庫／官方網站取得」。同一行寫明「示範／模擬／假資料」時放行。
+- 寫死醫療建議：禁忌、交互作用、藥物衝突、「避免…同時服用／食用」、「增加出血風險」「降低藥效」、劑量數字。不可用「示範」標籤豁免。
+- 做不到的需求：`fix_summary` 以「沒做到：…，原因：…」開頭，`known_limitations` 寫「使用者要求的功能 POC 做不到，沒有做到：…」，`vocabulary_gaps` 多一筆 `kind:"capability"`（試用卡的「尚未實作」會列出），不會再出現「滿足使用者回饋」。
+- **已知漏洞**：這是關鍵字和句型規則，不是語意判斷。換個說法（「同步最新資訊」「由系統彙整官方資料」）、英文以外的說法、圖片裡的字、組字拼出來的句子、寫在 JSON 資料檔以外的檔案都可能漏過；醫療規則也可能誤擋一般說明。它擋的是「最常見的偽裝」，不能取代人看過。
+- 只管 fix 補丁；build 時由 spec 產生的文案不在這裡檢查（由 #2 負責）。
+
+## 動態句語音（POST /_tts）
+
+預錄只能涵蓋 build 時就知道的句子。執行期才組出來的句子（chat_home 的確認句、ai_result 的即時回覆…）由**預覽伺服器**現場合成：
+
+`POST /_tts  {"text": "<=300 字", "lang": "zh"|"nan"}` → `200 audio/wav`；引擎沒裝／失敗／逾時 `200 application/json {"ok": false, "fallback": "browser"|"none", "why": ...}`（刻意不用 503：瀏覽器會把失敗的請求記成 console 錯誤，驗收會當成缺陷；頁面用 Content-Type 分辨）；格式不對 `400`。
+
+- 國語＝Breeze2-VITS，台語＝Guā-hâng（和預錄同一組引擎，只支援 `TTS_NAN_ENGINE` 未設或 `guahang`）。台語句先過 `backend/agents/common/taigi.py::prepare`（時間寫成漢字讀法等），`as_is`（照原字唸的專有名詞）放在回應標頭 `X-Tts-As-Is`。
+- 每個語言一個**暖機程序**（`tts_tools/*_cli.py --serve`，模型只載入一次，JSON 行協定），第一次請求才啟動，閒置 `TTS_IDLE_SECONDS`（預設 900）後結束以釋放記憶體；請求逾時（`TTS_REQUEST_TIMEOUT`，預設 40 秒）會砍掉卡住的程序，下一句重新啟動。同時只合成一句（排隊）。
+- 快取：`<versions>/.tts-cache/<sha256(text|lang|engine)>.wav`（在版本目錄外、被 git 忽略；`engine` 含版本與尾端靜音設定，換引擎或設定不會用到舊檔）。音量和尾端 300 ms 靜音處理同預錄。
+- 前端：`ttsUrl()` 先找預錄檔（manifest），沒有才呼叫 `/_tts`（成功的結果記在記憶體）。JSON 回覆（fallback）、網路錯誤、或離線 ZIP（沒有這個端點）→ 照原本的做法：國語用瀏覽器語音，台語改念國語並顯示「台語語音尚未支援，先用國語念」。頁面 CSP 為此加了 `media-src 'self' blob:`。
+- 引擎沒裝、`TTS_ENGINE=browser`、測試環境（conftest 已設定）一律回 fallback，不會啟動任何程序。
+- **暖機**：有開 `lang_switch` 的 POC 載入頁面（以及切換語言）時，頁面會在背景送一次 `POST /_tts {"warm": "zh"|"nan"}`：伺服器立刻回 `{ok:true, warming}`，同時在背景載入該語言的引擎，不發聲、不寫快取；引擎沒裝則回 fallback JSON。沒開 `lang_switch` 的 POC 完全不暖機。第一句台語實測約 4～5 秒（載入模型），暖機後每句不到 0.3 秒。
+- **唸出來的確認句**：畫面上保留「藥名＝降血壓藥」，送給語音的是「藥名是降血壓藥」（`＝` 一律改念「是」）。
+- **build 時間**：`poc_meta.json` 的 `speech.seconds` 記錄預錄（國語＋台語）總耗時，方便估算雙語預錄多花多少時間。
+
+## chat_home（AI 對話首頁）
+
+可取代 POC 首頁的對話式元件（置中問候、大輸入框、＋、🎤、語音對話鈕）。使用者打字或說話，**用固定規則（`template/src/lib/extract.js`，不用模型、不連網）**抓出時間／數字／日期／選項關鍵字／自由文字，填進表單欄位並回一句確認。
+
+`{type:"chat_home", greeting?, greeting_nan?, placeholder?, samples?:[句], samples_nan?, sample_text?(模擬麥克風時「聽到」的句子，預設 samples[0]), fields?:[{id|name, label?, type?, options?, unit?(number 的單位，如「顆」), synonyms?:{選項:[同義詞]}, values?:[文字欄位已知值], required?}], form_route?, collection?, confirm?:{zh,nan}, missing?:{zh,nan}, voice?:false, speak?:false}`
+
+- 欄位預設從「同頁的 form」推（沒有就找 `form_route`／`collection` 對應頁，再不然第一個 form）；`fields` 只需補充或覆蓋。文字欄位的 `values` 自動取自 data_model 的資料。
+- 規則：時間（早上八點、下午3點半、8:30、凌晨12點）、日期（今天／明天／後天、週三、下週五、12月25日、12/25）、選項（選項字面、`synonyms`、「每天」→每日一次、「一天兩次」→每日兩次）、數字（有 `unit` 就抓該單位前的數字）、電話／信箱、「藥名是X」、其餘去掉贅詞後的文字。每週一這類頻率不會當日期。
+- 確認句：「已幫你填好：藥名＝降血壓藥、時間＝08:00」；必填欄位沒抓到會加「還差：…」；完全沒抓到：「我沒有從這句話抓到可以填的欄位…」。`confirm`／`missing` 可用 `{欄位id}`／`{label}` 範本覆蓋。
+- 表單在同頁：直接填入（`data-ai-filled="true"`、短暫外框）；表單在別頁：出現「打開表單確認」鈕，以 `?name=值` 帶過去（FormView 會預填）。
+- 麥克風沿用 voice_input 的辨識／模擬機制（模擬時會標示「模擬模式」）；「語音對話」鈕＝聽一句、填欄位、把回覆唸出來（單輪）。
+- testid（巡檢用）：`chat-home`、`chat-input`（textarea）、`chat-send`、`chat-msg-user`／`chat-msg-ai`、`chat-filled`／`chat-filled-<欄位id>`、`chat-plus`、`chat-samples`、`chat-mic`、`chat-voice-call`、`chat-open-form`；被填的表單欄位 `form [name=<id>]`。
+
 ## AI 對話（ai_result 升級）與一鍵動作（action_button）
 
 `ai_result` 新增選用鍵（舊規格行為不變，除了「輸入是空的」不再報錯，見下）：
@@ -263,3 +338,21 @@ dev build 時，會把規格裡 `ai_result`（有 `speak`）的所有回覆（`r
 - 國語語音：MediaTek Breeze2-VITS-onnx（模型卡未明載授權，同系列 Apache-2.0，僅供 Demo）。
 
 **錄音結尾靜音**：每個預錄檔（國語、台語）在音量正規化**之後**補 300 毫秒靜音（`TAIL_PAD_MS`），避免最後一個字聽起來被切掉。補靜音的設定包含在快取鍵裡（國語鍵加 `pad300`、外行版本字串 `…:seed1:pad300`），所以舊的、沒補靜音的快取不會再被用到。
+
+## AI 查詢填數字欄
+
+`ai_lookup` 查到的文字要填進 number 欄時，規則在 `template/src/lib/lookupnum.js`（純函式 `numbersIn`）：
+
+- 只有一個不重複的數字：自動填入。
+- 有多個不同的數字：不自動挑，列出候選讓使用者點。範圍（150–165）算 2 個。
+- 沒有數字：不填，照實寫「查到的資料沒有數字」。
+- 「每 100 克」「/100g」「per 100g」是基準，不當候選，填入時註明在旁邊。年份、日期、電話不算數字。
+
+**已知限制**：這是規則比對，不是語意判斷。例如「每天 3 次」的 3 還是會當成候選。原文和來源連結一直列在旁邊，使用者看得到。
+
+## 沿用修正、表單到列表、功能矩陣
+
+- **規格改了不再整份丟掉修正**：`agent.build_poc` 把 codegen 每個檔案產出的原始碼 hash 存在 `poc_meta.json` 的 `gen_sha`。規格改動後，產出原始碼逐字相同的檔案沿用上一版（含 LLM 修正），只重產真的有變的檔案；沿用後 build 失敗就整份重產並記錄。「沒有保留」只列真的丟掉的檔案。
+- **表單 → 資料 → 列表**：行事曆檢視會跳到剛新增那筆的日期，沒有日期的列在「還沒排日期」，同月其他紀錄也列出來；`success_to` 寫成 `/x/1` 且 1 是同集合的範例資料時，送出後改去看剛新增的那筆。
+- **衍生欄位**（card_grid / list 的 `meta` 項目）：`{"label":"已報名人數","count_of":{"collection":"registrations","match":{"event_title":"title"}}}` 數另一個集合有幾筆符合；`{"label":"狀態","compare":{"left":{"count_of":{...}},"right":"capacity","if_ge":"額滿","else":"可報名"}}` 比較兩個數字出文字。compact 也顯示所有 meta。
+- **功能矩陣**：`stress_matrix.py --functional [--specs DIR] [--quick|--combo a/n/s]`：每個表單填範例值、送出，檢查成功文字和新值有出現在規格列出該集合的每個列表；輸出「總計：…」，K>0 時 exit 1。

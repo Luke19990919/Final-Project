@@ -12,8 +12,9 @@ ap.add_argument("--engine", default="zh", choices=["zh", "nan"])
 ap.add_argument("--model-dir", default=""); ap.add_argument("--out", default="")
 ap.add_argument("--threads", type=int, default=4); ap.add_argument("--deadline", type=float, default=0)
 ap.add_argument("--converter", default=""); ap.add_argument("--convert-only", action="store_true")
+ap.add_argument("--serve", action="store_true", help="keep running: one JSON line {id,text,out} per request on stdin, model loaded once")
 a = ap.parse_args()
-items = json.load(sys.stdin)
+items = [] if a.serve else json.load(sys.stdin)
 
 
 def emit(**kw):
@@ -55,6 +56,28 @@ def prep(poj: str) -> str:
 
 
 tts = sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(vits=vits, num_threads=a.threads, provider="cpu")))
+def render(text, path):
+    g = tts.generate(prep(text) if vocab else text, sid=0, speed=1.0)
+    pcm = b"".join(int(max(-1, min(1, s)) * 32767).to_bytes(2, "little", signed=True) for s in g.samples)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(g.sample_rate); w.writeframes(pcm)
+
+
+if a.serve:
+    emit(ready=True)
+    for line in sys.stdin:
+        try:
+            r = json.loads(line)
+        except Exception:  # noqa: BLE001
+            continue
+        t = time.time()
+        try:
+            os.makedirs(os.path.dirname(r["out"]), exist_ok=True)
+            render(r["text"], r["out"])
+            emit(id=r["id"], ok=True, seconds=round(time.time() - t, 2))
+        except Exception as e:  # noqa: BLE001
+            emit(id=r.get("id"), ok=False, error=str(e)[:120])
+    sys.exit(0)
 os.makedirs(a.out, exist_ok=True)
 for it in items:
     if a.deadline and time.time() > a.deadline:

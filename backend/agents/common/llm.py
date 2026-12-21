@@ -25,6 +25,11 @@ Environment variables (see .env.example):
   LLM_USAGE_LOG            JSONL usage log path; default backend/agents/common/logs/llm_usage.jsonl
   LLM_MOCK=1               offline mode: no real model call, uses the mock text each call site provides
   LLM_MOCK_COST_USD        (tests) cost recorded per call in mock mode; default 0
+  LLM_DEADLINE_MARGIN_S    seconds of the step's time limit kept for the agent's own work after a call; default 5
+  LLM_DEADLINE_MIN_CALL_S  a call / retry is not started with less time than this left (after the margin); default 8
+  LLM_DEADLINE_MIN_STRONG_S an escalation to the strong model is not started with less time than this left; default 30
+                           (step time limit: set_deadline_provider (backend: runner.remaining) or state["_step_deadline"];
+                           every call's timeout = min(timeout, time left - margin), recomputed for each retry / backup / escalation)
 
 Error types (all subclass LLMError; error_kind lets the orchestrator classify them):
   BudgetExceeded  error_kind="budget"      project budget used up
@@ -32,6 +37,7 @@ Error types (all subclass LLMError; error_kind lets the orchestrator classify th
   RateLimited     error_kind="rate_limit"  still rate limited after all retries
   ModelUnavailable error_kind="unavailable" provider overloaded (503 / UNAVAILABLE): the tier's model and every backup failed
                                             (each tried briefly; the message lists what happened to each model)
+  StepDeadline    error_kind="timeout"     the step's time limit is (almost) up: no further call / retry / escalation was started
   LLMError        error_kind="llm"         anything else
 """
 from __future__ import annotations
@@ -113,6 +119,12 @@ class RateLimited(LLMError):
 class ModelUnavailable(LLMError):
     """Provider temporarily overloaded (503 / UNAVAILABLE / "high demand") and still failing after all retries."""
     error_kind = "unavailable"
+
+
+class StepDeadline(LLMError):
+    """The step's time limit is (almost) up: the next call, retry or escalation was not started (PM 2026-12-21: a slow escalation
+    must never take the whole step down; the caller keeps what it already has)."""
+    error_kind = "timeout"
 
 
 # ------------------------------------------------------------------ provider / model
@@ -357,6 +369,9 @@ def set_usage_sink(fn: Callable[[dict], None]) -> None:
     error_kind, retries, rate_limited_ms, cost_basis, created_at, fallback_from, fallback_tried. The first ten match backend.app.db.add_usage.
     model is the model really called (a backup after an overload); fallback_from is the tier's own model then ("" otherwise);
     fallback_tried lists what happened to each model given up on (e.g. "gemini-3.5-flash-lite：過載 503（重試 2 次）").
+    raw_output (sinks only, not the JSONL log or state["llm_usage"]): the model's reply text, masked by redact() and capped at
+    RAW_MAX; present for every call that got a reply, including one whose JSON fails later in complete_json (each retry is its
+    own record). Absent when the call got no reply (an API error).
     """
     with _sink_lock:
         _sinks.append(fn)
@@ -370,8 +385,29 @@ def _usage_log_path() -> Path:
     return Path(os.getenv("LLM_USAGE_LOG") or (_HERE / "logs" / "llm_usage.jsonl"))
 
 
+RAW_MAX = 20000
+# key-like text that must never be stored with a model reply (architect's llm_raw table masks too; this is the first line)
+_KEYLIKE = re.compile(r"AIza[0-9A-Za-z_\-]{20,}|tvly-[0-9A-Za-z_\-]{8,}|sk-(?:ant-)?[0-9A-Za-z_\-]{16,}|gh[pousr]_[0-9A-Za-z]{20,}"
+                      r"|BSA[0-9A-Za-z_\-]{20,}|(?i:bearer)\s+[0-9A-Za-z._\-]{12,}")
+_HEADERLIKE = re.compile(r"(?im)^\s*(?:authorization|x-goog-api-key|x-api-key|api[_-]?key|cookie|set-cookie)\s*[:=].*$")
+
+
+def redact(text: str) -> str:
+    """The model's reply as it may be stored: key-like strings, header lines and the values of this process's *_KEY / *_TOKEN
+    environment variables masked, capped at RAW_MAX characters. Never logs or returns the values it masks."""
+    t = str(text or "")[:RAW_MAX]
+    for name, value in os.environ.items():
+        if value and len(value) >= 12 and re.search(r"(?:KEY|TOKEN|SECRET)$", name, re.I) and value in t:
+            t = t.replace(value, "〔已遮蔽〕")
+    t = _HEADERLIKE.sub("〔已遮蔽的標頭〕", t)
+    return _KEYLIKE.sub("〔已遮蔽〕", t)
+
+
 def _record(rec: dict, state: Optional[dict]) -> None:
+    """raw_output (the model's reply text) goes to the sinks only (architect: llm_raw table, kept on failure); the JSONL log and
+    state["llm_usage"] never get it."""
     pid = rec["project_id"] or ""
+    slim = {k: v for k, v in rec.items() if k != "raw_output"}
     with _sink_lock:
         _project_cost[pid] = _project_cost.get(pid, 0.0) + rec["cost_usd"]
         sinks = list(_sinks)
@@ -379,11 +415,28 @@ def _record(rec: dict, state: Optional[dict]) -> None:
             path = _usage_log_path()
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("a", encoding="utf-8") as f:
-                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                f.write(json.dumps(slim, ensure_ascii=False) + "\n")
         except OSError:
             pass
         if state is not None:
-            state.setdefault("llm_usage", []).append(rec)
+            state.setdefault("llm_usage", []).append(slim)
+    for fn in sinks:
+        try:
+            fn(rec)
+        except Exception:  # a failing sink must not break the agent
+            pass
+
+
+def _record_invalid(text: str, err: Exception, *, project_id: str, agent: str, tier: str, tag: str) -> None:
+    """complete_json: this reply did not parse / validate. Sinks only (architect's usage.sink keeps raw_output in llm_raw as FAILED,
+    and never counts it as a call): not in the JSONL log, state["llm_usage"], the cost total or the quota ledger."""
+    rec = {"project_id": project_id, "agent": agent, "model": model_for(tier), "tier": tier, "prompt_tokens": 0,
+           "completion_tokens": 0, "cost_usd": 0.0, "latency_ms": 0, "ok": False, "error": f"{type(err).__name__}: {err}"[:300],
+           "error_kind": "json_invalid", "retries": 0, "rate_limited_ms": 0, "cost_basis": "none", "tag": "json_invalid",
+           "of_tag": tag, "mock": is_mock(), "created_at": datetime.now(timezone.utc).isoformat(), "fallback_from": "",
+           "fallback_tried": [], "raw_output": redact(text)}
+    with _sink_lock:
+        sinks = list(_sinks)
     for fn in sinks:
         try:
             fn(rec)
@@ -425,6 +478,72 @@ def budget_status(state: Optional[dict]) -> tuple[float, float, str]:
         except Exception:  # provider failed (e.g. project not found): do not block, and do not fall back to LLM_BUDGET_USD
             return 0.0, project_cost(pid), "backend"
     return float(os.getenv("LLM_BUDGET_USD") or 0), project_cost(pid), "cli"
+
+
+# ------------------------------------------------------------------ step time limit
+_deadline_provider: Optional[Callable[[], Optional[float]]] = None
+
+
+def set_deadline_provider(fn: Optional[Callable[[], Optional[float]]]) -> None:
+    """Registered by the backend at startup (usage.try_register_sink → runner.remaining): fn() -> seconds left in the current step,
+    or None outside a step."""
+    global _deadline_provider
+    _deadline_provider = fn
+
+
+def _env_s(name: str, default: float) -> float:
+    try:
+        return float(os.getenv(name) or default)
+    except ValueError:
+        return default
+
+
+def remaining(state: Optional[dict] = None) -> Optional[float]:
+    """Seconds left in the current step, or None when there is no limit (CLI, tests). The smaller of the backend's provider (a
+    contextvar of the step's thread) and state["_step_deadline"] (epoch seconds; also reaches threads an agent starts itself)."""
+    left: list[float] = []
+    fn = _deadline_provider
+    if fn is not None:
+        try:
+            r = fn()
+            if isinstance(r, (int, float)) and not isinstance(r, bool):
+                left.append(float(r))
+        except Exception:  # noqa: BLE001 — a broken provider must not block calls
+            pass
+    dl = state.get("_step_deadline") if isinstance(state, dict) else None
+    if isinstance(dl, (int, float)) and not isinstance(dl, bool):
+        left.append(float(dl) - time.time())
+    return min(left) if left else None
+
+
+def time_for(tier: str, state: Optional[dict] = None) -> bool:
+    """Is there time left in this step for one more call on this tier (strong needs LLM_DEADLINE_MIN_STRONG_S)? True without a limit."""
+    rem = remaining(state)
+    if rem is None:
+        return True
+    need = _env_s("LLM_DEADLINE_MIN_STRONG_S", 30) if tier == "strong" else _env_s("LLM_DEADLINE_MIN_CALL_S", 8)
+    return rem - _env_s("LLM_DEADLINE_MARGIN_S", 5) >= need
+
+
+def _call_timeout(want: float, state: Optional[dict], what: str, strong: bool = False) -> float:
+    """The timeout for the next attempt: min(want, time left - margin). Too little left → StepDeadline (nothing is sent)."""
+    rem = remaining(state)
+    if rem is None:
+        return want
+    left = rem - _env_s("LLM_DEADLINE_MARGIN_S", 5)
+    need = _env_s("LLM_DEADLINE_MIN_STRONG_S", 30) if strong else _env_s("LLM_DEADLINE_MIN_CALL_S", 8)
+    if left < need:
+        raise StepDeadline(f"步驟時限快到（剩 {max(0.0, rem):.0f} 秒），未再{what}")
+    return min(float(want), left)
+
+
+def _can_wait(wait: float, state: Optional[dict], strong: bool = False) -> bool:
+    """Is there still time for a retry after sleeping `wait` seconds?"""
+    rem = remaining(state)
+    if rem is None:
+        return True
+    need = _env_s("LLM_DEADLINE_MIN_STRONG_S", 30) if strong else _env_s("LLM_DEADLINE_MIN_CALL_S", 8)
+    return rem - wait - _env_s("LLM_DEADLINE_MARGIN_S", 5) >= need
 
 
 def _guard_tests() -> None:
@@ -496,6 +615,9 @@ def complete(
                 if cur == strong and not can_use("strong"):
                     tried.append(f"{_short(cur)}：今日一般額度不足，未使用（保留額度不動）")
                     continue
+                if not time_for("strong" if cur == strong else tier, state):
+                    tried.append(f"{_short(cur)}：步驟時限快到，未使用")
+                    continue
                 _notify(project_id, agent, f"改用備援模型 {_short(cur)}（{tried[-1] if tried else _short(model) + ' 稍後再試'}）")
             rec["model"], rec["fallback_from"] = cur, (model if backup else "")
             kwargs["model"] = cur
@@ -503,7 +625,9 @@ def complete(
             if json_mode and cur.startswith("gemini/"):
                 kwargs["response_format"] = {"type": "json_object"}  # Gemini JSON mode (response_mime_type); other providers rely on extract_json
             attempt, waited = 0, 0.0
+            heavy = tier == "strong" or cur == strong
             while True:
+                kwargs["timeout"] = _call_timeout(timeout, state, "呼叫模型" if attempt == 0 else "重試", heavy)   # each attempt
                 try:
                     rec["rate_limited_ms"] += int(_acquire(cur, project_id, agent) * 1000)   # every attempt (retries included) is counted
                 except QuotaExceeded:
@@ -511,6 +635,8 @@ def complete(
                         raise
                     tried.append(f"{_short(cur)}：額度帳本顯示今日已用完")
                     break
+                if remaining(state) is not None:            # the RPM wait above may have used part of the step's time
+                    kwargs["timeout"] = _call_timeout(timeout, state, "呼叫模型（等待限速後時間不夠）", heavy)
                 try:
                     if is_mock():
                         resp = litellm.completion(num_retries=0, **kwargs)
@@ -527,7 +653,7 @@ def complete(
                         raise QuotaExceeded(f"daily quota exhausted (per day / PerDay)｜每日額度用完：{str(e)[:300]}") from e
                     if kind == "unavailable" and len(order) > 1:      # overloaded and there is somewhere else to go: short retries only
                         wait = (_retry_after(e) or 2.0 * 2 ** attempt) + random.uniform(0, 0.5)
-                        if attempt < short_n and waited + wait <= short_cap:   # a wait past the cap (e.g. retryDelay 40s): switch now
+                        if attempt < short_n and waited + wait <= short_cap and _can_wait(wait, state):   # a wait past the cap: switch now
                             attempt += 1
                             rec["retries"] += 1
                             _notify(project_id, agent, f"模型目前負載過高，等待 {math.ceil(wait)} 秒後重試（第 {attempt} 次）")
@@ -543,6 +669,9 @@ def complete(
                         rec["retries"] += 1
                         wait = _retry_after(e) or min(60.0, 2.0 * 2 ** (attempt - 1))
                         wait += random.uniform(0, 0.5)
+                        if not _can_wait(wait, state, heavy):
+                            raise StepDeadline(f"步驟時限快到（剩 {max(0.0, remaining(state) or 0):.0f} 秒），"
+                                               f"未再重試（上一次：{type(e).__name__}：{str(e)[:160]}）") from e
                         if kind == "rate":
                             _notify(project_id, agent, f"模型限速，等待 {math.ceil(wait)} 秒後重試（第 {attempt} 次）")
                             rec["rate_limited_ms"] += int(wait * 1000)
@@ -566,6 +695,7 @@ def complete(
                 rec["cost_usd"] += _cost(resp)
                 choice = resp.choices[0]
                 text = choice.message.content or ""
+                rec["raw_output"] = redact(text)       # the reply only (no request, no headers); a JSON that fails later is kept too
                 if meta is not None:
                     meta["finish_reason"] = getattr(choice, "finish_reason", "") or ""
                 # thinking models can spend the whole output budget on reasoning and return nothing: double max_tokens once and retry
@@ -675,11 +805,15 @@ def complete_json(
     last_err: Exception | None = None
     truncation_retry_used = False
     tier, tag = base_tier, kw.pop("tag", "")
-    attempt = 0
+    attempt, no_time = 0, False
     while attempt <= total_rewrites:
         if attempt >= 2 and can_escalate and tier == base_tier:
             if not can_use("strong"):
                 _notify(pid, agent, "強模型今日額度已用完，無法升級重試")
+                break
+            if not time_for("strong", state):
+                _notify(pid, agent, "步驟時限快到，未升級強模型重試")
+                no_time = True
                 break
             _notify(pid, agent, "輕量模型兩次都沒通過檢查，改用強模型重試")
             tier, tag = "strong", f"escalated_from={base_tier}"
@@ -692,6 +826,7 @@ def complete_json(
             return model_cls.model_validate(data) if model_cls else data
         except (ValueError, ValidationError) as e:
             last_err = e
+            _record_invalid(text, e, project_id=pid, agent=agent, tier=tier, tag=tag)
             if not truncation_retry_used and _looks_truncated(text, meta.get("finish_reason", "")):
                 truncation_retry_used = True
                 kw["max_tokens"] = min(int(kw.get("max_tokens", 4096) * 1.5), 32000)
@@ -702,7 +837,8 @@ def complete_json(
                 {"role": "assistant", "content": text},
                 {"role": "user", "content": f"Your output could not be parsed or failed validation: {str(e)[:err_chars]}\nReturn only a corrected JSON object, with no other text."},
             ]
-    raise LLMError(f"JSON output still invalid after {attempt} rewrites (tier {tier}): {last_err}")
+    raise LLMError(f"JSON output still invalid after {attempt} rewrites (tier {tier})"
+                   + ("（步驟時限快到，未升級強模型）" if no_time else "") + f": {last_err}")
 
 
 def _strong_differs(tier: str) -> bool:

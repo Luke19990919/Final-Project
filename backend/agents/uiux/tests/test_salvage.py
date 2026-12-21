@@ -58,6 +58,8 @@ def _check(sp, state, lenient=False):
 def test_link_to_photo_page_is_not_an_overpromise(monkeypatch, label):
     sp = _llm_out("t7_v1")
     next(c for c in _page(sp, "/")["components"] if c.get("to") == "/photo")["label"] = label
+    rows = sp["data_model"]["reports"]["rows"]                                     # t7_v1 的列表只有 1 筆（PM 12/21 起會請模型補）；
+    rows.append({**rows[0], "id": max(r["id"] for r in rows) + 1})                 # 這裡只測「前往拍照辨識」，先補成 2 筆
     out, calls = _run(monkeypatch, sp, _state("round1"))
     assert calls == 1                                                              # 第一次就過，不用重寫
     assert any(c.get("label") == label for c in next(p for p in out.pages if p.route == "/").components)
@@ -168,12 +170,16 @@ def test_salvage_fixes_fake_and_self_links_and_copy():
     assert home.copy["hint"].endswith("（示範）")
 
 
-def test_hard_problems_still_fail_after_salvage(monkeypatch):
+def test_hard_problems_are_delivered_with_warnings(monkeypatch):
+    """PM 12/21（第 1 批真實批次 3 個點子因此失敗）：自我檢查修不好不能讓專案失敗 → 照樣交出，剩下的問題進 spec.warnings。
+    （以前的規則是「硬問題補救後還是失敗」；輸出根本解析不了、結構型別錯才失敗，見 test_no_escalate。）"""
     sp = _llm_out("t7_v1")
     _page(sp, "/")["components"].append({"type": "button", "label": "看說明", "to": "/nowhere"})
-    with pytest.raises(llm.LLMError) as e:
-        _run(monkeypatch, sp, _state("round1"))
-    assert "/nowhere" in str(e.value)
+    agent.guard.start()
+    d, n = _run(monkeypatch, sp, _state("round1"))
+    assert n == 3 and d.pages
+    assert any(w["kind"] == "unresolved" and w["detail"].startswith("（自我檢查沒過）") and "/nowhere" in w["detail"]
+               for w in agent.guard.warnings())
 
 
 def test_prompt_rules():

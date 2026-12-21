@@ -34,7 +34,7 @@ import hashlib
 import os
 import re
 import unicodedata
-from typing import Optional
+from typing import Callable, Iterable, Optional
 
 try:                                                   # pure Python, 1.3 MB (backend/pyproject.toml); optional by design
     from taibun import Converter as _Converter, Tokeniser as _Tokeniser
@@ -42,6 +42,10 @@ try:                                                   # pure Python, 1.3 MB (ba
 except Exception:                                      # noqa: BLE001  — the backend must start without it
     _Converter = _Tokeniser = None
     AVAILABLE = False
+try:
+    from taibun.taibun import word_dict as _WORDS      # taibun's word list (ChhoeTaigi data): is a name a real dictionary word?
+except Exception:                                      # noqa: BLE001
+    _WORDS = {}
 
 DEFAULT_NASAL = "nn"
 
@@ -68,7 +72,13 @@ PHRASES: dict[str, str] = {
     "阿嬤": "a-má",
     "阿媽": "a-má",
 }
-_PHRASE_RE = re.compile("|".join(sorted(map(re.escape, PHRASES), key=len, reverse=True)))
+# Names (medicines…) with a SOURCED Taigi reading only — never made up. A name not here, not in the engine's lexicon and not in
+# taibun's word list is read as written (character by character) and listed in prepare()["as_is"] for a person to listen to.
+PROPER: dict[str, tuple[str, str]] = {               # word → (POJ, source)
+    "維他命": ("bî-tá-mín", "ChhoeTaigi 台華線頂對照典 #3177（同典 #3179 bî-tha-mín；iTaigi bi-tá-bín）"),
+}
+_PHRASE_POJ = {**PHRASES, **{w: r for w, (r, _src) in PROPER.items()}}
+_PHRASE_RE = re.compile("|".join(sorted(map(re.escape, _PHRASE_POJ), key=len, reverse=True)))
 
 # Mandarin-only words in a Taigi sentence. High precision: words that are also good Taigi (醫院、可以、其他、所在…) are excluded.
 MANDARIN: list[tuple[str, str, str]] = [            # (regex, the word as reported, the Taigi way)
@@ -159,7 +169,9 @@ def _decimal(s: str) -> str:
 def read_number(m: re.Match) -> str:
     if m.group("time"):
         h, mi = int(m.group("h")), int(m.group("m"))
-        tail = "" if mi == 0 else " poàⁿ" if mi == 30 else f" {read_int(mi)} hun"
+        # H:MM with minutes is read with hun: 8:05 peh tiám khòng gō͘ hun, 8:15 … cha̍p-gō͘ hun; :30 poàⁿ, :00 nothing.
+        # A native-speaking elder asked for the hun (PM 2026-12-20); Guā-hâng's own G3 drops it, so prepare() feeds it Han.
+        tail = "" if mi == 0 else " poàⁿ" if mi == 30 else f" khòng {_D[mi]} hun" if mi < 10 else f" {read_int(mi)} hun"
         return f"{read_int(h)} tiám{tail}"
     if m.group("year"):
         return " ".join(_D[int(d)] for d in m.group("year"))
@@ -172,6 +184,115 @@ def read_number(m: re.Match) -> str:
         return " ".join(_D[int(d)] for d in s)
     before, after = m.string[m.start() - 1:m.start()], m.string[m.end():m.end() + 1]
     return read_int(int(s), ordinal=before == "第" or (after != "" and after in _ORDINAL_AFTER))
+
+
+def _money(text: str) -> str:
+    """Money in Taigi is 箍 (kho͘): NT$150 / $150 / 150元 → 150箍 (Guā-hâng reads these as N khoo too)."""
+    text = re.sub(r"(?:NT\$|\$)\s?(\d+(?:\.\d+)?)", r"\1箍", text)
+    return re.sub(r"(?<=\d)元", "箍", text)
+
+
+# ------------------------------------------------------------------ numbers as Taigi Han (to_han): the same rules as the POJ above
+_HQ = {1: "一", 2: "兩", 3: "三", 4: "四", 5: "五", 6: "六", 7: "七", 8: "八", 9: "九"}   # counting: 兩粒、兩點、兩百
+_HC = {**_HQ, 2: "二"}                                                                    # inside a number / dates: 十二、二樓
+_HD = {0: "空", **_HC}                                                                    # digit by digit: 空九一二
+
+
+def _han_under_10000(n: int, inner: bool) -> list[str]:
+    th, r = divmod(n, 1000)
+    h, r = divmod(r, 100)
+    t, u = divmod(r, 10)
+    out: list[str] = []
+    if th:
+        out.append(_HQ[th] + "千")
+    if h:
+        out.append(_HQ[h] + "百")
+    elif th and (t or u):
+        out.append("空")
+    if t:
+        out.append("十" if t == 1 and (not out or out[-1] == "空") else _HC[t] + "十")
+    elif u and h:
+        out.append("空")
+    if u:
+        out.append(_HC[u] if (out or inner) else _HQ[u])
+    return out
+
+
+def han_int(n: int, ordinal: bool = False) -> str:
+    """read_int() written in Han: 2 → 兩 (ordinal / date: 二), 12 → 十二, 130 → 一百三十, 1001 → 一千空一, 25000 → 兩萬五千."""
+    if n == 0:
+        return "空"
+    if n >= 100_000_000:
+        return "".join(_HD[int(d)] for d in str(n))
+    wan, rest = divmod(n, 10000)
+    parts = (_han_under_10000(wan, ordinal) + ["萬"]) if wan else []
+    if wan and rest and rest < 1000:
+        parts.append("空")
+    if rest:
+        parts += _han_under_10000(rest, ordinal or bool(wan))
+    return "".join(parts)
+
+
+def _han_decimal(s: str) -> str:
+    whole, _, frac = s.partition(".")
+    return han_int(int(whole)) + ("點" + "".join(_HD[int(d)] for d in frac) if frac else "")
+
+
+def han_number(m: re.Match) -> str:
+    """read_number() written in Han: 8:00 → 八點, 8:30 → 八點半, 8:05 → 八點空五分, 20:15 → 二十點十五分, 36.5 → 三十六點五,
+    50% → 百分之五十, 2026(年) → 二空二六, 0912 → 空九一二, 第2 / 2樓 / 12月 → 二 / 二 / 十二."""
+    if m.group("time"):
+        h, mi = int(m.group("h")), int(m.group("m"))
+        return _han_clock(h, mi)
+    if m.group("year"):
+        return "".join(_HD[int(d)] for d in m.group("year"))
+    if m.group("pct"):
+        return "百分之" + _han_decimal(m.group("pct"))
+    if m.group("dec"):
+        return _han_decimal(m.group("dec"))
+    s = m.group("int")
+    if len(s) > 1 and s.startswith("0"):
+        return "".join(_HD[int(d)] for d in s)
+    before, after = m.string[m.start() - 1:m.start()], m.string[m.end():m.end() + 1]
+    return han_int(int(s), ordinal=before == "第" or (after != "" and after in _ORDINAL_AFTER))
+
+
+def _han_clock(h: int, mi: int) -> str:
+    """= the POJ rule in read_number(): 八點 / 八點半 / 八點空五分 / 八點十五分 (the elder's 分, PM 2026-12-20)."""
+    return f"{han_int(h)}點" + ("" if mi == 0 else "半" if mi == 30 else f"空{_HD[mi]}分" if mi < 10 else f"{han_int(mi)}分")
+
+
+_CLOCK = re.compile(r"(?<![\d:])(\d{1,2}):(\d{2})(?![\d:])")
+
+
+def han_times(text: str) -> str:
+    """Only the clock times written as Han (08:05 → 八點空五分, 8:30 → 八點半, 8:00 → 八點), everything else as written.
+    For Guā-hâng: its G3 reads 08:05 as 八點空五 (no 分); written in Han it reads 八點空五分 (checked: khong3 goo7 hun1)."""
+    t = unicodedata.normalize("NFC", str(text or ""))
+    t = re.sub(r"[０-９]+[：:][０-９]+", lambda m: m.group(0).translate(_FW_DIGITS).replace("：", ":"), t)
+    return _CLOCK.sub(lambda m: _han_clock(int(m.group(1)), int(m.group(2))), t)
+
+
+_FW_DIGITS = str.maketrans("０１２３４５６７８９％", "0123456789%")
+
+
+def _digits(text: str) -> str:
+    """Full-width digits → ASCII and 1,000 → 1000, touching nothing else (the sentence's own punctuation stays as written)."""
+    text = unicodedata.normalize("NFC", str(text or "")).translate(_FW_DIGITS)
+    text = re.sub(r"(?<=\d)[：:](?=\d{2})", ":", re.sub(r"(?<=\d)．(?=\d)", ".", text))
+    return _money(re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text))
+
+
+def han_numbers(text: str) -> list[tuple[str, str]]:
+    """[(number as written, its Taigi reading in Han)] in order, e.g. [("8:30", "八點半"), ("2", "兩")]. No taibun needed."""
+    t = _digits(text)
+    return [(m.group(0), han_number(m)) for m in _NUM.finditer(t)]
+
+
+def to_han(text: str) -> str:
+    """The text with every number / time / money written as its Taigi reading in Han (八點半、兩粒、一百五十箍); the rest unchanged.
+    For engines without a number front end. Guā-hâng needs only the times (han_times(); it reads the other numbers itself)."""
+    return _NUM.sub(han_number, _digits(text))
 
 
 # ------------------------------------------------------------------ conversion
@@ -192,14 +313,14 @@ def _pieces(text: str) -> list[tuple[str, str]]:
     """(source, POJ) in order. Numbers are read by the rules above, the rest by taibun word by word."""
     conv, tok = _tools()
     text = unicodedata.normalize("NFC", str(text or "")).translate(_FULLWIDTH)
-    text = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text)          # 1,000 → 1000
+    text = _money(re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text))  # 1,000 → 1000; 150元 / $150 → 150箍
     out: list[tuple[str, str]] = []
 
     def words(chunk: str) -> None:
         pos = 0
         for m in _PHRASE_RE.finditer(chunk):
             words_only(chunk[pos:m.start()])
-            out.append((m.group(0), PHRASES[m.group(0)]))
+            out.append((m.group(0), _PHRASE_POJ[m.group(0)]))
             pos = m.end()
         words_only(chunk[pos:])
 
@@ -234,8 +355,17 @@ def _dedupe(xs: list[str]) -> list[str]:
     return [x for x in xs if not (x in seen or seen.add(x))]
 
 
+def _mask(text: str, words: Iterable[str]) -> str:
+    """Replace the given words with 〇 of the same length (positions kept): names are judged by as_is(), not as Mandarin."""
+    for w in sorted({str(x) for x in words if str(x or "").strip()}, key=len, reverse=True):
+        text = text.replace(w, "〇" * len(w))
+    return text
+
+
 def mandarin_words(text: str) -> list[str]:
-    """Mandarin-only words, in order of appearance, each once; a longer match wins (沒有 over 沒, 不要 over 要). No taibun needed."""
+    """Mandarin-only words, in order of appearance, each once; a longer match wins (沒有 over 沒, 不要 over 要). No taibun needed.
+    Words with a sourced reading (PROPER: 維他命 is not 他) are skipped."""
+    text = _mask(text or "", PROPER)
     hits = sorted(((m.start(), -(m.end() - m.start()), m.end(), w) for p, w, _s in MANDARIN for m in re.finditer(p, text or "")))
     out, end = [], -1
     for start, _neg, stop, w in hits:
@@ -328,3 +458,101 @@ def check(text: str) -> Optional[tuple[list[str], list[str]]]:
         return None
     r = to_mms(text)
     return r["unconverted"], r["mandarin"]
+
+
+# ------------------------------------------------------------------ dynamic sentences: runtime (Dev B's POST /_tts) and templates
+_NAME_TAIL = re.compile(r"(?:藥仔|藥水|藥膏|藥丸|膠囊|藥|錠|丸|粉|片)$")
+_SLOT = re.compile(r"\{(\w+)\}")
+ENGINES = ("guahang", "mms", "han")
+
+
+def _in_dict(word: str) -> bool:
+    return word in _WORDS
+
+
+def _words_ok(word: str) -> bool:
+    """A dictionary word, or only multi-character dictionary words (血壓): read right. A run with a single character the
+    tokeniser fell back to (降｜血壓, 普｜拿｜疼) may be read wrong."""
+    if _in_dict(word) or len(word) == 1:
+        return True
+    if not AVAILABLE:
+        return False
+    _conv, tok = _tools()
+    parts = [p for p in tok.tokenise(word) if p.strip()]
+    return all(len(p) > 1 and _in_dict(p) for p in parts)
+
+
+def as_is(text: str, names: Iterable[str] = (), known: Optional[Callable[[str], bool]] = None) -> list[str]:
+    """The given names (medicines…) found in the text that have no sourced reading: the engine reads them as written, so a person
+    should listen. Fine when: in PROPER, known(name) is True (Dev B can pass the engine's own lexicon lookup), or the name — or
+    the name without a generic tail like 藥／錠／膠囊 (血壓藥 → 血壓) — reads as dictionary words. Letters (Panadol) → listed.
+    Never invents a reading; never blocks anything."""
+    out = []
+    for n in names or ():
+        n = str(n or "").strip()
+        if not n or n not in str(text or "") or n in PROPER:
+            continue
+        if _LATIN.search(n):
+            out.append(n)
+            continue
+        if known is not None and known(n):
+            continue
+        head = _NAME_TAIL.sub("", n) or n
+        if not (_words_ok(n) or head in PROPER or (known is not None and known(head)) or _words_ok(head)):
+            out.append(n)
+    return _dedupe(out)
+
+
+def prepare(text: str, engine: str = "guahang", names: Iterable[str] = (), known: Optional[Callable[[str], bool]] = None) -> dict:
+    """Runtime, Dev B's POST /_tts with lang="nan": one filled-in Taiwanese-Han sentence → {"text", "leftover", "mandarin",
+    "as_is", "numbers"}. Never blocks: a dynamic sentence is read even when leftover is not empty (log it); pre-recording
+    still gates on leftover().
+        text      what to feed the engine. guahang: han_times(text) — the clock times in Han (08:05 → 八點空五分: the elder
+                  asked for the 分, which Guā-hâng's G3 leaves out), every other number as written for its own G3 front end
+                  (130, 36.5度, 2粒, money, percentages, acronyms; rules sourced in MOE / Suí-siann). The screen keeps the
+                  original text. mms: POJ (= to_poj). han: to_han() (all numbers in Taigi Han) for an engine with none.
+        leftover  = to_poj's leftover (no reading + Mandarin-only words); None when taibun is not installed.
+        mandarin  Mandarin-only words (needs no taibun).
+        as_is     names read as written (see as_is()); pass names = the slot values that are names (e.g. the medicine).
+        numbers   han_numbers(text): [(as written, Taigi Han)] for the log / the screen."""
+    if engine not in ENGINES:
+        raise ValueError(f"engine is one of {ENGINES}")
+    text = unicodedata.normalize("NFC", str(text or ""))
+    names = [str(n) for n in names or () if str(n or "").strip()]
+    judged = _mask(text, names)                        # the names are judged by as_is (read as written), not as leftover / Mandarin
+    left = [w for w in leftover(judged) if w != "〇"] if AVAILABLE else None
+    feed = han_times(text) if engine == "guahang" else to_han(text) if engine == "han" else to_poj(text)["poj"]
+    return {"text": feed, "leftover": left, "mandarin": mandarin_words(judged), "as_is": as_is(text, names, known),
+            "numbers": han_numbers(text)}
+
+
+def fill(template: str, values: dict) -> str:
+    """「阿嬤，{time} 愛食{med}喔」 + {"time": "8:30", "med": "血壓藥"} → the sentence. A slot with no value stays as {slot}."""
+    return _SLOT.sub(lambda m: str(values[m.group(1)]) if m.group(1) in values else m.group(0), str(template or ""))
+
+
+def fill_check(template: str, samples: dict, names: Optional[Iterable[str]] = None, known: Optional[Callable[[str], bool]] = None,
+               limit: int = 50) -> dict:
+    """Design time: a Taiwanese template with {slot}s and example values per slot → every combination (at most `limit`)
+    checked like prepare(). Returns {"ok", "slots", "missing", "template_leftover", "cases": [{"values", "text", "leftover",
+    "mandarin", "as_is", "numbers"}]}.
+        ok        True when the template itself and every case have an empty leftover and no slot is missing; None without
+                  taibun (cannot check). as_is never makes ok False: it asks a person to listen.
+        names     the slots whose values are names (medicine…); default: every slot whose example values have no digit."""
+    from itertools import islice, product
+    slots = _dedupe(_SLOT.findall(str(template or "")))
+    missing = [s for s in slots if not samples.get(s)]
+    if names is None:
+        names = [s for s in slots if samples.get(s) and not any(re.search(r"\d", str(v)) for v in samples[s])]
+    names = [s for s in names if s in slots]
+    bare = _SLOT.sub("", str(template or ""))
+    t_left = leftover(bare) if AVAILABLE else None
+    cases = []
+    lists = [[str(v) for v in samples.get(s) or [""]] for s in slots]
+    for combo in islice(product(*lists), limit):
+        vals = dict(zip(slots, combo))
+        text = fill(template, vals)
+        r = prepare(text, "guahang", [vals[s] for s in names], known)
+        cases.append({"values": vals, "text": text, **{k: r[k] for k in ("leftover", "mandarin", "as_is", "numbers")}})
+    ok = None if not AVAILABLE else (not missing and not t_left and all(not c["leftover"] for c in cases))
+    return {"ok": ok, "slots": slots, "missing": missing, "template_leftover": t_left, "cases": cases}

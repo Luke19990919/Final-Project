@@ -7,14 +7,14 @@ from pathlib import Path
 # UIUX 維護的範例（與 #2 實際輸出同步、通過 schema 與 contracts）；有就用，沒有退回下面的內建舊格式
 _EXAMPLE = Path(__file__).resolve().parents[2] / "agents" / "uiux" / "examples" / "demo_design_spec.json"
 
-_STYLES = [
-    {"id": "style-clean", "name": "清爽專業", "recommended": True, "rationale": "學生需要快速找到書，乾淨留白降低干擾",
-     "tokens": {"primary": "#2563EB", "bg": "#F8FAFC", "radius": "8px", "font": "Noto Sans TC"}},
-    {"id": "style-fun", "name": "活潑年輕", "rationale": "貼近大學生社群氛圍，提高分享意願",
-     "tokens": {"primary": "#F97316", "bg": "#FFF7ED", "radius": "16px", "font": "Noto Sans TC"}},
-    {"id": "style-warm", "name": "溫暖生活", "rationale": "強調互助交換的人情味",
-     "tokens": {"primary": "#B45309", "bg": "#FEFCE8", "radius": "12px", "font": "Noto Serif TC"}},
-]
+def _styles() -> list[dict]:
+    """假 #2 的三個提案：直接用 UIUX 的 pen.dev 三組色系（agents/uiux/styles.py 的 STYLE_PRESETS），不另存色碼，避免兩邊不同步。"""
+    from backend.agents.uiux.styles import STYLE_PRESETS
+    return [{"id": f"style-{p['id']}", "name": p["name"], "recommended": i == 0, "rationale": p["personality"], "audience": p["audience"],
+             "tokens": dict(p["tokens"])} for i, p in enumerate(STYLE_PRESETS)]
+
+
+_STYLES = _styles()
 _PAGES = [
     {"name": "首頁", "purpose": "搜尋與瀏覽書籍", "maps_to_feature": "依課程／書名搜尋",
      "components": ["搜尋框", "書籍卡片列表", "刊登按鈕"], "states": ["empty", "loading", "error"], "copy": {"search_placeholder": "輸入課程或書名"}},

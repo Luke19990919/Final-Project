@@ -7,7 +7,7 @@ const SUB: Record<string, string> = { pending: '等待中', running: 'Agent 執�
 const AGENT: Record<StageId, string> = { clarify: '#0 PM', research: '#1 研究', design: '#2 UIUX', develop: '#3 開發', verify: '#1 驗收' }
 const STAGE_ART: Partial<Record<StageId, string>> = { research: 'research_report', design: 'design_spec', develop: 'poc_build', verify: 'acceptance_report' }
 const LINKS: Partial<Record<StageId, [ArtifactKind, string]>> = {
-  clarify: ['idea_brief', 'Idea Brief'], research: ['research_report', 'Research Report'], verify: ['acceptance_report', 'Acceptance Report'],
+  clarify: ['idea_brief', '需求書'], research: ['research_report', '研究報告'], verify: ['acceptance_report', '驗收報告'],
 }
 
 interface Props { p: Project; onOpen: (k: ArtifactKind) => void; onJumpCheckpoint: () => void }

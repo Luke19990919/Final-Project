@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { ArrowRight, CornerDownLeft, Sparkles } from 'lucide-react'
 import { api } from '../api'
 import type { Checkpoint, GapQuestionnaire, MatrixCell, Project } from '../types'
 import { Ico } from './Report'
+import { painClusters } from './pain'
 
 const KIND_ORDER = { info_gap: 0, ai_only: 1, evidence_sufficient: 2 } as const
 
@@ -44,20 +46,20 @@ export default function GapStep({ p, g, onPain }: { p: Project; g: GapQuestionna
         {g.opportunities.length === 0 ? <p className="nx-empty-text">研究報告沒有整理出機會點</p> : (
           <div className="nx-opps">{g.opportunities.map((o, i) => (
             <div key={o.id} className="nx-opp"><small>機會 {i + 1}</small><p>{o.text}</p><span className="nx-opp-v">待驗證：{o.to_verify}</span>
-              {o.pain_index != null && <button type="button" className="nx-opp-link" onClick={() => onPain?.(o.pain_index as number)}>↵ 痛點 {o.pain_index + 1}・{o.evidence_count} 則引用</button>}
+              {o.pain_index != null && <button type="button" className="nx-opp-link" onClick={() => onPain?.(o.pain_index as number)}><CornerDownLeft size={13} aria-hidden /> 痛點 {o.pain_index + 1}・{painClusters(p).clusters[o.pain_index]?.unsupported ? '沒有找到佐證' : `${o.evidence_count} 則引用`}</button>}
             </div>))}</div>
         )}
       </div>
       <div className="nx-sect"><h3>專家問卷</h3><div className="nx-sub">AI 答不出來的 {n} 件事，請真人專家回答</div>
         <div className="nx-gap2">
           <div className="nx-box nx-gaps">
-            <div className="nx-box-h"><div><b>缺口與問卷題目</b><div className="nx-hint">{g.gaps.length} 個缺口・問 {n} 題・約 {n} 分鐘</div></div><span className="nx-aitag">✦ 題目由 AI 草擬</span></div>
+            <div className="nx-box-h"><div><b>缺口與問卷題目</b><div className="nx-hint">{g.gaps.length} 個缺口・問 {n} 題・約 {n} 分鐘</div></div><span className="nx-aitag"><Sparkles size={13} aria-hidden /> 題目由 AI 草擬</span></div>
             {gaps.map((x) => {
               const q = g.questions.find((y) => y.gap_id === x.id); const qn = q ? g.questions.indexOf(q) + 1 : 0
               return (
                 <div key={x.id} className={`nx-gaprow ${x.kind}`} title={x.kind === 'evidence_sufficient' ? x.reason : undefined}>
                   <div className="nx-gap-l"><b>{x.question}</b><em>{x.kind === 'info_gap' ? '資訊缺口，建議詢問' : x.kind === 'ai_only' ? '只有 AI 模擬' : '證據充足'}</em></div>
-                  <span className="nx-arr">→</span>
+                  <span className="nx-arr"><ArrowRight size={14} aria-hidden /></span>
                   {q ? <><i className="nx-qn">Q{qn}</i><span className="nx-gap-q">{q.text}</span></> : <span className="nx-gap-q mut">{x.kind === 'evidence_sufficient' ? '不問專家，公開資料已經答得出來' : ''}</span>}
                 </div>
               )

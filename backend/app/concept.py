@@ -111,4 +111,5 @@ def build(pid: str) -> Optional[dict]:
             "built_from": {"brief_version": brief.get("version"), "research_version": rr.get("version"),
                            "mvp_selected": [m["title"] for m in chosen] if chosen is not None else None,
                            "persona_debate_version": (debate or {}).get("version"), "evidence_version": (evidence or {}).get("version")},
+            "quality_warnings": [str(w) for w in brief.get("quality_warnings") or [] if str(w).strip()],
             "five_w1h": five, "sections": sections, "unverified": unverified, "stats": stats}

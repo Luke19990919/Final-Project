@@ -51,7 +51,7 @@ def test_elder_voice_chat_passes_first_time_in_mock(mock_mode):
     d = agent._call([{"role": "user", "content": "x"}], copy.deepcopy(ELDER_CHAT))
     assert len(mock_mode) == 1                                                       # 第 1 次就過，不用重寫
     root, ais = _root_ai(d)
-    assert [c.get("type") for c in root.components][:2] == ["navbar", "ai_result"]
+    assert [c.get("type") for c in root.components][:3] == ["navbar", "chat_home", "ai_result"]    # 回饋 12/20 第 3 點
     c = ais[0]
     assert c["mode"] == "chat" and c["voice"]["auto_send"] is True and c["speak"]
     assert c["replies"][0]["text_nan"] and c["default_reply_nan"]

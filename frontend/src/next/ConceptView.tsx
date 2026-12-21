@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { Check, X } from 'lucide-react'
 import { api } from '../api'
 import type { Checkpoint, Concept, ConceptItem, ConceptSource, Project } from '../types'
+import VoiceNote from './VoiceNote'
 
 /** 取概念書（唯讀、即時組）。需求書還沒產生或後端不支援時是 null；p 一變（SSE 更新）就重抓 */
 export function useConcept(p: Project | null): Concept | null {
@@ -57,7 +59,7 @@ export function ConceptEntry({ p, c, onOpen }: { p: Project; c: Concept; onOpen:
           <button type="button" className="nx-bigbtn" onClick={onOpen}>開啟概念書</button>
         </div>
       </div>
-      {un.length > 0 && <div className="nx-note">{un.slice(0, 3).map((u) => u.text).join('、')} 這 {un.length} 處還沒驗證，概念書裡都有標出來。</div>}
+      {un.length > 0 && <div className="nx-note">{un.slice(0, 3).map((u) => u.text).join('、')}。這 {un.length} 處還沒驗證，概念書裡都有標出來。</div>}
     </div>
   )
 }
@@ -112,7 +114,7 @@ function SectionBody({ s, c, p }: { s: Concept['sections'][number]; c: Concept; 
           <small className="nx-k2">價值主張</small>
           {st && <p className="nx-stmt">{st.text || st.label}</p>}
           {hi.length > 0 && <small className="nx-k2">核心體驗亮點</small>}
-          {hi.map((h, k) => <div key={k} className="nx-hi"><span>✓</span><div><b>{h.label}</b> {h.text}{h.source !== 'human_verified' && <span className="nx-warn">待驗證</span>}</div></div>)}
+          {hi.map((h, k) => <div key={k} className="nx-hi"><span><Check size={14} aria-hidden /></span><div><b>{h.label}</b> {h.text}{h.source !== 'human_verified' && <span className="nx-warn">待驗證</span>}</div></div>)}
         </div>
         {comps.length > 0 && (
           <div>
@@ -141,10 +143,10 @@ function SectionBody({ s, c, p }: { s: Concept['sections'][number]; c: Concept; 
   if (s.id === 'mvp') {
     const doing = its.filter((i) => i.kind === 'do'); const dont = its.filter((i) => i.kind === 'dont'); const ac = its.filter((i) => i.kind === 'ac')
     if (!doing.length && !dont.length && !ac.length) return <>{its.map((it, k) => <Item key={k} it={it} />)}</>
-    const col = (title: string, xs: ConceptItem[], mark: string) => (
+    const col = (title: string, xs: ConceptItem[], mark: React.ReactNode) => (
       <div className="nx-mcol"><small className="nx-k2">{title}</small>{xs.length ? xs.map((it, k) => <div key={k} className="nx-mit"><span>{mark}</span><div><b>{it.label}</b>{it.text && <small>{it.text}</small>}<Src s={it.source} /></div></div>) : <span className="nx-none">（沒有）</span>}</div>
     )
-    return <div className="nx-2col">{col('做什麼', doing, '✓')}{col('明確不做', dont, '✕')}{ac.length > 0 && col('驗收條件', ac, '•')}</div>
+    return <div className="nx-2col">{col('做什麼', doing, <Check size={14} aria-hidden />)}{col('明確不做', dont, <X size={14} aria-hidden />)}{ac.length > 0 && col('驗收條件', ac, '•')}</div>
   }
   if (s.id === 'audience') {
     return <div className="nx-aud">{its.map((it, k) => <div key={k} className="nx-audc"><small className="nx-k2">{k === 0 ? '核心族群' : '次要族群'}</small><p className={k === 0 ? 'nx-stmt' : ''}>{/^(核心|次要)族群$/.test(it.label) ? '' : <b>{it.label} </b>}{it.text}</p><Src s={it.source} /></div>)}</div>
@@ -153,7 +155,7 @@ function SectionBody({ s, c, p }: { s: Concept['sections'][number]; c: Concept; 
 }
 
 /** select_mvp 決定卡（SPEC 8.4）：預設收起，「修改」展開複選＋補充說明 */
-export function MvpDecision({ cp, onAnswer, replay }: { cp: Checkpoint; onAnswer: (ids: string[], text: string) => void; replay: boolean }) {
+export function MvpDecision({ cp, onAnswer, replay, fromBrief }: { cp: Checkpoint; onAnswer: (ids: string[], text: string) => void; replay: boolean; fromBrief?: Set<string> }) {
   const rec = cp.options.filter((o) => o.recommended).map((o) => o.id)
   const defaults = rec.length ? rec : cp.options.map((o) => o.id)
   const [expanded, setExpanded] = useState(false)
@@ -172,11 +174,11 @@ export function MvpDecision({ cp, onAnswer, replay }: { cp: Checkpoint; onAnswer
               return (
                 <button key={o.id} type="button" className={`nx-choice nx-check ${on ? 'sel' : ''}`} role="checkbox" aria-checked={on} disabled={busy || replay} onClick={() => setSel((s) => (on ? s.filter((x) => x !== o.id) : [...s, o.id]))}>
                   <i aria-hidden>{on && <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>}</i>
-                  <span className="nx-opt-t"><b>{o.label}{o.recommended && <em className="nx-rec">建議</em>}</b>{o.description && <small>{o.description}</small>}</span>
+                  <span className="nx-opt-t"><b>{o.label}{o.recommended && <em className="nx-rec">建議</em>}</b>{o.description && <small>{o.description}</small>}{fromBrief?.has(o.id) && <small className="nx-frombrief">由需求摘要的必要功能整理</small>}</span>
                 </button>
               )
             })}
-            <textarea className="nx-note-in" rows={2} value={note} disabled={busy} placeholder="想補充或修正什麼？" onChange={(e) => setNote(e.target.value)} aria-label="補充說明" />
+            <VoiceNote rows={2} value={note} disabled={busy} placeholder="想補充或修正什麼？" onChange={setNote} label="補充說明" />
           </>
         )}
         <div className="nx-qactions">
@@ -198,7 +200,7 @@ export function ConceptModal({ p, c, onClose, side }: { p: Project; c: Concept; 
       <div className="nx-modal" role="dialog" aria-modal="true" aria-label="產品概念書">
         <header className="nx-modal-head">
           <div><h2>產品概念書</h2><div className="nx-sub">7 段骨架・{un.length} 處還沒驗證・v{c.version}</div></div>
-          <button type="button" className="nx-icon-btn" aria-label="關閉" onClick={onClose}>✕</button>
+          <button type="button" className="nx-icon-btn" aria-label="關閉" onClick={onClose}><X size={18} aria-hidden /></button>
         </header>
         <div className="nx-modal-body">
           <div className="nx-modal-main">

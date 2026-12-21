@@ -23,7 +23,7 @@ class Generalization(unittest.TestCase):
     def test_all_fixtures_generate_without_warnings(self):
         for f in vocab_specs():
             _, feats, warns = codegen.generate(json.loads(f.read_text(encoding="utf-8")))
-            self.assertEqual(warns, [], f.name); self.assertTrue(feats)
+            self.assertEqual([w for w in warns if not w.startswith(codegen.STYLE_NOTE)], [], f.name); self.assertTrue(feats)
 
     def _page_with(self, spec, ctype):
         for i, p in enumerate(spec["pages"]):

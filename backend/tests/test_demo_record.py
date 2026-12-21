@@ -19,7 +19,7 @@ def test_classify_failure():
     assert c("litellm.RateLimitError: 429 RESOURCE_EXHAUSTED requests per minute") == "transient"
     assert c("429 You exceeded your current quota, limit: GenerateRequestsPerDayPerProjectPerModel") == "daily"
     assert c("agent 'dev' 超過 900 秒未回應") == "transient"
-    assert c("research_report.competitors: 至少 3 家") == "fatal"
+    assert c("research_report.pain_points 不可為空") == "fatal"
 
 
 def test_rate_limit_failure_kind_and_record_resumes(monkeypatch, tmp_path):

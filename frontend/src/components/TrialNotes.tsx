@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Check, Undo2 } from 'lucide-react'
 import type { LastFeedback, NoProgress, TrialItem, TrialNotes as Notes, UnmetCriterion } from '../types'
 
 /** 未實作的原因 → 白話標籤 */
@@ -32,7 +33,8 @@ export default function TrialNotes({ notes }: { notes: Notes }) {
   const { usable, simulated: sims, smoke, feedback } = notes
   const unmet = notes.unmet_criteria ?? []
   const gaps = [...notes.not_implemented.filter((g) => g.source === 'unmet_request'), ...notes.not_implemented.filter((g) => g.source !== 'unmet_request')] // 使用者要求但沒做到的排最前
-  if (!usable.length && !gaps.length && !sims.length && !smoke && !feedback && !unmet.length) return null
+  const fixed = (notes.auto_fixed ?? []).filter((x) => x?.text?.trim())
+  if (!usable.length && !gaps.length && !sims.length && !smoke && !feedback && !unmet.length && !fixed.length) return null
   const pct = smoke && smoke.total > 0 ? Math.round((smoke.works / smoke.total) * 100) : 0
   return (
     <div className="tn" data-testid="trial-notes">
@@ -63,11 +65,24 @@ export default function TrialNotes({ notes }: { notes: Notes }) {
       )}
       {usable.length > 0 && (
         <section className="tn-sec tn-ok" aria-label="可以試用的功能">
-          <h4><span aria-hidden>✓ </span>可以試用的功能（{usable.length}）</h4>
+          <h4><Check size={15} aria-hidden /> 可以試用的功能（{usable.length}）</h4>
           <List items={usable} label="可試用功能" render={(i) => <b>{i.name}</b>} />
         </section>
       )}
+      {fixed.length > 0 && <AutoFixedBlock items={fixed} />}
     </div>
+  )
+}
+
+/** 設計時自動修補了 N 處（預設收合）：fixed 標「系統補的」，其他標「可能看得出來的小問題」 */
+export function AutoFixedBlock({ items }: { items: { text: string; kind: string }[] }) {
+  return (
+    <details className="tn-sec tn-fixed" data-testid="auto-fixed">
+      <summary>設計時自動修補了 {items.length} 處</summary>
+      <ul className="tn-list">
+        {items.map((x, i) => <li key={i}>{x.text}<span className={`badge ${x.kind === 'fixed' ? 'b-agent' : 'b-fail'}`}>{x.kind === 'fixed' ? '系統補的' : '可能看得出來的小問題'}</span></li>)}
+      </ul>
+    </details>
   )
 }
 
@@ -91,7 +106,7 @@ function FeedbackBlock({ fb }: { fb: LastFeedback }) {
   const noChange = fb.steps.filter((s) => s.changed === false).length
   return (
     <section className="tn-sec tn-fb" aria-label="上次回饋的處理結果" data-testid="trial-feedback">
-      <h4>↺ 上次回饋的處理結果<span className="cap">（第 {fb.n} 次回饋）</span></h4>
+      <h4><Undo2 size={15} aria-hidden /> 上次回饋的處理結果<span className="cap">（第 {fb.n} 次回饋）</span></h4>
       <Quote text={fb.quote} label="你說：" />
       <div className="tn-detail" style={{ marginTop: 6 }}>
         <b>PM {KIND_TEXT[fb.kind] ?? KIND_TEXT.unknown}</b>

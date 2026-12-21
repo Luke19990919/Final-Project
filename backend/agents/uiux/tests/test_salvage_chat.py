@@ -108,7 +108,8 @@ def test_flags_message_in_design_and_revise(monkeypatch):
 
 
 def test_flags_already_on_are_left_alone(monkeypatch):
-    ok = dict(BARE_AI, voice={"label": "按住說話", "sample_text": "今天好累"}, speak=True)
+    ok = dict(BARE_AI, voice={"label": "按住說話", "sample_text": "今天好累"}, speak=True,      # 會唸 → 要有台語版（回饋 12/20 第 4 點）
+              replies=[dict(BARE_AI["replies"][0], text_nan="辛苦矣，先歇睏一下")], default_reply_nan="我佇遮聽你講")
     d, sent = _run(monkeypatch, copy.deepcopy(VOICE_SPEAK_CHAT), ok)
     assert len(sent) == 1 and agent.system_notes(d) == []
 

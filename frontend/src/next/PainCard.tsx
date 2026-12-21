@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Checkpoint } from '../types'
+import VoiceNote from './VoiceNote'
 
 /** 第 3 步右欄決定卡（SPEC 4.2）：複選、預設全勾、補充說明、採納 n 個痛點 */
 export default function PainCard({ cp, onAnswer, disabled }: { cp: Checkpoint; onAnswer: (ids: string[], text: string) => void; disabled?: boolean }) {
@@ -31,7 +32,7 @@ export default function PainCard({ cp, onAnswer, disabled }: { cp: Checkpoint; o
         <div><small>還沒驗證</small><span className="nx-aitag">AI 推測</span></div>
         <p>分群是 AI 整理的，還需要用問卷和訪談來驗證。</p>
       </div>
-      {openNote && <textarea className="nx-note-in" rows={2} value={note} disabled={busy} placeholder="想補充或修正什麼？例如：第 2 群其實是兩件事" onChange={(e) => setNote(e.target.value)} aria-label="補充說明" />}
+      {openNote && <VoiceNote rows={2} value={note} disabled={busy} placeholder="想補充或修正什麼？例如：第 2 群其實是兩件事" onChange={setNote} label="補充說明" />}
       <div className="nx-qactions">
         <button type="button" className="nx-ghost" disabled={busy || disabled} aria-expanded={openNote} onClick={() => setOpenNote((v) => !v)}>補充說明</button>
         <button type="button" className="nx-dark" disabled={busy || disabled || sel.length === 0} onClick={send}>{busy ? '送出中…' : sel.length ? `採納 ${sel.length} 個痛點` : '至少選 1 個'}</button>

@@ -508,7 +508,7 @@
 .nx-warn.lg { height: 30px; align-items: center; padding: 0 12px; font-size: 13px; background: var(--pv-warning-bg, #FDF1DC); color: var(--pv-warning, #8A5A00); } .nx-okt { display: inline-flex; height: 30px; align-items: center; padding: 0 12px; border-radius: 999px; background: var(--pv-success-bg); color: var(--pv-success); font: 700 13px var(--pv-font-sans); }
 .nx-empty-text.lg { font-size: 14px; line-height: 1.6; color: var(--pv-text-secondary); } .nx-empty-text.pad { padding: 16px; }
 .nx-files { display: flex; flex-direction: column; gap: 10px; } .nx-files-h { display: flex; align-items: baseline; gap: 10px; } .nx-files-h b { font: 700 13px var(--pv-font-sans); } .nx-files-h small { font: 500 12px var(--pv-font-sans); color: var(--pv-text-muted); }
-.nx-chips { display: flex; flex-wrap: wrap; gap: 8px; } .nx-fchip { display: inline-flex; align-items: center; gap: 8px; padding: 8px 10px; background: #fff; border: 1px solid var(--pv-border-card); border-radius: 8px; font: 500 13px var(--pv-font-sans); }
+.nx-fchips { display: flex; flex-wrap: wrap; gap: 8px; } .nx-fchip { display: inline-flex; align-items: center; gap: 8px; padding: 8px 10px; background: #fff; border: 1px solid var(--pv-border-card); border-radius: 8px; font: 500 13px var(--pv-font-sans); }
 .nx-fchip button { border: 0; background: transparent; color: var(--pv-text-tertiary); cursor: pointer; font: inherit; padding: 0; } .nx-fchip button.sure { color: var(--pv-error); font-weight: 700; }
 .nx-fchip.add { padding: 8px 12px; border: 1px dashed var(--pv-border-strong); color: var(--pv-text-secondary); font-weight: 600; cursor: pointer; background: transparent; }
 .nx-upform { background: #fff; border: 1px solid var(--pv-border-card); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; } .nx-upform label { display: flex; flex-direction: column; gap: 6px; } .nx-upform label small { font: 700 12px var(--pv-font-sans); color: var(--pv-text-muted); }
@@ -524,3 +524,61 @@
 .nx-consent { display: flex; gap: 24px; flex-wrap: wrap; } .nx-consent div { display: flex; flex-direction: column; gap: 2px; } .nx-consent small { font: 700 12px var(--pv-font-sans); color: var(--pv-text-muted); } .nx-consent b { font: 600 13px var(--pv-font-sans); }
 .nx-revrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .nx-raw { margin: 0; background: #fff; border-radius: 10px; padding: 10px 12px; font: 500 12px/1.6 var(--pv-font-sans); white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 767px) { .nx-camps, .nx-roster { grid-template-columns: 1fr; } .nx-vs { display: none; } .nx-oq { flex-wrap: wrap; } .nx-oq-t, .nx-oq-l, .nx-oq-r { width: auto; } .nx-fth { display: none; } .nx-frow-h { flex-wrap: wrap; } .nx-gaprow { flex-wrap: wrap; } .nx-gap-l { width: 100%; } .nx-rentry { padding: 18px; } }
+
+/* 第 9 步 trial 決定卡（SPEC 10.2） */
+.nx-unmet-tag { background: #FFF4D6; color: #8A5A00; border: 0; border-radius: 999px; padding: 4px 12px; font: 700 12px var(--pv-font-sans); cursor: pointer; }
+.nx-unmet-list { list-style: none; margin: 8px 0 0; padding: 0; font: 500 13px/1.6 var(--pv-font-sans); color: var(--pv-text-secondary); }
+.nx-unmet-list li { display: flex; gap: 6px; } .nx-unmet-list li span { color: var(--pv-error, #C0392B); font-weight: 800; }
+.nx-tlink { background: none; border: 0; padding: 0 6px; font: 700 13px var(--pv-font-sans); color: var(--pv-text-brand, #B85C00); cursor: pointer; }
+.nx-multi { font: 600 12px var(--pv-font-sans); color: var(--pv-text-secondary); }
+
+/* lucide 圖示對齊 */
+.nx-flip, .nx-opp-link, .nx-aitag, .nx-fchip, .nx-fchip button, .nx-st, .nx-unmet-tag, .nx-addbtn, .nx-qnav, .nx-icon-btn, .nx-fst, .nx-unmet-list li, .nx-dark, .nx-ghost, .nx-hi span:first-child, .sysline, .mic { display: inline-flex; align-items: center; gap: 4px; }
+.nx-qnav, .nx-icon-btn, .nx-qnavs button { justify-content: center; }
+.nx-hi span:first-child { color: var(--pv-success, #1E8E5A); }
+.nx-dark, .nx-ghost { justify-content: center; }
+.nx-dot { flex: none; } .nx-qcount { white-space: nowrap; }
+
+/* 需求草稿：AI 補的項目逐項標示 */
+.nx-aiitem { border-bottom: 1.5px dashed var(--pv-ai-border, #C77A2B); }
+.nx-aiitem em { font: 700 11px var(--pv-font-sans); font-style: normal; color: #B85C00; margin: 0 6px 0 4px; padding: 1px 6px; border: 1px dashed #C77A2B; border-radius: 999px; white-space: nowrap; }
+
+/* 決定卡補充說明＋語音 */
+.nx-voicenote { position: relative; }
+.nx-voicenote .nx-note-in { padding-right: 46px; display: block; }
+.nx-micbtn { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--pv-border-card); background: #fff; color: inherit; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.nx-micbtn.on { background: #fdecec; border-color: #d44; color: #c22; }
+.nx-micbtn:disabled { opacity: .45; cursor: not-allowed; }
+.nx-micnote { display: block; margin-top: 4px; font-size: 12px; color: var(--pv-text-sub, #666); }
+.nx-micnote.err { color: #b3261e; }
+
+/* 需求書品質提醒色條 */
+.nx-qwarn { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--pv-warning-bg, #FFF1CC); color: var(--pv-warning, #8A5A00); font: 500 13px/1.5 var(--pv-font-sans); }
+.nx-qwarn b { display: block; font-weight: 700; margin-bottom: 2px; }
+.nx-qwarn ul { margin: 0; padding-left: 18px; }
+.nx-qwarn li { margin: 2px 0; }
+
+/* 失敗面板 */
+.nx-fail { display: flex; gap: 14px; align-items: flex-start; margin: 10px 20px 0; padding: 14px 18px; border-radius: 14px; background: #FDECEA; border: 1px solid #F1B8B2; color: #5B1A14; font: 500 14px/1.6 var(--pv-font-sans); }
+.nx-fail-ic { flex: none; margin-top: 3px; color: #B42318; }
+.nx-fail-body { flex: 1; min-width: 0; }
+.nx-fail-body b { font-weight: 800; font-size: 15px; }
+.nx-fail-body p { margin: 2px 0 0; }
+.nx-fail-todo small { color: #8A4A43; }
+.nx-fail-body details { margin-top: 6px; font-size: 12px; }
+.nx-fail-body summary { cursor: pointer; font-weight: 700; }
+.nx-fail-body pre { margin: 6px 0 0; padding: 8px 10px; background: #fff; border-radius: 8px; max-height: 180px; overflow: auto; white-space: pre-wrap; word-break: break-all; font: 12px/1.5 ui-monospace, Menlo, monospace; }
+.nx-fail-err { color: #B42318; display: block; margin-top: 4px; }
+.nx-fail-act { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.nx-fail-act a.nx-dark { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+@media (max-width: 720px) { .nx-fail { flex-wrap: wrap; margin: 10px 12px 0; } .nx-fail-act { flex-direction: row; width: 100%; } }
+
+/* 研究降級提示、沒有佐證 */
+.nx-rwarn { margin: 0 0 12px; }
+.nx-nosup { background: #FFF1CC; color: #8A5A00; border-radius: 999px; padding: 1px 10px; font: 700 12px var(--pv-font-sans); white-space: nowrap; }
+.nx-frombrief { display: inline-block; margin-top: 2px; color: #8A5A00 !important; font-weight: 600; }
+.nx-warnbadge { margin-left: 6px; padding: 1px 10px; border-radius: 999px; background: #FFF1CC; color: #8A5A00; font: 700 12px var(--pv-font-sans); text-decoration: none; white-space: nowrap; }
+.nx-warnbadge:hover { background: #FFE7A3; }
+.nx-nosup-tag { background: #FFF1CC; color: #8A5A00; }
+.tn-fixed > summary { cursor: pointer; font-weight: 700; font-size: 13px; }
+.tn-fixed .badge { margin-left: 6px; }

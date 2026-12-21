@@ -51,7 +51,7 @@ def _to_trial(c):
             if s["waiting_for"]["type"] == "message":
                 msgs = c.get(f"/api/projects/{pid}/messages").json()
                 qs = next((m["meta"]["questions"] for m in reversed(msgs) if (m.get("meta") or {}).get("questions")), [])
-                ans = {q["id"]: (q["options"][0] if q.get("options") else "都可以") for q in qs}
+                ans = {q["id"]: ((lambda o: o["label"] if isinstance(o, dict) else o)(q["options"][0]) if q.get("options") else "都可以") for q in qs}
                 c.post(f"/api/projects/{pid}/messages", json={"content": "；".join(ans.values()) or "好", "answers": ans})
             else:
                 cp = s["pending_checkpoint"]

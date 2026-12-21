@@ -1,0 +1,4973 @@
+{
+ "count": 84,
+ "specs": [
+  {
+   "file": "catalog__top__clean.design_spec.json",
+   "archetype": "catalog",
+   "nav": "top",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "catalog__top__young.design_spec.json",
+   "archetype": "catalog",
+   "nav": "top",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "catalog__top__warm.design_spec.json",
+   "archetype": "catalog",
+   "nav": "top",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "catalog__bottom_tabs__clean.design_spec.json",
+   "archetype": "catalog",
+   "nav": "bottom_tabs",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "catalog__bottom_tabs__young.design_spec.json",
+   "archetype": "catalog",
+   "nav": "bottom_tabs",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "catalog__bottom_tabs__warm.design_spec.json",
+   "archetype": "catalog",
+   "nav": "bottom_tabs",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "catalog__sidebar__clean.design_spec.json",
+   "archetype": "catalog",
+   "nav": "sidebar",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "catalog__sidebar__young.design_spec.json",
+   "archetype": "catalog",
+   "nav": "sidebar",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "catalog__sidebar__warm.design_spec.json",
+   "archetype": "catalog",
+   "nav": "sidebar",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "catalog__none__clean.design_spec.json",
+   "archetype": "catalog",
+   "nav": "none",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "catalog__none__young.design_spec.json",
+   "archetype": "catalog",
+   "nav": "none",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "catalog__none__warm.design_spec.json",
+   "archetype": "catalog",
+   "nav": "none",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "chat_first__top__clean.design_spec.json",
+   "archetype": "chat_first",
+   "nav": "top",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "chat_first__top__young.design_spec.json",
+   "archetype": "chat_first",
+   "nav": "top",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "chat_first__top__warm.design_spec.json",
+   "archetype": "chat_first",
+   "nav": "top",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "chat_first__bottom_tabs__clean.design_spec.json",
+   "archetype": "chat_first",
+   "nav": "bottom_tabs",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "chat_first__bottom_tabs__young.design_spec.json",
+   "archetype": "chat_first",
+   "nav": "bottom_tabs",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "chat_first__bottom_tabs__warm.design_spec.json",
+   "archetype": "chat_first",
+   "nav": "bottom_tabs",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "chat_first__sidebar__clean.design_spec.json",
+   "archetype": "chat_first",
+   "nav": "sidebar",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "chat_first__sidebar__young.design_spec.json",
+   "archetype": "chat_first",
+   "nav": "sidebar",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "chat_first__sidebar__warm.design_spec.json",
+   "archetype": "chat_first",
+   "nav": "sidebar",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "chat_first__none__clean.design_spec.json",
+   "archetype": "chat_first",
+   "nav": "none",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "chat_first__none__young.design_spec.json",
+   "archetype": "chat_first",
+   "nav": "none",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "chat_first__none__warm.design_spec.json",
+   "archetype": "chat_first",
+   "nav": "none",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "dashboard__top__clean.design_spec.json",
+   "archetype": "dashboard",
+   "nav": "top",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "dashboard__top__young.design_spec.json",
+   "archetype": "dashboard",
+   "nav": "top",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "dashboard__top__warm.design_spec.json",
+   "archetype": "dashboard",
+   "nav": "top",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "dashboard__bottom_tabs__clean.design_spec.json",
+   "archetype": "dashboard",
+   "nav": "bottom_tabs",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "dashboard__bottom_tabs__young.design_spec.json",
+   "archetype": "dashboard",
+   "nav": "bottom_tabs",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "dashboard__bottom_tabs__warm.design_spec.json",
+   "archetype": "dashboard",
+   "nav": "bottom_tabs",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "dashboard__sidebar__clean.design_spec.json",
+   "archetype": "dashboard",
+   "nav": "sidebar",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "dashboard__sidebar__young.design_spec.json",
+   "archetype": "dashboard",
+   "nav": "sidebar",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "dashboard__sidebar__warm.design_spec.json",
+   "archetype": "dashboard",
+   "nav": "sidebar",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "dashboard__none__clean.design_spec.json",
+   "archetype": "dashboard",
+   "nav": "none",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "dashboard__none__young.design_spec.json",
+   "archetype": "dashboard",
+   "nav": "none",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "dashboard__none__warm.design_spec.json",
+   "archetype": "dashboard",
+   "nav": "none",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "feed__top__clean.design_spec.json",
+   "archetype": "feed",
+   "nav": "top",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "feed__top__young.design_spec.json",
+   "archetype": "feed",
+   "nav": "top",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "feed__top__warm.design_spec.json",
+   "archetype": "feed",
+   "nav": "top",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "feed__bottom_tabs__clean.design_spec.json",
+   "archetype": "feed",
+   "nav": "bottom_tabs",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "feed__bottom_tabs__young.design_spec.json",
+   "archetype": "feed",
+   "nav": "bottom_tabs",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "feed__bottom_tabs__warm.design_spec.json",
+   "archetype": "feed",
+   "nav": "bottom_tabs",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "feed__sidebar__clean.design_spec.json",
+   "archetype": "feed",
+   "nav": "sidebar",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "feed__sidebar__young.design_spec.json",
+   "archetype": "feed",
+   "nav": "sidebar",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "feed__sidebar__warm.design_spec.json",
+   "archetype": "feed",
+   "nav": "sidebar",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "feed__none__clean.design_spec.json",
+   "archetype": "feed",
+   "nav": "none",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "feed__none__young.design_spec.json",
+   "archetype": "feed",
+   "nav": "none",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "feed__none__warm.design_spec.json",
+   "archetype": "feed",
+   "nav": "none",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "wizard__top__clean.design_spec.json",
+   "archetype": "wizard",
+   "nav": "top",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "wizard__top__young.design_spec.json",
+   "archetype": "wizard",
+   "nav": "top",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "wizard__top__warm.design_spec.json",
+   "archetype": "wizard",
+   "nav": "top",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "wizard__bottom_tabs__clean.design_spec.json",
+   "archetype": "wizard",
+   "nav": "bottom_tabs",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "wizard__bottom_tabs__young.design_spec.json",
+   "archetype": "wizard",
+   "nav": "bottom_tabs",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "wizard__bottom_tabs__warm.design_spec.json",
+   "archetype": "wizard",
+   "nav": "bottom_tabs",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "wizard__sidebar__clean.design_spec.json",
+   "archetype": "wizard",
+   "nav": "sidebar",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "wizard__sidebar__young.design_spec.json",
+   "archetype": "wizard",
+   "nav": "sidebar",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "wizard__sidebar__warm.design_spec.json",
+   "archetype": "wizard",
+   "nav": "sidebar",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "wizard__none__clean.design_spec.json",
+   "archetype": "wizard",
+   "nav": "none",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "wizard__none__young.design_spec.json",
+   "archetype": "wizard",
+   "nav": "none",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "wizard__none__warm.design_spec.json",
+   "archetype": "wizard",
+   "nav": "none",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "map_list__top__clean.design_spec.json",
+   "archetype": "map_list",
+   "nav": "top",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "map_list__top__young.design_spec.json",
+   "archetype": "map_list",
+   "nav": "top",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "map_list__top__warm.design_spec.json",
+   "archetype": "map_list",
+   "nav": "top",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "map_list__bottom_tabs__clean.design_spec.json",
+   "archetype": "map_list",
+   "nav": "bottom_tabs",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "map_list__bottom_tabs__young.design_spec.json",
+   "archetype": "map_list",
+   "nav": "bottom_tabs",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "map_list__bottom_tabs__warm.design_spec.json",
+   "archetype": "map_list",
+   "nav": "bottom_tabs",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "map_list__sidebar__clean.design_spec.json",
+   "archetype": "map_list",
+   "nav": "sidebar",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "map_list__sidebar__young.design_spec.json",
+   "archetype": "map_list",
+   "nav": "sidebar",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "map_list__sidebar__warm.design_spec.json",
+   "archetype": "map_list",
+   "nav": "sidebar",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "map_list__none__clean.design_spec.json",
+   "archetype": "map_list",
+   "nav": "none",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "map_list__none__young.design_spec.json",
+   "archetype": "map_list",
+   "nav": "none",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "map_list__none__warm.design_spec.json",
+   "archetype": "map_list",
+   "nav": "none",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "calendar__top__clean.design_spec.json",
+   "archetype": "calendar",
+   "nav": "top",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "calendar__top__young.design_spec.json",
+   "archetype": "calendar",
+   "nav": "top",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "calendar__top__warm.design_spec.json",
+   "archetype": "calendar",
+   "nav": "top",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "calendar__bottom_tabs__clean.design_spec.json",
+   "archetype": "calendar",
+   "nav": "bottom_tabs",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "calendar__bottom_tabs__young.design_spec.json",
+   "archetype": "calendar",
+   "nav": "bottom_tabs",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "calendar__bottom_tabs__warm.design_spec.json",
+   "archetype": "calendar",
+   "nav": "bottom_tabs",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "calendar__sidebar__clean.design_spec.json",
+   "archetype": "calendar",
+   "nav": "sidebar",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "calendar__sidebar__young.design_spec.json",
+   "archetype": "calendar",
+   "nav": "sidebar",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "calendar__sidebar__warm.design_spec.json",
+   "archetype": "calendar",
+   "nav": "sidebar",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "calendar__none__clean.design_spec.json",
+   "archetype": "calendar",
+   "nav": "none",
+   "style": "clean",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "calendar__none__young.design_spec.json",
+   "archetype": "calendar",
+   "nav": "none",
+   "style": "young",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  },
+  {
+   "file": "calendar__none__warm.design_spec.json",
+   "archetype": "calendar",
+   "nav": "none",
+   "style": "warm",
+   "pages": 12,
+   "component_types": [
+    "action_button",
+    "ai_lookup",
+    "ai_result",
+    "button",
+    "card_grid",
+    "cart",
+    "chart",
+    "chat_home",
+    "copy_button",
+    "custom",
+    "detail",
+    "export_download",
+    "filter",
+    "form",
+    "hero",
+    "kpi",
+    "list",
+    "navbar",
+    "photo_capture",
+    "search",
+    "section_title",
+    "tag_editor",
+    "text",
+    "threshold_alert",
+    "voice_input"
+   ],
+   "fixed": [
+    [
+     "D5",
+     "/stats",
+     "kpi 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ],
+    [
+     "D5",
+     "/stats",
+     "chart 標上「示範資料」"
+    ]
+   ],
+   "left": []
+  }
+ ]
+}

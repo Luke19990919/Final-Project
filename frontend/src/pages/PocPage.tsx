@@ -15,7 +15,7 @@ export default function PocPage({ id }: { id: string }) {
   const [ver, setVer] = useState<number>()
   const [nonce, setNonce] = useState(0)
 
-  if (err) return <div className="page"><AppBar /><div className="home-wrap"><p>{err}</p><a href="#/">回首頁</a></div></div>
+  if (err) return <div className="page"><AppBar /><div className="home-wrap"><p>{err}</p><a href="#/classic">回首頁</a></div></div>
   if (!p) return <div className="page"><AppBar /><Skeleton /></div>
 
   const builds = p.poc_builds

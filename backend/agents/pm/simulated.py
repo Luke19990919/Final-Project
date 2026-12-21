@@ -16,6 +16,17 @@ import re
 # over two pages): keep that start, or tell UIUX first (guarded by test_simulated_ai_talk_line_contract).
 PREFIX = "POC 以模擬方式呈現："
 
+# PM 2026-12-20 (any idea): data that belongs to another organisation's system — a school, a government office, a shop, a hospital —
+# is never really connected; #0 writes 「以示範資料代替〈系統〉」 naming it. Organisation + data word (學校課表、店家的庫存、政府開放資料),
+# or a word that is a system by itself (課表、庫存、POS、開放資料、串接、API).
+_ORG = r"學校|校方|校務|教務|選課|系所|政府|公部門|機關|縣市|店家|商家|餐廳|醫院|診所|健保署?|銀行|物流|公司|官方|圖書館|公車|捷運|氣象"
+_SYS = r"系統|資料庫|資料|紀錄|後台|API|公告|課表|庫存|排班表|名單"
+_ALONE = r"課表|庫存|進銷存|POS|開放資料|即時資料|資料串接|串接|API|資料庫查詢|病歷|就診紀錄|健保卡?紀錄"
+EXTERNAL_RE = rf"(?:{_ORG})的?(?:開放資料|即時資料|{_SYS})|{_ALONE}"
+# PM 2026-12-20: numbers an AI would produce (估價、推薦分數、預測、評分、建議售價) are demo numbers labelled 「AI 模擬」.
+# 評分 only with AI / 系統 / 自動 before it: a user's own rating is real input, not an AI number.
+AI_NUMBER_RE = r"估價|估算|鑑價|建議售價|建議價格|推薦分數|推薦指數|預測|(?:AI|ＡＩ|系統|自動)[^，。；]{0,6}(?:評分|打分|分數|評估)"
+
 # (name, keyword regex, how the POC presents it)
 CAPABILITIES: list[tuple[str, str, str]] = [
     ("語音輸入", r"語音|麥克風|錄音|口述|用講的|用說的|說出|聲控",
@@ -35,8 +46,10 @@ CAPABILITIES: list[tuple[str, str, str]] = [
      "讀取健保卡等實體卡片：不會真的讀卡，以假資料代替卡片內容"),
     ("硬體裝置", r"藍牙|感測器|穿戴|手環|智慧手錶|IoT|血壓計|血糖機|體重計",
      "硬體裝置：不會真的連線裝置，以假資料代替裝置傳來的數值"),
-    ("外部真實資料", r"健保署|醫院系統|政府資料|開放資料|即時資料|串接|真實資料|資料庫查詢|爬蟲|API|病歷|就診紀錄|健保(卡)?紀錄|交互作用|藥物.{0,8}衝突",
-     "外部真實資料（健保、醫院、政府或其他系統）：不會真的串接，以內建的假資料代替"),
+    ("外部系統資料", EXTERNAL_RE,
+     "外部系統資料：不會真的連到別的系統，以示範資料代替"),          # how is rewritten by detect() to name the systems
+    ("AI 產生的數值", AI_NUMBER_RE,
+     "AI 產生的數值：估價、分數、預測這類數字不是真的算出來的，畫面上一律標示「AI 模擬」的示範數值"),
     ("付款／金流", r"付款|金流|刷卡|信用卡|轉帳|LINE\s*Pay|街口|Apple\s*Pay|收款",
      "付款／金流：不會真的扣款，以模擬的付款成功畫面代替"),
     ("定位／地圖", r"定位|GPS|附近的|離我|距離|地圖|導航",
@@ -46,10 +59,34 @@ CAPABILITIES: list[tuple[str, str, str]] = [
 ]
 
 
+# words that say "connect" (they make it an outside system) but are not a system's name: never written as 「連到串接」
+_ACTION_ONLY = {"串接", "資料串接"}
+
+
+def systems(text: str) -> list[str]:
+    """The outside systems the text names (「學校課表」「店家的庫存」→「店家庫存」), first three, in order of appearance.
+    Connection verbs alone (串接) are not names."""
+    names = [n for n in (re.sub(r"的", "", m.group(0)) for m in re.finditer(EXTERNAL_RE, text or "", re.I)) if n not in _ACTION_ONLY]
+    out: list[str] = []
+    for n in names:                                       # 「學校課表」 already covers a later bare 「課表」
+        if not any(n in o for o in out):
+            out = [o for o in out if o not in n] + [n]
+    return out[:3]
+
+
 def detect(*texts: str) -> list[tuple[str, str]]:
-    """[(capability name, how the POC presents it)] for capabilities mentioned in any of the texts, in table order."""
+    """[(capability name, how the POC presents it)] for capabilities mentioned in any of the texts, in table order.
+    外部系統資料 names the systems: 「外部系統資料：不會真的連到學校課表，以示範資料代替學校課表」."""
     blob = "\n".join(t for t in texts if t)
-    return [(name, how) for name, pat, how in CAPABILITIES if re.search(pat, blob, re.I)]
+    out = []
+    for name, pat, how in CAPABILITIES:
+        if not re.search(pat, blob, re.I):
+            continue
+        if name == "外部系統資料":
+            sy = "、".join(systems(blob)) or "外部系統"
+            how = f"外部系統資料：不會真的連到{sy}，以示範資料代替{sy}"
+        out.append((name, how))
+    return out
 
 
 def annotate(brief_constraints: list[str], *texts: str) -> tuple[list[str], list[str]]:

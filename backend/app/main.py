@@ -6,7 +6,8 @@ import json
 import os
 from urllib.parse import quote
 from contextlib import asynccontextmanager
-from typing import Any, Optional
+import threading
+from typing import Any, Literal, Optional, Union
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,7 +16,7 @@ from pydantic import BaseModel
 
 from shared.schemas import ARTIFACT_TYPES, SCHEMA_VERSION, Stage
 
-from . import budget, bundle, concept, db, faults, files, trial_notes, usage
+from . import budget, bundle, concept, db, failure, faults, files, trial_notes, usage, validation
 from . import deliverable as deliverable_pkg
 from .orchestrator import Orchestrator
 
@@ -37,7 +38,7 @@ async def lifespan(app: FastAPI):
         if p["status"] == "running":
             msg = "後端重啟，執行被中斷；按「重試」會從中斷的步驟繼續"
             db.update_project(p["id"], status="failed", error=msg, waiting_for=None)
-            db.add_event(p["id"], "error", {"error": msg, "retryable": True})
+            db.add_event(p["id"], "error", {"error": msg, "retryable": True, "kind": "interrupted", "stage": p["stage"]})
     yield
 
 
@@ -58,7 +59,7 @@ SKIP_MARK = "__skip__"                       # answers 的值＝使用者按「�
 
 class PostMessage(BaseModel):
     content: str
-    answers: Optional[dict[str, str]] = None   # 可選：{question_id: 回答}
+    answers: Optional[dict[str, Union[str, list[str]]]] = None   # 可選：{question_id: 字串（單選／自由文字）或 [字串…]（複選：選項文字）}
     start_now: bool = False                    # 「就照這樣開始」：#0 不再追問，缺的先假設（標 AI 推測）直接出需求書
 
 
@@ -137,7 +138,7 @@ def snapshot(pid: str) -> dict:
             "short_title": short, "mode": MODE, "status_label": _status_label(p, action), "pending_action": action,
             "stale_artifacts": stale,
             "round": p["round"], "stages": stages, "waiting_for": waiting, "pending_checkpoint": cp,
-            "error": p["error"], "created_at": p["created_at"], "updated_at": p["updated_at"]}
+            "error": p["error"], "failure": failure.for_project(p), "created_at": p["created_at"], "updated_at": p["updated_at"]}
 
 
 async def _maybe_wait(fut, wait: bool) -> None:
@@ -196,6 +197,109 @@ def poc_controls(pid: str, version: Optional[int] = None):
         return {"available": False, "version": version, "controls": [], "summary": None}
     ctl, summ = trial_notes.meta_audit(pid, poc)
     return {"available": ctl is not None, "version": poc.get("version"), "controls": ctl or [], "summary": summ}
+
+
+class EvidenceUpload(BaseModel):
+    name: str
+    text: str
+    consent_scope: str = ""
+    reviewer: Optional[str] = None
+    respondent_label: str = ""
+
+
+class EvidenceReview(BaseModel):
+    review_status: Literal["verified", "rejected"]
+
+
+@app.get("/api/projects/{pid}/questionnaire.md")
+def questionnaire_md(pid: str):
+    _need(pid)
+    g = db.get_artifact(pid, "gap_questionnaire")
+    if not g:
+        raise HTTPException(404, "gap_questionnaire not produced yet")
+    return Response(validation.questionnaire_md(g, (db.get_artifact(pid, "idea_brief") or {}).get("title", "")), media_type="text/markdown; charset=utf-8")
+
+
+@app.get("/api/projects/{pid}/interview-outline.md")
+def interview_md(pid: str):
+    _need(pid)
+    g = db.get_artifact(pid, "gap_questionnaire")
+    if not g:
+        raise HTTPException(404, "gap_questionnaire not produced yet")
+    return Response(validation.interview_md(g, db.get_artifact(pid, "persona_debate"), (db.get_artifact(pid, "idea_brief") or {}).get("title", "")),
+                    media_type="text/markdown; charset=utf-8")
+
+
+# 第 6 步真人資料（注意：不用 /evidence，那條路徑已經是驗收截圖）。檔案內容用 JSON 的 text 傳（前端讀成文字）；音訊／影片／圖片不收。
+@app.get("/api/projects/{pid}/real-evidence")
+def get_real_evidence(pid: str):
+    _need(pid)
+    return validation.load(pid)
+
+
+@app.post("/api/projects/{pid}/real-evidence/files")
+def upload_real_evidence(pid: str, body: EvidenceUpload):
+    _require_live()
+    _need(pid)
+    try:
+        return validation.add_file(pid, body.name, body.text, body.consent_scope, body.reviewer, body.respondent_label)
+    except ValueError as e:
+        code, _, msg = str(e).partition(":")
+        raise HTTPException(int(code), msg)
+
+
+@app.delete("/api/projects/{pid}/real-evidence/files/{fid}")
+def delete_real_evidence(pid: str, fid: str):
+    _require_live()
+    _need(pid)
+    if not validation.delete_file(pid, fid):
+        raise HTTPException(404, "file not found")
+    return validation.load(pid)
+
+
+@app.get("/api/projects/{pid}/real-evidence/files/{fid}/raw")
+def real_evidence_raw(pid: str, fid: str, line: Optional[int] = None):
+    """原文（回查證言用）：line 給了就只回那一行前後 2 行，並標出行號。"""
+    _need(pid)
+    text = validation.read_text(pid, fid)
+    if text is None:
+        raise HTTPException(404, "file not found")
+    if line is None:
+        return {"file_id": fid, "text": text}
+    rows = text.splitlines()
+    a, b = max(1, line - 2), min(len(rows), line + 2)
+    return {"file_id": fid, "line": line, "from": a, "lines": [{"n": n, "text": rows[n - 1]} for n in range(a, b + 1)]}
+
+
+@app.post("/api/projects/{pid}/real-evidence/extract", status_code=202)
+def extract_real_evidence(pid: str):
+    _require_live()
+    _need(pid)
+    r = validation.load(pid)
+    if not r["files"]:
+        raise HTTPException(422, "還沒有上傳任何檔案")
+    if r.get("extract_status") == "running":
+        return {"status": "running"}
+    from .registry import get_extractor
+
+    def run() -> None:
+        fn, _real = get_extractor()
+        tid = db.start_task(pid, "research", "evidence_extract", "research", 0)
+        usage.set_context(pid, "research", tid)
+        validation.extract(pid, fn)
+        db.finish_task(tid)
+    threading.Thread(target=run, daemon=True).start()
+    return {"status": "running"}
+
+
+@app.post("/api/projects/{pid}/real-evidence/testimonies/{tid}/review")
+def review_real_evidence(pid: str, tid: str, body: EvidenceReview):
+    _require_live()
+    _need(pid)
+    r = validation.review(pid, tid, body.review_status)
+    if not r:
+        raise HTTPException(404, "testimony not found")
+    return r
 
 
 @app.get("/api/projects/{pid}/concept")
@@ -265,15 +369,26 @@ async def post_message(pid: str, body: PostMessage, request: Request, wait: bool
     if not db.claim_waiting(pid, "message"):       # 原子：重複送出只有第一次算數
         raise HTTPException(409, f"project is not waiting for a message (status={p['status']}, "
                                  f"waiting_for={p['waiting_for']})")
-    answers, skipped = body.answers, []
-    if answers is not None:                       # 「略過」：{qid: "__skip__"}＝還沒說，不是答案（#0 要自己假設並標 AI 推測）
-        skipped = [k for k, v in answers.items() if (v or "").strip() == SKIP_MARK]
-        answers = {k: v for k, v in answers.items() if k not in skipped}
+    answers, skipped, multi = body.answers, [], {}
+    if answers is not None:
+        # 複選：值可以是 list。正規化成「字串」放進 answers（舊 Agent 照讀），原始清單放 multi（pm.answers_multi）。
+        # 「略過」：{qid: "__skip__"}（或空清單）＝還沒說，不是答案（#0 要自己假設並標 AI 推測）
+        norm: dict[str, str] = {}
+        for k, v in answers.items():
+            if isinstance(v, list):
+                items = [x.strip() for x in v if isinstance(x, str) and x.strip() and x.strip() != SKIP_MARK]
+                if items:
+                    multi[k] = items
+                norm[k] = "、".join(items) if items else SKIP_MARK
+            else:
+                norm[k] = v or ""
+        skipped = [k for k, v in norm.items() if v.strip() == SKIP_MARK]
+        answers = {k: v for k, v in norm.items() if k not in skipped}
     content = body.content
     if skipped and not content.strip():
         content = "；".join(answers.values()) or "（略過）"
-    db.add_message(pid, "user", content, meta={"skipped": skipped} if skipped else None)
-    fut = request.app.state.orch.resume(pid, {"content": content, "answers": answers, "skipped": skipped, "start_now": body.start_now})
+    db.add_message(pid, "user", content, meta=({"skipped": skipped} if skipped else {}) | ({"answers_multi": multi} if multi else {}) or None)
+    fut = request.app.state.orch.resume(pid, {"content": content, "answers": answers, "answers_multi": multi, "skipped": skipped, "start_now": body.start_now})
     await _maybe_wait(fut, wait)
     return snapshot(pid)
 
@@ -305,6 +420,10 @@ async def post_decision(pid: str, cid: str, body: PostDecision, request: Request
         raise HTTPException(422, f"option_ids must be non-empty subset of {sorted(valid)}")
     if not cp["multi_select"] and len(body.option_ids) != 1:
         raise HTTPException(422, "this checkpoint is single-select")
+    if cp["kind"] == "evidence" and body.option_ids == ["adopt"] and not validation.load(pid)["counts"]["verified"]:
+        raise HTTPException(409, "還沒有審核通過的真人資料，請先上傳並逐則審核，或選略過")
+    if cp["kind"] == "debate_decide" and "skip" in body.option_ids and len(body.option_ids) > 1:
+        raise HTTPException(422, "略過不能和其他選項一起選")
     if cp["kind"] in ("confirm_brief", "trial") and body.option_ids == ["revise"] and not body.text.strip():
         raise HTTPException(422, "revise requires text feedback")
     if not db.claim_checkpoint(cid, mine):          # 原子 claim：並發重送只有一個贏

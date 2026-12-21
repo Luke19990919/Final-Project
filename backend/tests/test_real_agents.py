@@ -26,5 +26,5 @@ def test_real_agents_e2e_in_subprocess(name):
     inner = Path(__file__).with_name(name)
     r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-s", "-p", "no:cacheprovider", "-o", "addopts=",
                         str(inner)], cwd=REPO / "backend", capture_output=True, text=True, timeout=1500,
-                       env={**__import__("os").environ, "PYTHONPATH": str(REPO)})
+                       env={**__import__("os").environ, "PYTHONPATH": str(REPO), "IDEA2POC_PAIN_GATE": "0"})
     assert r.returncode == 0, r.stdout[-4000:] + r.stderr[-2000:]

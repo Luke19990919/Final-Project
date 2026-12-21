@@ -1,0 +1,314 @@
+{
+  "$defs": {
+    "EvidenceFile": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "default": "transcript",
+          "enum": [
+            "transcript",
+            "survey_csv",
+            "note"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "size": {
+          "default": 0,
+          "title": "Size",
+          "type": "integer"
+        },
+        "sha256": {
+          "default": "",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "uploaded_at": {
+          "default": "",
+          "title": "Uploaded At",
+          "type": "string"
+        },
+        "consent": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Consent",
+          "type": "object"
+        },
+        "respondent_label": {
+          "default": "",
+          "title": "Respondent Label",
+          "type": "string"
+        },
+        "lines": {
+          "default": 0,
+          "title": "Lines",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "EvidenceFile",
+      "type": "object"
+    },
+    "Finding": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "statement": {
+          "title": "Statement",
+          "type": "string"
+        },
+        "stance": {
+          "default": "mixed",
+          "enum": [
+            "support",
+            "refute",
+            "mixed"
+          ],
+          "title": "Stance",
+          "type": "string"
+        },
+        "testimony_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Testimony Ids",
+          "type": "array"
+        },
+        "respondent_count": {
+          "default": 0,
+          "title": "Respondent Count",
+          "type": "integer"
+        },
+        "status": {
+          "default": "unverified",
+          "enum": [
+            "verified",
+            "pending_review",
+            "unverified"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "statement"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "Testimony": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "quote": {
+          "title": "Quote",
+          "type": "string"
+        },
+        "file_id": {
+          "title": "File Id",
+          "type": "string"
+        },
+        "locator": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Locator",
+          "type": "object"
+        },
+        "respondent_label": {
+          "default": "",
+          "title": "Respondent Label",
+          "type": "string"
+        },
+        "extracted_by": {
+          "default": "ai",
+          "enum": [
+            "ai",
+            "user"
+          ],
+          "title": "Extracted By",
+          "type": "string"
+        },
+        "review_status": {
+          "default": "pending",
+          "enum": [
+            "pending",
+            "verified",
+            "rejected"
+          ],
+          "title": "Review Status",
+          "type": "string"
+        },
+        "stance": {
+          "anyOf": [
+            {
+              "enum": [
+                "support",
+                "refute",
+                "reserved"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stance"
+        },
+        "hypothesis_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Hypothesis Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "quote",
+        "file_id"
+      ],
+      "title": "Testimony",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "default": "",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "created_by": {
+      "default": "",
+      "title": "Created By",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "files": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/EvidenceFile"
+      },
+      "title": "Files",
+      "type": "array"
+    },
+    "testimonies": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Testimony"
+      },
+      "title": "Testimonies",
+      "type": "array"
+    },
+    "findings": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "counts": {
+      "additionalProperties": true,
+      "default": {
+        "files": 0,
+        "respondents": 0,
+        "verified": 0,
+        "pending": 0
+      },
+      "title": "Counts",
+      "type": "object"
+    },
+    "empty": {
+      "default": true,
+      "title": "Empty",
+      "type": "boolean"
+    },
+    "dropped": {
+      "default": [],
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Dropped",
+      "type": "array"
+    },
+    "one_sided": {
+      "default": false,
+      "title": "One Sided",
+      "type": "boolean"
+    },
+    "one_sided_note": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "One Sided Note"
+    },
+    "recall_note": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Recall Note"
+    },
+    "extract_status": {
+      "default": "idle",
+      "enum": [
+        "idle",
+        "running",
+        "error"
+      ],
+      "title": "Extract Status",
+      "type": "string"
+    },
+    "extract_error": {
+      "default": "",
+      "title": "Extract Error",
+      "type": "string"
+    }
+  },
+  "title": "EvidenceReport",
+  "type": "object",
+  "x-schema-version": "0.1.0"
+}

@@ -45,6 +45,8 @@ class TtsResult:
     files: dict[str, str] = field(default_factory=dict)
     skipped: dict[str, str] = field(default_factory=dict)
     note: str | None = None
+    engine: str = ""                 # which engine actually recorded (nan: guahang | mms | cmd)
+    fallback_reason: str = ""        # why the preferred engine was not used (e.g. Guā-hâng not installed -> MMS)
 
     @property
     def manifest(self) -> dict[str, str]:
@@ -304,7 +306,10 @@ def nan_engine() -> tuple[object | None, Path | None, str | None]:
     if which in ("", "mms"):
         d = _detect("nan")
         if d["ok"]:
-            return MmsNanEngine(d["python"], d["model"], d["converter"]), d["cache"], None
+            e = MmsNanEngine(d["python"], d["model"], d["converter"])
+            if whys:
+                e.fallback_reason = "；".join(whys)           # the default (Guā-hâng) was not usable: say why, the build notes will show it
+            return e, d["cache"], None
         whys.append(d["why"])
     return None, None, "；".join(whys)
 
@@ -393,6 +398,8 @@ def synthesize(texts, cache_dir: Path | None, out_dir: Path, engine: Engine | No
         names: dict[str, str] = {}
         if lang == "nan":
             ename = getattr(engine, "name", "x")
+            res.engine = ename
+            res.fallback_reason = getattr(engine, "fallback_reason", "")
             plan = engine.plan([(key(x), x) for x in texts], deadline) if hasattr(engine, "plan") else {}
             for x in texts:
                 pl = plan.get(key(x)) or {"key": None, "skip": "台語引擎沒有回應"}

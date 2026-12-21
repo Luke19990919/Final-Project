@@ -3,6 +3,9 @@
 
   ac_actions(description) → [{"kind": "click"|"fill"|"select", "target": str}] in order (one entry per occurrence)
   missing_actions(description, steps, spec) → the actions no plan step performs (human-readable, for the re-plan prompt / note)
+  insert_missing_clicks(description, steps, spec) → before running (PM 2026-12-21, club project AC-1 left unknown in the last
+        round): a click the criterion names but the plan skipped is inserted by code when the spec page has that control;
+        a section heading with that text needs no click (its content is already on the page); only the rest stays missing
 
 Not checked: things a browser cannot do (選取文字, 說出…, 拍照: the plan clicks the trigger instead, see acceptance rule 8).
 """
@@ -114,10 +117,14 @@ def _click_matches(target: str, st: dict, spec: Optional[dict], route: str) -> b
     return False
 
 
-def missing_actions(description: str, steps: list[dict], spec: Optional[dict] = None) -> list[str]:
-    """Actions of the criterion that no plan step performs. Each plan step can satisfy one action (fills are counted)."""
+def _verb(act: dict) -> str:
+    return {"click": "點擊", "fill": "輸入", "select": "選擇"}[act["kind"]] + f"「{act['target']}」"
+
+
+def _hits(description: str, steps: list[dict], spec: Optional[dict]) -> list[tuple[dict, Optional[int]]]:
+    """Each action of the criterion with the plan step that performs it (None = no step does). One step serves one action."""
     used: set[int] = set()
-    out = []
+    out: list[tuple[dict, Optional[int]]] = []
     for act in ac_actions(description):
         hit = None
         for i, st in enumerate(steps):
@@ -133,9 +140,108 @@ def missing_actions(description: str, steps: list[dict], spec: Optional[dict] = 
                 hit = i
             if hit is not None:
                 break
-        if hit is None:
-            verb = {"click": "點擊", "fill": "輸入", "select": "選擇"}[act["kind"]]
-            out.append(f"{verb}「{act['target']}」")
-        else:
+        if hit is not None:
             used.add(hit)
+        out.append((act, hit))
     return out
+
+
+def missing_actions(description: str, steps: list[dict], spec: Optional[dict] = None, needless: Optional[list[str]] = None) -> list[str]:
+    """Actions of the criterion that no plan step performs. Each plan step can satisfy one action (fills are counted).
+    needless: actions insert_missing_clicks found need no click (a section heading) — not reported."""
+    skip = set(needless or [])
+    return [_verb(a) for a, h in _hits(description, steps, spec) if h is None and _verb(a) not in skip]
+
+
+# keys whose text is a control (a button) whatever the component type; "label" only for component types that are controls
+_CONTROL_KEYS = ("button_label", "submit_label", "save_label", "retry_label", "add_label", "file_label")
+_CONTROL_TYPES = {"button", "action_button", "photo_capture", "voice_input", "copy_button", "export_download", "link", "fab",
+                  "share_button", "tab", "toggle"}
+_ITEM_LISTS = ("actions", "row_actions", "buttons", "items_actions")
+_HEADING_TYPES = {"section_title", "page_title", "hero", "heading", "title"}
+
+
+def _same(target: str, label: str) -> int:
+    """2 = same text, 1 = one contains the other (≥ 2 chars: 「新增活動」 ↔ 「＋ 新增活動」), 0 = different."""
+    t, l = _n(target), _n(label)
+    if not t or not l:
+        return 0
+    if t == l:
+        return 2
+    return 1 if min(len(t), len(l)) >= 2 and (t in l or l in t) else 0
+
+
+def page_controls(spec: Optional[dict], route: str) -> list[tuple[str, str]]:
+    """(label, selector) of the controls the spec puts on this page (component buttons, form submits, row / card actions, the
+    navbar's back button) and the app's nav entries."""
+    out: list[tuple[str, str]] = []
+    _, page = spec_page(spec, route)
+    for c in (page or {}).get("components") or []:
+        if not isinstance(c, dict):
+            continue
+        for k in _CONTROL_KEYS:
+            if isinstance(c.get(k), str) and c[k].strip():
+                out.append((c[k].strip(), f"role=button[name={c[k].strip()}]"))
+        if c.get("type") in _CONTROL_TYPES and isinstance(c.get("label"), str) and c["label"].strip():
+            out.append((c["label"].strip(), f"role=button[name={c['label'].strip()}]"))
+        for key in _ITEM_LISTS:
+            for a in c.get(key) or [] if isinstance(c.get(key), list) else []:
+                if isinstance(a, dict) and isinstance(a.get("label"), str) and a["label"].strip():
+                    out.append((a["label"].strip(), f"text={a['label'].strip()}"))
+        if c.get("type") == "navbar" and isinstance(c.get("back"), dict):
+            out.append((str(c["back"].get("label") or "返回"), "testid=nav-back"))
+    for n in (spec or {}).get("nav") or []:
+        if isinstance(n, dict) and isinstance(n.get("label"), str) and n["label"].strip():
+            out.append((n["label"].strip(), f"role=link[name={n['label'].strip()}]"))
+    return out
+
+
+def page_headings(spec: Optional[dict], route: str) -> list[str]:
+    """Texts that title a part of the page (section titles, the navbar title, hero titles): shown, not clicked."""
+    _, page = spec_page(spec, route)
+    out = []
+    for c in (page or {}).get("components") or []:
+        if not isinstance(c, dict):
+            continue
+        if c.get("type") in _HEADING_TYPES:
+            out += [str(c[k]) for k in ("text", "title", "heading") if isinstance(c.get(k), str) and c[k].strip()]
+        elif c.get("type") == "navbar" and isinstance(c.get("title"), str):
+            out.append(c["title"])
+    return out
+
+
+def insert_missing_clicks(description: str, steps: list[dict], spec: Optional[dict]) -> tuple[list[dict], list[str], list[str]]:
+    """(steps, inserted, needless): every click the criterion names that no plan step performs gets a click step, placed before the
+    step of the criterion's next action (or after the previous one), when the spec page at that point has a control with that
+    text. A heading with that text (「新增活動」 as a section title above an inline form) needs no click: listed in needless.
+    Anything else stays missing (a control the spec lacks is the spec's — ownership.decide)."""
+    steps = [dict(st) for st in steps or [] if isinstance(st, dict)]
+    inserted: list[str] = []
+    needless: list[str] = []
+    tried: set[str] = set()
+    for _ in range(8):
+        hits = _hits(description, steps, spec)
+        k = next((i for i, (a, h) in enumerate(hits) if h is None and a["kind"] == "click" and _verb(a) not in tried), None)
+        if k is None:
+            break
+        act = hits[k][0]
+        tried.add(_verb(act))
+        before = next((h for _, h in reversed(hits[:k]) if h is not None), None)
+        after = next((h for _, h in hits[k + 1:] if h is not None), None)
+        if after is not None and (before is None or after > before):
+            pos = after
+        elif before is not None:
+            pos = before + 1
+        else:
+            pos = 1 if steps and steps[0].get("action") == "goto" else 0
+        route = _route_at(steps, pos)
+        found = sorted(((_same(act["target"], lab), sel) for lab, sel in page_controls(spec, route)), key=lambda x: -x[0])
+        best = found[0][0] if found else 0                 # a control with that text wins over a heading with it
+        head = max((_same(act["target"], h) for h in page_headings(spec, route)), default=0)
+        if best:
+            steps.insert(pos, {"action": "click", "selector": found[0][1], "expect_change": True,
+                               "note": f"auto: 條件要點擊「{act['target']}」，計畫漏了，依設計規格的按鈕補上"})
+            inserted.append(_verb(act))
+        elif head:
+            needless.append(_verb(act))
+    return steps, inserted, needless

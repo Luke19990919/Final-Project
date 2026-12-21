@@ -138,9 +138,11 @@ def test_full_mock_flow_brief_has_sources_and_assumptions():
         st["pm"]["answers"] = {q["id"]: q["options"][0]["label"] for q in st["pm"]["pending_questions"]}
         st = pm.run(st)
     b = IdeaBrief.model_validate(st["idea_brief"])
-    assert b.title == "課本循環站"
+    assert b.title == IDEA and b.one_liner == f"（離線示範）{IDEA}"            # the offline brief carries the idea (PM 2026-12-20)
     assert set(b.field_sources) == {"target_users", "pain_points", "must_have", "constraints"}
-    assert b.field_sources["target_users"] == "user"                     # answered a target_users question
+    # the demo line quotes the idea (the user's words); the brief adds 想出清舊課本的高年級學生 → part AI → never "user", item marked
+    assert b.field_sources["target_users"] == "ai_guess" and b.ai_items["target_users"] == ["想出清舊課本的高年級學生"]
+    assert all(set(v) <= set(getattr(b, f)) for f, v in b.ai_items.items())
     assert [a.id for a in b.assumptions] == ["AS-1", "AS-2", "AS-3", "AS-4"]
     assert any(a.kind == "decision_rule" for a in b.assumptions)
     assert all(a.source == "ai_guess" for a in b.assumptions)
@@ -215,3 +217,78 @@ def test_pain_note_goes_through_revise_once(monkeypatch):
 def test_research_pain_refs_are_checked_against_real_pain_points():
     assert pain_refs(["pain-1", "pain-9", 2, "3", "pain-1", "x", None], 3) == ["pain-1", "pain-2", "pain-3"]
     assert pain_refs("pain-1", 3) == [] and pain_refs([], 0) == []
+
+
+# ---------------------------------------------------------------- multi-select (architect's contract 2026-12-20)
+def test_questions_are_multi_unless_the_model_says_single():
+    out = pm._sanitize_questions([{"text": "客群？", "options": ["a", "b"]},
+                                  {"text": "收費？", "options": ["要", "不要"], "multi": False},
+                                  {"text": "平台？", "options": ["手機", "網頁"], "multi": "false"}], 1)
+    assert [q["multi"] for q in out] == [True, False, False]
+    st = _start()
+    assert [q["multi"] for q in st["pm"]["pending_questions"]] == [False, True, True]     # mock: 1 single + 2 multi
+
+
+def test_multi_answers_are_recorded_and_shown_as_several_choices():
+    st = _start()
+    q1, q2, q3 = st["pm"]["pending_questions"]
+    st["pm"]["answers"] = {q1["id"]: "同一所學校的學生", q2["id"]: "面交、用書換書、自己加的：寄送也可以"}
+    st["pm"]["answers_multi"] = {q2["id"]: ["面交", "用書換書", "自己加的：寄送也可以"], q3["id"]: []}
+    pm._absorb_answers(st["pm"])
+    h = st["pm"]["history"][-1]
+    assert h["answers_multi"] == {q2["id"]: ["面交", "用書換書", "自己加的：寄送也可以"]}
+    assert h["skipped"] == [q3["id"]] and q3["id"] not in h["answers"]                    # empty list = skipped
+    assert st["pm"]["answers_multi"] == {}
+    t = pm._transcript(st)
+    assert "A：面交、用書換書、自己加的：寄送也可以（複選 3 項，都是使用者選的）" in t
+    assert "（單選；選項：" in t and "（可複選；選項：" in t
+
+
+def test_values_the_ai_added_to_a_multi_value_field_are_not_user():
+    hist = [{"round": 1, "questions": [{"id": "r1q1", "text": "客群？", "field": "target_users", "options": []}],
+             "answers": {"r1q1": "大一新生、研究生"}, "skipped": []}]
+    said = IDEA + "\n大一新生、研究生"
+    d = sources.draft({"target_users": {"value": ["大一新生", "研究生", "高中生"], "source": "user"},
+                       "pain_points": {"value": "大一新生、研究生", "source": "user"}}, hist, said)
+    by = {r["field"]: r for r in d["rows"]}
+    assert by["target_users"]["value"] == "大一新生、研究生、高中生" and by["target_users"]["source"] == "ai_guess"
+    assert by["target_users"]["ai_items"] == ["高中生"]
+    assert by["pain_points"]["source"] == "user" and "ai_items" not in by["pain_points"]
+    b = IdeaBrief.model_validate({**pm_mock.BRIEF, "target_users": ["大一新生", "研究生", "高中生"],
+                                  "field_sources": {"target_users": "user"}})
+    sources.apply_to_brief(b, hist, said)
+    assert b.field_sources["target_users"] == "ai_guess" and b.ai_items == {"target_users": ["高中生"]}
+    b = IdeaBrief.model_validate({**pm_mock.BRIEF, "target_users": ["大一新生", "研究生"], "field_sources": {"target_users": "user"}})
+    sources.apply_to_brief(b, hist, said)
+    assert b.field_sources["target_users"] == "user"
+
+
+def test_full_mock_flow_with_multi_answers():
+    st = _start()
+    while st.get("awaiting_user"):
+        qs = st["pm"]["pending_questions"]
+        st["pm"]["answers_multi"] = {q["id"]: [o["label"] for o in q["options"][:2]] for q in qs if q["multi"]}
+        st["pm"]["answers"] = {q["id"]: "、".join(st["pm"]["answers_multi"][q["id"]]) if q["multi"] else q["options"][0]["label"] for q in qs}
+        st = pm.run(st)
+    IdeaBrief.model_validate(st["idea_brief"])
+    assert any(h.get("answers_multi") for h in st["pm"]["history"])
+
+
+def test_mock_draft_shows_ai_items_for_the_demo():
+    st = _start()
+    rows = {r["field"]: r for r in st["pm"]["draft"]["rows"]}
+    assert rows["pain_points"]["ai_items"] == ["新課本太貴，只用一學期"] and rows["pain_points"]["source"] == "ai_guess"
+    qs = st["pm"]["pending_questions"]
+    st["pm"]["answers"] = {q["id"]: q["options"][0]["label"] for q in qs}
+    st = pm.run(st)
+    rows = {r["field"]: r for r in st["pm"]["draft"]["rows"]}
+    assert rows["target_users"]["ai_items"] == ["想出清舊課本的高年級學生"]
+
+
+
+def test_offline_brief_follows_any_idea():
+    b = pm_mock.brief_for("社區志工排班，讓大家自己選時段")
+    assert b["title"] == "社區志工排班" and b["one_liner"] == "（離線示範）社區志工排班，讓大家自己選時段"
+    assert b["target_users"][0] == "想用「社區志工排班」的人（離線示範）" and b["pain_points"][0].startswith("（離線示範）社區志工排班")
+    assert b["must_have"] == pm_mock.BRIEF["must_have"] and pm_mock.brief_for("") == pm_mock.BRIEF
+    assert pm_mock.BRIEF["title"] == "課本循環站"                                     # the shared constant is not touched

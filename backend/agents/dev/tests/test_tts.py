@@ -272,5 +272,19 @@ class BuildIntegration(unittest.TestCase):
         self.assertFalse((self.store.get("none", b["version"]).path / "dist/assets/tts").exists())
 
 
+
+class FallbackReason(unittest.TestCase):
+    def test_mms_fallback_says_why_guahang_was_not_used(self):
+        from unittest import mock
+        import os
+        with mock.patch.object(tts, "_guahang_paths", lambda: None), \
+             mock.patch.object(tts, "_detect", lambda lang="zh": {"ok": True, "python": sys.executable, "model": "m", "cache": Path("/tmp/x"), "converter": "c.py"}), \
+             mock.patch.dict(os.environ, {"TTS_NAN_ENGINE": "", "TTS_ENGINE": "vits"}):
+            eng, _, why = tts.nan_engine()
+        self.assertIsNone(why)
+        self.assertEqual(eng.name, "mms")
+        self.assertIn("Guā-hâng", eng.fallback_reason)                 # the build notes quote this instead of silently using the non-commercial voice
+
+
 if __name__ == "__main__":
     unittest.main()

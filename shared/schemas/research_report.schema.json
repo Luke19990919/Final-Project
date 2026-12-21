@@ -145,6 +145,22 @@
           },
           "title": "Pain Refs",
           "type": "array"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "enum": [
+                "research",
+                "brief_features"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
         }
       },
       "required": [
@@ -173,6 +189,16 @@
           },
           "title": "Evidence",
           "type": "array"
+        },
+        "rationale": {
+          "default": "",
+          "title": "Rationale",
+          "type": "string"
+        },
+        "unsupported": {
+          "default": false,
+          "title": "Unsupported",
+          "type": "boolean"
         }
       },
       "required": [
@@ -242,6 +268,14 @@
         "$ref": "#/$defs/MvpSuggestion"
       },
       "title": "Mvp Suggestions",
+      "type": "array"
+    },
+    "warnings": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
       "type": "array"
     }
   },

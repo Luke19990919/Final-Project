@@ -82,7 +82,7 @@ messages.meta.draft（澄清階段的草稿，free dict，不改 schema）:
 `value=null` ＝「還沒說」；`missing`＝null 的列數；前端「就照這樣開始」在 missing=0 或使用者按下後才可用。🤖 PM 在**原本那次澄清呼叫**輸出 `draft`（不多呼叫）；草稿表格只放我們有的 6 欄：問題（one_liner）、目標客群、現有替代方案（空則「還沒說」）、需求假設、商業假設、判定條件（acceptance_criteria）。
 
 ### 4.2 第 3 步：select_pain gate
-新增 `CheckpointKind.select_pain`（stage=research，**多選**，預設全選，`allow_text=true`；**graph 預設關**，`options.pain_gate=true`／`IDEA2POC_PAIN_GATE=1` 才開，Dev A 新介面第 3 步驗收後由 PM 改預設開）。
+新增 `CheckpointKind.select_pain`（stage=research，**多選**，預設全選，`allow_text=true`；**graph 預設開**（12/20 PM 決定：新舊介面都能顯示）；`options.pain_gate=false`／`IDEA2POC_PAIN_GATE=0` 可關）。
 - `options[]`：`pain-1…`；`label`＝痛點摘要；`description`＝一行來源說明（例「3 則引用：搜尋 2、AI 推測 1」）。
 - `context.pain_points[]`：`{id, summary, evidence_count, by_source:{"爬蟲":n,"搜尋":n,"AI推測":n}, quotes:[{quote,url|null,source_type}], frequency_estimate:int, frequency_label:"AI 估計"}`。`evidence_count`＝`len(evidence)`（程式算）；`frequency_estimate` 是模型估的，畫面要標「AI 估計」，**不要拿它畫成「128 則貼文」**。
 - 決定後：`state["selected_pain_points"]=[…summary]`；沒選任何一個＝全選；`text` 存為 `user_note`。`pm_mvp` 的 prompt 只針對被採納的痛點（🤖）。
@@ -207,3 +207,9 @@ research → gate_pain(select_pain) → persona_debate → gate_debate(debate_de
    沒有 `kind`／`group` 的 item 前端退回一般清單。「設計取捨與衝突清單」本專案不產生，維持隱藏。
 5. **第 8 步風格預覽**：`checkpoint.context.style_previews[option_id] = {preview_url, screens:[{route, name, image_url}], metrics, error|null}`（`select_style` 卡片；Dev B 的 `build_style_previews` 結果由 graph 在建立 gate 前呼叫；建置失敗的提案 `error` 有文字、其餘欄位為空，前端退回色票卡）。
 6. **第 9 步巡檢控制項**：`GET /projects/{id}/poc/controls?version=N`（預設最新版）→ `{available:bool, version, controls:[{route,label,to_route,outcome,kind,testid,detail}], summary:{usable,total,skipped,truncated,fake_feature_pages:[route]}}`；來源是該版本目錄 `poc_meta.json` 的 `audit_controls`／`audit_summary`（Dev B 的 `save_audit`）；沒有資料時 `available:false`（200，不是 404），前端顯示「這一版沒有巡檢資料」。誰在驗收／smoke 後呼叫 `save_audit` 要接線：由我在 graph 的 verify 之後接（讀 AI 工程師 smoke 已經跑的 audit 結果，不另外多跑一次巡檢）；若 smoke 沒有回傳完整 result 再請 AI 工程師回傳。
+
+
+## 9. 第 4～6 步實作紀錄（12/20，已接上，預設關）
+- 開關：`options.validation:"on"`（或 `IDEA2POC_VALIDATION=1`）；graph：`research → [gate_pain] → persona_debate → gate_debate → gap_analysis → gate_expert → gate_evidence → pm_mvp`；`skip`（debate 或 expert 選）→ `state.validation="skipped"` 直接進 pm_mvp。詳見 docs/API.md「第 4～6 步」。
+- 與 §4.5 不同的地方：① 路徑是 `/real-evidence/...`（`/evidence/` 已被驗收截圖用掉）；② 上傳用 JSON `{name,text,consent_scope,…}`，沒有 multipart（沒有 python-multipart 依賴）；③ evidence gate 的 `adopt` 選項一直存在，沒有審核通過的證言時決定回 409，畫面請依 `counts.verified` 停用；④ 新增選填欄位 `dropped`、`cell_basis`、`one_sided`。
+- Agent：`backend/agents/research/zero_to_one.py`（AI 工程師）：`persona_debate`、`gap_questionnaire`（調度器的 key：`persona_debate`、`gap_analysis`）、`extract_evidence`（由上傳 API 呼叫，不在圖裡）。沒有真 Agent 或 `IDEA2POC_AGENTS=fake` 時用 `backend/app/validation.py` 的假資料。

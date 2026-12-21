@@ -18,7 +18,7 @@ export default function ProjectPage({ id }: { id: string }) {
   const [drawer, setDrawer] = useState<ArtifactKind | 'list' | null>(null)
   const [progressOpen, setProgressOpen] = useState(false)
 
-  if (err) return <div className="page"><AppBar /><div className="home-wrap"><p>{err}</p><a href="#/">回首頁</a></div></div>
+  if (err) return <div className="page"><AppBar /><div className="home-wrap"><p>{err}</p><a href="#/classic">回首頁</a></div></div>
   if (!p) return <div className="page"><AppBar /><Skeleton /></div>
 
   const jump = () => { setProgressOpen(false); (document.getElementById('checkpoint-card') ?? [...document.querySelectorAll('.flow .opts')].pop() ?? document.querySelector('.composer-bar'))?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }

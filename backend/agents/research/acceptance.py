@@ -32,6 +32,7 @@ from typing import Any, Callable, Optional
 from shared.schemas import AcceptanceReport, CriterionResult, IdeaBrief
 
 from ..common import complete_json, progress_handler
+from ..common.amounts import amount_parts, has_number, parts_in
 from . import coverage, locators, ownership, smoke
 
 AGENT = "research"
@@ -65,7 +66,7 @@ POC 是 React＋HashRouter 的前端原型（假資料）。
   {"action": "select", "selector": "...", "value": "選項文字"}
   {"action": "wait", "value": "500"}            等待毫秒
   {"action": "assert_text", "value": "應該出現的文字"}   只看畫面上的文字；「看不到」輸入框裡的字
-  {"action": "assert_value", "selector": "role=textbox[name=藥單]", "value": "降血壓藥"}   輸入框／下拉選單「實際的值」要等於 value（placeholder 灰字不算）
+  {"action": "assert_value", "selector": "role=textbox[name=名稱]", "value": "示範內容"}   輸入框／下拉選單「實際的值」要等於 value（placeholder 灰字不算）
   {"action": "assert_url", "value": "#/browse"}     目前網址要包含這段（檢查導頁，例如送出表單後應導到哪）
   {"action": "assert_visible", "selector": "testid=browse-card_grid-3"}   元素存在且看得見（V1）
   {"action": "assert_count", "selector": "[data-component=card]", "value": ">=3"}   數量："3"、">=3"、"<=3"、">3"、"<3"
@@ -97,7 +98,7 @@ selector 寫法：text=刊登｜role=button[name=刊登]｜role=textbox[name=書
    需要看顏色、樣貌、多欄或單欄排版、整體感受的給 false。
    deterministic=true 時，所有斷言都成立就直接判通過、不再看圖，所以斷言要涵蓋條件的每個要點。
 
-7. 輸入框的內容一律用 assert_value 驗證，不可以用 assert_text 或截圖；placeholder（灰色提示字，例如「例：降血壓藥」）不是內容。
+7. 輸入框的內容一律用 assert_value 驗證，不可以用 assert_text 或截圖；placeholder（灰色提示字，例如「例：示範內容」）不是內容。
 8. 條件是「點擊／按 X 後，Y」：一定要 click X 並標 "expect_change": true，接著斷言 Y（文字用 assert_text，輸入框用 assert_value，導頁用 assert_url）。
    ⚠️ 不可以自己用 fill 把 Y 要出現的字填進去，那是驗收自己造出來的結果，不是 POC 做到的。
    說出、唸、錄音、拍照、掃描、讀卡、定位這類瀏覽器自動化做不到的動作：只 click 觸發元件（麥克風、相機鈕…），看 POC 是否自己產生結果（模擬），不要替它 fill。
@@ -107,7 +108,7 @@ selector 寫法：text=刊登｜role=button[name=刊登]｜role=textbox[name=書
    - 規格的 label 和畫面上的名稱不同時，用畫面上的（「可點的元素」列出的 role 與名稱就是 role=…[name=…] 要用的）。
    - DesignSpec 裡有 to 的 button、hero 的 cta、可點的卡片，畫面上是「連結」：用 role=link[name=…] 或 text=…，不是 role=button。
    - 不可以把 CSS 和 role=／text=／testid= 寫在同一段（「[data-testid=x] role=button[name=y]」是錯的）。要限定範圍時用 CSS 後代選取器
-     （例 [data-testid="medicines-card_grid-2"] a）或串接寫法（例 [data-testid="medicines-card_grid-2"] >> text=降血壓藥）。
+     （例 [data-testid="items-card_grid-2"] a）或串接寫法（例 [data-testid="items-card_grid-2"] >> text=項目A）。
    - testid 只能用畫面或原始碼裡真的有的（<頁>-<type>-<n>、voice-btn…），不要自己取名（例如 testid=navbar、testid=nav-back 不存在）。
    - 條件寫「首頁」＝ route "/"（goto ""）；首頁在 DesignSpec 的 name 常是功能名（例如「AI 陪伴對話」），不是「首頁」。
      條件寫的頁名在 DesignSpec 找不到時，用導覽列標籤或頁面用途對到最接近的 route，不要因為名稱不同就去找不存在的頁。
@@ -134,6 +135,12 @@ selector 寫法：text=刊登｜role=button[name=刊登]｜role=textbox[name=書
    - 陣列欄位（例如 tags）：每個值畫成一個膠囊 testid=chip（外層 testid=chips）。條件提到標籤／膠囊／標籤數量時，
      用 assert_count testid=chip（數量依 data_model）或 assert_visible testid=chip 驗證，不要只靠截圖。
    - 任何頁面都可加 ?state=loading|error|empty；voice_input／photo_capture 本身沒有獨立的錯誤狀態。
+13. 條件的「」把項目和金額寫在一起（例「項目A 120 元」）或分開寫（項目「項目A」、金額 120）：POC 常把它們拆成兩欄（「項目A」和「NT$ 120」），
+   金額格式也不一定。不要 assert_text 整串；用「一步」assert_visible 檢查同一張卡片／同一列同時有兩者，金額只寫數字：
+   卡片 [data-testid=card]:has-text("項目A"):has-text("120")；清單列 [data-testid=row]:has-text("項目A"):has-text("120")。
+
+14. 條件要求兩台裝置或即時同步（一方操作、另一方馬上看到）：只有一個瀏覽器，用同一個瀏覽器的兩個畫面驗證：
+   在 A 方的頁面操作（click 並標 "expect_change": true），再 goto B 方的頁面斷言結果；不要假設有第二台裝置。
 
 只輸出 JSON：{"plans": [{"criterion_id": "AC-1", "checks": [], "deterministic": false, "steps": [...], "expect": ""}]}"""
 
@@ -154,6 +161,12 @@ visual 條件的判定依據一律是 DesignSpec，不是「好不好看」：
 - 輸入框的內容只看「輸入框實際內容（DOM value）」區塊；截圖裡輸入框中的灰色提示字是 placeholder，不是內容，絕對不能當成「輸入框顯示了某段文字」。
 - 「程式檢查」說某次點擊後網址、畫面文字、DOM 都沒有變化，是確定的事實：條件要求點擊後要發生的事就沒有發生 → fail（dev）。
 - 元件「看起來」像按鈕但點了沒反應（假按鈕），即使大小、位置、顏色都符合，也是 fail（dev）。
+
+依語意比對（很重要）：
+- 條件「」裡是要看到的「資訊」，不要求字面一字不差（V5 文案、按鈕名稱、狀態頁文案仍要一字不差）：
+  拆成多欄顯示（「項目A」＋「NT$ 120」）、金額寫法不同（120 元＝NT$ 120＝$120＝120）、空白或全形半形不同，
+  只要「同一張卡片／同一列」看得到全部資訊就算符合；分散在不同卡片、或只看得到一部分，不算。
+- 依語意判定 pass 時，note 的「畫面看到什麼」要寫判斷理由，例：同一張卡片顯示「項目A」與「NT$ 120」（拆欄顯示，語意相符）。
 
 判定範圍（很重要）：
 - 只判定「這一條」驗收條件描述本身要求的事。DesignSpec 裡有、但這條條件沒提到的其他要求（例如別的條件要的計數文字、其他頁面的元件），
@@ -286,7 +299,11 @@ def _presence_txt(crit: dict, spec: Optional[dict], plan: dict) -> str:
     route = locators._route_at(steps, len(steps)) if steps else "/"
     nav = bool(re.search(r"導覽列|導航列|nav", desc, re.I))
     rows = []
+    typed = ownership.typed_values(desc, plan)
     for q in _QUOTED.findall(desc):
+        if ownership.is_typed(q, typed):
+            rows.append(f"「{q}」：驗收時自己輸入的值（不需要在規格裡；存了沒出現是開發的問題）")
+            continue
         has = ownership.text_in_spec(q, spec, blob) or ownership._norm(q) in values
         rows.append(f"「{q}」：{'規格有' if has else '規格沒有'}")
     for name, pat, _ in ownership.ELEMENTS:
@@ -361,7 +378,20 @@ def self_fulfilling_fills(c, steps: list[dict]) -> list[int]:
             continue
         val = str(st.get("value") or "")
         for q in results:
-            if _PLACEHOLDER.search(q) or q not in val:
+            if _PLACEHOLDER.search(q):
+                continue
+            parts = amount_parts(q)
+            if parts and q not in val:
+                # typing a piece of 「午餐 120 元」 into its own column (item 「午餐」 / amount 「120」) fulfils it too, unless the action
+                # part asks for that piece to be typed
+                v = val.strip()
+                piece = next((w for w in parts[:-1] if v == w), None) or (parts[-1] if v.replace(",", "") == parts[-1] else None)
+                spots = [m.start() for m in re.finditer(re.escape(piece), action)] if piece else []
+                if piece and not any(not any(x in action[max(0, p - 4):p] for x in _NONTYPE_VERBS) for p in spots):
+                    bad.append(i)
+                    break
+                continue
+            if q not in val:
                 continue
             spots = [m.start() for m in re.finditer(re.escape(f"「{q}」"), action)]
             typed = any(not any(v in action[max(0, p - 4):p] for v in _NONTYPE_VERBS) for p in spots)
@@ -420,7 +450,13 @@ def preexisting_results(c, tool_steps: list[dict], res: dict) -> list[str]:
         n0 = before.count(q)
         return any((st.get("visible_text") or "").count(q) > n0 for st in rs[first + off:] if _route(st.get("url", "")) == here)
 
-    return [q for q in results if q in before and not produced(q)]
+    def split_before(q: str) -> bool:
+        # 「午餐 120 元」 shown split (「午餐」 / 「NT$ 120」): already there when every part was on screen before the action and the
+        # item did not appear more often after it
+        parts = amount_parts(q)
+        return bool(parts) and q not in before and parts_in(before, parts) and not any(produced(w) for w in parts[:-1])
+
+    return [q for q in results if (q in before and not produced(q)) or split_before(q)]
 
 
 _CONTROL = re.compile(r"按鈕|按鍵|麥克風|開關|切換鈕")
@@ -769,8 +805,10 @@ def deterministic_verdict(c, plan: dict, res: dict, url_checks: list[dict], them
             and not plan.get("missing_actions"):
         what = [str(s.get("note") or "") for s in asserts]
         n = len(asserts) + len(url_checks)
+        sem = semantic_matches(c, plan)
+        why = f"；依語意比對：{'；'.join(sem)}（拆欄或金額格式不同也算）" if sem else ""
         return {"status": "pass", "owner": None,
-                "note": f"{route}｜{'/'.join(checks) or ('F' if c.type == 'functional' else 'V')}｜{n} 項斷言｜全部成立（程式判定）"}
+                "note": f"{route}｜{'/'.join(checks) or ('F' if c.type == 'functional' else 'V')}｜{n} 項斷言｜全部成立（程式判定）{why}"}
     return None
 
 
@@ -799,7 +837,23 @@ def uncovered_strings(c, plan: dict) -> list[str]:
             continue
         if any(q in u for u in used) or any(q in a for a in asserted):
             continue
+        parts = amount_parts(q)
+        if parts and any(parts_in(a, parts) for a in asserted):
+            continue                                       # one assertion holds the item AND the amount (same card / row)
         out.append(q)
+    return out
+
+
+def semantic_matches(c, plan: dict) -> list[str]:
+    """「午餐 120 元」 covered by meaning only: no step has the string itself, but one assertion holds the item and the amount
+    together (e.g. [data-testid=card]:has-text("午餐"):has-text("120")). Named in the note as the reason (PM 2026-12-20)."""
+    asserted = [str(st.get("value") or "") + " " + str(st.get("selector") or "") for st in plan.get("steps", [])
+                if isinstance(st, dict) and st.get("action") in ("assert_text", "assert_visible", "assert_count", "assert_order")]
+    out = []
+    for q in _QUOTED.findall(getattr(c, "description", "") or ""):
+        parts = amount_parts(q)
+        if parts and not any(q in a for a in asserted) and any(parts_in(a, parts) for a in asserted):
+            out.append(f"「{q}」＝同一張卡片／同一列有「{'」「'.join(parts[:-1])}」與金額 {parts[-1]}")
     return out
 
 
@@ -994,8 +1048,27 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         new = plan_steps(brief, spec, build, state, page_info=locators.inventory_txt(inv),
                          prior={cid: prev_plans[cid] for cid in to_plan if cid in prev_plans}, only=set(to_plan))
         plans.update({cid: p for cid, p in new.items() if cid in to_plan})
-        cov_gaps = {cid: coverage.missing_actions(crits[cid].description, plans[cid].get("steps") or [], spec)
-                for cid in to_plan if cid in plans}
+
+        def by_code(cid: str, plan: dict) -> dict:
+            """Clicks the criterion names but the plan skipped: inserted from the spec's controls before running (PM 2026-12-21)."""
+            try:
+                steps, added, needless = coverage.insert_missing_clicks(crits[cid].description, plan.get("steps") or [], spec)
+            except Exception:  # noqa: BLE001 — a helper: the plan as it is still runs
+                return plan
+            if not added and not needless:
+                return plan
+            log(f"{cid} 驗收計畫漏了條件裡的點擊，程式依設計規格補上：{'、'.join(added) or '無'}"
+                + (f"；{'、'.join(needless)} 在規格裡是區塊標題，內容已經在頁面上，不需點擊" if needless else ""))
+            return {**plan, "steps": steps, "code_clicks": list(dict.fromkeys((plan.get("code_clicks") or []) + added)),
+                    "needless_clicks": list(dict.fromkeys((plan.get("needless_clicks") or []) + needless))}
+
+        def gaps_of(cid: str, plan: dict) -> list[str]:
+            return coverage.missing_actions(crits[cid].description, plan.get("steps") or [], spec, plan.get("needless_clicks"))
+
+        for cid in to_plan:
+            if cid in plans:
+                plans[cid] = by_code(cid, plans[cid])
+        cov_gaps = {cid: gaps_of(cid, plans[cid]) for cid in to_plan if cid in plans}
         cov_gaps = {k: v for k, v in cov_gaps.items() if v}
         if cov_gaps:
             log(f"{len(cov_gaps)} 條驗收計畫漏了條件裡的動作，重新規劃一次（{'；'.join(f'{k} 漏 {chr(12289).join(v)}' for k, v in cov_gaps.items())}）")
@@ -1006,9 +1079,11 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
             except Exception:
                 again = {}
             for k in cov_gaps:
-                if k in again and len(coverage.missing_actions(crits[k].description, again[k].get("steps") or [], spec)) < len(cov_gaps[k]):
-                    plans[k] = again[k]
-                left = coverage.missing_actions(crits[k].description, plans[k].get("steps") or [], spec)
+                if k in again:
+                    cand = by_code(k, again[k])
+                    if len(gaps_of(k, cand)) < len(cov_gaps[k]):
+                        plans[k] = cand
+                left = gaps_of(k, plans[k])
                 if left:
                     plans[k] = {**plans[k], "missing_actions": left}
     acc["plans"] = plans

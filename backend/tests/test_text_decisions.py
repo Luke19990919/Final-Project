@@ -144,6 +144,7 @@ def test_select_style_previews_wiring(monkeypatch):
     calls = []
 
     def fake(spec, options, pid, base_url=None, **k):
+        assert k.get("time_limit")
         calls.append((pid, [o["id"] for o in options], base_url))
         return {options[0]["id"]: {"preview_url": "u", "screens": [{"route": "/", "name": "首頁", "image_url": "u/_style/1.png"}], "metrics": {"contrast": 7.1}},
                 options[1]["id"]: {"preview_url": None, "screens": [], "metrics": {}, "error": "這個提案的原型沒有建置成功"}}
@@ -157,8 +158,27 @@ def test_select_style_previews_wiring(monkeypatch):
         s = _decide(c, pid, s, ["approve"])
         s = _decide(c, pid, s, ["mvp-1"])
         sp = s["pending_checkpoint"]["context"]["style_previews"]
-        assert len(calls) == 1 and calls[0][0] == pid and len(sp) == 2
+        assert len(calls) == 1 and calls[0][0] == pid and len(sp) == 3
         first = next(iter(sp.values()))
         assert first["screens"][0]["image_url"] == "u/_style/1.png" and first["metrics"] == {"contrast": 7.1} and first["error"] is None
         assert any(v["error"] for v in sp.values())
     assert graph.style_previews_on({"options": {"style_previews": False}}) is False
+
+
+def test_style_previews_timeout_does_not_block_and_marks_no_screenshot(monkeypatch):
+    import sys, time, types
+    def slow(*a, **k):
+        time.sleep(8)
+        return {}
+    mod = types.ModuleType("backend.agents.dev.style_previews")
+    mod.build_style_previews = slow
+    monkeypatch.setitem(sys.modules, "backend.agents.dev.style_previews", mod)
+    monkeypatch.setenv("IDEA2POC_STYLE_PREVIEWS", "1")
+    monkeypatch.setenv("STYLE_PREVIEWS_TIMEOUT", "0.3")
+    with TestClient(app) as c:
+        pid, s = _start(c)
+        s = _decide(c, pid, s, ["approve"])
+        t0 = time.time()
+        s = _decide(c, pid, s, ["mvp-1"])
+        sp = s["pending_checkpoint"]["context"]["style_previews"]
+        assert time.time() - t0 < 7 and sp and all(v["error"] == "這個提案還沒有實際截圖" and v["screens"] == [] for v in sp.values())

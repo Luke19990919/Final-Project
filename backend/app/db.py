@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -42,6 +43,10 @@ CREATE TABLE IF NOT EXISTS llm_usage(
   id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, task_id INTEGER, agent TEXT, model TEXT,
   tier TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, cost_usd REAL,
   latency_ms INTEGER, ok INTEGER, error TEXT, created_at TEXT, fallback_from TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS llm_raw(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, task_id INTEGER, agent TEXT, model TEXT, ok INTEGER, error TEXT,
+  output TEXT, created_at TEXT);
+CREATE INDEX IF NOT EXISTS ix_raw_p ON llm_raw(project_id,id);
 CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, type TEXT, data TEXT, created_at TEXT);
 CREATE INDEX IF NOT EXISTS ix_events_p ON events(project_id,id);
@@ -348,6 +353,24 @@ def usage_summary(pid: str) -> dict:
             "total": {"prompt_tokens": sum(r["prompt_tokens"] or 0 for r in rows),
                       "completion_tokens": sum(r["completion_tokens"] or 0 for r in rows),
                       "cost_usd": round(sum(r["cost_usd"] or 0 for r in rows), 6)}}
+
+
+RAW_LIMIT, RAW_KEEP = 20000, 20          # 每筆最多 2 萬字；每個專案只留最後 20 筆（不讓 DB 無限長）
+_SECRET = re.compile(r"AIza[0-9A-Za-z_\-]{20,}|sk-[0-9A-Za-z_\-]{20,}|(?i:bearer)\s+[0-9A-Za-z._\-]{20,}|(?i:api[_-]?key)[\"'\s:=]+[0-9A-Za-z._\-]{16,}")
+
+
+def add_llm_raw(pid: str, agent: str, model: str, ok: bool, error: str, output: str, task_id: Optional[int] = None) -> None:
+    """模型回的原始文字（事後重現問題用）。截斷 2 萬字、遮掉長得像金鑰的字串；不存 headers／請求內容。"""
+    out = _SECRET.sub("[已遮蔽]", str(output or "")[:RAW_LIMIT])
+    with conn() as c:
+        c.execute("INSERT INTO llm_raw(project_id,task_id,agent,model,ok,error,output,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                  (pid, task_id, agent, model, int(ok), _SECRET.sub("[已遮蔽]", str(error or "")[:500]), out, now()))
+        c.execute("DELETE FROM llm_raw WHERE project_id=? AND id NOT IN (SELECT id FROM llm_raw WHERE project_id=? ORDER BY id DESC LIMIT ?)", (pid, pid, RAW_KEEP))
+
+
+def list_llm_raw(pid: str) -> list[dict]:
+    with conn() as c:
+        return [dict(r) for r in c.execute("SELECT * FROM llm_raw WHERE project_id=? ORDER BY id", (pid,))]
 
 
 # ---- events (SSE 來源，可用 Last-Event-ID 重播)

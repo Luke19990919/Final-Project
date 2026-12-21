@@ -1,0 +1,179 @@
+{
+  "$defs": {
+    "LookupItem": {
+      "additionalProperties": false,
+      "properties": {
+        "plan_id": {
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "subject": {
+          "title": "Subject",
+          "type": "string"
+        },
+        "aliases": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "topics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/LookupTopic"
+          },
+          "default": {},
+          "title": "Topics",
+          "type": "object"
+        }
+      },
+      "required": [
+        "plan_id",
+        "subject"
+      ],
+      "title": "LookupItem",
+      "type": "object"
+    },
+    "LookupSource": {
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "title": "Title",
+          "type": "string"
+        },
+        "retrieved_at": {
+          "default": "",
+          "title": "Retrieved At",
+          "type": "string"
+        },
+        "site": {
+          "default": "",
+          "title": "Site",
+          "type": "string"
+        },
+        "kind": {
+          "default": "",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "LookupSource",
+      "type": "object"
+    },
+    "LookupTopic": {
+      "additionalProperties": false,
+      "properties": {
+        "found": {
+          "default": false,
+          "title": "Found",
+          "type": "boolean"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "sources": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/LookupSource"
+          },
+          "title": "Sources",
+          "type": "array"
+        }
+      },
+      "title": "LookupTopic",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "default": "",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "created_by": {
+      "default": "",
+      "title": "Created By",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "status": {
+      "default": "failed",
+      "enum": [
+        "ok",
+        "partial",
+        "off",
+        "offline",
+        "failed"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "searched_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Searched At"
+    },
+    "items": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/LookupItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "not_found": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Not Found",
+      "type": "array"
+    },
+    "disclaimer": {
+      "default": "資料是建置時從網路查得，可能已過時，請以官方來源為準",
+      "title": "Disclaimer",
+      "type": "string"
+    },
+    "note": {
+      "default": "",
+      "title": "Note",
+      "type": "string"
+    },
+    "searches": {
+      "default": 0,
+      "title": "Searches",
+      "type": "integer"
+    }
+  },
+  "title": "LookupData",
+  "type": "object",
+  "x-schema-version": "0.1.0"
+}

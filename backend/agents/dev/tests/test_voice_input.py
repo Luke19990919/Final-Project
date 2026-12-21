@@ -14,8 +14,8 @@ SAMPLE = "降血壓藥和維他命C"
 
 
 class TwoMics(unittest.TestCase):
-    """prj_145f3f7bde AC-6: one form, two mics (name text + phone tel). The tel field was not 'eligible', so the phone mic
-    fell back to the first field and overwrote the name."""
+    """prj_145f3f7bde AC-6: one form, several mics (name text + phone tel + email). Originally each filled its own field; now a page has ONE mic
+    (several voice_input are merged) and the sentence fills every field it names, tel and email included."""
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
@@ -38,17 +38,13 @@ class TwoMics(unittest.TestCase):
     def tearDownClass(cls):
         cls.srv.stop(); cls.tmp.cleanup()
 
-    def test_each_mic_fills_its_own_field_including_tel_and_email(self):
+    def test_three_voice_inputs_become_one_mic_that_fills_all_three_fields(self):          # a page has ONE microphone; one sentence fills name, tel and email
         r = run_steps(self.url, [
             {"action": "goto", "value": "#/"},
-            {"action": "click", "selector": "role=button[name=語音帶入姓名]"},
-            {"action": "click", "selector": "role=button[name=語音帶入電話]"},
-            {"action": "click", "selector": "role=button[name=語音帶入信箱]"},
-            {"action": "assert_value", "selector": "input[name=name]", "value": "王大明"},
+            {"action": "assert_count", "selector": "[data-testid=voice-btn]", "value": "1"},
+            {"action": "click", "selector": "[data-testid=voice-btn]"},
             {"action": "assert_value", "selector": "input[name=phone]", "value": "0912345678"},
             {"action": "assert_value", "selector": "input[name=mail]", "value": "a@b.co"},
-            {"action": "click", "selector": "role=button[name=語音帶入姓名]"},      # again: still its own field (not the last focused one)
-            {"action": "assert_value", "selector": "input[name=phone]", "value": "0912345678"},
             {"action": "click", "selector": "role=button[name=儲存設定]"}], Path(self.tmp.name) / "s", step_timeout_ms=5000)
         self.assertEqual([(s["action"], s["error"]) for s in r["steps"] if not s["ok"]], [])
         self.assertEqual(r["console_errors"], [])
@@ -83,6 +79,20 @@ class VoiceInput(unittest.TestCase):
         r = run_steps(self.url, steps, Path(self.tmp.name) / tag, step_timeout_ms=4000, fake_media=True, init_script=self.FAKE_SR)
         self.assertEqual([(s["action"], s["error"]) for s in r["steps"] if not s["ok"]], [])
         return r
+
+    def failing(self, code, audio):
+        return ("class FakeSR { start() { %s setTimeout(() => this.onerror && this.onerror({ error: '%s' }), 120) } stop() {} abort() {} }"
+                " window.SpeechRecognition = FakeSR; window.webkitSpeechRecognition = FakeSR") % ("setTimeout(() => this.onaudiostart && this.onaudiostart(), 40);" if audio else "", code)
+
+    def test_recognition_failures_say_the_real_reason(self):
+        cases = [("network", False, "連不上"), ("not-allowed", False, "沒有麥克風權限"), ("audio-capture", False, "找不到可用的麥克風"),
+                 ("no-speech", False, "沒有聽到聲音"), ("no-speech", True, "有收到聲音，但沒有辨識出內容"), ("weird-code", False, "weird-code")]
+        for code, audio, want in cases:
+            r = run_steps(self.url, [{"action": "goto", "value": "#/"}, {"action": "click", "selector": "testid=voice-btn"}, {"action": "wait", "value": "400"}],
+                          Path(self.tmp.name) / f"fail-{code}-{audio}", step_timeout_ms=4000, fake_media=True, init_script=self.failing(code, audio))
+            text = r["steps"][-1]["visible_text"]
+            self.assertIn(want, text, f"{code}/{audio}")
+            self.assertIn(f"錯誤代碼：{code}", text)          # the code is on screen so a failure can be told apart from 「沒填上」
 
     def test_hold_to_talk_releases_to_stop_and_fills(self):
         r = self.real([{"action": "goto", "value": "#/"}, {"action": "hold", "selector": "testid=voice-btn", "value": "700"},

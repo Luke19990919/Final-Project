@@ -9,21 +9,24 @@ import type { ArtifactKind, GapQuestionnaire, Message, PersonaDebate, Project } 
 import AgentStatus from './AgentStatus'
 import AnswerCard from './AnswerCard'
 import { ConceptEntry, ConceptModal, MvpDecision, MvpPrompt, useConcept } from './ConceptView'
+import StyleCard, { defaultStyle } from './StyleCard'
+import TrialCard from './TrialCard'
 import PainCard from './PainCard'
-import { cpOf, kindOf, useArtifact } from './Report'
+import { cpOf, kindOf, ResearchWarnings, useArtifact } from './Report'
 import { DebateDecision, DebatePrompt, PersonaEntry, PersonaModal, type DebateSel } from './PersonaStep'
 import GapStep, { ExpertCard } from './GapStep'
 import { EvidenceCard, EvidenceEntry, EvidenceModal, useEvidence } from './EvidenceStep'
 import PainStep from './PainStep'
 import { painClusters } from './pain'
-import Requirements from './Requirements'
+import Requirements, { QualityWarnings, qualityWarnings } from './Requirements'
 import { ArtifactEntry, Decisions, Deliver, Overview, Waiting } from './Sections'
 import { SidebarToggle } from './Sidebar'
 import TopBar from './TopBar'
 import { agentName, isFailed, projectName, statusFull } from './util'
+import FailureBanner from './FailureBanner'
 
 /** 第 8、9 步由 Dev B 放在 steps/Step8*.tsx、Step9*.tsx；檔案存在才接上 */
-const stepFiles = import.meta.glob('./steps/Step*.tsx') as Record<string, () => Promise<{ default: React.ComponentType<{ p: Project; replay: boolean }> }>>
+const stepFiles = import.meta.glob('./steps/Step*.tsx') as Record<string, () => Promise<{ default: React.ComponentType<{ p: Project; replay: boolean; sel?: string; setSel?: (id: string) => void }> }>>
 const findStep = (n: number) => Object.keys(stepFiles).find((k) => k.startsWith(`./steps/Step${n}`))
 
 export const SECTIONS = [
@@ -61,6 +64,7 @@ export default function Workspace({ id, section }: { id: string; section?: strin
   const replay = useReplay()
   const desktop = useDesktop()
   const [actionError, setActionError] = useState('')
+  const [styleSel, setStyleSel] = useState('')
   const [drawer, setDrawer] = useState<ArtifactKind | 'list' | null>(null)
   const [navPref, setNavPref] = useState<boolean | null>(null)     // 桌機：使用者手動收合／展開
   const [menu, setMenu] = useState(false)                          // 手機：導覽選單
@@ -69,7 +73,7 @@ export default function Workspace({ id, section }: { id: string; section?: strin
   const [conceptOpen, setConceptOpen] = useState(false)
   const [debateOpen, setDebateOpen] = useState(false)
   const [evidenceOpen, setEvidenceOpen] = useState(false)
-  const [dsel, setDsel] = useState<DebateSel>({ focus: null, hyps: [] })
+  const [dsel, setDsel] = useState<DebateSel>({ focus: [], hyps: [] })
   const debate = useArtifact<PersonaDebate>(p ?? null, 'persona_debate')
   const gap = useArtifact<GapQuestionnaire>(p ?? null, 'gap_questionnaire')
   const { ev, reload: reloadEv } = useEvidence(p ?? null)
@@ -89,6 +93,8 @@ export default function Workspace({ id, section }: { id: string; section?: strin
 
   if (err) return <div className="nx"><div className="nx-pad"><p>{err}</p><a href="#/next">回首頁</a></div></div>
   if (!p) return <div className="nx"><Skeleton /></div>
+  const styleCp = p.checkpoints.find((c) => c.kind === 'select_style' && c.status === 'pending' && !c.superseded)
+  const effStyle = styleCp ? (styleCp.options.some((o) => o.id === styleSel) ? styleSel : defaultStyle(styleCp)) : ''
   const open = (k: ArtifactKind) => setDrawer(k)
   const go = (s: string) => { location.hash = `#/next/projects/${id}/${s}` }
   // 「改」「補」：把「改『欄名』：」放進右邊輸入框，讓使用者接著說
@@ -101,17 +107,19 @@ export default function Workspace({ id, section }: { id: string; section?: strin
     return name && (!prev || prev.role === 'user' || agentName(prev, p) !== name) ? name : null
   }
   const failed = isFailed(p)
+  const briefMvp = new Set((p.artifacts.research_report?.mvp_suggestions ?? []).filter((m) => m.source === 'brief_features').map((m) => m.id))
 
   const renderChat = (modal: boolean) => (
     <section className="nx-chat" aria-label="對話">
-      <Flow p={p} replay={replay} onSend={(t, a) => guard(api.sendMessage(id, t, a))} onAnswer={(cp, ids, t) => guard(api.answerCheckpoint(id, cp, ids, t))} onOpen={open} QuestionsView={AnswerCard} whoLabel={who} seed={seed} CardView={(cp) => cp.kind === 'select_mvp' && concept ? (modal ? <MvpDecision key={cp.id} cp={cp} replay={replay} onAnswer={(ids, t) => { setConceptOpen(false); guard(api.answerCheckpoint(id, cp.id, ids, t)) }} /> : <MvpPrompt key={cp.id} cp={cp} onOpen={() => setConceptOpen(true)} />) : kindOf(cp) === 'debate_decide' ? (modal ? <DebateDecision key={cp.id} cp={cp} d={debate} sel={dsel} setSel={setDsel} replay={replay} onAnswer={(ids, t) => { setDebateOpen(false); guard(api.answerCheckpoint(id, cp.id, ids, t)) }} /> : <DebatePrompt key={cp.id} cp={cp} d={debate} sel={dsel} onOpen={() => setDebateOpen(true)} />) : kindOf(cp) === 'expert_decide' ? <ExpertCard key={cp.id} p={p} cp={cp} count={gap?.questions.length ?? 0} replay={replay} onAnswer={(ids, t) => guard(api.answerCheckpoint(id, cp.id, ids, t))} /> : kindOf(cp) === 'evidence' ? <EvidenceCard key={cp.id} cp={cp} ev={ev} modal={modal} replay={replay} onOpen={() => setEvidenceOpen(true)} onAnswer={(ids, t) => { setEvidenceOpen(false); guard(api.answerCheckpoint(id, cp.id, ids, t)) }} /> : (cp.kind as string) === 'select_pain' ? <PainCard key={cp.id} cp={cp} disabled={replay} onAnswer={(ids, t) => guard(api.answerCheckpoint(id, cp.id, ids, t))} /> : null} />
+      <Flow p={p} replay={replay} artifactBadge={(k) => { const n = k === 'research_report' ? (p.artifacts.research_report?.warnings ?? []).filter((x) => x && x.trim()).length : 0; return n > 0 ? <a className="nx-warnbadge" href={`#/next/projects/${id}/research`} title="到研究中心看哪裡不完整">⚠ 有 {n} 處不完整</a> : null }} onSend={(t, a) => guard(api.sendMessage(id, t, a))} onAnswer={(cp, ids, t) => guard(api.answerCheckpoint(id, cp, ids, t))} onOpen={open} QuestionsView={AnswerCard} whoLabel={who} seed={seed} CardView={(cp) => cp.kind === 'select_mvp' && concept ? (modal ? <MvpDecision key={cp.id} cp={cp} replay={replay} fromBrief={briefMvp} onAnswer={(ids, t) => { setConceptOpen(false); guard(api.answerCheckpoint(id, cp.id, ids, t)) }} /> : <MvpPrompt key={cp.id} cp={cp} onOpen={() => setConceptOpen(true)} />) : cp.kind === 'confirm_brief' ? <div key={cp.id} className="nx-qcard nx-paincard" id="checkpoint-card" data-testid="confirm-prompt"><div className="nx-qhead"><i className="nx-dot wait" /><b>等你確認需求</b></div><h4>需求整理好了</h4><p className="nx-empty-text">看過左邊的需求草稿沒問題，就按「就照這樣開始」；要改的地方按該列的「改」告訴我。</p><QualityWarnings items={qualityWarnings(p)} /><div className="nx-qactions"><button type="button" className="nx-dark" disabled={replay} onClick={() => guard(api.answerCheckpoint(id, cp.id, [(cp.options.find((o) => o.id === 'approve') ?? cp.options.find((o) => o.recommended) ?? cp.options[0]).id], ''))}>就照這樣開始</button></div></div> : kindOf(cp) === 'debate_decide' ? (modal ? <DebateDecision key={cp.id} cp={cp} d={debate} sel={dsel} setSel={setDsel} replay={replay} onAnswer={(ids, t) => { setDebateOpen(false); guard(api.answerCheckpoint(id, cp.id, ids, t)) }} /> : <DebatePrompt key={cp.id} cp={cp} d={debate} sel={dsel} onOpen={() => setDebateOpen(true)} />) : kindOf(cp) === 'expert_decide' ? <ExpertCard key={cp.id} p={p} cp={cp} count={gap?.questions.length ?? 0} replay={replay} onAnswer={(ids, t) => guard(api.answerCheckpoint(id, cp.id, ids, t))} /> : kindOf(cp) === 'evidence' ? <EvidenceCard key={cp.id} cp={cp} ev={ev} modal={modal} replay={replay} onOpen={() => setEvidenceOpen(true)} onAnswer={(ids, t) => { setEvidenceOpen(false); guard(api.answerCheckpoint(id, cp.id, ids, t)) }} /> : cp.kind === 'select_style' ? <StyleCard key={cp.id} p={p} cp={cp} sel={cp.options.some((o) => o.id === styleSel) ? styleSel : defaultStyle(cp)} setSel={setStyleSel} disabled={replay} onAnswer={(ids, t) => guard(api.answerCheckpoint(id, cp.id, ids, t))} /> : cp.kind === 'trial' ? <TrialCard key={cp.id} cp={cp} projectId={id} disabled={replay} onAnswer={(ids, t) => guard(api.answerCheckpoint(id, cp.id, ids, t))} /> : (cp.kind as string) === 'select_pain' ? <PainCard key={cp.id} cp={cp} disabled={replay} onAnswer={(ids, t) => guard(api.answerCheckpoint(id, cp.id, ids, t))} /> : null} />
       <AgentStatus p={p} />
     </section>
   )
   return (
     <div className="nx nx-ws">
       <TopBar p={p} navOpen={navOpen || !desktop} onToggleNav={() => setNavPref(true)} onStage={(sid) => go(STAGE_SECTION[sid])} section={sec} />
-      <Banners p={p} online={online} replay={replay} actionError={actionError} onDismiss={() => setActionError('')} />
+      <Banners p={p} online={online} replay={replay} actionError={actionError} onDismiss={() => setActionError('')} hideError />
+      <FailureBanner p={p} replay={replay} />
       <div className={`nx-body ${navOpen ? '' : 'nav-closed'}`}>
         <button type="button" className="nx-navtoggle" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>☰ {SECTIONS.find((s) => s.id === sec)?.label}</button>
         <aside className={`nx-pnav ${menu ? 'open' : ''}`} aria-label="專案導覽">
@@ -124,10 +132,10 @@ export default function Workspace({ id, section }: { id: string; section?: strin
         </aside>
         <main className="nx-artifact" id="nx-artifact">
           <Suspense fallback={<Skeleton />}>
-            {Step ? <Step p={p} replay={replay} />
+            {Step ? <Step p={p} replay={replay} sel={styleCp ? effStyle : undefined} setSel={styleCp ? setStyleSel : undefined} />
               : sec === 'requirements' ? <Requirements p={p} onEdit={edit} replay={replay} activeField={field} />
               : sec === 'overview' ? <Overview p={p} />
-              : sec === 'research' ? (<>{concept && concept.sections.length > 0 && <ConceptEntry p={p} c={concept} onOpen={() => setConceptOpen(true)} />}{ev && !ev.empty && <EvidenceEntry p={p} ev={ev} reload={reloadEv} cp={cpOf(p, 'evidence')} onOpen={() => setEvidenceOpen(true)} />}{ev && ev.empty && cpOf(p, 'evidence') && <EvidenceEntry p={p} ev={ev} reload={reloadEv} cp={cpOf(p, 'evidence')} onOpen={() => setEvidenceOpen(true)} />}{gap && <GapStep p={p} g={gap} />}{debate && <PersonaEntry d={debate} onOpen={() => setDebateOpen(true)} />}{painClusters(p).clusters.length ? <PainStep p={p} /> : concept || debate || gap ? null : <ArtifactEntry p={p} section="research" kind="research_report" name="研究報告" onOpen={open} />}</>)
+              : sec === 'research' ? (<><ResearchWarnings p={p} />{concept && concept.sections.length > 0 && cpOf(p, 'select_mvp') && <ConceptEntry p={p} c={concept} onOpen={() => setConceptOpen(true)} />}{ev && !ev.empty && <EvidenceEntry p={p} ev={ev} reload={reloadEv} cp={cpOf(p, 'evidence')} onOpen={() => setEvidenceOpen(true)} />}{ev && ev.empty && cpOf(p, 'evidence') && <EvidenceEntry p={p} ev={ev} reload={reloadEv} cp={cpOf(p, 'evidence')} onOpen={() => setEvidenceOpen(true)} />}{gap && <GapStep p={p} g={gap} />}{debate && <PersonaEntry d={debate} onOpen={() => setDebateOpen(true)} />}{painClusters(p).clusters.length ? <PainStep p={p} /> : concept || debate || gap || (ev && !ev.empty) ? null : <ArtifactEntry p={p} section="research" kind="research_report" name="研究報告" onOpen={open} />}</>)
               : sec === 'verify' ? <ArtifactEntry p={p} section="verify" kind="acceptance_report" name="驗收報告" onOpen={open} />
               : sec === 'decisions' ? <Decisions p={p} />
               : sec === 'deliver' ? <Deliver p={p} />

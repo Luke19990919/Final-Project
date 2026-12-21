@@ -71,9 +71,13 @@ def triage(state: dict) -> dict:
     state["feedback_triage"] = {
         "kind": kind,
         "targets": list(opts.get("fake_triage_targets") or ["uiux", "dev"]) if kind == "fix" else [],
-        "summary": "（假資料）" + ("這是現有功能的問題，直接修正" if kind == "fix" else "這是超出目前 MVP 的新功能"),
+        "summary": "（假資料）" + ("這是現有功能的問題，直接修正" if kind == "fix" else "這是需要上網查資料的新能力" if kind == "new_capability" else "這是超出目前 MVP 的新功能"),
         "quote": fb,
     }
+    if kind == "new_capability":                    # options.fake_capability＝web_lookup｜unsupported（預設 web_lookup）
+        cap = {"capability": opts.get("fake_capability", "web_lookup"), "quote": fb, "summary": "（假資料）要 AI 上網查資料", "maps_to": opts.get("fake_triage_page")}
+        state["feedback_triage"]["capabilities"] = [cap]
+        state["feedback_triage"]["items"] = [{"kind": "new_capability", "targets": [], **cap}]
     if kind == "new_feature" and fb:                # options.fake_triage_at＝["/"]：模擬使用者指定了位置
         state["feedback_triage"]["items"] = [{"kind": "new_feature", "targets": [], "quote": fb, "maps_to": None, "summary": "（假資料）新功能",
                                               "at": list(opts.get("fake_triage_at") or [])}]

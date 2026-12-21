@@ -1,0 +1,128 @@
+{
+ "project_id": "prj_86026288a3",
+ "version": 1,
+ "created_by": "pm",
+ "title": "校園空教室",
+ "one_liner": "幫大學生快速找到校園內可自習的空教室。",
+ "target_users": [
+  "一般大學生"
+ ],
+ "pain_points": [
+  "在校園裡碰運氣亂晃找空教室常常撲空",
+  "學校教務系統介面繁雜，查詢空教室步驟繁瑣",
+  "好不容易找到教室卻發現沒有插座或正在上課"
+ ],
+ "must_have": [
+  "查詢空教室（依大樓、時段與即時有空狀態）",
+  "篩選有插座或設備的教室",
+  "查看教室位置與詳細資訊",
+  "將教室加入我的最愛"
+ ],
+ "nice_to_have": [
+  "學生即時回報教室實際狀況",
+  "顯示附近人潮擁擠程度"
+ ],
+ "constraints": [
+  "假設：以示範資料代替學校真實的教室課表與排程系統",
+  "假設：POC 以模擬方式呈現校園地圖與即時狀態",
+  "POC 以模擬方式呈現：外部系統資料：不會真的連到教務系統，以示範資料代替教務系統"
+ ],
+ "acceptance_criteria": [
+  {
+   "id": "AC-1",
+   "description": "在首頁大樓選單選擇「教學大樓」並按下「查詢」後，列表出現大樓名稱「教學大樓」、教室編號「101」、狀態「有空」",
+   "type": "functional",
+   "maps_to_feature": "查詢空教室（依大樓、時段與即時有空狀態）",
+   "source": null
+  },
+  {
+   "id": "AC-2",
+   "description": "在首頁時段選單選擇「12:00-14:00」並勾選「即時有空」後，列表只出現狀態為「有空」的教室",
+   "type": "functional",
+   "maps_to_feature": "查詢空教室（依大樓、時段與即時有空狀態）",
+   "source": null
+  },
+  {
+   "id": "AC-3",
+   "description": "在篩選區勾選「插座」並按下「套用篩選」後，列表出現教室名稱「綜合大樓 202」、設備「插座」",
+   "type": "functional",
+   "maps_to_feature": "篩選有插座或設備的教室",
+   "source": null
+  },
+  {
+   "id": "AC-4",
+   "description": "在首頁列表點擊教室「教學大樓 101」後，切換到詳情頁，出現教室名稱「教學大樓 101」、位置「一樓大廳旁」、設備「插座」",
+   "type": "functional",
+   "maps_to_feature": "查看教室位置與詳細資訊",
+   "source": null
+  },
+  {
+   "id": "AC-5",
+   "description": "在詳情頁點擊「加入我的最愛」按鈕後，按鈕文字變更為「已加入」，且我的最愛頁面出現「教學大樓 101」",
+   "type": "functional",
+   "maps_to_feature": "將教室加入我的最愛",
+   "source": null
+  },
+  {
+   "id": "AC-6",
+   "description": "導覽列顯示 App 名稱，主要按鈕顏色一致，並固定顯示於手機畫面底部",
+   "type": "visual",
+   "maps_to_feature": null,
+   "source": null
+  },
+  {
+   "id": "AC-7",
+   "description": "教室卡片顯示大樓名稱、教室編號、狀態、設備 4 個欄位",
+   "type": "visual",
+   "maps_to_feature": null,
+   "source": null
+  },
+  {
+   "id": "AC-8",
+   "description": "在搜尋查無結果時，畫面顯示「找不到符合的教室」的空白狀態文案",
+   "type": "visual",
+   "maps_to_feature": null,
+   "source": null
+  }
+ ],
+ "open_questions": [
+  "校園課表資料更新頻率為何？"
+ ],
+ "quality_warnings": [],
+ "ai_items": {
+  "must_have": [
+   "篩選有插座或設備的教室",
+   "將教室加入我的最愛"
+  ],
+  "constraints": [
+   "假設：以示範資料代替學校真實的教室課表與排程系統",
+   "POC 以模擬方式呈現：外部系統資料：不會真的連到教務系統，以示範資料代替教務系統"
+  ]
+ },
+ "field_sources": {
+  "target_users": "user",
+  "pain_points": "user",
+  "must_have": "ai_guess",
+  "constraints": "ai_guess"
+ },
+ "assumptions": [
+  {
+   "id": "AS-1",
+   "kind": "alternative",
+   "text": "學生目前主要靠在校園裡亂晃或群組問學長姐來找空教室。",
+   "source": "user"
+  },
+  {
+   "id": "AS-2",
+   "kind": "demand",
+   "text": "期中期末考週或平時沒堂課時，學生對隨時找位子自習的需求非常高。",
+   "source": "ai_guess"
+  },
+  {
+   "id": "AS-3",
+   "kind": "decision_rule",
+   "text": "找 5 位大學生實際試用 3 天，若每天至少使用一次查詢功能，即代表方向正確。",
+   "source": "ai_guess"
+  }
+ ]
+}

@@ -5,7 +5,7 @@ import type { AcceptanceReport, ArtifactKind, IdeaBrief, Project, ResearchReport
 import { AcceptanceView, BriefView, ResearchView } from './Reports'
 
 export const ARTIFACT_LABEL: Record<ArtifactKind, string> = {
-  idea_brief: 'Idea Brief（需求書）', research_report: 'Research Report（研究報告）', poc_build: 'POC', acceptance_report: 'Acceptance Report（驗收報告）',
+  idea_brief: '需求書', research_report: '研究報告', poc_build: '原型', acceptance_report: '驗收報告',
 }
 type Viewable = 'idea_brief' | 'research_report' | 'acceptance_report'
 

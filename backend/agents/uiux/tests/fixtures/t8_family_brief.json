@@ -1,0 +1,131 @@
+{
+ "project_id": "prj_63f96dddcc",
+ "version": 1,
+ "created_by": "pm",
+ "created_at": "2026-12-20T08:54:56.424542Z",
+ "title": "全家記帳本",
+ "one_liner": "幫雙薪爸媽釐清每月家庭開銷，告別帳目霧煞煞",
+ "target_users": [
+  "雙薪爸媽"
+ ],
+ "pain_points": [
+  "不知道每個月錢花到哪裡去",
+  "家庭開銷項目雜亂帳目霧煞煞",
+  "完全沒記帳導致月底常常不知道剩多少"
+ ],
+ "must_have": [
+  "管理全家人會計收支",
+  "檢視每月圖表分析",
+  "新增家庭記帳收支資料",
+  "查看收支明細列表"
+ ],
+ "nice_to_have": [
+  "拍照辨識發票",
+  "共同記帳與分帳",
+  "匯出 Excel 報表"
+ ],
+ "constraints": [
+  "假設：POC 以模擬方式呈現，資料僅儲存於瀏覽器 LocalStorage 不做真後端同步",
+  "假設：無需真實登入帳號，打開網頁即可直接使用預設家庭帳本",
+  "POC 以模擬方式呈現：拍照／掃描辨識：會開啟相機（或選擇照片）實際拍照，但辨識結果是預設的示範資料"
+ ],
+ "acceptance_criteria": [
+  {
+   "id": "AC-1",
+   "description": "在首頁管理家庭會計頁面點擊新增收支按鈕並輸入金額「1200」後，畫面上出現包含「1200」的會計記錄",
+   "type": "functional",
+   "maps_to_feature": "管理全家人會計收支",
+   "source": null
+  },
+  {
+   "id": "AC-2",
+   "description": "在首頁圖表區點擊切換月份後，圓餅圖與金額數字更新為「114年5月」的對應數據",
+   "type": "functional",
+   "maps_to_feature": "檢視每月圖表分析",
+   "source": null
+  },
+  {
+   "id": "AC-3",
+   "description": "在新增記帳頁輸入金額「500」、項目名稱「晚餐」並點擊「儲存」後，列表出現「晚餐」且金額為「500」",
+   "type": "functional",
+   "maps_to_feature": "新增家庭記帳收支資料",
+   "source": null
+  },
+  {
+   "id": "AC-4",
+   "description": "在明細列表頁點擊分類篩選「伙食費」後，列表中只顯示分類為「伙食費」的項目「晚餐」",
+   "type": "functional",
+   "maps_to_feature": "查看收支明細列表",
+   "source": null
+  },
+  {
+   "id": "AC-5",
+   "description": "首頁導覽列顯示 App 名稱與主要分頁按鈕，且排版符合桌面與手機 RWD 寬度",
+   "type": "visual",
+   "maps_to_feature": null,
+   "source": null
+  },
+  {
+   "id": "AC-6",
+   "description": "每月圖表分析區塊包含圓餅圖與各分類金額列表，且分類標題字級大於金額數字",
+   "type": "visual",
+   "maps_to_feature": "檢視每月圖表分析",
+   "source": null
+  },
+  {
+   "id": "AC-7",
+   "description": "當收支列表無資料時，畫面顯示空白狀態提示文字與新增按鈕",
+   "type": "visual",
+   "maps_to_feature": "查看收支明細列表",
+   "source": null
+  },
+  {
+   "id": "AC-8",
+   "description": "管理全家人會計收支的表單欄位包含金額、分類、日期與備註 4 個輸入欄位",
+   "type": "visual",
+   "maps_to_feature": "管理全家人會計收支",
+   "source": null
+  }
+ ],
+ "open_questions": [
+  "未來是否需要支援多個不同幣別的記帳功能？"
+ ],
+ "field_sources": {
+  "target_users": "user",
+  "pain_points": "user",
+  "must_have": "user",
+  "constraints": "user"
+ },
+ "assumptions": [
+  {
+   "id": "AS-1",
+   "kind": "alternative",
+   "text": "雙薪爸媽目前通常完全沒記帳，缺乏財務數據概念。",
+   "source": "user"
+  },
+  {
+   "id": "AS-2",
+   "kind": "demand",
+   "text": "雙薪爸媽真的需要視覺化圖表來快速了解家庭開銷。",
+   "source": "ai_guess"
+  },
+  {
+   "id": "AS-3",
+   "kind": "business",
+   "text": "未來可透過進階進帳與自動對帳功能吸引付費訂閱。",
+   "source": "ai_guess"
+  },
+  {
+   "id": "AS-4",
+   "kind": "research_method",
+   "text": "邀請 5 位雙薪爸媽實際操作 POC 一週，看圖表功能是否解決帳目霧煞煞。",
+   "source": "ai_guess"
+  },
+  {
+   "id": "AS-5",
+   "kind": "decision_rule",
+   "text": "若受測者使用圖表後能在 10 秒內說出本月最大開銷項目，即代表方向正確。",
+   "source": "ai_guess"
+  }
+ ]
+}

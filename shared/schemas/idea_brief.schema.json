@@ -181,6 +181,25 @@
       "title": "Open Questions",
       "type": "array"
     },
+    "quality_warnings": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Quality Warnings",
+      "type": "array"
+    },
+    "ai_items": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "default": {},
+      "title": "Ai Items",
+      "type": "object"
+    },
     "field_sources": {
       "additionalProperties": {
         "enum": [

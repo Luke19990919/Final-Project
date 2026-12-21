@@ -12,7 +12,7 @@ from typing import Literal, Optional, Union
 
 import warnings
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 warnings.filterwarnings("ignore", message=".*shadows an attribute.*")
 
@@ -73,6 +73,8 @@ class IdeaBrief(ArtifactBase):
     constraints: list[str] = []
     acceptance_criteria: list[AcceptanceCriterion] = []
     open_questions: list[str] = []
+    quality_warnings: list[str] = []         # #0 自查後仍存在的品質問題（白話一句一條；舊資料為空）
+    ai_items: dict[str, list[str]] = {}      # {欄位名: [AI 自己補、使用者沒說過的那幾項]}；一欄裡只要有一項是 AI 補的，field_sources 整欄就是 ai_guess，這裡再逐項標示
     field_sources: dict[str, Literal["user", "ai_guess"]] = {}   # 上面各欄位（target_users、pain_points、must_have、constraints…）的來源；沒有的欄位＝不知道（畫面不貼標籤）
     assumptions: list[Assumption] = []                           # 草稿表格多出來的幾列，各自標來源
 
@@ -87,7 +89,9 @@ class Evidence(Base):
 class PainPoint(Base):
     summary: str
     frequency: int = 1                       # 出現次數／聲量
-    evidence: list[Evidence] = []
+    evidence: list[Evidence] = []            # 可以是空的（沒有佐證）；不要拿 AI 推測冒充證據
+    rationale: str = ""                      # 模型推測這個痛點的理由，固定寫成「AI 推測：〈理由〉」；畫面可顯示成說明，絕對不放進 evidence
+    unsupported: bool = False                # True＝沒有找到佐證（研究卡與第 5 步照實寫「沒有找到佐證」）；契約對 evidence 為空的痛點自動設
 
 
 class Competitor(Base):
@@ -108,14 +112,16 @@ class MvpSuggestion(Base):
     rationale: str = ""
     priority: Literal["must", "should", "could"] = "should"
     pain_refs: list[str] = []                # 這個功能解決哪些痛點："pain-1"、"pain-2"…＝research_report.pain_points 的順序（從 1 起）；舊報告為空
+    source: Optional[Literal["research", "brief_features"]] = None   # brief_features＝研究沒有產出建議，由需求書的必要功能降級組成（契約補的，並帶 warnings）；None＝研究產出
 
 
 class ResearchReport(ArtifactBase):
     keywords: list[str] = []
     pain_points: list[PainPoint] = []
-    competitors: list[Competitor] = []       # 至少 3 家（Agent 自行保證）
+    competitors: list[Competitor] = []       # 目標 3 家以上；不足時照實交出（0 家也可以），研究 Agent／契約在 warnings 寫「這次只找到 N 家」，研究卡照實顯示
     opportunities: list[str] = []
     mvp_suggestions: list[MvpSuggestion] = []
+    warnings: list[str] = []                 # 降級交出的原因（白話一句一條；研究 Agent 或契約 degrade 補，研究卡照實顯示）；沒有＝完整
 
 
 # ---------------------------------------------------------------- DesignSpec  (#2 → #3、#1)
@@ -126,6 +132,11 @@ class StyleOption(Base):
     audience: str = ""                       # 適合的客群
     recommended: bool = False                # #2 推薦這一套（把關 3 顯示「建議」badge，理由用 rationale）
     tokens: dict = {}                        # design tokens（色彩、字體、圓角、間距…）
+    # 主題個性（全為選填；沒給＝維持預設外觀，不認得的值 Dev B 略過並寫警告）：
+    #   card_style: outline|flat|raised|bold；density: cozy|comfortable|compact|roomy；
+    #   header: bar|solid|glass|minimal；button_shape: rounded|pill|square；
+    #   font_heading（CSS font-family）、shadow（CSS box-shadow）、font_size（14～32px）
+    metrics: dict = {}                       # 程式從 tokens 算出的 {contrast, button_contrast, body_px}（小數 1 位）；算不出來的鍵不放
 
 
 class Page(Base):
@@ -140,6 +151,13 @@ class Page(Base):
     copy: dict[str, str] = {}                # 文案 key → 文字
 
 
+class DesignWarning(Base):
+    """#2 設計時自動修補／沒修好的一件事。plain 給使用者（試用卡「設計時自動修補了 N 處」），detail 給開發者與 #1 驗收。"""
+    plain: str = ""                          # 給使用者看的白話一句；空字串＝不顯示（內部檢查錯誤一律空）
+    detail: str = ""                         # 工程版說明（開頭可帶（類別）），例「（本地補救）AC-1：「查詢」→ 首頁 filter.apply_label」
+    kind: Literal["", "fixed", "unresolved", "invariant", "internal"] = ""   # fixed 系統補的｜unresolved 自我檢查沒過照樣交出｜invariant 不變條件剩下的｜internal 內部檢查出錯
+
+
 class DesignSpec(ArtifactBase):
     app_name: str = ""
     nav: list[dict] = []                     # [{label, to}]
@@ -148,6 +166,61 @@ class DesignSpec(ArtifactBase):
     pages: list[Page] = []
     style_options: list[StyleOption] = []
     chosen_style: Optional[StyleOption] = None   # 使用者選定風格後才有
+    key_screens: list[dict] = []             # [{route, name, why}]：風格預覽要截的關鍵畫面（#2 挑；沒有就由 Dev B 依頁面自動挑）
+    layout: dict = {}                        # {archetype, nav, variants, why}：版面型態（UIUX 寫、Dev B 讀）；值清單以 Dev B 模板實際支援的為準，這裡先用字串；空＝用預設版面
+    # build 前查資料的計畫（UIUX 寫）：[{id, domain?("medical"|其他), subject_field?(表單裡填名稱的欄位名), subjects:[名稱，最多 5 個], topics:[{key,label}]}]；
+    # topics[].key 必須等於表單要填的欄位名稱（例「副作用」）；元件 {type:"ai_lookup", plan_id}。空＝不查。
+    lookup_plan: list[dict] = []
+    changed_pages: Optional[list[str]] = None   # 修訂時標出這次有變動的頁面 route（提示與交叉檢查；Dev B 以每頁規格 hash 為準，不一致時以 hash 為準並記 internal warning）。None＝第一次設計或不是修訂；[]＝修訂但沒有頁面變動；新增、刪除的頁面也列入（刪除的 route 不在 pages 裡）
+    warnings: list[DesignWarning] = []       # #2 設計時自動修補／沒修好的事；plain 非空的才會列在試用卡。舊資料（字串）自動轉成 {plain:"", detail:字串, kind:""}（「（內部檢查）」開頭的 kind=internal）
+
+    @field_validator("warnings", mode="before")
+    @classmethod
+    def _legacy_warnings(cls, v):
+        out = []
+        for x in v or []:
+            if isinstance(x, str):
+                x = {"plain": "", "detail": x, "kind": "internal" if x.lstrip().startswith(("（內部檢查）", "(內部檢查)")) else ""}
+            out.append(x)
+        return out
+    known_limitations: list[str] = []        # 已知限制（使用者看得懂的一句話；UIUX 依通用類別條件寫，例「外語單字不會念出來」；Dev B 原文複製到試用卡）
+    main_task: Optional[dict] = None         # {name, steps, path:[route]}：使用者完成主要任務的路徑；首頁走不到時為 None
+
+
+# ---------------------------------------------------------------- LookupData  (#1 → #3、#0；build 前查好，POC 執行時不連網)
+LOOKUP_DISCLAIMER_MEDICAL = "僅供參考，請以醫師、藥師、獸醫師等專業人員說明為準"
+LOOKUP_DISCLAIMER_GENERAL = "資料是建置時從網路查得，可能已過時，請以官方來源為準"
+
+
+class LookupSource(Base):
+    url: str
+    title: str = ""
+    retrieved_at: str = ""                   # 查到的日期（YYYY-MM-DD）
+    site: str = ""                           # 來源名稱（例「食藥署」「品牌官網」），畫面顯示用
+    kind: str = ""                           # official｜professional｜brand｜market｜other
+
+
+class LookupTopic(Base):
+    found: bool = False                      # 沒有出處（url＋日期）就一定是 false
+    text: str = ""                           # found=false 時為空，不編內容
+    sources: list[LookupSource] = []
+
+
+class LookupItem(Base):
+    plan_id: str
+    subject: str
+    aliases: list[str] = []                  # 別名（例 Amlodipine、脈優）；元件比對名稱＋別名
+    topics: dict[str, LookupTopic] = {}      # key＝lookup_plan.topics[].key＝表單欄位名稱
+
+
+class LookupData(ArtifactBase):
+    status: Literal["ok", "partial", "off", "offline", "failed"] = "failed"   # ok 全查到｜partial 部分查到｜off 被關掉｜offline 沒網路｜failed 搜尋失敗／全沒查到
+    searched_at: Optional[str] = None
+    items: list[LookupItem] = []
+    not_found: list[str] = []                # 一個主題都沒查到的名稱（程式算）
+    disclaimer: str = LOOKUP_DISCLAIMER_GENERAL   # 程式固定；醫療類為 LOOKUP_DISCLAIMER_MEDICAL，元件照抄
+    note: str = ""                           # 一句白話：沒查到的原因
+    searches: int = 0                        # 實際搜尋次數
 
 
 # ---------------------------------------------------------------- POCBuild  (#3 → #1、#0)
@@ -182,7 +255,7 @@ class TrialItem(Base):
     id: str                                  # 穩定 id：feat-1／gap-1／smoke-3／sim-1（畫面當 key 用）
     name: str                                # 給使用者看的功能名稱
     detail: str = ""                         # 一句白話說明（為什麼尚未實作／怎麼模擬）
-    source: Literal["feature", "vocabulary_gap", "custom_gap", "no_effect", "error", "dead_link", "fake_page", "unmet_request", "constraint", "component", "mvp_flag", "mechanism"] = "feature"
+    source: Literal["feature", "vocabulary_gap", "custom_gap", "no_effect", "error", "dead_link", "fake_page", "unmet_request", "constraint", "component", "mvp_flag", "mechanism", "lookup", "lookup_empty"] = "feature"
     page: Optional[str] = None               # 所在頁面（可能沒有）
 
 
@@ -200,7 +273,7 @@ class FeedbackStep(Base):
 class LastFeedback(Base):
     n: int                                   # 這是使用者第幾次回饋
     quote: str                               # 使用者原話
-    kind: Literal["fix", "new_feature", "unknown"] = "unknown"      # PM 分流結果
+    kind: Literal["fix", "new_feature", "new_capability", "unknown"] = "unknown"      # PM 分流結果（new_capability＝要 AI 上網查資料等 POC 本來做不到的能力）
     targets: list[Literal["uiux", "dev"]] = []
     summary: str = ""                        # PM 分流的一句摘要
     steps: list[FeedbackStep] = []           # 之後各 Agent 做了什麼（依時間）
@@ -228,14 +301,23 @@ class FeatureStatus(Base):
     checked: bool = False                    # 這一列有沒有巡檢資料（audit_controls）支持；False＝只是依可用功能清單判斷
 
 
+class TrialFix(Base):
+    text: str                                # 白話一句
+    kind: Literal["fixed", "unresolved", "invariant"] = "fixed"   # fixed→標「系統補的」；unresolved／invariant→標「可能看得出來的小問題」
+
+
 class TrialNotes(Base):
     version: int = 4
     usable: list[TrialItem] = []             # ① 可以試用的功能
     not_implemented: list[TrialItem] = []    # ② 尚未實作（詞彙表缺口、custom 缺口、巡檢 no_effect／error／dead_link）
     simulated: list[TrialItem] = []          # ③ 以模擬方式呈現（brief.constraints 的模擬項、voice_input／photo_capture／ai_result 元件）
+    looked_up: list[TrialItem] = []          # ④ 真實資料（build 時從網路查的，有出處與日期；不是模擬）
+    lookup_not_found: list[str] = []         # build 時查不到的名稱（元件會照實說「示範版沒有查到資料」）
+    lookup_disclaimer: Optional[str] = None  # 有查資料時的固定聲明（醫療類「僅供參考，請以醫師、藥師說明為準」）
     smoke: Optional[SmokeSummary] = None     # 沒有巡檢資料（舊專案、mock）時為 null
     feedback: Optional[LastFeedback] = None  # 上一次使用者回饋的處理結果；第一次試用（沒有回饋過）為 null
     by_feature: list[FeatureStatus] = []     # v4：依功能整理（同一功能多種狀況取最差：沒有畫面 > 只有畫面 > 示範資料 > 點得動）
+    auto_fixed: list[TrialFix] = []          # 設計時自動修補了哪些處（來自 design_spec.warnings 的 plain，非空才列；試用卡預設收合顯示「設計時自動修補了 N 處」，N＝長度）；內部檢查錯誤不放這裡
     unmet_criteria: list[UnmetCriterion] = []  # v3：驗收整體不是 pass 時，還沒通過的驗收條件（先未通過、後無法判定；依編號排序）
 
 
@@ -243,6 +325,9 @@ class TrialNotes(Base):
 class CheckpointKind(str, Enum):
     confirm_brief = "confirm_brief"    # 把關點 1：確認需求
     select_pain = "select_pain"        # 研究後：勾選要採納哪些痛點往下做（多選；預設關，options.pain_gate=true 可開）
+    debate_decide = "debate_decide"    # 第 4 步：Persona 辯論後決定先服務誰、要驗證哪些假設（多選；options.validation=on 才有）
+    expert_decide = "expert_decide"    # 第 5 步：缺口分析後決定怎麼補資料（匯出題目／訪談大綱／略過）
+    evidence = "evidence"              # 第 6 步：真人資料上傳與審核後，採納目前結論或略過
     select_mvp = "select_mvp"          # 把關點 2：選定 MVP 範圍（多選）
     select_style = "select_style"      # 把關點 3：選定介面風格
     trial = "trial"                    # 把關點 4：試用 POC
@@ -281,6 +366,157 @@ class Checkpoint(Base):
     decided_at: Optional[datetime] = None
 
 
+
+# ---------------------------------------------------------------- 第 4～6 步（驗證；options.validation=on 才會跑）
+DEBATE_DISCLAIMER = "以下是 AI 模擬的辯論，不是真人說的，結論要靠真人確認。"
+
+
+class GroundedQuote(Base):
+    pain_index: int                          # research_report.pain_points 的順序（從 1 起）
+    quote: str                               # 必須是該痛點 evidence 裡真的有的字串（程式檢查，查無就丟棄）
+    url: Optional[str] = None
+
+
+class Persona(Base):
+    id: str
+    name: str
+    role: str = ""
+    age: Optional[int] = None
+    background: str = ""
+    is_synthetic: bool = True                # 固定 True：AI 模擬的人，不是真人
+    grounded_in: list[GroundedQuote] = []    # 沒有真實引用＝空陣列
+
+
+class DebateTurn(Base):
+    round: int = 1
+    persona_id: str
+    stance: Literal["pro", "con", "neutral"] = "neutral"
+    text: str
+
+
+class DebateQuestion(Base):
+    id: str
+    text: str
+    pro_label: str = "支持"
+    con_label: str = "反對"
+    turns: list[DebateTurn] = []
+    stance_before: dict[str, int] = {}       # {persona_id: -100..100}，模型估，畫面標「AI 估計」
+    stance_after: dict[str, int] = {}
+    pro_turns: int = 0                       # 程式從 turns 算
+    con_turns: int = 0
+    common_ground: list[str] = []
+    one_sided: bool = False                  # 辯論一面倒：最後一輪沒有任何 con 或 neutral 的發言；程式判斷
+    one_sided_note: Optional[str] = None
+
+
+class Hypothesis(Base):
+    id: str
+    text: str
+    from_persona_id: Optional[str] = None
+    question_id: Optional[str] = None
+    needs: Literal["interview", "questionnaire", "evidence"] = "interview"
+    status: Literal["unverified"] = "unverified"
+
+
+class PersonaDebate(ArtifactBase):
+    source: Literal["ai_simulated"] = "ai_simulated"
+    disclaimer: str = DEBATE_DISCLAIMER      # 程式寫死，模型不能改
+    personas: list[Persona] = []
+    questions: list[DebateQuestion] = []
+    hypotheses: list[Hypothesis] = []
+    skipped_reason: Optional[str] = None     # 沒有產出 persona 時，第 4～6 步改為略過，這裡寫原因（白話）；平常為 None
+    dropped: list[dict] = []                 # 被程式擋掉的發言／假設／引述 [{kind,text,reason}]（透明檢查用）
+
+
+class GapMatrix(Base):
+    features: list[str] = []
+    competitors: list[str] = []
+    cells: list[list[Literal["has", "partial", "none", "unknown"]]] = []   # [競品][功能]；模型沒提到＝unknown，不是 none
+    basis: str = "research_report"
+    cell_basis: list = []                    # 每格依據的研究原文（tooltip 用；與 cells 同形狀）
+
+
+class GapOpportunity(Base):
+    id: str
+    text: str
+    pain_index: Optional[int] = None
+    to_verify: str = ""
+    evidence_count: int = 0                  # 程式數的
+
+
+class Gap(Base):
+    id: str
+    question: str
+    kind: Literal["info_gap", "ai_only", "evidence_sufficient"]
+    reason: str = ""
+    hypothesis_id: Optional[str] = None
+
+
+class ExpertQuestion(Base):
+    id: str
+    gap_id: Optional[str] = None
+    text: str
+    helps_with: str = ""
+    drafted_by: Literal["ai"] = "ai"
+
+
+class GapQuestionnaire(ArtifactBase):
+    matrix: GapMatrix = GapMatrix()
+    opportunities: list[GapOpportunity] = []
+    gaps: list[Gap] = []
+    questions: list[ExpertQuestion] = []
+    invites: list[dict] = []                 # 一定是空的：本機沒有對外服務，沒有真的寄出
+    delivery: dict = {"mode": "copy", "note": "本機 Demo 無法寄出連結；請複製或下載題目自行寄出，回收後在第 6 步貼回或上傳"}
+    competitor_meta: list[dict] = []         # [{name, url, ai_inferred}]
+
+
+class EvidenceFile(Base):
+    id: str
+    name: str
+    kind: Literal["transcript", "survey_csv", "note"] = "transcript"
+    size: int = 0
+    sha256: str = ""
+    uploaded_at: str = ""
+    consent: dict = {}                       # {scope, reviewer}
+    respondent_label: str = ""
+    lines: int = 0                           # 原文行數（splitlines；原文檢視器的行號同一套）；舊資料為 0＝不知道
+
+
+class Testimony(Base):
+    id: str
+    quote: str                               # 原檔裡真的有的子字串（程式比對）
+    file_id: str
+    locator: dict = {}                       # {line_start, line_end}，程式填
+    respondent_label: str = ""
+    extracted_by: Literal["ai", "user"] = "ai"
+    review_status: Literal["pending", "verified", "rejected"] = "pending"
+    stance: Optional[Literal["support", "refute", "reserved"]] = None   # 模型標的這句話屬於哪一邊（審核時顯示，由人確認）
+    hypothesis_ids: list[str] = []
+
+
+class Finding(Base):
+    id: str
+    statement: str
+    stance: Literal["support", "refute", "mixed"] = "mixed"
+    testimony_ids: list[str] = []
+    respondent_count: int = 0                # 程式算：verified 證言的不同 respondent_label 數
+    status: Literal["verified", "pending_review", "unverified"] = "unverified"
+
+
+class EvidenceReport(ArtifactBase):
+    files: list[EvidenceFile] = []
+    testimonies: list[Testimony] = []
+    findings: list[Finding] = []
+    counts: dict = {"files": 0, "respondents": 0, "verified": 0, "pending": 0}
+    empty: bool = True
+    dropped: list[dict] = []                 # 擷取結果裡「原檔查無此句」被丟掉的 [{kind,file_id,text,reason}]
+    one_sided: bool = False                  # 所有結論都是「支持」：程式判斷，畫面提醒「還沒有人反對，小心只聽到好話」
+    one_sided_note: Optional[str] = None
+    recall_note: Optional[str] = None        # 「這次擷取 N 段，AI 可能漏掉，原文共 M 行：請回頭對照原文」；程式算，沒有檔案為 None
+    extract_status: Literal["idle", "running", "error"] = "idle"   # 擷取是背景執行的
+    extract_error: str = ""
+
+
 # ---------------------------------------------------------------- 對話
 class ChatOption(Base):
     label: str
@@ -293,6 +529,7 @@ class ChatQuestion(Base):
     text: str
     options: list[Union[str, ChatOption]] = []   # 舊格式（字串）與新格式 {label, desc} 都收；前端一律當 {label, desc} 讀（字串＝label、desc 空）
     allow_free_text: bool = True
+    multi: bool = False                      # True＝這題可以複選（回答時 answers[qid] 給 [選項文字…]）
     field: Optional[str] = None              # 這題在補哪一欄（草稿表格用）：IdeaBrief 的欄位名，或 Assumption.kind（alternative／demand／…）
 
 
@@ -303,5 +540,9 @@ ARTIFACT_MODELS: dict[str, type[ArtifactBase]] = {
     "design_spec": DesignSpec,
     "poc_build": POCBuild,
     "acceptance_report": AcceptanceReport,
+    "persona_debate": PersonaDebate,
+    "gap_questionnaire": GapQuestionnaire,
+    "evidence_report": EvidenceReport,
+    "lookup_data": LookupData,
 }
 ARTIFACT_TYPES = list(ARTIFACT_MODELS)

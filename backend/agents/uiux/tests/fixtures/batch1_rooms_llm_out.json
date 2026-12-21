@@ -1,0 +1,272 @@
+{
+ "app_name": "校園空教室",
+ "summary": "依大樓、時段找空教室，可以篩設備、看位置、加入我的最愛。",
+ "user_flow": "flowchart LR\n  A[首頁] --> B[教室詳情]\n  A --> C[設備篩選]\n  B --> D[我的最愛]",
+ "nav": [
+  {
+   "label": "首頁",
+   "to": "/"
+  },
+  {
+   "label": "設備篩選",
+   "to": "/filter"
+  },
+  {
+   "label": "我的最愛",
+   "to": "/favorites"
+  }
+ ],
+ "data_model": {
+  "rooms": {
+   "rows": [
+    {
+     "id": 1,
+     "name": "教學大樓 101",
+     "building": "教學大樓",
+     "number": "101",
+     "status": "有空",
+     "slot": "12:00-14:00",
+     "equipment": "插座",
+     "location": "一樓大廳旁"
+    },
+    {
+     "id": 2,
+     "name": "教學大樓 203",
+     "building": "教學大樓",
+     "number": "203",
+     "status": "使用中",
+     "slot": "08:00-10:00",
+     "equipment": "投影機",
+     "location": "二樓樓梯口"
+    },
+    {
+     "id": 3,
+     "name": "綜合大樓 202",
+     "building": "綜合大樓",
+     "number": "202",
+     "status": "有空",
+     "slot": "12:00-14:00",
+     "equipment": "插座",
+     "location": "二樓走廊底"
+    },
+    {
+     "id": 4,
+     "name": "圖資大樓 305",
+     "building": "圖資大樓",
+     "number": "305",
+     "status": "有空",
+     "slot": "14:00-16:00",
+     "equipment": "白板",
+     "location": "三樓閱覽區旁"
+    }
+   ]
+  },
+  "favorites": {
+   "rows": [
+    {
+     "id": 1,
+     "name": "圖資大樓 305",
+     "room_id": 4
+    },
+    {
+     "id": 2,
+     "name": "教學大樓 203",
+     "room_id": 2
+    }
+   ]
+  }
+ },
+ "pages": [
+  {
+   "name": "首頁",
+   "route": "/",
+   "maps_to_feature": "查詢空教室（依大樓、時段與即時有空狀態）",
+   "purpose": "選擇大樓和時段後按「查詢」，列出空教室",
+   "states": [
+    "載入中：正在找空教室…",
+    "空白：找不到符合的教室",
+    "錯誤：資料載入失敗"
+   ],
+   "copy": {
+    "empty": "找不到符合的教室",
+    "loading": "正在找空教室…",
+    "error": "資料載入失敗，請再試一次"
+   },
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "filter",
+     "field": "building",
+     "label": "大樓",
+     "collection": "rooms"
+    },
+    {
+     "type": "filter",
+     "field": "slot",
+     "label": "時段",
+     "collection": "rooms"
+    },
+    {
+     "type": "filter",
+     "field": "status",
+     "label": "即時有空",
+     "collection": "rooms"
+    },
+    {
+     "type": "card_grid",
+     "collection": "rooms",
+     "title_field": "name",
+     "subtitle_field": "building",
+     "badge_field": "status",
+     "meta": [
+      {
+       "field": "number",
+       "label": "教室編號"
+      },
+      {
+       "field": "equipment",
+       "label": "設備"
+      }
+     ],
+     "to": "/rooms/:id"
+    },
+    {
+     "type": "button",
+     "label": "依設備篩選",
+     "to": "/filter",
+     "variant": "secondary"
+    }
+   ]
+  },
+  {
+   "name": "設備篩選",
+   "route": "/filter",
+   "maps_to_feature": "篩選有插座或設備的教室",
+   "purpose": "勾選設備找教室",
+   "states": [
+    "載入中：正在找空教室…",
+    "空白：找不到符合的教室",
+    "錯誤：資料載入失敗",
+    "勾選設備後按「套用篩選」更新列表"
+   ],
+   "copy": {
+    "empty": "找不到符合的教室",
+    "loading": "正在找空教室…",
+    "error": "資料載入失敗，請再試一次"
+   },
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "filter",
+     "field": "equipment",
+     "label": "設備",
+     "collection": "rooms"
+    },
+    {
+     "type": "card_grid",
+     "collection": "rooms",
+     "title_field": "name",
+     "badge_field": "status",
+     "meta": [
+      {
+       "field": "equipment",
+       "label": "設備"
+      }
+     ],
+     "to": "/rooms/:id"
+    }
+   ]
+  },
+  {
+   "name": "教室詳情",
+   "route": "/rooms/:id",
+   "maps_to_feature": "查看教室位置與詳細資訊",
+   "purpose": "看位置和設備",
+   "states": [
+    "載入中：正在找空教室…",
+    "空白：找不到符合的教室",
+    "錯誤：資料載入失敗"
+   ],
+   "copy": {
+    "empty": "找不到符合的教室",
+    "loading": "正在找空教室…",
+    "error": "資料載入失敗，請再試一次"
+   },
+   "components": [
+    {
+     "type": "navbar",
+     "back": true
+    },
+    {
+     "type": "detail",
+     "collection": "rooms",
+     "title_field": "name",
+     "fields": [
+      {
+       "field": "location",
+       "label": "位置"
+      },
+      {
+       "field": "equipment",
+       "label": "設備"
+      },
+      {
+       "field": "status",
+       "label": "狀態"
+      }
+     ],
+     "actions": [
+      {
+       "label": "加入我的最愛",
+       "kind": "create",
+       "collection": "favorites",
+       "status": "已加入",
+       "values": {
+        "name": "{name}"
+       },
+       "to": "/favorites",
+       "message": "已加入"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "我的最愛",
+   "route": "/favorites",
+   "maps_to_feature": "將教室加入我的最愛",
+   "purpose": "收藏的教室",
+   "states": [
+    "載入中：正在找空教室…",
+    "空白：找不到符合的教室",
+    "錯誤：資料載入失敗"
+   ],
+   "copy": {
+    "empty": "還沒有收藏的教室",
+    "loading": "正在找空教室…",
+    "error": "資料載入失敗，請再試一次"
+   },
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "list",
+     "collection": "favorites",
+     "title_field": "name"
+    }
+   ]
+  }
+ ],
+ "style_notes": {
+  "clean": "資訊清楚",
+  "young": "活潑",
+  "warm": "親切"
+ },
+ "recommended_style": "clean",
+ "changes": []
+}

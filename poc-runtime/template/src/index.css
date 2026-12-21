@@ -12,3 +12,30 @@
 html { font-size: var(--c-font-size, 16px); }
 /* generated/theme.css overrides the variables above from DesignSpec.chosen_style */
 body { @apply bg-bg text-ink font-sans antialiased; }
+
+/* long unbroken text (a URL, a 60-character title, a huge number) wraps instead of pushing the page wider than the screen; flex and grid children may shrink */
+body { overflow-wrap: anywhere; }
+main :where(div, section, article, li, dd, dt, a, p, h1, h2, h3, span, label) { min-width: 0; }
+main img, main svg, main video, main canvas { max-width: 100%; }
+
+/* layout archetypes (design_spec.layout.archetype): page-body rules; component variants live in lib/ui.jsx */
+.arch-dashboard > [data-component="hero"], .arch-dashboard > [data-component="search"], .arch-dashboard > [data-component="filter"],
+.arch-dashboard > [data-component="form"], .arch-dashboard > [data-component="card_grid"]:not(:has(~ [data-component="list"])):not([data-component="list"] ~ *), .arch-dashboard > [data-component="ai_result"], .arch-dashboard > [data-component="chat_home"],
+.arch-dashboard > [data-component="stat_cards"], .arch-dashboard > [data-component="kpi"], .arch-dashboard > [data-component="threshold_alert"], .arch-dashboard > [data-component="text"], .arch-dashboard > [data-component="section_title"] { grid-column: 1 / -1; }
+.arch-dashboard > [data-component="card_grid"], .arch-dashboard > [data-component="list"] { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--radius); padding: 1rem; }
+.arch-feed { --feed-gap: 1.25rem; }
+.arch-chat_first > [data-component="form"] { border-radius: calc(var(--radius) * 1.5); }
+
+/* chat_first: the form under the conversation is the "confirm what the AI filled" card */
+.arch-chat_first:has(> [data-component="chat_home"]) > [data-component="form"]::before { content: "確認欄位（AI 幫你填的欄位會有框線）"; display: block; font-size: .8rem; color: var(--c-muted); margin-bottom: .5rem; }
+.arch-chat_first > [data-component="chat_home"] ~ * { max-width: 42rem; }
+
+/* lead:true — the skeleton's main component: no card frame, full width, directly under the navbar */
+.poc-lead { margin-inline: -0.5rem; }
+.poc-lead .poc-card { background: transparent !important; border-color: transparent !important; box-shadow: none !important; padding-inline: 0; }
+
+/* chat_first: the fixed input dock covers the bottom of the page — keep the content and the drawer button clear of it */
+body:has([data-testid=tabbar]) main { padding-bottom: 6rem !important; }   /* the fixed tab bar must never sit on the last control, whatever density the style asks for */
+body:has([data-testid=drawer-fab]) main { padding-bottom: 6rem !important; }
+body:has([data-testid=chat-dock]) main { padding-bottom: var(--dock-h, 12rem) !important; }
+body:has([data-testid=chat-dock]) [data-testid=drawer-fab] { display: none; }

@@ -6,11 +6,11 @@
 Nothing is invented: screenshots come from a real build of the SAME spec with that option's tokens (chosen_style),
 metrics are computed from the tokens (WCAG contrast, body px) and left out when they cannot be computed.
 `base_url` = where the preview server is reachable (default: the standard preview URL). Each variant is its own throw-away project `<project_id>-style-<option_id>` so the real project's versions are not touched;
-the PNGs are written into that build's dist/_style/ and are served by the existing preview URL (…/_style/1.png). Never raises: a failed
+the PNGs are written into that build's dist/_style/ and are served by the existing preview URL (…/_style/1.png). `time_limit` (default 60 s) is shared by all options: once it runs out the remaining options come back with timed_out=True, no screens and no error. Never raises: a failed
 option comes back with {"error": why, "screens": []}. No model call.
 """
 from __future__ import annotations
-import copy, re, shutil, sys
+import copy, re, shutil, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -82,16 +82,20 @@ def _slug(s: str) -> str:
 
 
 def build_style_previews(spec, options: list[dict], project_id: str, store: VersionStore | None = None,
-                         screens: int = 3, viewport=PHONE, base_url: str | None = None) -> dict[str, dict]:
+                         screens: int = 3, viewport=PHONE, base_url: str | None = None, time_limit: float = 60.0) -> dict[str, dict]:
     spec = dev_agent._plain(spec)
     store = store or VersionStore()
     keys = key_screens(spec, screens)
     out: dict[str, dict] = {}
+    deadline = time.time() + time_limit
     for o in options:
         oid = str(o.get("id"))
         tokens = dict(o.get("preview") or o.get("tokens") or {})
         res = {"preview_url": None, "screens": [], "metrics": metrics_for(tokens)}
         out[oid] = res
+        if time.time() >= deadline:                    # out of time: the proposal still goes out, just without pictures (no error: the UI says "no screenshots yet")
+            res["timed_out"] = True
+            continue
         try:
             s = copy.deepcopy(spec)
             s["chosen_style"] = {"id": oid, "name": o.get("label") or o.get("name") or oid, "tokens": tokens}
@@ -105,7 +109,7 @@ def build_style_previews(spec, options: list[dict], project_id: str, store: Vers
             info = store.get(pid, b["version"])
             tmp = info.path / "_shots"
             shots = run_steps(url, [x for k in keys for x in ({"action": "goto", "value": "#" + k["route"]}, {"action": "wait", "value": "500"}, {"action": "screenshot"})],
-                              str(tmp), viewport=viewport, timeout=90)
+                              str(tmp), viewport=viewport, timeout=max(10, min(90, int(deadline - time.time()) + 5)))
             png = [st["screenshot"] for st in shots.get("steps", []) if st.get("action") == "screenshot" and st.get("ok") and st.get("screenshot")]
             dest = info.dist / "_style"; dest.mkdir(parents=True, exist_ok=True)
             for i, (k, f) in enumerate(zip(keys, png), 1):
@@ -114,6 +118,16 @@ def build_style_previews(spec, options: list[dict], project_id: str, store: Vers
             shutil.rmtree(tmp, ignore_errors=True)
             if len(res["screens"]) < len(keys):
                 res["error"] = "有畫面沒有截到"
+            if time.time() > deadline:
+                res["timed_out"] = True
         except Exception as e:  # noqa: BLE001
             res["error"] = f"預覽失敗：{str(e)[:120]}"
     return out
+
+
+def rebuild_style_preview(spec, option: dict, project_id: str, store: VersionStore | None = None, base_url: str | None = None,
+                          time_limit: float = 60.0) -> dict:
+    """After a 'tweak' (the user changed one option's tokens): rebuild and re-shoot ONLY that option. `option` carries the tweaked tokens
+    (`preview` or `tokens`). Returns the same entry shape as one value of build_style_previews(); new files get a new version, so old URLs are never reused."""
+    out = build_style_previews(spec, [option], project_id, store=store, base_url=base_url, time_limit=time_limit)
+    return out[str(option.get("id"))]

@@ -31,12 +31,13 @@ interface Snapshot {
   waiting_for?: { type: 'message' } | { type: 'checkpoint'; checkpoint_id: string } | null
   pending_checkpoint?: Checkpoint | null
   error?: string | null
+  failure?: Project['failure']
   created_at: string
   updated_at: string
 }
 interface ApiMessage {
   id: string; role: 'user' | 'assistant'; agent?: string | null; content: string
-  meta?: { questions?: { id: string; text: string; options?: (string | { label: string; desc?: string })[]; allow_free_text?: boolean; field?: string }[]; reopen?: boolean; checkpoint_id?: string; draft?: Draft; skipped?: string[] } | null
+  meta?: { questions?: { id: string; text: string; options?: (string | { label: string; desc?: string })[]; allow_free_text?: boolean; field?: string; multi?: boolean }[]; reopen?: boolean; checkpoint_id?: string; draft?: Draft; skipped?: string[] } | null
   created_at: string
 }
 interface ApiUsage {
@@ -46,7 +47,7 @@ interface ApiUsage {
 interface ArtifactRef { type: string; version: number; created_by: string; created_at: string; stale?: boolean }
 
 const LABEL: Partial<Record<string, string>> = {
-  idea_brief: 'Idea Brief（需求摘要＋驗收條件）', research_report: 'Research Report', poc_build: 'POC', acceptance_report: 'Acceptance Report',
+  idea_brief: '需求書', research_report: '研究報告', poc_build: '原型', acceptance_report: '驗收報告',
 }
 const CARD_AGENT: Record<string, 'pm' | 'research' | 'uiux' | 'dev'> = { idea_brief: 'pm', research_report: 'research', poc_build: 'dev', acceptance_report: 'research' }
 
@@ -56,7 +57,7 @@ function baseProject(s: Snapshot, progress: Project['progress'] = null): Project
     messages: [], checkpoints: s.pending_checkpoint ? [s.pending_checkpoint] : [], poc_builds: [], artifacts: {},
     delivered: s.status === 'delivered', awaiting_message: s.waiting_for?.type === 'message',
     progress, created_at: s.created_at, round: s.round,
-    mode: s.mode, status_label: s.status_label, pending_action: s.pending_action, short_title: s.short_title, error: s.status === 'failed' ? (s.error ?? '後端執行失敗') : null, updated_at: s.updated_at,
+    mode: s.mode, status_label: s.status_label, pending_action: s.pending_action, short_title: s.short_title, error: s.status === 'failed' ? (s.error ?? '後端執行失敗') : null, failure: s.status === 'failed' ? (s.failure ?? null) : null, updated_at: s.updated_at,
   }
 }
 
@@ -112,7 +113,7 @@ async function compose(id: string, progress: Project['progress'] = null): Promis
       const opts = q.options ?? []
       const descs: Record<string, string> = {}
       const labels = opts.map((o) => { if (typeof o === 'string') return o; if (o.desc) descs[o.label] = o.desc; return o.label })
-      return { id: q.id, text: q.text, options: labels, allow_free_text: q.allow_free_text, field: q.field, descs: Object.keys(descs).length ? descs : undefined }
+      return { id: q.id, text: q.text, options: labels, allow_free_text: q.allow_free_text, field: q.field, multi: q.multi, descs: Object.keys(descs).length ? descs : undefined }
     })
     items.push({
       at: m.created_at,
@@ -145,23 +146,28 @@ const ext: ExtApi = {
     const a = await maybe<T>(`/projects/${id}/artifacts/${kind}?version=${v}`)
     return a ? ({ version: v, ...a } as T) : null
   },
-  evidence: async (id) => (await maybe<EvidenceReport>(`/projects/${id}/evidence`)) ?? null,
+  evidence: async (id) => (await maybe<EvidenceReport>(`/projects/${id}/real-evidence`)) ?? null,
   async uploadEvidence(id, f) {
-    const fd = new FormData()
-    fd.append('file', f.file); fd.append('consent_scope', f.consent_scope)
-    if (f.reviewer) fd.append('reviewer', f.reviewer)
-    if (f.respondent_label) fd.append('respondent_label', f.respondent_label)
-    const r = await fetch(`${BASE}/projects/${id}/evidence/files`, { method: 'POST', body: fd })
+    const text = await f.file.text()
+    const body: Record<string, string> = { name: f.file.name, text, consent_scope: f.consent_scope }
+    if (f.reviewer) body.reviewer = f.reviewer
+    if (f.respondent_label) body.respondent_label = f.respondent_label
+    const r = await fetch(`${BASE}/projects/${id}/real-evidence/files`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     if (!r.ok) {
       let m = ''
       try { const j = await r.json(); const d = j.detail; m = typeof d === 'string' ? d : d?.message ?? '' } catch { /* 非 JSON */ }
       throw new Error(m || `${r.status} 上傳失敗`)
     }
   },
-  async deleteEvidence(id, fid) { await req(`/projects/${id}/evidence/files/${fid}`, { method: 'DELETE' }) },
-  async extractEvidence(id) { await req(`/projects/${id}/evidence/extract`, { method: 'POST' }) },
-  async reviewTestimony(id, tid, status) { await req(`/projects/${id}/evidence/testimonies/${tid}/review`, { method: 'POST', body: JSON.stringify({ review_status: status }) }) },
-  async evidenceRaw(id, fid, line) { const r = await fetch(`${BASE}/projects/${id}/evidence/files/${fid}/raw?line=${line}`); if (!r.ok) throw new Error(`${r.status} 讀不到原文`); return r.text() },
+  async deleteEvidence(id, fid) { await req(`/projects/${id}/real-evidence/files/${fid}`, { method: 'DELETE' }) },
+  async extractEvidence(id) { await req(`/projects/${id}/real-evidence/extract`, { method: 'POST' }) },
+  async reviewTestimony(id, tid, status) { await req(`/projects/${id}/real-evidence/testimonies/${tid}/review`, { method: 'POST', body: JSON.stringify({ review_status: status }) }) },
+  async evidenceRaw(id, fid, line) {
+    const r = await fetch(`${BASE}/projects/${id}/real-evidence/files/${fid}/raw?line=${line}`)
+    if (!r.ok) throw new Error(`${r.status} 讀不到原文`)
+    const j = await r.json() as { lines?: { n: number; text: string }[] }
+    return (j.lines ?? []).map((l) => `第 ${l.n} 行：${l.text}`).join('\n')
+  },
   async download(id, path, fallback) {
     const r = await fetch(`${BASE}/projects/${id}${path}`)
     if (!r.ok) throw new Error(`${r.status} 下載失敗`)

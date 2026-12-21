@@ -1,0 +1,352 @@
+{
+  "$defs": {
+    "DebateQuestion": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "pro_label": {
+          "default": "支持",
+          "title": "Pro Label",
+          "type": "string"
+        },
+        "con_label": {
+          "default": "反對",
+          "title": "Con Label",
+          "type": "string"
+        },
+        "turns": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DebateTurn"
+          },
+          "title": "Turns",
+          "type": "array"
+        },
+        "stance_before": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "default": {},
+          "title": "Stance Before",
+          "type": "object"
+        },
+        "stance_after": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "default": {},
+          "title": "Stance After",
+          "type": "object"
+        },
+        "pro_turns": {
+          "default": 0,
+          "title": "Pro Turns",
+          "type": "integer"
+        },
+        "con_turns": {
+          "default": 0,
+          "title": "Con Turns",
+          "type": "integer"
+        },
+        "common_ground": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Common Ground",
+          "type": "array"
+        },
+        "one_sided": {
+          "default": false,
+          "title": "One Sided",
+          "type": "boolean"
+        },
+        "one_sided_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "One Sided Note"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "title": "DebateQuestion",
+      "type": "object"
+    },
+    "DebateTurn": {
+      "additionalProperties": false,
+      "properties": {
+        "round": {
+          "default": 1,
+          "title": "Round",
+          "type": "integer"
+        },
+        "persona_id": {
+          "title": "Persona Id",
+          "type": "string"
+        },
+        "stance": {
+          "default": "neutral",
+          "enum": [
+            "pro",
+            "con",
+            "neutral"
+          ],
+          "title": "Stance",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "persona_id",
+        "text"
+      ],
+      "title": "DebateTurn",
+      "type": "object"
+    },
+    "GroundedQuote": {
+      "additionalProperties": false,
+      "properties": {
+        "pain_index": {
+          "title": "Pain Index",
+          "type": "integer"
+        },
+        "quote": {
+          "title": "Quote",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "pain_index",
+        "quote"
+      ],
+      "title": "GroundedQuote",
+      "type": "object"
+    },
+    "Hypothesis": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "from_persona_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From Persona Id"
+        },
+        "question_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Question Id"
+        },
+        "needs": {
+          "default": "interview",
+          "enum": [
+            "interview",
+            "questionnaire",
+            "evidence"
+          ],
+          "title": "Needs",
+          "type": "string"
+        },
+        "status": {
+          "const": "unverified",
+          "default": "unverified",
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "title": "Hypothesis",
+      "type": "object"
+    },
+    "Persona": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "role": {
+          "default": "",
+          "title": "Role",
+          "type": "string"
+        },
+        "age": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Age"
+        },
+        "background": {
+          "default": "",
+          "title": "Background",
+          "type": "string"
+        },
+        "is_synthetic": {
+          "default": true,
+          "title": "Is Synthetic",
+          "type": "boolean"
+        },
+        "grounded_in": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/GroundedQuote"
+          },
+          "title": "Grounded In",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "Persona",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "default": "",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "created_by": {
+      "default": "",
+      "title": "Created By",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "source": {
+      "const": "ai_simulated",
+      "default": "ai_simulated",
+      "title": "Source",
+      "type": "string"
+    },
+    "disclaimer": {
+      "default": "以下是 AI 模擬的辯論，不是真人說的，結論要靠真人確認。",
+      "title": "Disclaimer",
+      "type": "string"
+    },
+    "personas": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Persona"
+      },
+      "title": "Personas",
+      "type": "array"
+    },
+    "questions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DebateQuestion"
+      },
+      "title": "Questions",
+      "type": "array"
+    },
+    "hypotheses": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Hypothesis"
+      },
+      "title": "Hypotheses",
+      "type": "array"
+    },
+    "skipped_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Skipped Reason"
+    },
+    "dropped": {
+      "default": [],
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Dropped",
+      "type": "array"
+    }
+  },
+  "title": "PersonaDebate",
+  "type": "object",
+  "x-schema-version": "0.1.0"
+}

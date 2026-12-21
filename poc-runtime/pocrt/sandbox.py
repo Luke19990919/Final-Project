@@ -51,7 +51,8 @@ class DependencyViolation(Exception):
     """Generated code tried to add/use an npm package that is not in the template."""
 
 
-_IMPORT_RE = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(['"])([^'"\n]+)\1""")
+# (?<!['"]) : a JSON key such as "from": "category" in the spec data is not an import
+_IMPORT_RE = re.compile(r"""(?:(?<!['"])\bfrom\s*|(?<!['"])\bimport\s*\(?\s*|(?<!['"])\brequire\s*\(\s*)(['"])([^'"\n]+)\1""")
 _SRC_EXT = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".css", ".html"}
 
 

@@ -96,6 +96,7 @@ def _fix(info, store, spec, build_log, files, attempt, notes, state=None, clock=
 
 # ---------------------------------------------------------------- pre-synthesised speech
 TTS_TIME_LIMIT_SEC = 60
+NAN_ENGINES = {"guahang": "外行 Guā-hâng，模型權重 CC BY-SA 4.0，需標示來源", "mms": "Meta MMS，CC BY-NC，僅供非商業展示", "cmd": "外部台語引擎"}
 
 
 def _add_speech(info, spec, notes) -> dict:
@@ -129,10 +130,18 @@ def _add_speech(info, spec, notes) -> dict:
             files += len(n.files)
             if n.note:
                 notes.append(f"台語朗讀沒有預錄音檔，選台語時改念國語並標示（{n.note}）")
-            elif n.skipped:
-                notes.append(f"台語朗讀：{len(n.files)} 則使用預錄台語語音（Meta MMS，CC BY-NC，僅供非商業展示），{len(n.skipped)} 則沒有預錄、改念國語並標示（" + "；".join(sorted(set(n.skipped.values()))) + "）")
             else:
-                notes.append(f"台語朗讀：{len(n.files)} 則使用預錄台語語音（Meta MMS，CC BY-NC，僅供非商業展示）")
+                who = NAN_ENGINES.get(n.engine, f"台語引擎 {n.engine}")
+                tail = f"；沒有用預設的外行 Guā-hâng，原因：{n.fallback_reason}" if n.fallback_reason else ""
+                if n.skipped:
+                    notes.append(f"台語朗讀：{len(n.files)} 則使用預錄台語語音（{who}），{len(n.skipped)} 則沒有預錄、改念國語並標示（" + "；".join(sorted(set(n.skipped.values()))) + f"）{tail}")
+                else:
+                    notes.append(f"台語朗讀：{len(n.files)} 則使用預錄台語語音（{who}）{tail}")
+                meta["nan"]["engine"] = n.engine; meta["nan"]["fallback_reason"] = n.fallback_reason
+        meta["seconds"] = round(time.time() - t0, 1)                 # how long pre-recording took (zh + nan), for build-time budgeting
+        lang_on = any(isinstance(c, dict) and c.get("type") == "navbar" and c.get("lang_switch") for p in spec.get("pages") or [] for c in p.get("components") or [])
+        if lang_on and len(nan_texts) < len(texts):
+            notes.append(f"有 {len(texts) - len(nan_texts)} 則會唸出來的回覆沒有台語版（text_nan），選台語時改念國語並標示")
         if files:
             idx = info.path / "index.html"
             h = idx.read_text(encoding="utf-8")
@@ -147,6 +156,10 @@ def _add_speech(info, spec, notes) -> dict:
 # ---------------------------------------------------------------- main
 def _spec_sha(spec: dict) -> str:
     return hashlib.sha256(json.dumps(spec, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def _text_sha(t: str) -> str:
+    return hashlib.sha256(t.encode("utf-8")).hexdigest()[:16]
 
 
 def _build_loop(info, store, spec, files, log, notes, repair=True, state=None, clock=None):
@@ -164,7 +177,7 @@ def _build_loop(info, store, spec, files, log, notes, repair=True, state=None, c
 
 def build_poc(spec, project_id: str | None = None, store: VersionStore | None = None,
               base_version: str | None = None, acceptance_feedback=None, serve: bool = True, state=None,
-              prev_version: str | None = None) -> dict:
+              prev_version: str | None = None, lookup_data=None) -> dict:
     spec = _plain(spec)
     project_id = project_id or spec.get("project_id") or "poc"
     store = store or VersionStore()
@@ -184,17 +197,54 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
     history = list(old_meta.get("fix_history") or [])
     if old_meta.get("fix_patch_files") and not any(h.get("version") == old_meta.get("version") for h in history):
         history.append({"version": old_meta.get("version", old_ver), "files": old_meta["fix_patch_files"], "summary": old_meta.get("fix_summary", "")})
-    lost = [] if keep_base else [h for h in history if not h.get("lost")]      # report each loss once
-    if lost:
-        history = [{**h, "lost": True} if h in lost else h for h in history]
+    info = None
+    if lookup_data is None and isinstance(state, dict):
+        lookup_data = _plain(state.get("lookup_data")) if state.get("lookup_data") else None
+    files, features, warnings, gaps = codegen.generate_full(spec, lookup_data=lookup_data)
+    gen_sha = {rel: _text_sha(src) for rel, src in files.items()}
+    # Regenerating from the spec must not throw away earlier LLM fixes of pages the spec change did not touch: a generated file whose
+    # new source is identical to what the old version was generated from keeps the old (fixed) content. Only files that really changed are regenerated.
+    kept: dict[str, str] = {}                        # rel -> content of the old version's (possibly patched) file
+    if not keep_base and old_ver and old_meta.get("gen_sha") and old_meta.get("fix_patch_files") is not None:
+        old_dir = store.get(project_id, old_ver).path
+        patched = {f for h in history if not h.get("lost") for f in h.get("files", [])}
+        for rel in patched:
+            if rel in files and rel != "index.html" and old_meta["gen_sha"].get(rel) == gen_sha.get(rel) and (old_dir / rel).is_file():
+                kept[rel] = (old_dir / rel).read_text(encoding="utf-8")
+        extra = [rel for rel in patched if rel not in files and (old_dir / rel).is_file()]       # files a fix added: kept together with a kept file
+        if kept:
+            for rel in extra:
+                kept[rel] = (old_dir / rel).read_text(encoding="utf-8")
+    if keep_base:
+        lost, history_out = [], history
+    else:
+        lost, history_out = [], []
+        for h in history:
+            if h.get("lost"):
+                history_out.append(h); continue
+            gone = [f for f in h.get("files", []) if f not in kept]
+            survive = [f for f in h.get("files", []) if f in kept]
+            if gone:
+                lost.append({**h, "files": gone})
+            if survive:
+                history_out.append({**h, "files": survive})
+            elif gone:
+                history_out.append({**h, "lost": True})
+    history = history_out
     if lost:
         notes.append("規格或頁面已變更，POC 依規格重新產生：先前版本的 LLM 修正沒有保留（" + "；".join(
             f"{h['version']}：{', '.join(h['files'])}" + (f"（{h['summary']}）" if h.get("summary") else "") for h in lost) + "）；相關驗收問題可能再次出現")
+    if kept and not keep_base:
+        notes.append("規格沒變的頁面沿用上一版（含 LLM 修正）：" + "、".join(sorted(kept)))
     info = store.create(project_id, copy_from=base_version if keep_base else None)
-    files, features, warnings, gaps = codegen.generate_full(spec)
+    style_notes = [w for w in warnings if w.startswith(codegen.STYLE_NOTE)]               # about the palette #2 chose, not about what the user can do: build log only
+    warnings = [w for w in warnings if not w.startswith(codegen.STYLE_NOTE)]
     if not keep_base:
         for rel, src in files.items():
-            store.write_file(info, rel, src)
+            store.write_file(info, rel, kept.get(rel, src))
+        for rel, src in kept.items():
+            if rel not in files:
+                store.write_file(info, rel, src)
         idx = info.path / "index.html"
         idx.write_text(idx.read_text(encoding="utf-8").replace("<title>POC</title>", f"<title>{spec.get('app_name', 'POC')}</title>"), encoding="utf-8")
         speech = _add_speech(info, spec, speech_notes)
@@ -218,13 +268,14 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
                 raw_reply = out                      # kept in poc_meta.json so a bad patch can be diagnosed afterwards
                 patch = fixer.parse_patch(out)
                 fixer.check_copy_preserved(info.path, spec, issues, patch)
+                fixer.check_honest(patch)
                 undo = fixer.apply_patch(store, info, patch)
             except Exception as e:                   # bad/unsafe LLM reply (or LLM unavailable): nothing applied
                 feedback = f"回覆無法套用：{type(e).__name__}: {str(e)[:300]}"
                 conn = bool(re.search(r"APIConnection|ConnectionError|Connection (?:error|refused|reset)|Timeout", f"{type(e).__name__} {e}", re.I))
                 attempts.append({"tier": tier, "outcome": "connection_error" if conn else feedback[:200]})   # record only; still counts as an attempt
-                if isinstance(e, fixer.CopyGuardError):
-                    rejections.append({"tier": tier, "reason": str(e)[:400]})
+                if isinstance(e, (fixer.CopyGuardError, fixer.HonestyGuardError)):
+                    rejections.append({"tier": tier, "kind": "honesty" if isinstance(e, fixer.HonestyGuardError) else "copy", "reason": str(e)[:400]})
                 notes.append(f"LLM 修正未套用（{tier}：{feedback[:160]}）")
                 if isinstance(e, TimeoutError):
                     break
@@ -242,12 +293,34 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
             notes.append(f"LLM 修正（{tier}）導致 build 失敗，已還原該次修正")
     if not ok:                                       # no patch (or none worked): build the unpatched source, with auto-repair
         ok, res = _build_loop(info, store, spec, files, log, notes, state=state, clock=clock)
+        if not ok and kept and not keep_base:           # a kept (fixed) page no longer fits the regenerated shared files: regenerate everything, say what was dropped
+            for rel, src in files.items():
+                store.write_file(info, rel, src)
+            for rel in kept:
+                if rel not in files and (info.path / rel).exists():
+                    (info.path / rel).unlink()
+            notes.append("沿用的修正和新產生的檔案合不起來（build 失敗），改為全部依規格重新產生：" + "、".join(sorted(kept)) + " 的修正沒有保留")
+            lost.append({"version": old_ver, "files": sorted(kept), "summary": "沿用後 build 失敗"})
+            history = [h for h in history if not set(h.get("files", [])) & set(kept)] + [{"version": old_ver, "files": sorted(kept), "lost": True}]
+            kept = {}
+            ok, res = _build_loop(info, store, spec, files, log, notes, state=state, clock=clock)
 
     failed_step = None
     if not ok:
         failed_step = ("依賴檢查未通過（不得新增 npm 套件，不會重試）" if res.fatal
                        else f"vite build 失敗，已自動修正 {len(notes)} 次仍無法通過" if notes else "vite build 失敗，且無法自動修正")
+    unmet = _unmet_from_rejections(rejections, issues)
+    if unmet:
+        fix_summary = ("沒做到：" + "；".join(unmet) + "。原因：POC 只是前端加假資料，不能聯網、爬取或即時取得資料，也不寫死醫療內容")[:300]
+        for u in unmet:
+            gaps.append({"page": "", "kind": "capability", "name": u[:60], "description": "沒做到：" + u + "（POC 沒有聯網、爬取、即時資料；不寫死醫療內容）", "acceptance_ids": [str(i.get("criterion_id")) for i in issues][:5]})
+        notes[:] = [n for n in notes if not n.startswith("依驗收問題（")]            # a patch note may say the feedback was satisfied: only the true statement stays
+        notes.append("使用者要求的功能 POC 做不到，沒有做到：" + "；".join(unmet))
+    log.extend(style_notes)
     limits = ["POC 為前端＋假資料：資料存在瀏覽器記憶體，重新整理會重置", "無登入／無真實後端"] + notes + speech_notes + warnings
+    for s in spec.get("known_limitations") or []:                     # written by #2 for the user: copied verbatim
+        if isinstance(s, str) and s.strip() and s.strip() not in limits:
+            limits.append(s.strip())
     if acceptance_feedback and not issues:
         limits.append("收到的驗收回饋中沒有 owner=dev 的問題，未改動程式碼")
     elif issues and not llm.available():
@@ -258,7 +331,7 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
         "preview_url": preview_url(project_id, info.version) if ok else None,
         "source_path": str(info.path), "features_implemented": features if ok else [],
         "known_limitations": limits, "build_log": "\n".join(log)[-8000:],
-        "created_by": "dev", "failed_step": failed_step, "spec_sha": sha,
+        "created_by": "dev", "failed_step": failed_step, "spec_sha": sha, "gen_sha": gen_sha,
         "vocabulary_gaps": gaps, "fix_patch_files": patch_files, "fix_summary": fix_summary,
         "fix_history": history + ([{"version": info.version, "files": patch_files, "summary": fix_summary}] if patch_files else []),
         "speech": speech, "fix_lost": lost, "fix_rejections": rejections, "fix_attempts": attempts, "fix_escalated": any(x["tier"] == "strong" and x["outcome"] != "skipped（Flash 沒有一般額度或未設定）" for x in attempts), "fix_llm_reply": (raw_reply or "")[:30000],
@@ -267,6 +340,18 @@ def build_poc(spec, project_id: str | None = None, store: VersionStore | None = 
     if ok and serve:
         ensure_preview_server()
     return build
+
+
+def _unmet_from_rejections(rejections: list[dict], issues: list[dict]) -> list[str]:
+    """The user's own words (USER-FB items) that a patch could only satisfy by pretending: reported as 「沒做到」, never as done."""
+    if not any(r.get("kind") == "honesty" for r in rejections):
+        return []
+    out = []
+    for i in issues:
+        text = str(i.get("description") or i.get("detail") or i.get("note") or i.get("summary") or i.get("criterion") or "").strip()
+        if text and (str(i.get("criterion_id", "")).startswith("USER-FB") or not out):
+            out.append(text[:80])
+    return out or ["使用者要求的功能"]
 
 
 _POC_FIELDS = ("preview_url", "source_path", "features_implemented", "known_limitations", "build_log")

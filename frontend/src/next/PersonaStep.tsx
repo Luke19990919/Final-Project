@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
+import { ArrowRight, ChevronLeft, ChevronRight, Shuffle } from 'lucide-react'
 import type { Checkpoint, PersonaDebate } from '../types'
 import { domainOf } from './pain'
-import { CheckRow, EntryCard, Ico, OpenBtn, RadioRow, ReportModal } from './Report'
+import { CheckRow, EntryCard, Ico, OpenBtn, ReportModal } from './Report'
 
-export interface DebateSel { focus: string | null; hyps: string[] }
+export interface DebateSel { focus: string[]; hyps: string[] }
 type Q = PersonaDebate['questions'][number]
 type Persona = PersonaDebate['personas'][number]
 
@@ -50,10 +51,10 @@ export function DebatePrompt({ cp, d, sel, onOpen }: { cp: Checkpoint; d: Person
   return (
     <div className="nx-qcard nx-paincard" id="checkpoint-card" data-testid="debate-prompt">
       <div className="nx-qhead"><i className="nx-dot wait" /><b>報告裡有 2 題等你回答</b></div>
-      <div className="nx-qrow"><i>1</i><div><b>產品先服務哪一種人？</b><small>單選・{focus.map((o) => o.label).join('／') || '—'}</small></div><em className={sel.focus ? 'done' : ''}>{sel.focus ? '已選' : '未回答'}</em></div>
+      <div className="nx-qrow"><i>1</i><div><b>產品先服務哪一種人？</b><small>可複選・{focus.map((o) => o.label).join('／') || '—'}</small></div><em className={sel.focus.length ? 'done' : ''}>{sel.focus.length ? `已選 ${sel.focus.length}` : '未回答'}</em></div>
       <div className="nx-qrow"><i>2</i><div><b>哪些假設要排進驗證？</b><small>複選・{hyp.length} 個假設</small></div><em className={sel.hyps.length ? 'done' : ''}>{sel.hyps.length ? '已選' : '未回答'}</em></div>
       <p className="nx-empty-text">答完我才能接著排驗證。{d ? `${d.personas.length} 個人設都是模擬的，` : ''}結論還要靠真人確認。</p>
-      <div className="nx-qactions"><button type="button" className="nx-dark" onClick={onOpen}>開啟報告回答 →</button></div>
+      <div className="nx-qactions"><button type="button" className="nx-dark" onClick={onOpen}>開啟報告回答 <ArrowRight size={16} strokeWidth={2.25} aria-hidden /></button></div>
     </div>
   )
 }
@@ -68,14 +69,14 @@ export function DebateDecision({ cp, d, sel, setSel, onAnswer, replay }: { cp: C
   return (
     <div className="nx-qcard nx-paincard" data-testid="debate-card">
       <div className="nx-qhead"><i className="nx-dot wait" /><b>等你決定</b></div>
-      <h4>產品先服務哪一種人？</h4>
-      {focus.map((o) => <RadioRow key={o.id} on={sel.focus === o.id} onClick={() => setSel({ ...sel, focus: sel.focus === o.id ? null : o.id })} label={o.label} desc={o.description} disabled={busy || replay} />)}
+      <h4>產品先服務哪一種人？<small className="nx-multi"> 可複選</small></h4>
+      {focus.map((o) => <CheckRow key={o.id} on={sel.focus.includes(o.id)} onClick={() => setSel({ ...sel, focus: sel.focus.includes(o.id) ? sel.focus.filter((x) => x !== o.id) : [...sel.focus, o.id] })} label={o.label} desc={o.description} disabled={busy || replay} />)}
       <div className="nx-qhead2"><h4>哪些假設要排進驗證？</h4><span className="nx-qcount">已選 {sel.hyps.length} / {hyp.length} 個</span></div>
       {hyp.map((o) => <CheckRow key={o.id} on={sel.hyps.includes(o.id)} onClick={() => toggle(o.id)} label={o.label} desc={o.description} disabled={busy || replay} />)}
       <div className="nx-unverified"><div><small>還沒驗證</small><span className="nx-aitag">AI 模擬</span></div><p>{d ? d.personas.length : 0} 個人設都是模擬出來的，結論要靠真人確認。</p></div>
       <div className="nx-qactions">
         <button type="button" className="nx-ghost" disabled={busy || replay || !cp.options.some((o) => o.id === 'skip')} onClick={() => send(['skip'])}>直接產出產品計劃</button>
-        <button type="button" className="nx-dark" disabled={busy || replay || sel.hyps.length === 0} onClick={() => send([...(sel.focus ? [sel.focus] : []), ...sel.hyps])}>{busy ? '送出中…' : sel.hyps.length ? '用問卷進行假設驗證' : '至少勾 1 個假設'}</button>
+        <button type="button" className="nx-dark" disabled={busy || replay || sel.hyps.length === 0} onClick={() => send([...sel.focus, ...sel.hyps])}>{busy ? '送出中…' : sel.hyps.length ? '用問卷進行假設驗證' : '至少勾 1 個假設'}</button>
       </div>
     </div>
   )
@@ -102,7 +103,7 @@ export function PersonaModal({ d, cp, sel, setSel, onClose, side }: { d: Persona
           <p>「{m.text}」</p>
           <div className="nx-mem-foot">
             {m.p.grounded_in.length ? (g0?.url ? <a href={g0.url} target="_blank" rel="noopener noreferrer">依據 {dom} 原文 {m.p.grounded_in.length} 則</a> : <span className="nx-g">依據社群原文 {m.p.grounded_in.length} 則</span>) : <span className="nx-g mut">沒有引用原文</span>}
-            {m.flip != null && <span className="nx-flip">⇄ 第 {m.flip} 輪換邊</span>}
+            {m.flip != null && <span className="nx-flip"><Shuffle size={13} aria-hidden /> 第 {m.flip} 輪換邊</span>}
           </div>
         </div>
       </div>
@@ -114,7 +115,7 @@ export function PersonaModal({ d, cp, sel, setSel, onClose, side }: { d: Persona
       <div className="nx-note">{d.disclaimer}</div>
       <section className="nx-debate">
         <div className="nx-qband"><small>第 {qi + 1} 題，共 {d.questions.length} 題</small><h3>{q.text}</h3>
-          <span className="nx-qnavs"><button type="button" aria-label="上一題" disabled={qi === 0} onClick={() => setQi(qi - 1)}>‹</button><button type="button" aria-label="下一題" disabled={qi >= d.questions.length - 1} onClick={() => setQi(qi + 1)}>›</button></span></div>
+          <span className="nx-qnavs"><button type="button" aria-label="上一題" disabled={qi === 0} onClick={() => setQi(qi - 1)}><ChevronLeft size={16} aria-hidden /></button><button type="button" aria-label="下一題" disabled={qi >= d.questions.length - 1} onClick={() => setQi(qi + 1)}><ChevronRight size={16} aria-hidden /></button></span></div>
         <div className="nx-camps">
           <div className="nx-camp pro"><h4>{q.pro_label}</h4><b>正方 {q.pro_turns} 則模擬發言</b>{mem.pro.map((m) => <Member key={m.p.id} m={m} side="pro" />)}</div>
           <div className="nx-camp con"><h4>{q.con_label}</h4><b>反方 {q.con_turns} 則模擬發言</b>{mem.con.map((m) => <Member key={m.p.id} m={m} side="con" />)}</div>
@@ -145,7 +146,7 @@ export function PersonaModal({ d, cp, sel, setSel, onClose, side }: { d: Persona
                     <i className="before" style={{ left: x(b) - 56 - 5 }} /><i className="after" style={{ left: x(a) - 56 - 6 }} /></div>
                   <em>{sgn(a - b)}</em></div>
               ))}
-              <div className="nx-legend"><i className="before" />辯論前 →<i className="after" />辯論後</div>
+              <div className="nx-legend"><i className="before" />辯論前 <ArrowRight size={12} aria-hidden /><i className="after" />辯論後</div>
               <b className="nx-who">誰改變了立場？</b>
               <p className="nx-empty-text">{moves.map((m) => (zone(m.b) !== zone(m.a) ? `${m.p.name}從${zone(m.b)}移到${zone(m.a)}` : `${m.p.name}往${m.a > m.b ? '支持' : '反對'}移了 ${Math.abs(m.a - m.b)}`)).join('；')}</p>
             </div>
@@ -176,7 +177,7 @@ export function PersonaModal({ d, cp, sel, setSel, onClose, side }: { d: Persona
           const on = sel.hyps.includes(id)
           const lab = h.needs === 'questionnaire' ? '加入專家問卷' : h.needs === 'interview' ? '加入訪談大綱' : '加入真人資料'
           return <div key={h.id} className="nx-hyp"><span>{h.text}</span>
-            <button type="button" className={`nx-addbtn ${on ? 'on' : ''}`} disabled={!cp || cp.status !== 'pending'} onClick={() => toggle(id)}>{on ? <>{Ico.check} 已加入</> : <>{lab} →</>}</button></div>
+            <button type="button" className={`nx-addbtn ${on ? 'on' : ''}`} disabled={!cp || cp.status !== 'pending'} onClick={() => toggle(id)}>{on ? <>{Ico.check} 已加入</> : <>{lab} <ArrowRight size={14} aria-hidden /></>}</button></div>
         })}
       </section>
     </ReportModal>

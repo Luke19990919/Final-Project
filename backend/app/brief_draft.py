@@ -1,7 +1,7 @@
 """第 2 步「需求草稿」表格的列：由程式從 IdeaBrief（含 field_sources、assumptions）組，不用模型。
 
 問答期間的草稿由 #0 放在提問訊息的 meta.draft（同樣的格式）；需求書產生後（confirm_brief）放在 checkpoint.context.draft。
-前端只認一種格式：{"rows":[{field,label,value,source,editable}], "missing":n}。
+前端只認一種格式：{"rows":[{field,label,value,source,editable,ai_items?}], "missing":n}（ai_items＝該列裡 AI 補的項目，選填）。
 value=None＝「還沒說」；source＝"user"｜"ai_guess"｜None（None＝不知道來源，畫面不貼標籤，不要自己猜成 AI 推測）。
 """
 from __future__ import annotations
@@ -35,5 +35,11 @@ def build(brief: Optional[dict]) -> dict:
             mine = [a for a in ass if a.get("kind") == field and (a.get("text") or "").strip()]
             value = _join([a["text"] for a in mine])
             source = ("user" if all(a.get("source") == "user" for a in mine) else "ai_guess") if mine else None
-        rows.append({"field": field, "label": label, "value": value, "source": source, "editable": True})
-    return {"rows": rows, "missing": sum(1 for r in rows if r["value"] is None)}
+        row = {"field": field, "label": label, "value": value, "source": source, "editable": True}
+        items = [x for x in (b.get("ai_items") or {}).get(field) or [] if str(x).strip()] if kind == "brief" else []
+        if items and value:
+            row["ai_items"] = items                       # 這一列裡 AI 自己補的那幾項（逐項標示用）；整列 source 一定是 ai_guess
+            row["source"] = "ai_guess"
+        rows.append(row)
+    return {"rows": rows, "missing": sum(1 for r in rows if r["value"] is None),
+            "quality_warnings": [str(w) for w in b.get("quality_warnings") or [] if str(w).strip()]}

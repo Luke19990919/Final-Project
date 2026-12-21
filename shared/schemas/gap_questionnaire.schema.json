@@ -1,0 +1,271 @@
+{
+  "$defs": {
+    "ExpertQuestion": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "gap_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gap Id"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "helps_with": {
+          "default": "",
+          "title": "Helps With",
+          "type": "string"
+        },
+        "drafted_by": {
+          "const": "ai",
+          "default": "ai",
+          "title": "Drafted By",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "title": "ExpertQuestion",
+      "type": "object"
+    },
+    "Gap": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "question": {
+          "title": "Question",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "info_gap",
+            "ai_only",
+            "evidence_sufficient"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "hypothesis_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hypothesis Id"
+        }
+      },
+      "required": [
+        "id",
+        "question",
+        "kind"
+      ],
+      "title": "Gap",
+      "type": "object"
+    },
+    "GapMatrix": {
+      "additionalProperties": false,
+      "properties": {
+        "features": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Features",
+          "type": "array"
+        },
+        "competitors": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Competitors",
+          "type": "array"
+        },
+        "cells": {
+          "default": [],
+          "items": {
+            "items": {
+              "enum": [
+                "has",
+                "partial",
+                "none",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Cells",
+          "type": "array"
+        },
+        "basis": {
+          "default": "research_report",
+          "title": "Basis",
+          "type": "string"
+        },
+        "cell_basis": {
+          "default": [],
+          "items": {},
+          "title": "Cell Basis",
+          "type": "array"
+        }
+      },
+      "title": "GapMatrix",
+      "type": "object"
+    },
+    "GapOpportunity": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "pain_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pain Index"
+        },
+        "to_verify": {
+          "default": "",
+          "title": "To Verify",
+          "type": "string"
+        },
+        "evidence_count": {
+          "default": 0,
+          "title": "Evidence Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "title": "GapOpportunity",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "default": "",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "created_by": {
+      "default": "",
+      "title": "Created By",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "matrix": {
+      "$ref": "#/$defs/GapMatrix",
+      "default": {
+        "features": [],
+        "competitors": [],
+        "cells": [],
+        "basis": "research_report",
+        "cell_basis": []
+      }
+    },
+    "opportunities": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/GapOpportunity"
+      },
+      "title": "Opportunities",
+      "type": "array"
+    },
+    "gaps": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Gap"
+      },
+      "title": "Gaps",
+      "type": "array"
+    },
+    "questions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ExpertQuestion"
+      },
+      "title": "Questions",
+      "type": "array"
+    },
+    "invites": {
+      "default": [],
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Invites",
+      "type": "array"
+    },
+    "delivery": {
+      "additionalProperties": true,
+      "default": {
+        "mode": "copy",
+        "note": "本機 Demo 無法寄出連結；請複製或下載題目自行寄出，回收後在第 6 步貼回或上傳"
+      },
+      "title": "Delivery",
+      "type": "object"
+    },
+    "competitor_meta": {
+      "default": [],
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Competitor Meta",
+      "type": "array"
+    }
+  },
+  "title": "GapQuestionnaire",
+  "type": "object",
+  "x-schema-version": "0.1.0"
+}

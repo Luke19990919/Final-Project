@@ -1,0 +1,721 @@
+{
+ "project_id": "prj_5e516021ef",
+ "version": 2,
+ "created_by": "uiux",
+ "created_at": "2026-12-20T14:16:31.120795Z",
+ "app_name": "藥安顧",
+ "nav": [
+  {
+   "label": "首頁",
+   "to": "/"
+  },
+  {
+   "label": "藥品清單",
+   "to": "/medicines"
+  },
+  {
+   "label": "語音互動",
+   "to": "/voice"
+  },
+  {
+   "label": "新增藥品",
+   "to": "/medicines/new"
+  },
+  {
+   "label": "拍照辨識",
+   "to": "/photo-capture"
+  }
+ ],
+ "data_model": {
+  "medicines": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "降血壓藥",
+     "time": "08:00",
+     "side_effect": "可能微暈",
+     "warning": "正常",
+     "category": "處方藥",
+     "emoji": "emoji:💊"
+    },
+    {
+     "id": 2,
+     "title": "阿斯匹靈",
+     "time": "12:00",
+     "side_effect": "胃部不適",
+     "warning": "注意相剋",
+     "category": "處方藥",
+     "emoji": "emoji:💊"
+    }
+   ]
+  }
+ },
+ "user_flow": "flowchart LR\n  A[首頁] --> B[藥品清單]\n  A --> C[語音互動]\n  B --> D[藥品新增]\n  B --> E[藥品詳情]\n  A --> F[拍照辨識]",
+ "pages": [
+  {
+   "name": "首頁",
+   "route": "/",
+   "purpose": "首頁直接提供核心的台語AI對話、拍照辨識與用藥總覽，符合長輩與照顧者需求",
+   "maps_to_feature": "用台語和長輩對話與提醒吃藥",
+   "components": [
+    {
+     "type": "navbar",
+     "lang_switch": true,
+     "title": "藥安顧"
+    },
+    {
+     "type": "chat_home",
+     "greeting": "你好！要儲存的話，直接用說的或打字告訴我就好。",
+     "greeting_nan": "你好！欲儲存的話，直接講予我聽就好喔。",
+     "placeholder": "輸入想說的話，或按麥克風說話",
+     "confirm": {
+      "zh": "已幫你填好：藥品名稱「{title}」、服用時間「{time}」、警告狀態「{warning}」，請確認後按「儲存」。",
+      "nan": "已經共你填好矣：藥品名稱「{title}」、服用時間「{time}」、警告狀態「{warning}」，請你確認了後揤「儲存」喔。"
+     },
+     "missing": {
+      "zh": "還需要知道{label}，請再說一次。",
+      "nan": "閣愛知影{label}，請你閣講一擺喔。"
+     },
+     "voice": true,
+     "samples": [
+      "08:00吃降血壓藥，警告狀態是正常，副作用是可能微暈",
+      "12:00吃阿斯匹靈，警告狀態是注意相剋，副作用是胃部不適"
+     ],
+     "fields": [
+      {
+       "id": "title",
+       "type": "text",
+       "label": "藥品名稱",
+       "required": true,
+       "synonyms": [
+        "藥品名稱",
+        "藥",
+        "藥名",
+        "藥品",
+        "吃什麼藥",
+        "藥仔"
+       ],
+       "examples": [
+        "降血壓藥",
+        "阿斯匹靈"
+       ],
+       "values": [
+        "降血壓藥",
+        "阿斯匹靈"
+       ]
+      },
+      {
+       "id": "time",
+       "type": "text",
+       "label": "服用時間",
+       "required": true,
+       "synonyms": [
+        "服用時間",
+        "時間",
+        "幾點",
+        "點鐘",
+        "早上",
+        "中午",
+        "下午",
+        "晚上",
+        "睡前",
+        "飯後"
+       ],
+       "examples": [
+        "08:00",
+        "12:00"
+       ],
+       "values": [
+        "08:00",
+        "12:00"
+       ]
+      },
+      {
+       "id": "side_effect",
+       "type": "text",
+       "label": "副作用",
+       "required": false,
+       "synonyms": [
+        "副作用"
+       ],
+       "examples": [
+        "可能微暈",
+        "胃部不適"
+       ],
+       "values": [
+        "可能微暈",
+        "胃部不適"
+       ]
+      },
+      {
+       "id": "warning",
+       "type": "select",
+       "label": "警告狀態",
+       "required": true,
+       "synonyms": [
+        "警告狀態"
+       ],
+       "options": [
+        "正常",
+        "注意相剋"
+       ],
+       "examples": [
+        "正常",
+        "注意相剋"
+       ]
+      },
+      {
+       "id": "category",
+       "type": "text",
+       "label": "分類",
+       "required": false,
+       "synonyms": [
+        "分類",
+        "類別",
+        "種類"
+       ],
+       "examples": [
+        "處方藥"
+       ],
+       "values": [
+        "處方藥"
+       ]
+      }
+     ],
+     "collection": "medicines",
+     "form_route": "/medicines/new",
+     "sample_text": "模擬台語對話",
+     "full": true,
+     "lead": true
+    },
+    {
+     "type": "ai_result",
+     "label": "台語語音陪伴與服藥提醒",
+     "placeholder": "點下方說話或輸入要問的話",
+     "button_label": "送出對話",
+     "samples": [
+      "食藥矣未？",
+      "今仔日血壓偌懸？"
+     ],
+     "replies": [
+      {
+       "keywords": [
+        "食藥",
+        "吃藥"
+       ],
+       "text": "阿公，早起个降血壓藥愛記得食藥仔喔！",
+       "text_nan": "阿公，早起个降血壓藥愛記得食藥仔喔！"
+      }
+     ],
+     "default_reply": "阿公，身體有好無？記得準時食藥仔喔！",
+     "default_reply_nan": "阿公，身體有好無？記得準時食藥仔喔！",
+     "mode": "chat",
+     "speak": {
+      "auto": false
+     }
+    },
+    {
+     "type": "card_grid",
+     "collection": "medicines",
+     "section": "目前服用的藥品",
+     "title_field": "title",
+     "subtitle_field": "side_effect",
+     "badge_field": "warning",
+     "meta": [
+      {
+       "field": "time",
+       "label": "服用時間"
+      }
+     ],
+     "to": "/medicines/:id",
+     "icon": {
+      "field": "emoji"
+     },
+     "variant": "compact",
+     "limit": 3
+    },
+    {
+     "type": "button",
+     "label": "藥品清單",
+     "to": "/medicines",
+     "variant": "primary"
+    },
+    {
+     "type": "button",
+     "label": "前往語音互動",
+     "to": "/voice",
+     "variant": "primary"
+    },
+    {
+     "type": "button",
+     "label": "前往拍照辨識",
+     "to": "/photo-capture",
+     "variant": "secondary"
+    },
+    {
+     "type": "photo_capture",
+     "label": "拍照辨識",
+     "fills": {
+      "title": "阿斯匹靈"
+     },
+     "success_text": "模擬拍照辨識",
+     "success_to": "/medicines/new"
+    }
+   ],
+   "states": [
+    "空白：尚無對話紀錄",
+    "載入中：正在載入台語語音模組...",
+    "錯誤：無法連線至語音服務，請重試"
+   ],
+   "copy": {
+    "subtitle": "長輩用藥好幫手",
+    "empty": "尚無對話紀錄",
+    "loading": "正在載入台語語音模組...",
+    "error": "無法連線至語音服務，請重試"
+   }
+  },
+  {
+   "name": "藥品清單",
+   "route": "/medicines",
+   "purpose": "管理與檢視所有長輩的藥品、服用時間與衝突警告",
+   "maps_to_feature": "藥品與服用時間記錄儀表板",
+   "components": [
+    {
+     "type": "navbar",
+     "back": true,
+     "title": "藥品清單"
+    },
+    {
+     "type": "search",
+     "placeholder": "搜尋藥品名稱或副作用..."
+    },
+    {
+     "type": "filter",
+     "field": "warning",
+     "label": "依警告狀態篩選"
+    },
+    {
+     "type": "card_grid",
+     "collection": "medicines",
+     "section": "目前服用的藥品",
+     "title_field": "title",
+     "subtitle_field": "side_effect",
+     "badge_field": "warning",
+     "meta": [
+      {
+       "field": "time",
+       "label": "服用時間"
+      }
+     ],
+     "to": "/medicines/:id",
+     "icon": {
+      "field": "emoji"
+     }
+    },
+    {
+     "type": "button",
+     "label": "新增藥品",
+     "to": "/medicines/new",
+     "variant": "primary"
+    }
+   ],
+   "states": [
+    "空白：尚無記錄的藥品",
+    "載入中：正在載入藥品清單...",
+    "錯誤：無法取得藥品資料"
+   ],
+   "copy": {
+    "subtitle": "檢視與記錄藥品排程",
+    "empty": "尚無記錄的藥品",
+    "loading": "正在載入藥品清單...",
+    "error": "無法取得藥品資料"
+   }
+  },
+  {
+   "name": "藥品新增",
+   "route": "/medicines/new",
+   "purpose": "手動新增藥品名稱、服用時間與警告狀態，並提供語音輔助輸入",
+   "maps_to_feature": "藥品與服用時間記錄儀表板",
+   "components": [
+    {
+     "type": "navbar",
+     "back": true,
+     "title": "新增藥品"
+    },
+    {
+     "type": "voice_input",
+     "target": "title",
+     "sample_text": "維骨力",
+     "label": "按住說話輸入藥名",
+     "success_text": "模擬語音輸入成功"
+    },
+    {
+     "type": "form",
+     "collection": "medicines",
+     "submit_label": "儲存",
+     "success_message": "藥品已成功新增",
+     "success_to": "/medicines",
+     "default_status": "正常",
+     "fields": [
+      {
+       "name": "title",
+       "label": "藥品名稱",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：維骨力、葡萄柚汁"
+      },
+      {
+       "name": "time",
+       "label": "服用時間",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：0800"
+      },
+      {
+       "name": "side_effect",
+       "label": "副作用",
+       "type": "text",
+       "required": false,
+       "placeholder": "例：輕微想睡"
+      },
+      {
+       "name": "warning",
+       "label": "警告狀態",
+       "type": "select",
+       "required": true,
+       "options": [
+        "正常",
+        "注意相剋"
+       ]
+      },
+      {
+       "name": "category",
+       "label": "分類",
+       "type": "text",
+       "required": false,
+       "placeholder": "例：保健食品"
+      }
+     ]
+    }
+   ],
+   "states": [
+    "空白：請填寫藥品資料",
+    "載入中：儲存中...",
+    "錯誤：請填寫必填欄位（藥品名稱與服用時間）"
+   ],
+   "copy": {
+    "subtitle": "填寫詳細藥品與服用時間",
+    "empty": "請填寫藥品資料",
+    "loading": "儲存中...",
+    "error": "請填寫必填欄位（藥品名稱與服用時間）"
+   }
+  },
+  {
+   "name": "拍照辨識",
+   "route": "/photo-capture",
+   "purpose": "透過拍照或模擬相機快速取得藥品名稱並帶入新增表單",
+   "maps_to_feature": "藥袋拍照模擬辨識藥品名稱",
+   "components": [
+    {
+     "type": "navbar",
+     "back": true,
+     "title": "拍照辨識藥品"
+    },
+    {
+     "type": "photo_capture",
+     "label": "拍照辨識藥品名稱",
+     "fills": {
+      "title": "阿斯匹靈"
+     },
+     "success_text": "模擬拍照辨識：已辨識出阿斯匹靈",
+     "success_to": "/medicines/new"
+    }
+   ],
+   "states": [
+    "空白：尚無拍照辨識結果",
+    "載入中：正在進行拍照辨識...",
+    "錯誤：拍照辨識失敗，請重試"
+   ],
+   "copy": {
+    "subtitle": "快速拍照辨識藥袋上的藥名",
+    "empty": "尚無拍照辨識結果",
+    "loading": "正在進行拍照辨識...",
+    "error": "拍照辨識失敗，請重試"
+   }
+  },
+  {
+   "name": "藥品詳情",
+   "route": "/medicines/:id",
+   "purpose": "檢視單一藥品的詳細資訊與食物或保健食品衝突自動警示",
+   "maps_to_feature": "藥物與食物或保健食品衝突自動警示",
+   "components": [
+    {
+     "type": "navbar",
+     "back": true,
+     "title": "藥品詳情"
+    },
+    {
+     "type": "detail",
+     "collection": "medicines",
+     "title_field": "title",
+     "image_field": "emoji",
+     "fields": [
+      {
+       "field": "time",
+       "label": "服用時間"
+      },
+      {
+       "field": "side_effect",
+       "label": "副作用"
+      },
+      {
+       "field": "warning",
+       "label": "衝突警示"
+      },
+      {
+       "field": "category",
+       "label": "藥品分類"
+      }
+     ],
+     "actions": [
+      {
+       "label": "返回藥品清單",
+       "to": "/medicines"
+      }
+     ]
+    }
+   ],
+   "states": [
+    "空白：找不到此藥品資訊",
+    "載入中：載入藥品詳情中...",
+    "錯誤：無法載入藥品詳情"
+   ],
+   "copy": {
+    "subtitle": "藥品與衝突警示明細",
+    "empty": "找不到此藥品資訊",
+    "loading": "載入藥品詳情中...",
+    "error": "無法載入藥品詳情"
+   }
+  },
+  {
+   "name": "語音互動",
+   "route": "/voice",
+   "purpose": "專屬的台語語音陪伴與用藥提醒互動頁面",
+   "maps_to_feature": "用台語和長輩對話與提醒吃藥",
+   "components": [
+    {
+     "type": "navbar",
+     "back": true,
+     "title": "台語語音互動"
+    },
+    {
+     "type": "ai_result",
+     "label": "台語語音對話專區",
+     "placeholder": "點擊麥克風開始和長輩對話",
+     "button_label": "開始台語提醒",
+     "samples": [
+      "食藥矣未？",
+      "記得準時食藥仔喔！"
+     ],
+     "replies": [
+      {
+       "keywords": [
+        "食藥",
+        "吃藥"
+       ],
+       "text": "模擬台語對話：阿公，早起个降血壓藥愛記得食藥仔喔！",
+       "text_nan": "模擬台語對話：阿公，早起个降血壓藥愛記得食藥仔喔！"
+      }
+     ],
+     "default_reply": "模擬台語對話：身體有好無？記得準時食藥仔喔！",
+     "default_reply_nan": "模擬台語對話：身體有好無？記得準時食藥仔喔！",
+     "mode": "chat",
+     "voice": {
+      "label": "麥克風",
+      "sample_text": "模擬台語對話",
+      "success_text": "模擬台語對話"
+     },
+     "speak": {
+      "auto": true
+     }
+    }
+   ],
+   "states": [
+    "空白：尚無語音對話",
+    "載入中：連接台語語音中...",
+    "錯誤：語音辨識失敗，請再試一次"
+   ],
+   "copy": {
+    "subtitle": "用最親切的台語陪伴長輩",
+    "empty": "尚無語音對話",
+    "loading": "連接台語語音中...",
+    "error": "語音辨識失敗，請再試一次"
+   }
+  }
+ ],
+ "style_options": [
+  {
+   "id": "clean",
+   "name": "清爽專業",
+   "rationale": "過於冷靜嚴肅，不適合需要人情味與溫馨感的高齡照顧情境。　樣子：黑體標題、方角按鈕、細框卡片、資訊密集、透明頁首。",
+   "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+   "recommended": false,
+   "tokens": {
+    "primary": "#2563EB",
+    "primary_fg": "#FFFFFF",
+    "accent": "#0EA5E9",
+    "bg": "#F8FAFC",
+    "surface": "#FFFFFF",
+    "ink": "#0F172A",
+    "muted": "#64748B",
+    "line": "#E2E8F0",
+    "danger": "#DC2626",
+    "success": "#12843C",
+    "radius": "6px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "shadow": "none",
+    "density": "compact",
+    "font_weight_heading": "600",
+    "button_shape": "square",
+    "card_style": "outline",
+    "header": "minimal"
+   },
+   "metrics": {
+    "contrast": 17.1,
+    "button_contrast": 5.2,
+    "body_px": 16
+   }
+  },
+  {
+   "id": "young",
+   "name": "活潑年輕",
+   "rationale": "色彩太過活潑與動態，不適合長輩與家庭照顧者需要的安心信賴感。　樣子：圓體標題、膠囊按鈕、浮起的卡片、間距適中、主色實心頁首。",
+   "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者",
+   "recommended": false,
+   "tokens": {
+    "primary": "#7C3AED",
+    "primary_fg": "#FFFFFF",
+    "accent": "#FACC15",
+    "bg": "#FAF5FF",
+    "surface": "#FFFFFF",
+    "ink": "#1E1B4B",
+    "muted": "#6B7280",
+    "line": "#E9D5FF",
+    "danger": "#DC1C47",
+    "success": "#0B8059",
+    "radius": "20px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Yuanti TC', 'Yuppy TC', 'PingFang TC', 'Noto Sans TC', sans-serif",
+    "shadow": "0 4px 14px rgba(124,58,237,0.12)",
+    "density": "cozy",
+    "font_weight_heading": "800",
+    "button_shape": "pill",
+    "card_style": "raised",
+    "header": "solid"
+   },
+   "metrics": {
+    "contrast": 14.9,
+    "button_contrast": 5.7,
+    "body_px": 16
+   }
+  },
+  {
+   "id": "warm",
+   "name": "溫暖生活",
+   "rationale": "溫暖生活風格具備大地色系與柔和介面，非常適合家庭照顧、長輩陪伴及用藥關懷的溫馨情境。　樣子：明體標題、圓角按鈕、淡色無框卡片、留白寬鬆、置中大標題。",
+   "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+   "recommended": true,
+   "tokens": {
+    "primary": "#C2410C",
+    "primary_fg": "#FFFFFF",
+    "accent": "#65A30D",
+    "bg": "#FFF7ED",
+    "surface": "#FFFDF9",
+    "ink": "#3F2A1D",
+    "muted": "#846C5C",
+    "line": "#F1DFCC",
+    "danger": "#B91C1C",
+    "success": "#4D7C0F",
+    "radius": "14px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+    "shadow": "0 2px 8px rgba(63,42,29,0.08)",
+    "density": "roomy",
+    "font_weight_heading": "700",
+    "button_shape": "rounded",
+    "card_style": "flat",
+    "header": "centered"
+   },
+   "metrics": {
+    "contrast": 12.7,
+    "button_contrast": 5.2,
+    "body_px": 16
+   }
+  }
+ ],
+ "chosen_style": {
+  "id": "warm",
+  "name": "溫暖生活",
+  "rationale": "溫暖生活風格具備大地色系與柔和介面，非常適合家庭照顧、長輩陪伴及用藥關懷的溫馨情境。　樣子：明體標題、圓角按鈕、淡色無框卡片、留白寬鬆、置中大標題。",
+  "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+  "recommended": true,
+  "tokens": {
+   "primary": "#C2410C",
+   "primary_fg": "#FFFFFF",
+   "accent": "#65A30D",
+   "bg": "#FFF7ED",
+   "surface": "#FFFDF9",
+   "ink": "#3F2A1D",
+   "muted": "#846C5C",
+   "line": "#F1DFCC",
+   "danger": "#B91C1C",
+   "success": "#4D7C0F",
+   "radius": "14px",
+   "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+   "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+   "shadow": "0 2px 8px rgba(63,42,29,0.08)",
+   "density": "roomy",
+   "font_weight_heading": "700",
+   "button_shape": "rounded",
+   "card_style": "flat",
+   "header": "centered"
+  },
+  "metrics": {
+   "contrast": 12.7,
+   "button_contrast": 5.2,
+   "body_px": 16
+  }
+ },
+ "key_screens": [
+  {
+   "route": "/",
+   "name": "首頁",
+   "why": "首頁"
+  },
+  {
+   "route": "/medicines",
+   "name": "藥品清單",
+   "why": "主要任務「藥品與服用時間記錄儀表板」會經過"
+  },
+  {
+   "route": "/medicines/new",
+   "name": "藥品新增",
+   "why": "對應功能「藥品與服用時間記錄儀表板」"
+  }
+ ],
+ "layout": {
+  "archetype": "chat_first",
+  "nav": "top",
+  "variants": {},
+  "why": "版面用「對話優先」：首頁改成對話首頁，用說的或打字就能填好表單、功能「用台語和長輩對話與提醒吃藥」，使用者主要用說的或打字跟 AI 對話完成事情，一打開就是對話框。導覽用「上方導覽列」：對話框佔滿畫面，其他 4 頁收在上方導覽列。"
+ },
+ "main_task": {
+  "name": "藥品與服用時間記錄儀表板",
+  "steps": 1,
+  "path": [
+   "/",
+   "/medicines"
+  ]
+ }
+}

@@ -54,9 +54,10 @@ def test_mandarin_wording_is_sent_back_then_kept_on_the_last_attempt(checker):
 
 
 def test_no_taigi_context_no_requirement(checker):
-    sp = _sp(text_nan="你今天吃藥了嗎？")
-    assert design_problems(_design(sp), None, [], [], ctx={"auto_speak": "目標使用者「視障朋友」"}) == []
-    sp = _sp()
+    sp = _sp(text_nan="你今天吃藥了嗎？")                  # 回饋 12/20 第 4 點：視障→回覆自動念＝有會唸的文字→台語版也要道地
+    ps = design_problems(_design(sp), None, [], [], ctx={"auto_speak": "目標使用者「視障朋友」"})
+    assert len(ps) == 1 and "華語用字" in ps[0]
+    sp = _sp()                                             # 沒有長輩、台語，也不會唸 → 不要求台語版
     for r in sp["pages"][1]["components"][0]["replies"]:
         r.pop("text_nan")
     assert design_problems(_design(sp), None, [], []) == []
@@ -77,7 +78,7 @@ def test_prompt_has_moe_wording_and_examples():
     assert all(e in SYSTEM for e in examples)
     assert "按時→準時" in SYSTEM and "口語的藥→藥仔" in SYSTEM and "入聲字" in SYSTEM                 # 使用者聽過選的版本（PM 12/20）
     assert "記得準時食藥仔喔" in COMPONENT_VOCAB
-    assert "只有長輩或台語情境才寫台語版" in SYSTEM
+    assert "沒有長輩、台語、也沒有會唸出來的文字（沒開 speak）就不用寫台語版" in SYSTEM
 
 
 # ---------------------------------------------------------------- 真的檢查函式（backend.agents.common.taigi）

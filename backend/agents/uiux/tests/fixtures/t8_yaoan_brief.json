@@ -1,0 +1,139 @@
+{
+ "project_id": "prj_5e516021ef",
+ "version": 1,
+ "created_by": "pm",
+ "created_at": "2026-12-20T14:07:56.037011Z",
+ "title": "藥安顧",
+ "one_liner": "幫照顧長輩的人記錄藥品與衝突警示，並提供台語語音互動提醒",
+ "target_users": [
+  "照顧長輩的家庭照顧者"
+ ],
+ "pain_points": [
+  "藥品種類太多記不住",
+  "長輩常忘記吃藥",
+  "擔心吃錯藥或吃到相剋食物與其他藥物衝突"
+ ],
+ "must_have": [
+  "用台語和長輩對話與提醒吃藥",
+  "藥袋拍照辨識藥品名稱",
+  "藥物與食物或保健食品衝突自動警示",
+  "記錄藥品名稱與服用時間"
+ ],
+ "nice_to_have": [
+  "家人共用同步藥品記錄"
+ ],
+ "constraints": [
+  "假設：POC 以模擬方式呈現：拍照辨識、衝突自動警示與台語語音互動皆為前端預設的示範資料與模擬結果。",
+  "假設：使用手機版網頁呈現畫面與互動操作。",
+  "POC 以模擬方式呈現：語音輸入：在預覽畫面允許麥克風時會真的語音辨識；拒絕麥克風或沒有麥克風時，按下麥克風會填入標示「模擬」的示範內容",
+  "POC 以模擬方式呈現：拍照／掃描辨識：會開啟相機（或選擇照片）實際拍照，但辨識結果是預設的示範資料",
+  "POC 以模擬方式呈現：AI 對話（可說可聽）：可以用說的和 AI 聊天（允許麥克風時真的辨識，否則填入示範內容），AI 的回覆會顯示並念出來（瀏覽器能發聲時），但回覆內容是預先寫好的示範，不是真的 AI",
+  "POC 以模擬方式呈現：推播通知：不會真的發送手機通知，以畫面上的提醒列表與彈窗代替",
+  "POC 以模擬方式呈現：外部真實資料（健保、醫院、政府或其他系統）：不會真的串接，以內建的假資料代替"
+ ],
+ "acceptance_criteria": [
+  {
+   "id": "AC-1",
+   "description": "在首頁點擊麥克風按鈕後，台語語音區塊出現示範語音文字並播放聲音，且顯示「模擬台語對話」標示",
+   "type": "functional",
+   "maps_to_feature": "用台語和長輩對話與提醒吃藥",
+   "source": null
+  },
+  {
+   "id": "AC-2",
+   "description": "在首頁點擊拍照辨識按鈕後，藥品輸入框被填入「阿斯匹靈」，且顯示「模擬拍照辨識」標示",
+   "type": "functional",
+   "maps_to_feature": "藥袋拍照辨識藥品名稱",
+   "source": null
+  },
+  {
+   "id": "AC-3",
+   "description": "在藥品列表頁點擊新增按鈕並輸入藥品名稱「葡萄柚汁」後，畫面出現紅色驚安符號與「注意相剋」提醒",
+   "type": "functional",
+   "maps_to_feature": "藥物與食物或保健食品衝突自動警示",
+   "source": null
+  },
+  {
+   "id": "AC-4",
+   "description": "在藥品新增頁輸入藥品名稱「維骨力」並填入服用時間「0800」後按儲存，藥品清單出現項目「維骨力」、時間「0800」的記錄",
+   "type": "functional",
+   "maps_to_feature": "記錄藥品名稱與服用時間",
+   "source": null
+  },
+  {
+   "id": "AC-5",
+   "description": "導覽列顯示 App 名稱且包含首頁、藥品清單、語音互動 3 個導覽選項",
+   "type": "visual",
+   "maps_to_feature": null,
+   "source": null
+  },
+  {
+   "id": "AC-6",
+   "description": "導覽列顯示 App 名稱且包含首頁、藥品清單、語音互動 3 個導覽選項",
+   "type": "visual",
+   "maps_to_feature": null,
+   "source": null
+  },
+  {
+   "id": "AC-7",
+   "description": "藥品卡片顯示藥品名稱、服用時間、副作用、衝突警告 4 個欄位",
+   "type": "visual",
+   "maps_to_feature": null,
+   "source": null
+  },
+  {
+   "id": "AC-8",
+   "description": "藥品清單無資料時，畫面顯示「尚無記錄的藥品」的空白狀態文案",
+   "type": "visual",
+   "maps_to_feature": null,
+   "source": null
+  }
+ ],
+ "open_questions": [
+  "未來真實系統上線時，藥物衝突資料庫是否需要串接外部醫療權威 API？"
+ ],
+ "quality_warnings": [],
+ "ai_items": {
+  "constraints": [
+   "POC 以模擬方式呈現：外部真實資料（健保、醫院、政府或其他系統）：不會真的串接，以內建的假資料代替"
+  ]
+ },
+ "field_sources": {
+  "target_users": "user",
+  "pain_points": "user",
+  "must_have": "user",
+  "constraints": "ai_guess"
+ },
+ "assumptions": [
+  {
+   "id": "AS-1",
+   "kind": "alternative",
+   "text": "照顧者目前多用筆記本手寫或靠記憶記錄長輩吃藥時間與藥品。",
+   "source": "ai_guess"
+  },
+  {
+   "id": "AS-2",
+   "kind": "demand",
+   "text": "家中有慢性病長輩且需服用多種藥物的家庭照顧者最需要此服務。",
+   "source": "ai_guess"
+  },
+  {
+   "id": "AS-3",
+   "kind": "business",
+   "text": "未來可透過結合長照機構或保健食品推薦來獲取商業贊助或訂閱收入。",
+   "source": "ai_guess"
+  },
+  {
+   "id": "AS-4",
+   "kind": "research_method",
+   "text": "找 5 位家庭照顧者實際操作 POC 記錄藥品，觀察操作流暢度是否達 80% 順暢。",
+   "source": "ai_guess"
+  },
+  {
+   "id": "AS-5",
+   "kind": "decision_rule",
+   "text": "若照顧者能在 3 分鐘內完成藥品輸入與衝突檢查，即代表操作流程驗證成功。",
+   "source": "ai_guess"
+  }
+ ]
+}

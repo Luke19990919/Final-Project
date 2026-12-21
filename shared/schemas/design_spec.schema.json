@@ -1,5 +1,35 @@
 {
   "$defs": {
+    "DesignWarning": {
+      "additionalProperties": false,
+      "description": "#2 設計時自動修補／沒修好的一件事。plain 給使用者（試用卡「設計時自動修補了 N 處」），detail 給開發者與 #1 驗收。",
+      "properties": {
+        "plain": {
+          "default": "",
+          "title": "Plain",
+          "type": "string"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "kind": {
+          "default": "",
+          "enum": [
+            "",
+            "fixed",
+            "unresolved",
+            "invariant",
+            "internal"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "title": "DesignWarning",
+      "type": "object"
+    },
     "Page": {
       "additionalProperties": false,
       "properties": {
@@ -92,6 +122,12 @@
           "default": {},
           "title": "Tokens",
           "type": "object"
+        },
+        "metrics": {
+          "additionalProperties": true,
+          "default": {},
+          "title": "Metrics",
+          "type": "object"
         }
       },
       "required": [
@@ -175,6 +211,74 @@
         }
       ],
       "default": null
+    },
+    "key_screens": {
+      "default": [],
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Key Screens",
+      "type": "array"
+    },
+    "layout": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Layout",
+      "type": "object"
+    },
+    "lookup_plan": {
+      "default": [],
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Lookup Plan",
+      "type": "array"
+    },
+    "changed_pages": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Changed Pages"
+    },
+    "warnings": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DesignWarning"
+      },
+      "title": "Warnings",
+      "type": "array"
+    },
+    "known_limitations": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Known Limitations",
+      "type": "array"
+    },
+    "main_task": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Main Task"
     }
   },
   "title": "DesignSpec",

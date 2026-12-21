@@ -1,0 +1,84 @@
+{
+ "project_id": "prj_fda46e421d",
+ "version": 1,
+ "created_by": "pm",
+ "created_at": "2026-12-18T12:09:17.580573Z",
+ "title": "長者用藥與保健食品衝突提醒 App",
+ "one_liner": "協助代操作家屬透過語音記錄長者藥單，並提供服藥提醒與藥物保健食品衝突查詢。",
+ "target_users": [
+  "照顧長者的家屬"
+ ],
+ "pain_points": [
+  "長者吃的藥品種類繁多容易搞混",
+  "看不懂密密麻麻的藥單說明",
+  "常常忘記提醒長者按時吃藥",
+  "擔心保健食品與慢性病藥物同時食用會有副作用或衝突"
+ ],
+ "must_have": [
+  "語音輸入藥單與健保卡紀錄",
+  "用藥時間提醒通知",
+  "藥物與保健食品衝突查詢"
+ ],
+ "nice_to_have": [
+  "匯出用藥紀錄給醫師參考",
+  "多位長者切換管理"
+ ],
+ "constraints": [
+  "假設：採用手機 App 介面呈現（前端可點原型）。",
+  "假設：語音輸入功能使用瀏覽器語音辨識 API 或預設假資料模擬。",
+  "假設：不串接真實資料庫與推播系統，改以畫面上的提醒列表與彈窗呈現。"
+ ],
+ "acceptance_criteria": [
+  {
+   "id": "AC-1",
+   "description": "在語音輸入頁點擊麥克風按鈕並說出「降血壓藥和維他命C」後，輸入框顯示文字「降血壓藥和維他命C」",
+   "type": "functional",
+   "maps_to_feature": "語音輸入藥單與健保卡紀錄"
+  },
+  {
+   "id": "AC-2",
+   "description": "在提醒設定頁填入提醒時間「早上八點」並按「新增提醒」後，列表中出現「早上八點：降血壓藥」項目",
+   "type": "functional",
+   "maps_to_feature": "用藥時間提醒通知"
+  },
+  {
+   "id": "AC-3",
+   "description": "在衝突查詢頁輸入藥品名稱「斯斯」與保健食品「B群」並按「開始查詢」後，畫面上出現「可能產生輕微交互作用」警示文字",
+   "type": "functional",
+   "maps_to_feature": "藥物與保健食品衝突查詢"
+  },
+  {
+   "id": "AC-4",
+   "description": "主畫面導覽列固定顯示首頁、提醒、查詢、設定共 4 個按鈕",
+   "type": "visual",
+   "maps_to_feature": null
+  },
+  {
+   "id": "AC-5",
+   "description": "衝突查詢結果卡片顯示藥品名稱、保健食品名稱、副作用說明、嚴重程度 4 個欄位",
+   "type": "visual",
+   "maps_to_feature": null
+  },
+  {
+   "id": "AC-6",
+   "description": "當查詢結果為無衝突時，畫面顯示「目前未發現明顯衝突，建議仍向醫師確認」的提示文案",
+   "type": "visual",
+   "maps_to_feature": null
+  },
+  {
+   "id": "AC-7",
+   "description": "在首頁尚未新增任何用藥紀錄時，畫面顯示「尚無用藥紀錄，請點擊下方語音按鈕新增」的空白狀態文案",
+   "type": "visual",
+   "maps_to_feature": null
+  },
+  {
+   "id": "AC-8",
+   "description": "語音輸入頁的麥克風按鈕尺寸大於其他操作按鈕，且置於畫面顯眼位置",
+   "type": "visual",
+   "maps_to_feature": null
+  }
+ ],
+ "open_questions": [
+  "未來是否需要支援多國語言或台語語音辨識？"
+ ]
+}

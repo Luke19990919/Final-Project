@@ -4,7 +4,7 @@ import type { Checkpoint, Project, ReopenPreview } from '../types'
 import { usd } from './Usage'
 
 export const TYPE_LABEL: Record<string, string> = {
-  idea_brief: 'Idea Brief', research_report: 'Research Report', design_spec: 'Design Spec', poc_build: 'POC', acceptance_report: 'Acceptance Report',
+  idea_brief: '需求書', research_report: '研究報告', design_spec: '設計規格', poc_build: '原型', acceptance_report: '驗收報告',
 }
 
 export const KIND_SHORT: Record<string, string> = { confirm_brief: '① 需求確認', select_mvp: '② MVP 範圍', select_style: '③ 介面風格', trial: '④ 試用 POC' }

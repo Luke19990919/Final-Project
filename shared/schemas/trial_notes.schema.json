@@ -104,6 +104,7 @@
           "enum": [
             "fix",
             "new_feature",
+            "new_capability",
             "unknown"
           ],
           "title": "Kind",
@@ -172,6 +173,30 @@
       "title": "SmokeSummary",
       "type": "object"
     },
+    "TrialFix": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "kind": {
+          "default": "fixed",
+          "enum": [
+            "fixed",
+            "unresolved",
+            "invariant"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "TrialFix",
+      "type": "object"
+    },
     "TrialItem": {
       "additionalProperties": false,
       "properties": {
@@ -202,7 +227,9 @@
             "constraint",
             "component",
             "mvp_flag",
-            "mechanism"
+            "mechanism",
+            "lookup",
+            "lookup_empty"
           ],
           "title": "Source",
           "type": "string"
@@ -321,6 +348,34 @@
       "title": "Simulated",
       "type": "array"
     },
+    "looked_up": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TrialItem"
+      },
+      "title": "Looked Up",
+      "type": "array"
+    },
+    "lookup_not_found": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Lookup Not Found",
+      "type": "array"
+    },
+    "lookup_disclaimer": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lookup Disclaimer"
+    },
     "smoke": {
       "anyOf": [
         {
@@ -349,6 +404,14 @@
         "$ref": "#/$defs/FeatureStatus"
       },
       "title": "By Feature",
+      "type": "array"
+    },
+    "auto_fixed": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TrialFix"
+      },
+      "title": "Auto Fixed",
       "type": "array"
     },
     "unmet_criteria": {

@@ -1,0 +1,1869 @@
+{
+ "app_name": "壓力測試生活管家 Stress Test",
+ "user_flow": "flowchart LR\n  A[首頁] --> B[統計]",
+ "nav": [
+  {
+   "label": "首頁",
+   "to": "/"
+  },
+  {
+   "label": "統計",
+   "to": "/stats"
+  },
+  {
+   "label": "語音",
+   "to": "/voice"
+  },
+  {
+   "label": "AI 助理",
+   "to": "/ai"
+  },
+  {
+   "label": "筆記",
+   "to": "/notes"
+  },
+  {
+   "label": "工具",
+   "to": "/tools"
+  },
+  {
+   "label": "新增商品",
+   "to": "/products/new"
+  }
+ ],
+ "data_model": {
+  "records": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "這是一個刻意寫到六十個字的超長標題用來測試換行截斷與版面會不會被撐破 Long Title Overflow Test ",
+     "amount": 170,
+     "type": "支出",
+     "category": "交通",
+     "emoji": "🚇",
+     "date": "2027-01-02",
+     "place": "信義區",
+     "author": "陳大華",
+     "content": "第 1 則內容，混合 English words 與中文、表情 😀。",
+     "status": "待確認",
+     "tags": [
+      "工作",
+      "通勤"
+     ]
+    },
+    {
+     "id": 2,
+     "title": "第 2 筆 薪資紀錄 iPhone 15 Pro 🍱",
+     "amount": 123456789,
+     "type": "收入",
+     "category": "薪資",
+     "emoji": "💰",
+     "date": "2027-01-03",
+     "place": "中山區",
+     "author": "林美美",
+     "content": "第 2 則內容，混合 English words 與中文、表情 😀。",
+     "status": "已記錄",
+     "tags": []
+    },
+    {
+     "id": 3,
+     "title": "🎉🎉🎉 全是表情的標題 🎉🎉🎉",
+     "amount": 1450,
+     "type": "支出",
+     "category": "購物",
+     "emoji": "🛍️",
+     "date": "2027-01-04",
+     "place": "板橋區",
+     "author": "張志明",
+     "content": "第 3 則內容，混合 English words 與中文、表情 😀。",
+     "status": "待確認",
+     "tags": [
+      "日常"
+     ]
+    },
+    {
+     "id": 4,
+     "title": "第 4 筆 娛樂紀錄 iPhone 15 Pro 🍱",
+     "amount": 1998,
+     "type": "支出",
+     "category": "娛樂",
+     "emoji": "🎬",
+     "date": "2027-01-05",
+     "place": "西屯區",
+     "author": "李小華",
+     "content": "第 4 則內容，混合 English words 與中文、表情 😀。",
+     "status": "已記錄",
+     "tags": [
+      "工作",
+      "通勤"
+     ],
+     "note": "選填備註（有些列沒有這一欄）"
+    },
+    {
+     "id": 5,
+     "title": "第 5 筆 餐飲紀錄 iPhone 15 Pro 🍱",
+     "amount": 360,
+     "type": "支出",
+     "category": "餐飲",
+     "emoji": "🍱",
+     "date": "2027-01-06",
+     "place": "大安區",
+     "author": "王小明",
+     "content": "第 5 則內容，混合 English words 與中文、表情 😀。",
+     "status": "待確認",
+     "tags": []
+    },
+    {
+     "id": 6,
+     "title": "第 6 筆 交通紀錄 iPhone 15 Pro 🍱",
+     "amount": 85,
+     "type": "支出",
+     "category": "交通",
+     "emoji": "🚇",
+     "date": "2027-01-07",
+     "place": "信義區",
+     "author": "陳大華",
+     "content": "第 6 則內容，混合 English words 與中文、表情 😀。",
+     "status": "已記錄",
+     "tags": [
+      "日常"
+     ]
+    },
+    {
+     "id": 7,
+     "title": "薪資：午餐便當",
+     "amount": 70000,
+     "type": "收入",
+     "category": "薪資",
+     "emoji": "💰",
+     "date": "2027-01-08",
+     "place": "中山區",
+     "author": "林美美",
+     "content": "第 7 則內容，混合 English words 與中文、表情 😀。",
+     "status": "待確認",
+     "tags": [
+      "工作",
+      "通勤"
+     ]
+    },
+    {
+     "id": 8,
+     "title": "第 8 筆 購物紀錄 iPhone 15 Pro 🍱",
+     "amount": 4350,
+     "type": "支出",
+     "category": "購物",
+     "emoji": "🛍️",
+     "date": "2027-01-09",
+     "place": "板橋區",
+     "author": "張志明",
+     "content": "第 8 則內容，混合 English words 與中文、表情 😀。",
+     "status": "已記錄",
+     "tags": [],
+     "note": "選填備註（有些列沒有這一欄）"
+    },
+    {
+     "id": 9,
+     "title": "第 9 筆 娛樂紀錄 iPhone 15 Pro 🍱",
+     "amount": 999,
+     "type": "支出",
+     "category": "娛樂",
+     "emoji": "🎬",
+     "date": "2027-01-10",
+     "place": "西屯區",
+     "author": "李小華",
+     "content": "第 9 則內容，混合 English words 與中文、表情 😀。",
+     "status": "待確認",
+     "tags": [
+      "日常"
+     ]
+    },
+    {
+     "id": 10,
+     "title": "第 10 筆 餐飲紀錄 iPhone 15 Pro 🍱",
+     "amount": 240,
+     "type": "支出",
+     "category": "餐飲",
+     "emoji": "🍱",
+     "date": "2027-01-11",
+     "place": "大安區",
+     "author": "王小明",
+     "content": "第 10 則內容，混合 English words 與中文、表情 😀。",
+     "status": "已記錄",
+     "tags": [
+      "工作",
+      "通勤"
+     ]
+    },
+    {
+     "id": 11,
+     "title": "第 11 筆 交通紀錄 iPhone 15 Pro 🍱",
+     "amount": 255,
+     "type": "支出",
+     "category": "交通",
+     "emoji": "🚇",
+     "date": "2027-01-12",
+     "place": "信義區",
+     "author": "陳大華",
+     "content": "第 11 則內容，混合 English words 與中文、表情 😀。",
+     "status": "待確認",
+     "tags": []
+    },
+    {
+     "id": 12,
+     "title": "第 12 筆 薪資紀錄 iPhone 15 Pro 🍱",
+     "amount": 35000,
+     "type": "收入",
+     "category": "薪資",
+     "emoji": "💰",
+     "date": "2027-01-13",
+     "place": "中山區",
+     "author": "林美美",
+     "content": "第 12 則內容，混合 English words 與中文、表情 😀。",
+     "status": "已記錄",
+     "tags": [
+      "日常"
+     ],
+     "note": "選填備註（有些列沒有這一欄）"
+    },
+    {
+     "id": 13,
+     "title": "第 13 筆 購物紀錄 iPhone 15 Pro 🍱",
+     "amount": 2900,
+     "type": "支出",
+     "category": "購物",
+     "emoji": "🛍️",
+     "date": "2027-01-14",
+     "place": "板橋區",
+     "author": "張志明",
+     "content": "第 13 則內容，混合 English words 與中文、表情 😀。",
+     "status": "待確認",
+     "tags": [
+      "工作",
+      "通勤"
+     ]
+    },
+    {
+     "id": 14,
+     "title": "娛樂：午餐便當",
+     "amount": 2997,
+     "type": "支出",
+     "category": "娛樂",
+     "emoji": "🎬",
+     "date": "2027-01-15",
+     "place": "西屯區",
+     "author": "李小華",
+     "content": "第 14 則內容，混合 English words 與中文、表情 😀。",
+     "status": "已記錄",
+     "tags": []
+    },
+    {
+     "id": 15,
+     "title": "第 15 筆 餐飲紀錄 iPhone 15 Pro 🍱",
+     "amount": 120,
+     "type": "支出",
+     "category": "餐飲",
+     "emoji": "🍱",
+     "date": "2027-01-16",
+     "place": "大安區",
+     "author": "王小明",
+     "content": "第 15 則內容，混合 English words 與中文、表情 😀。",
+     "status": "待確認",
+     "tags": [
+      "日常"
+     ]
+    },
+    {
+     "id": 16,
+     "title": "第 16 筆 交通紀錄 iPhone 15 Pro 🍱",
+     "amount": 170,
+     "type": "支出",
+     "category": "交通",
+     "emoji": "🚇",
+     "date": "2027-01-17",
+     "place": "信義區",
+     "author": "陳大華",
+     "content": "第 16 則內容，混合 English words 與中文、表情 😀。",
+     "status": "已記錄",
+     "tags": [
+      "工作",
+      "通勤"
+     ],
+     "note": "選填備註（有些列沒有這一欄）"
+    },
+    {
+     "id": 17,
+     "title": "第 17 筆 薪資紀錄 iPhone 15 Pro 🍱",
+     "amount": 105000,
+     "type": "收入",
+     "category": "薪資",
+     "emoji": "💰",
+     "date": "2027-01-18",
+     "place": "中山區",
+     "author": "林美美",
+     "content": "第 17 則內容，混合 English words 與中文、表情 😀。",
+     "status": "待確認",
+     "tags": []
+    },
+    {
+     "id": 18,
+     "title": "第 18 筆 購物紀錄 iPhone 15 Pro 🍱",
+     "amount": 1450,
+     "type": "支出",
+     "category": "購物",
+     "emoji": "🛍️",
+     "date": "2027-01-19",
+     "place": "板橋區",
+     "author": "張志明",
+     "content": "第 18 則內容，混合 English words 與中文、表情 😀。",
+     "status": "已記錄",
+     "tags": [
+      "日常"
+     ]
+    },
+    {
+     "id": 19,
+     "title": "第 19 筆 娛樂紀錄 iPhone 15 Pro 🍱",
+     "amount": 1998,
+     "type": "支出",
+     "category": "娛樂",
+     "emoji": "🎬",
+     "date": "2027-01-20",
+     "place": "西屯區",
+     "author": "李小華",
+     "content": "第 19 則內容，混合 English words 與中文、表情 😀。",
+     "status": "待確認",
+     "tags": [
+      "工作",
+      "通勤"
+     ]
+    },
+    {
+     "id": 20,
+     "title": "第 20 筆 餐飲紀錄 iPhone 15 Pro 🍱",
+     "amount": 360,
+     "type": "支出",
+     "category": "餐飲",
+     "emoji": "🍱",
+     "date": "2027-01-21",
+     "place": "大安區",
+     "author": "王小明",
+     "content": "第 20 則內容，混合 English words 與中文、表情 😀。",
+     "status": "已記錄",
+     "tags": [],
+     "note": "選填備註（有些列沒有這一欄）"
+    },
+    {
+     "id": 21,
+     "title": "交通：午餐便當",
+     "amount": 85,
+     "type": "支出",
+     "category": "交通",
+     "emoji": "🚇",
+     "date": "2027-01-22",
+     "place": "信義區",
+     "author": "陳大華",
+     "content": "第 21 則內容，混合 English words 與中文、表情 😀。",
+     "status": "待確認",
+     "tags": [
+      "日常"
+     ]
+    },
+    {
+     "id": 22,
+     "title": "第 22 筆 薪資紀錄 iPhone 15 Pro 🍱",
+     "amount": 70000,
+     "type": "收入",
+     "category": "薪資",
+     "emoji": "💰",
+     "date": "2027-01-23",
+     "place": "中山區",
+     "author": "林美美",
+     "content": "第 22 則內容，混合 English words 與中文、表情 😀。",
+     "status": "已記錄",
+     "tags": [
+      "工作",
+      "通勤"
+     ]
+    },
+    {
+     "id": 23,
+     "title": "第 23 筆 購物紀錄 iPhone 15 Pro 🍱",
+     "amount": 4350,
+     "type": "支出",
+     "category": "購物",
+     "emoji": "🛍️",
+     "date": "2027-01-24",
+     "place": "板橋區",
+     "author": "張志明",
+     "content": "第 23 則內容，混合 English words 與中文、表情 😀。",
+     "status": "待確認",
+     "tags": []
+    },
+    {
+     "id": 24,
+     "title": "第 24 筆 娛樂紀錄 iPhone 15 Pro 🍱",
+     "amount": 999,
+     "type": "支出",
+     "category": "娛樂",
+     "emoji": "🎬",
+     "date": "2027-01-25",
+     "place": "西屯區",
+     "author": "李小華",
+     "content": "第 24 則內容，混合 English words 與中文、表情 😀。",
+     "status": "已記錄",
+     "tags": [
+      "日常"
+     ],
+     "note": "選填備註（有些列沒有這一欄）"
+    },
+    {
+     "id": 25,
+     "title": "第 25 筆 餐飲紀錄 iPhone 15 Pro 🍱",
+     "amount": 240,
+     "type": "支出",
+     "category": "餐飲",
+     "emoji": "🍱",
+     "date": "2027-01-26",
+     "place": "大安區",
+     "author": "王小明",
+     "content": "第 25 則內容，混合 English words 與中文、表情 😀。",
+     "status": "待確認",
+     "tags": [
+      "工作",
+      "通勤"
+     ]
+    },
+    {
+     "id": 26,
+     "title": "第 26 筆 交通紀錄 iPhone 15 Pro 🍱",
+     "amount": 255,
+     "type": "支出",
+     "category": "交通",
+     "emoji": "🚇",
+     "date": "2027-01-27",
+     "place": "信義區",
+     "author": "陳大華",
+     "content": "第 26 則內容，混合 English words 與中文、表情 😀。",
+     "status": "已記錄",
+     "tags": []
+    },
+    {
+     "id": 27,
+     "title": "第 27 筆 薪資紀錄 iPhone 15 Pro 🍱",
+     "amount": 35000,
+     "type": "收入",
+     "category": "薪資",
+     "emoji": "💰",
+     "date": "2027-01-28",
+     "place": "中山區",
+     "author": "林美美",
+     "content": "第 27 則內容，混合 English words 與中文、表情 😀。",
+     "status": "待確認",
+     "tags": [
+      "日常"
+     ]
+    },
+    {
+     "id": 28,
+     "title": "購物：午餐便當",
+     "amount": 2900,
+     "type": "支出",
+     "category": "購物",
+     "emoji": "🛍️",
+     "date": "2027-01-01",
+     "place": "板橋區",
+     "author": "張志明",
+     "content": "第 28 則內容，混合 English words 與中文、表情 😀。",
+     "status": "已記錄",
+     "tags": [
+      "工作",
+      "通勤"
+     ],
+     "note": "選填備註（有些列沒有這一欄）"
+    },
+    {
+     "id": 29,
+     "title": "第 29 筆 娛樂紀錄 iPhone 15 Pro 🍱",
+     "amount": 2997,
+     "type": "支出",
+     "category": "娛樂",
+     "emoji": "🎬",
+     "date": "2027-01-02",
+     "place": "西屯區",
+     "author": "李小華",
+     "content": "第 29 則內容，混合 English words 與中文、表情 😀。",
+     "status": "待確認",
+     "tags": []
+    },
+    {
+     "id": 30,
+     "title": "第 30 筆 餐飲紀錄 iPhone 15 Pro 🍱",
+     "amount": 120,
+     "type": "支出",
+     "category": "餐飲",
+     "emoji": "🍱",
+     "date": "2027-01-03",
+     "place": "大安區",
+     "author": "王小明",
+     "content": "第 30 則內容，混合 English words 與中文、表情 😀。",
+     "status": "已記錄",
+     "tags": [
+      "日常"
+     ]
+    }
+   ]
+  },
+  "budgets": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "一月預算",
+     "amount": 20000
+    },
+    {
+     "id": 2,
+     "title": "二月預算",
+     "amount": 18000
+    },
+    {
+     "id": 3,
+     "title": "三月預算",
+     "amount": 999999999
+    }
+   ]
+  },
+  "chats": {
+   "rows": []
+  },
+  "products": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "手作拿鐵 Latte",
+     "price": 120,
+     "category": "咖啡",
+     "emoji": "emoji:☕",
+     "ref_price": "",
+     "description": "濃縮加牛奶"
+    },
+    {
+     "id": 2,
+     "title": "可頌 Croissant",
+     "price": 75,
+     "category": "輕食",
+     "emoji": "emoji:🥐",
+     "ref_price": "",
+     "description": "奶油香"
+    },
+    {
+     "id": 3,
+     "title": "超長品名測測測測測測測測測測測測測測測測測測測測測測測測測測測測測測測測測測測測測測測測",
+     "price": 9999999,
+     "category": "咖啡",
+     "emoji": "color:#0E7D7F|長",
+     "ref_price": "",
+     "description": "名稱很長"
+    },
+    {
+     "id": 4,
+     "title": "抹茶 Matcha",
+     "price": 135,
+     "category": "茶飲",
+     "emoji": "emoji:🍵",
+     "ref_price": "",
+     "description": ""
+    }
+   ]
+  },
+  "orders": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "手作拿鐵×1",
+     "items_text": "手作拿鐵（少冰）×1",
+     "total": 120,
+     "pickup": "10 分鐘後",
+     "status": "製作中"
+    },
+    {
+     "id": 2,
+     "title": "可頌×2",
+     "items_text": "可頌×2",
+     "total": 150,
+     "pickup": "20 分鐘後",
+     "status": "已完成"
+    },
+    {
+     "id": 3,
+     "title": "抹茶×1、可頌×1",
+     "items_text": "抹茶（正常冰）×1、可頌×1",
+     "total": 210,
+     "pickup": "10 分鐘後",
+     "status": "已完成"
+    }
+   ]
+  },
+  "logs": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "早上散步",
+     "time": "07:30",
+     "status": "已完成"
+    },
+    {
+     "id": 2,
+     "title": "喝水 500 毫升",
+     "time": "10:00",
+     "status": "已完成"
+    },
+    {
+     "id": 3,
+     "title": "Yoga 瑜伽",
+     "time": "19:00",
+     "status": "已完成"
+    }
+   ]
+  },
+  "notes": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "讀書筆記",
+     "tags": [
+      "學習",
+      "閱讀"
+     ],
+     "content": "內容"
+    },
+    {
+     "id": 2,
+     "title": "旅行清單 Travel",
+     "tags": [
+      "旅遊"
+     ],
+     "content": "內容"
+    },
+    {
+     "id": 3,
+     "title": "採買",
+     "tags": [],
+     "content": "內容"
+    },
+    {
+     "id": 4,
+     "title": "Ideas 點子",
+     "tags": [
+      "工作",
+      "靈感",
+      "🔥"
+     ],
+     "content": "內容"
+    }
+   ]
+  }
+ },
+ "pages": [
+  {
+   "name": "首頁",
+   "route": "/",
+   "purpose": "壓力測試首頁",
+   "copy": {
+    "empty": "目前沒有資料",
+    "loading": "載入中…",
+    "error": "載入失敗，請再試一次"
+   },
+   "components": [
+    {
+     "type": "navbar",
+     "lang_switch": true
+    },
+    {
+     "type": "hero",
+     "title": "這是一個刻意寫到六十個字的超長標題用來測試換行截斷與版面會不會被撐破 Long Title Overflow Test ",
+     "subtitle": "記帳、統計、AI 助理都在這裡",
+     "cta": {
+      "label": "看統計",
+      "to": "/stats"
+     }
+    },
+    {
+     "type": "chat_home",
+     "greeting": "你好！要新增的話，直接用說的或打字告訴我就好。",
+     "greeting_nan": "你好！欲新增的話，直接講予我聽就好喔。",
+     "placeholder": "例如：這是一個刻意寫到六十個字的超長標題用來測試換行截斷與版面會不會被撐破 Long Title Overflow Test花了170元，算交通，或按麥克風說話",
+     "confirm": {
+      "zh": "已幫你填好：項目「{title}」、金額「{amount}」、收支類型「{type}」、類別「{category}」，請確認後按「確認新增」。",
+      "nan": "已經共你填好矣：項目「{title}」、金額「{amount}」、收支類型「{type}」、類別「{category}」，請你確認了後揤「確認新增」喔。"
+     },
+     "missing": {
+      "zh": "還需要知道{label}，請再說一次。",
+      "nan": "閣愛知影{label}，請你閣講一擺喔。"
+     },
+     "voice": true,
+     "samples": [
+      "這是一個刻意寫到六十個字的超長標題用來測試換行截斷與版面會不會被撐破 Long Title Overflow Test花了170元，算交通",
+      "第 2 筆 薪資紀錄 iPhone 15 Pro 🍱入帳123456789元，算薪資",
+      "🎉🎉🎉 全是表情的標題 🎉🎉🎉花了1450元，算購物"
+     ],
+     "fields": [
+      {
+       "id": "title",
+       "type": "text",
+       "label": "項目",
+       "required": true,
+       "synonyms": [
+        "項目"
+       ],
+       "examples": [
+        "這是一個刻意寫到六十個字的超長標題用來測試換行截斷與版面會不會被撐破 Long Title Overflow Test",
+        "第 2 筆 薪資紀錄 iPhone 15 Pro 🍱",
+        "🎉🎉🎉 全是表情的標題 🎉🎉🎉"
+       ],
+       "takes_rest": true
+      },
+      {
+       "id": "amount",
+       "type": "number",
+       "label": "金額",
+       "required": true,
+       "synonyms": [
+        "金額",
+        "多少錢",
+        "價格",
+        "元",
+        "塊"
+       ],
+       "examples": [
+        "170",
+        "123456789",
+        "1450"
+       ],
+       "unit": "元/塊"
+      },
+      {
+       "id": "type",
+       "type": "select",
+       "label": "收支類型",
+       "required": true,
+       "synonyms": [
+        "收支類型"
+       ],
+       "options": [
+        "支出",
+        "收入"
+       ],
+       "examples": [
+        "支出",
+        "收入"
+       ],
+       "keywords": {
+        "支出": [
+         "花了",
+         "花",
+         "買了",
+         "買",
+         "付了",
+         "付",
+         "繳了",
+         "繳",
+         "刷卡"
+        ],
+        "收入": [
+         "入帳",
+         "進帳",
+         "領了",
+         "領到",
+         "領",
+         "賺了",
+         "賺",
+         "收到"
+        ]
+       },
+       "item_keywords": {
+        "收入": [
+         "薪水",
+         "獎金",
+         "紅包",
+         "利息",
+         "股息"
+        ]
+       }
+      },
+      {
+       "id": "category",
+       "type": "select",
+       "label": "類別",
+       "required": true,
+       "synonyms": [
+        "類別",
+        "分類",
+        "種類"
+       ],
+       "options": [
+        "餐飲",
+        "交通",
+        "薪資",
+        "購物",
+        "娛樂"
+       ],
+       "examples": [
+        "餐飲",
+        "交通"
+       ],
+       "item_keywords": {
+        "餐飲": [
+         "早餐",
+         "午餐",
+         "晚餐",
+         "宵夜",
+         "早午餐",
+         "便當",
+         "飲料",
+         "咖啡",
+         "奶茶",
+         "手搖",
+         "點心",
+         "零食",
+         "聚餐",
+         "外送",
+         "火鍋",
+         "麵",
+         "飯"
+        ],
+        "交通": [
+         "捷運",
+         "公車",
+         "高鐵",
+         "台鐵",
+         "火車",
+         "計程車",
+         "小黃",
+         "客運",
+         "加油",
+         "油錢",
+         "停車",
+         "機票",
+         "悠遊卡",
+         "Uber"
+        ],
+        "薪資": [
+         "薪水",
+         "月薪",
+         "獎金",
+         "年終",
+         "加班費",
+         "打工",
+         "兼職"
+        ],
+        "購物": [
+         "衣服",
+         "鞋子",
+         "網購",
+         "日用品",
+         "衛生紙",
+         "洗髮精",
+         "包包"
+        ],
+        "娛樂": [
+         "電影",
+         "遊戲",
+         "唱歌",
+         "KTV",
+         "演唱會",
+         "旅遊",
+         "門票"
+        ]
+       }
+      },
+      {
+       "id": "date",
+       "type": "date",
+       "label": "日期",
+       "required": false,
+       "synonyms": [
+        "日期",
+        "哪天",
+        "今天",
+        "明天",
+        "後天",
+        "星期",
+        "禮拜",
+        "號"
+       ],
+       "examples": [
+        "2027-01-02",
+        "2027-01-03",
+        "2027-01-04"
+       ]
+      },
+      {
+       "id": "note",
+       "type": "textarea",
+       "label": "備註",
+       "required": false,
+       "synonyms": [
+        "備註",
+        "附註",
+        "補充"
+       ],
+       "examples": [
+        "選填備註（有些列沒有這一欄）"
+       ],
+       "values": [
+        "選填備註（有些列沒有這一欄）"
+       ]
+      }
+     ],
+     "collection": "records"
+    },
+    {
+     "type": "form",
+     "collection": "records",
+     "submit_label": "確認新增",
+     "success_message": "已新增一筆",
+     "default_status": "已記錄",
+     "fields": [
+      {
+       "name": "title",
+       "label": "項目",
+       "type": "text",
+       "required": true,
+       "placeholder": "例如：午餐"
+      },
+      {
+       "name": "amount",
+       "label": "金額",
+       "type": "number",
+       "required": true
+      },
+      {
+       "name": "type",
+       "label": "收支類型",
+       "type": "select",
+       "options": [
+        "支出",
+        "收入"
+       ],
+       "required": true
+      },
+      {
+       "name": "category",
+       "label": "類別",
+       "type": "select",
+       "options": [
+        "餐飲",
+        "交通",
+        "薪資",
+        "購物",
+        "娛樂"
+       ],
+       "required": true
+      },
+      {
+       "name": "date",
+       "label": "日期",
+       "type": "date"
+      },
+      {
+       "name": "note",
+       "label": "備註",
+       "type": "textarea"
+      }
+     ]
+    },
+    {
+     "type": "search",
+     "placeholder": "搜尋紀錄…"
+    },
+    {
+     "type": "filter",
+     "field": "category",
+     "label": "類別"
+    },
+    {
+     "type": "card_grid",
+     "collection": "records",
+     "title_field": "title",
+     "subtitle_field": "date",
+     "badge_field": "category",
+     "meta": [
+      {
+       "field": "amount",
+       "label": "金額",
+       "prefix": "NT$ "
+      },
+      {
+       "field": "note",
+       "label": "備註"
+      }
+     ],
+     "to": "/records/:id",
+     "tone": {
+      "field": "type",
+      "map": {
+       "收入": "success",
+       "支出": "danger"
+      }
+     },
+     "icon": {
+      "field": "emoji"
+     },
+     "row_actions": [
+      {
+       "label": "標為已確認",
+       "kind": "set_field",
+       "field": "status",
+       "value": "已記錄",
+       "message": "已更新"
+      },
+      {
+       "label": "刪除",
+       "kind": "delete",
+       "confirm": "確定要刪除嗎？",
+       "message": "已刪除"
+      }
+     ]
+    },
+    {
+     "type": "threshold_alert",
+     "label": "支出合計",
+     "collection": "records",
+     "sum": "amount",
+     "where": {
+      "type": "支出"
+     },
+     "limit": {
+      "collection": "budgets",
+      "field": "amount"
+     },
+     "over_text": "已超過預算（超過 {over} 元）",
+     "under_text": "還剩 {left} 元"
+    },
+    {
+     "type": "button",
+     "label": "統計",
+     "to": "/stats",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "語音",
+     "to": "/voice",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "AI 助理",
+     "to": "/ai",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "筆記",
+     "to": "/notes",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "工具",
+     "to": "/tools",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "新增商品",
+     "to": "/products/new",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "商品",
+     "to": "/menu",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "購物車",
+     "to": "/cart",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "訂單",
+     "to": "/orders",
+     "variant": "secondary"
+    }
+   ]
+  },
+  {
+   "name": "紀錄詳情",
+   "route": "/records/:id",
+   "purpose": "看一筆",
+   "copy": {
+    "empty": "目前沒有資料",
+    "loading": "載入中…",
+    "error": "載入失敗，請再試一次"
+   },
+   "components": [
+    {
+     "type": "navbar",
+     "back": true
+    },
+    {
+     "type": "detail",
+     "collection": "records",
+     "title_field": "title",
+     "fields": [
+      {
+       "field": "amount",
+       "label": "金額",
+       "prefix": "NT$ "
+      },
+      {
+       "field": "category",
+       "label": "類別"
+      },
+      {
+       "field": "place",
+       "label": "地點"
+      },
+      {
+       "field": "note",
+       "label": "備註"
+      }
+     ],
+     "actions": [
+      {
+       "label": "回首頁",
+       "to": "/"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "統計",
+   "route": "/stats",
+   "purpose": "看數字",
+   "copy": {
+    "empty": "目前沒有資料",
+    "loading": "載入中…",
+    "error": "載入失敗，請再試一次"
+   },
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "kpi",
+     "items": [
+      {
+       "label": "支出合計",
+       "collection": "records",
+       "agg": "sum",
+       "field": "amount",
+       "where": {
+        "type": "支出"
+       },
+       "prefix": "NT$ ",
+       "tone": "danger"
+      },
+      {
+       "label": "收入合計",
+       "collection": "records",
+       "agg": "sum",
+       "field": "amount",
+       "where": {
+        "type": "收入"
+       },
+       "prefix": "NT$ ",
+       "tone": "success"
+      },
+      {
+       "label": "結餘",
+       "collection": "records",
+       "agg": "net",
+       "field": "amount",
+       "by": "type",
+       "plus": [
+        "收入"
+       ],
+       "minus": [
+        "支出"
+       ],
+       "prefix": "NT$ "
+      },
+      {
+       "label": "筆數",
+       "collection": "records",
+       "agg": "count"
+      }
+     ],
+     "demo_label": "示範資料"
+    },
+    {
+     "type": "chart",
+     "kind": "donut",
+     "title": "各類別支出",
+     "collection": "records",
+     "group_by": "category",
+     "agg": "sum",
+     "field": "amount",
+     "where": {
+      "type": "支出"
+     },
+     "demo_label": "示範資料"
+    },
+    {
+     "type": "chart",
+     "kind": "bar",
+     "title": "每日支出",
+     "collection": "records",
+     "group_by": "date",
+     "agg": "sum",
+     "field": "amount",
+     "where": {
+      "type": "支出"
+     },
+     "demo_label": "示範資料"
+    },
+    {
+     "type": "chart",
+     "kind": "line",
+     "title": "每日筆數",
+     "collection": "records",
+     "group_by": "date",
+     "agg": "count",
+     "demo_label": "示範資料"
+    },
+    {
+     "type": "list",
+     "collection": "records",
+     "title_field": "title",
+     "subtitle_field": "date",
+     "to": "/records/:id"
+    }
+   ]
+  },
+  {
+   "name": "語音",
+   "route": "/voice",
+   "purpose": "說話記錄",
+   "copy": {
+    "empty": "目前沒有資料",
+    "loading": "載入中…",
+    "error": "載入失敗，請再試一次"
+   },
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "voice_input",
+     "target": "title",
+     "sample_text": "早上散步三十分鐘",
+     "label": "按住說話",
+     "lang": "zh-TW",
+     "retry_label": "重新講一次",
+     "retry_status": "請再說一次",
+     "success_text": "模擬語音辨識成功"
+    },
+    {
+     "type": "form",
+     "collection": "logs",
+     "submit_label": "記下來",
+     "success_message": "已記下",
+     "default_status": "已完成",
+     "fields": [
+      {
+       "name": "title",
+       "label": "做了什麼",
+       "type": "text",
+       "required": true
+      },
+      {
+       "name": "time",
+       "label": "時間",
+       "type": "time"
+      }
+     ]
+    },
+    {
+     "type": "list",
+     "collection": "logs",
+     "title_field": "title",
+     "subtitle_field": "time",
+     "section": "今天的紀錄"
+    }
+   ]
+  },
+  {
+   "name": "AI 助理",
+   "route": "/ai",
+   "purpose": "跟 AI 聊",
+   "copy": {
+    "empty": "還沒有對話紀錄",
+    "loading": "載入中…",
+    "error": "載入失敗，請再試一次"
+   },
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "ai_result",
+     "mode": "chat",
+     "label": "想問什麼",
+     "placeholder": "輸入問題…",
+     "button_label": "送出",
+     "samples": [
+      "這個月花最多的是什麼？",
+      "推薦省錢的方法"
+     ],
+     "voice": {
+      "label": "按住說話",
+      "sample_text": "這個月花最多的是什麼"
+     },
+     "speak": true,
+     "replies": [
+      {
+       "keywords": [
+        "花最多"
+       ],
+       "text": "這個月花最多的是餐飲。",
+       "text_nan": "這個月開上濟的是食的。"
+      },
+      {
+       "keywords": [
+        "省錢"
+       ],
+       "text": "可以先訂預算，每週看一次。",
+       "text_nan": "會使先訂預算，逐禮拜看一擺。"
+      }
+     ],
+     "default_reply": "我在這裡，慢慢說。",
+     "default_reply_nan": "我佇遮，慢慢仔講。",
+     "save_to": "chats",
+     "save_label": "存起來",
+     "save_fields": {
+      "input": "title",
+      "output": "answer"
+     }
+    },
+    {
+     "type": "list",
+     "collection": "chats",
+     "title_field": "title",
+     "subtitle_field": "answer",
+     "section": "存下來的對話"
+    }
+   ]
+  },
+  {
+   "name": "筆記",
+   "route": "/notes",
+   "purpose": "標籤",
+   "copy": {
+    "empty": "目前沒有資料",
+    "loading": "載入中…",
+    "error": "載入失敗，請再試一次"
+   },
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "search",
+     "placeholder": "搜尋筆記或標籤…"
+    },
+    {
+     "type": "tag_editor",
+     "collection": "notes",
+     "title_field": "title",
+     "tags_field": "tags",
+     "subtitle_field": "content",
+     "filter": true,
+     "add_label": "新增標籤"
+    }
+   ]
+  },
+  {
+   "name": "這是一個刻意寫到六十個字的超長標題用來測試換行截斷與版面會不會被撐破 Long Title Overflow Test ",
+   "route": "/tools",
+   "purpose": "匯出、複製、一鍵動作",
+   "copy": {
+    "empty": "目前沒有資料",
+    "loading": "載入中…",
+    "error": "載入失敗，請再試一次"
+   },
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "export_download",
+     "collection": "records",
+     "format": "csv",
+     "filename": "紀錄.csv",
+     "label": "匯出 CSV",
+     "fields": [
+      {
+       "field": "title",
+       "label": "項目"
+      },
+      {
+       "field": "amount",
+       "label": "金額"
+      },
+      {
+       "field": "date",
+       "label": "日期"
+      }
+     ]
+    },
+    {
+     "type": "copy_button",
+     "label": "複製所有項目",
+     "collection": "records",
+     "field": "title"
+    },
+    {
+     "type": "action_button",
+     "label": "一鍵記錄喝水",
+     "create": {
+      "collection": "logs",
+      "values": {
+       "title": "喝水",
+       "time": "{now}"
+      }
+     },
+     "success_text": "已記錄喝水"
+    },
+    {
+     "type": "custom",
+     "name": "月曆選日期",
+     "description": "壓力測試用的缺口占位",
+     "acceptance_ids": []
+    },
+    {
+     "type": "list",
+     "collection": "logs",
+     "title_field": "title",
+     "subtitle_field": "time"
+    }
+   ]
+  },
+  {
+   "name": "新增商品",
+   "route": "/products/new",
+   "purpose": "拍照加查價",
+   "copy": {
+    "empty": "目前沒有資料",
+    "loading": "載入中…",
+    "error": "載入失敗，請再試一次"
+   },
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "photo_capture",
+     "label": "拍照辨識",
+     "fills": {
+      "title": "手作拿鐵 Latte",
+      "price": "120"
+     },
+     "success_text": "辨識完成"
+    },
+    {
+     "type": "form",
+     "collection": "products",
+     "submit_label": "上架",
+     "success_message": "已上架",
+     "default_status": "上架中",
+     "success_to": "/menu",
+     "fields": [
+      {
+       "name": "title",
+       "label": "品名",
+       "type": "text",
+       "required": true
+      },
+      {
+       "name": "price",
+       "label": "售價",
+       "type": "number",
+       "required": true
+      },
+      {
+       "name": "category",
+       "label": "分類",
+       "type": "select",
+       "options": [
+        "咖啡",
+        "輕食",
+        "茶飲"
+       ]
+      },
+      {
+       "name": "ref_price",
+       "label": "參考價格",
+       "type": "textarea",
+       "placeholder": "按「AI 查詢」自動填入"
+      }
+     ]
+    },
+    {
+     "type": "ai_lookup",
+     "plan_id": "lk1",
+     "collection": "products",
+     "name_field": "title",
+     "label": "AI 查詢參考價格"
+    }
+   ]
+  },
+  {
+   "name": "商品",
+   "route": "/menu",
+   "purpose": "目錄",
+   "copy": {
+    "empty": "目前沒有資料",
+    "loading": "載入中…",
+    "error": "載入失敗，請再試一次"
+   },
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "card_grid",
+     "collection": "products",
+     "title_field": "title",
+     "badge_field": "category",
+     "image_field": "emoji",
+     "meta": [
+      {
+       "field": "price",
+       "label": "價格",
+       "prefix": "$"
+      }
+     ],
+     "to": "/menu/:id"
+    }
+   ]
+  },
+  {
+   "name": "商品詳情",
+   "route": "/menu/:id",
+   "purpose": "加入購物車",
+   "copy": {
+    "empty": "目前沒有資料",
+    "loading": "載入中…",
+    "error": "載入失敗，請再試一次"
+   },
+   "components": [
+    {
+     "type": "navbar",
+     "back": true
+    },
+    {
+     "type": "detail",
+     "collection": "products",
+     "title_field": "title",
+     "image_field": "emoji",
+     "fields": [
+      {
+       "field": "price",
+       "label": "價格",
+       "prefix": "$"
+      },
+      {
+       "field": "description",
+       "label": "說明"
+      }
+     ],
+     "options": [
+      {
+       "name": "ice",
+       "label": "冰量",
+       "choices": [
+        "正常冰",
+        "少冰",
+        "去冰"
+       ],
+       "when": {
+        "field": "category",
+        "equals": [
+         "咖啡",
+         "茶飲"
+        ]
+       }
+      }
+     ],
+     "quantity": true,
+     "actions": [
+      {
+       "label": "加入購物車",
+       "kind": "add_to_cart",
+       "target": "cart",
+       "price_field": "price",
+       "to": "/cart"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "購物車",
+   "route": "/cart",
+   "purpose": "結帳",
+   "copy": {
+    "empty": "購物車是空的",
+    "loading": "載入中…",
+    "error": "載入失敗，請再試一次"
+   },
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "cart",
+     "collection": "cart",
+     "pickup": {
+      "label": "取餐時間",
+      "options": [
+       "10 分鐘後",
+       "20 分鐘後"
+      ]
+     },
+     "checkout": {
+      "collection": "orders",
+      "submit_label": "送出訂單",
+      "success_message": "訂單已送出",
+      "success_to": "/orders",
+      "default_status": "製作中"
+     }
+    }
+   ]
+  },
+  {
+   "name": "訂單",
+   "route": "/orders",
+   "purpose": "看訂單",
+   "copy": {
+    "empty": "目前沒有資料",
+    "loading": "載入中…",
+    "error": "載入失敗，請再試一次"
+   },
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "hero",
+     "title": "我的訂單",
+     "subtitle": "首頁的 hero 被骨架拿掉時，這裡還有一個",
+     "variant": "minimal"
+    },
+    {
+     "type": "section_title",
+     "text": "我的訂單"
+    },
+    {
+     "type": "text",
+     "text": "訂單狀態會在這裡更新。"
+    },
+    {
+     "type": "button",
+     "label": "繼續點餐",
+     "to": "/menu",
+     "variant": "secondary"
+    },
+    {
+     "type": "list",
+     "collection": "orders",
+     "title_field": "title",
+     "subtitle_field": "items_text",
+     "badge_field": "status",
+     "meta": [
+      {
+       "field": "total",
+       "label": "金額",
+       "prefix": "$"
+      },
+      {
+       "field": "pickup",
+       "label": "取餐"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "style_options": [
+  {
+   "id": "clean",
+   "name": "清爽專業",
+   "rationale": "資訊密集、一眼看清數字。　樣子：黑體標題、方角按鈕、細框卡片、資訊密集、透明頁首。",
+   "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+   "tokens": {
+    "primary": "#0E7D7F",
+    "primary_fg": "#FFFFFF",
+    "accent": "#CFE9EA",
+    "bg": "#F3F8F9",
+    "surface": "#FFFFFF",
+    "ink": "#12303A",
+    "muted": "#5B757E",
+    "line": "#D3E3E6",
+    "danger": "#B42318",
+    "success": "#1F7A4D",
+    "radius": "6px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_size": "15px",
+    "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "shadow": "none",
+    "density": "compact",
+    "font_weight_heading": "600",
+    "button_shape": "square",
+    "card_style": "outline",
+    "header": "minimal"
+   },
+   "metrics": {
+    "contrast": 13.0,
+    "button_contrast": 4.9,
+    "body_px": 15
+   },
+   "recommended": true
+  },
+  {
+   "id": "young",
+   "name": "夜色活力",
+   "rationale": "活潑、適合年輕使用者。　樣子：圓體標題、膠囊按鈕、浮起的卡片、間距適中、主色實心頁首。",
+   "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者，常在晚上滑手機",
+   "tokens": {
+    "primary": "#FFD23F",
+    "primary_fg": "#101114",
+    "accent": "#FFD23F",
+    "bg": "#101114",
+    "surface": "#22242B",
+    "ink": "#FFFFFF",
+    "muted": "#B8BAC2",
+    "line": "#3A3D47",
+    "danger": "#FF8A80",
+    "success": "#6EE7A0",
+    "radius": "20px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_size": "16px",
+    "font_heading": "'Yuanti TC', 'Yuppy TC', 'PingFang TC', 'Noto Sans TC', sans-serif",
+    "shadow": "0 4px 14px rgba(0,0,0,0.45)",
+    "density": "cozy",
+    "font_weight_heading": "800",
+    "button_shape": "pill",
+    "card_style": "raised",
+    "header": "solid"
+   },
+   "metrics": {
+    "contrast": 18.9,
+    "button_contrast": 13.1,
+    "body_px": 16
+   },
+   "recommended": false
+  },
+  {
+   "id": "warm",
+   "name": "暖陽生活",
+   "rationale": "親切、有生活感。　樣子：明體標題、圓角按鈕、淡色無框卡片、留白寬鬆、置中大標題。",
+   "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+   "tokens": {
+    "primary": "#B65314",
+    "primary_fg": "#FFFFFF",
+    "accent": "#FFD9B8",
+    "bg": "#FFF4E6",
+    "surface": "#FFFFFF",
+    "ink": "#3A2A1A",
+    "muted": "#866B52",
+    "line": "#F1DEC6",
+    "danger": "#B42318",
+    "success": "#1F7A4D",
+    "radius": "14px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_size": "16px",
+    "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+    "shadow": "0 2px 8px rgba(58,42,26,0.08)",
+    "density": "roomy",
+    "font_weight_heading": "700",
+    "button_shape": "rounded",
+    "card_style": "flat",
+    "header": "centered"
+   },
+   "metrics": {
+    "contrast": 12.7,
+    "button_contrast": 5.0,
+    "body_px": 16
+   },
+   "recommended": false
+  }
+ ],
+ "chosen_style": {
+  "id": "warm",
+  "name": "暖陽生活",
+  "rationale": "親切、有生活感。　樣子：明體標題、圓角按鈕、淡色無框卡片、留白寬鬆、置中大標題。",
+  "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+  "tokens": {
+   "primary": "#B65314",
+   "primary_fg": "#FFFFFF",
+   "accent": "#FFD9B8",
+   "bg": "#FFF4E6",
+   "surface": "#FFFFFF",
+   "ink": "#3A2A1A",
+   "muted": "#866B52",
+   "line": "#F1DEC6",
+   "danger": "#B42318",
+   "success": "#1F7A4D",
+   "radius": "14px",
+   "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+   "font_size": "16px",
+   "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+   "shadow": "0 2px 8px rgba(58,42,26,0.08)",
+   "density": "roomy",
+   "font_weight_heading": "700",
+   "button_shape": "rounded",
+   "card_style": "flat",
+   "header": "centered"
+  },
+  "metrics": {
+   "contrast": 12.7,
+   "button_contrast": 5.0,
+   "body_px": 16
+  },
+  "recommended": false
+ },
+ "lookup_plan": [
+  {
+   "id": "lk1",
+   "domain": "price",
+   "subject_field": "title",
+   "subjects": [
+    "手作拿鐵 Latte",
+    "可頌 Croissant",
+    "抹茶 Matcha"
+   ],
+   "topics": [
+    {
+     "key": "ref_price",
+     "label": "參考價格"
+    }
+   ]
+  }
+ ],
+ "layout": {
+  "archetype": "catalog",
+  "nav": "top",
+  "variants": {
+   "card_grid": "grid"
+  },
+  "why": "壓力測試：市集目錄＋上方導覽列"
+ },
+ "source": "合成壓力測試 spec：catalog／top／warm（#2 規則產生，沒有呼叫模型）"
+}

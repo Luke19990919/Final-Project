@@ -6,6 +6,7 @@ AC-4「點『發送緊急求助』後成功、列表新增一筆」被做成必�
 fixtures/t5_v2＝原設計、t5_v3、t5_v4＝該專案的修改版（要被抓）；t5_fixed＝用 Dev B 12/19 的 ai_result（mode chat／voice／speak）
 與 action_button 修好的版本（要 0 問題）。
 """
+import copy
 import json
 
 import pytest
@@ -65,8 +66,22 @@ def test_t5_revise_that_only_reorders_is_caught():
     assert not _hits(_check(_fixture("t5_v3"), before=_fixture("t5_v2"), fb=FB2), "修改前後")
 
 
+def _with_nan(sp: dict) -> dict:
+    """回饋 12/20 第 4 點：會唸的回覆都要有台語版。舊 fixture 是規則改之前的設計，補上道地台語版再檢查其他規則。"""
+    for p in sp["pages"]:
+        for c in p["components"]:
+            if isinstance(c, dict) and c.get("type") == "ai_result":
+                for r in c.get("replies") or []:
+                    r.setdefault("text_nan", "我佇遮陪你")
+                c.setdefault("default_reply_nan", "我佇遮陪你")
+    return sp
+
+
 def test_t5_fixed_spec_passes():
     sp = _fixture("t5_fixed")
+    assert [x for x in _check(copy.deepcopy(sp)) if '要加 "text_nan"' not in x] == []        # 會唸卻沒有台語版：只差這一項
+    assert any('要加 "text_nan"' in x for x in _check(copy.deepcopy(sp)))
+    sp = _with_nan(sp)
     assert _check(sp) == []
     assert _check(sp, before=_fixture("t5_v4"), fb=FB3) == []
     ai = [c for p in sp["pages"] for c in p["components"] if c.get("type") == "ai_result" and c.get("mode") == "chat"]

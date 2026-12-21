@@ -1,0 +1,131 @@
+{
+ "project_id": "prj_e5b6691fd9",
+ "version": 1,
+ "created_by": "pm",
+ "created_at": "2026-12-20T12:12:38.773889Z",
+ "title": "聲速記帳",
+ "one_liner": "幫各年齡層透過語音快速記錄收支，並以顏色與 Emoji 強化視覺記憶",
+ "target_users": [
+  "各年齡層的手機使用者"
+ ],
+ "pain_points": [
+  "打字按數字太麻煩",
+  "分類和檢視花時間"
+ ],
+ "must_have": [
+  "用說的記錄收支",
+  "自動辨識消費類別",
+  "每日／每月收支統計圖表",
+  "簡單的預算提醒功能"
+ ],
+ "nice_to_have": [
+  "匯出記帳資料成 Excel",
+  "自訂常用 Emoji 與類別"
+ ],
+ "constraints": [
+  "假設：POC 以手機版網頁呈現，採用響應式介面以適應不同尺寸的手機螢幕",
+  "假設：POC 語音輸入以模擬方式呈現，點擊按鈕後自動帶入預設的示範語音內容",
+  "POC 以模擬方式呈現：語音輸入：在預覽畫面允許麥克風時會真的語音辨識；拒絕麥克風或沒有麥克風時，按下麥克風會填入標示「模擬」的示範內容",
+  "POC 以模擬方式呈現：推播通知：不會真的發送手機通知，以畫面上的提醒列表與彈窗代替"
+ ],
+ "acceptance_criteria": [
+  {
+   "id": "AC-1",
+   "description": "在首頁點擊語音輸入按鈕並確認示範語音後，記錄清單出現「午餐 120 元」且自動分類為餐飲",
+   "type": "functional",
+   "maps_to_feature": "用說的記錄收支",
+   "source": null
+  },
+  {
+   "id": "AC-2",
+   "description": "在首頁點擊語音輸入按鈕後，系統自動辨識並帶入「餐飲」類別與對應 Emoji",
+   "type": "functional",
+   "maps_to_feature": "自動辨識消費類別",
+   "source": null
+  },
+  {
+   "id": "AC-3",
+   "description": "在首頁切換至統計頁籤後，畫面顯示「每日／每月收支統計圖表」與總金額",
+   "type": "functional",
+   "maps_to_feature": "每日／每月收支統計圖表",
+   "source": null
+  },
+  {
+   "id": "AC-4",
+   "description": "在預算設定區域輸入預算金額「5000」並按「儲存」後，當累計花費超過上限時出現「預算已超支」提醒狀態",
+   "type": "functional",
+   "maps_to_feature": "簡單的預算提醒功能",
+   "source": null
+  },
+  {
+   "id": "AC-5",
+   "description": "收支記錄列表中，收入金額以綠色顯示且帶有特定 Emoji，支出金額以紅色顯示且帶有不同 Emoji",
+   "type": "visual",
+   "maps_to_feature": null,
+   "source": null
+  },
+  {
+   "id": "AC-6",
+   "description": "頁面頂端導覽列顯示 App 名稱，且主要按鈕顏色與整體設計風格一致",
+   "type": "visual",
+   "maps_to_feature": null,
+   "source": null
+  },
+  {
+   "id": "AC-7",
+   "description": "收支卡片顯示金額、分類、Emoji 與日期 4 個欄位",
+   "type": "visual",
+   "maps_to_feature": null,
+   "source": null
+  },
+  {
+   "id": "AC-8",
+   "description": "當尚無任何收支記錄時，首頁顯示空白狀態文案與引導使用語音輸入的提示",
+   "type": "visual",
+   "maps_to_feature": null,
+   "source": null
+  }
+ ],
+ "open_questions": [
+  "未來是否需要支援多幣別記帳功能？"
+ ],
+ "ai_items": {},
+ "field_sources": {
+  "target_users": "user",
+  "pain_points": "user",
+  "must_have": "user",
+  "constraints": "ai_guess"
+ },
+ "assumptions": [
+  {
+   "id": "AS-1",
+   "kind": "alternative",
+   "text": "使用者目前多使用傳統手動打字記帳 App 或紙本記事本記帳。",
+   "source": "ai_guess"
+  },
+  {
+   "id": "AS-2",
+   "kind": "demand",
+   "text": "嫌打字麻煩、想快速記帳且重視視覺辨識的族群會有高黏著度。",
+   "source": "ai_guess"
+  },
+  {
+   "id": "AS-3",
+   "kind": "business",
+   "text": "未來可透過進階進階功能訂閱或無干擾廣告來獲利。",
+   "source": "ai_guess"
+  },
+  {
+   "id": "AS-4",
+   "kind": "research_method",
+   "text": "邀請 10 位各年齡層使用者進行 3 天的操作試用與訪談。",
+   "source": "ai_guess"
+  },
+  {
+   "id": "AS-5",
+   "kind": "decision_rule",
+   "text": "試用者中有 70% 以上表示語音輸入與 Emoji 視覺化確實加快記帳速度，即代表方向正確。",
+   "source": "ai_guess"
+  }
+ ]
+}

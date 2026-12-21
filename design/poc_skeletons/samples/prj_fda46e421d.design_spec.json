@@ -1,0 +1,832 @@
+{
+ "app_name": "安心長者用藥寶",
+ "user_flow": "flowchart LR\n  A[首頁] --> B[語音輸入頁]\n  A --> C[提醒設定頁]\n  A --> D[衝突查詢頁]\n  A --> E[匯出紀錄頁]\n  A --> F[多位長者切換管理頁]\n  A --> G[設定頁]\n  B --> A\n  C --> C\n  D --> D\n  E --> E\n  F --> F\n  G --> A",
+ "nav": [
+  {
+   "label": "首頁",
+   "to": "/"
+  },
+  {
+   "label": "提醒",
+   "to": "/reminders"
+  },
+  {
+   "label": "查詢",
+   "to": "/conflicts"
+  },
+  {
+   "label": "設定",
+   "to": "/settings"
+  }
+ ],
+ "data_model": {
+  "records": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "降血壓藥和維他命C",
+     "med_name": "降血壓藥",
+     "status": "已記錄",
+     "date": "2027-06-01"
+    },
+    {
+     "id": 2,
+     "title": "降血糖藥與B群",
+     "med_name": "降血糖藥",
+     "status": "已記錄",
+     "date": "2027-06-02"
+    },
+    {
+     "id": 3,
+     "title": "胃藥與鈣片",
+     "med_name": "胃藥",
+     "status": "已記錄",
+     "date": "2027-06-03"
+    },
+    {
+     "id": 4,
+     "title": "心臟藥與魚油",
+     "med_name": "心臟藥",
+     "status": "已記錄",
+     "date": "2027-06-04"
+    },
+    {
+     "id": 5,
+     "title": "安眠藥與褪黑激素",
+     "med_name": "安眠藥",
+     "status": "已記錄",
+     "date": "2027-06-05"
+    }
+   ]
+  },
+  "reminders": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "早上八點：降血壓藥",
+     "time": "08:00",
+     "med_name": "降血壓藥",
+     "status": "待提醒"
+    },
+    {
+     "id": 2,
+     "title": "中午十二點：降血糖藥",
+     "time": "12:00",
+     "med_name": "降血糖藥",
+     "status": "待提醒"
+    },
+    {
+     "id": 3,
+     "title": "晚上六點：胃藥",
+     "time": "18:00",
+     "med_name": "胃藥",
+     "status": "待提醒"
+    },
+    {
+     "id": 4,
+     "title": "晚上九點：心臟藥",
+     "time": "21:00",
+     "med_name": "心臟藥",
+     "status": "待提醒"
+    },
+    {
+     "id": 5,
+     "title": "睡前十點：安眠藥",
+     "time": "22:00",
+     "med_name": "安眠藥",
+     "status": "待提醒"
+    }
+   ]
+  },
+  "conflicts": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "斯斯 與 B群",
+     "drug_name": "斯斯",
+     "supplement_name": "B群",
+     "severity": "可能產生輕微交互作用",
+     "description": "同時服用可能影響代謝，建議間隔兩小時。",
+     "status": "已查詢"
+    },
+    {
+     "id": 2,
+     "title": "阿斯匹靈 與 葡萄糖胺",
+     "drug_name": "阿斯匹靈",
+     "supplement_name": "葡萄糖胺",
+     "severity": "可能產生輕微交互作用",
+     "description": "可能增加出血風險，請諮詢醫師。",
+     "status": "已查詢"
+    },
+    {
+     "id": 3,
+     "title": "降血壓藥 與 鈣片",
+     "drug_name": "降血壓藥",
+     "supplement_name": "鈣片",
+     "severity": "目前未發現明顯衝突，建議仍向醫師確認",
+     "description": "無明顯交互作用，但建議間隔一小時服用。",
+     "status": "已查詢"
+    },
+    {
+     "id": 4,
+     "title": "消炎藥 與 魚油",
+     "drug_name": "消炎藥",
+     "supplement_name": "魚油",
+     "severity": "可能產生輕微交互作用",
+     "description": "可能影響凝血功能。",
+     "status": "已查詢"
+    },
+    {
+     "id": 5,
+     "title": "胃藥 與 鐵劑",
+     "drug_name": "胃藥",
+     "supplement_name": "鐵劑",
+     "severity": "可能產生輕微交互作用",
+     "description": "胃藥會降低鐵劑吸收率。",
+     "status": "已查詢"
+    }
+   ]
+  },
+  "exports": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "王大明近一個月用藥報告",
+     "doctor_name": "林醫師",
+     "date": "2027-06-01",
+     "status": "已匯出"
+    },
+    {
+     "id": 2,
+     "title": "王陳阿花用藥清單總表",
+     "doctor_name": "張醫師",
+     "date": "2027-06-02",
+     "status": "已匯出"
+    }
+   ]
+  },
+  "elders": {
+   "rows": [
+    {
+     "id": 1,
+     "title": "王大明 (82歲)",
+     "relation": "父親",
+     "status": "目前管理中"
+    },
+    {
+     "id": 2,
+     "title": "王陳阿花 (79歲)",
+     "relation": "母親",
+     "status": "切換管理"
+    }
+   ]
+  }
+ },
+ "pages": [
+  {
+   "name": "首頁",
+   "route": "/",
+   "purpose": "展示目前長者的用藥與提醒紀錄總覽，並可快速導向各功能頁面。",
+   "maps_to_feature": "語音輸入頁麥克風按鈕",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "filter",
+     "field": "status",
+     "label": "篩選狀態"
+    },
+    {
+     "type": "list",
+     "collection": "records",
+     "section": "紀錄列表",
+     "title_field": "title",
+     "subtitle_field": "date",
+     "meta": [
+      {
+       "field": "med_name",
+       "label": "藥品"
+      }
+     ],
+     "to": "/voice-input",
+     "variant": "calendar",
+     "lead": true,
+     "date_field": "date"
+    },
+    {
+     "type": "button",
+     "label": "開始語音輸入藥單",
+     "to": "/voice-input",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "管理多位長者與切換",
+     "to": "/elders",
+     "variant": "secondary"
+    },
+    {
+     "type": "button",
+     "label": "匯出用藥紀錄給醫師",
+     "to": "/export",
+     "variant": "secondary"
+    }
+   ],
+   "states": [
+    "空白：尚無用藥紀錄，請點擊下方語音按鈕新增",
+    "載入中：正在讀取用藥紀錄...",
+    "錯誤：無法載入紀錄，請檢查網路連線後重試"
+   ],
+   "copy": {
+    "empty": "尚無用藥紀錄，請點擊下方語音按鈕新增",
+    "loading": "正在讀取用藥紀錄...",
+    "error": "無法載入紀錄，請檢查網路連線後重試",
+    "title": "守護長者用藥安全",
+    "subtitle": "輕鬆記錄藥單，避免藥物與保健食品衝突"
+   }
+  },
+  {
+   "name": "語音輸入頁（示範）",
+   "route": "/voice-input",
+   "purpose": "提供大尺寸麥克風按鈕，讓家屬用語音說出長者藥單並轉成文字儲存。",
+   "maps_to_feature": "語音輸入藥單與健保卡紀錄",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "section_title",
+     "text": "語音輸入藥單與健保卡"
+    },
+    {
+     "type": "text",
+     "text": "請點擊下方大尺寸麥克風按鈕並說出藥品名稱，系統將自動帶入文字。（示範）"
+    },
+    {
+     "type": "form",
+     "collection": "records",
+     "submit_label": "確認新增紀錄",
+     "success_message": "已成功新增用藥紀錄！",
+     "success_to": "/",
+     "default_status": "已記錄",
+     "fields": [
+      {
+       "name": "title",
+       "label": "說出或輸入藥單內容",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：降血壓藥和維他命C"
+      },
+      {
+       "name": "med_name",
+       "label": "主要藥品",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：降血壓藥"
+      },
+      {
+       "name": "date",
+       "label": "記錄日期",
+       "type": "date",
+       "required": true,
+       "placeholder": "2027-06-01"
+      }
+     ]
+    }
+   ],
+   "states": [
+    "空白：請點擊麥克風開始錄音或手動輸入藥單（示範）",
+    "載入中：正在處理語音辨識...（示範）",
+    "錯誤：語音辨識失敗，請重新說話或手動填寫（示範）"
+   ],
+   "copy": {
+    "empty": "請點擊麥克風開始錄音或手動輸入藥單（示範）",
+    "loading": "正在處理語音辨識...（示範）",
+    "error": "語音辨識失敗，請重新說話或手動填寫（示範）",
+    "submit": "確認新增紀錄"
+   }
+  },
+  {
+   "name": "提醒設定頁",
+   "route": "/reminders",
+   "purpose": "設定長者用藥時間提醒，防止漏服或重複服藥。",
+   "maps_to_feature": "用藥時間提醒通知",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "section_title",
+     "text": "用藥時間提醒通知"
+    },
+    {
+     "type": "form",
+     "collection": "reminders",
+     "submit_label": "新增提醒",
+     "success_message": "已成功新增用藥提醒！",
+     "success_to": "/reminders",
+     "default_status": "待提醒",
+     "fields": [
+      {
+       "name": "title",
+       "label": "提醒標題",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：早上八點：降血壓藥"
+      },
+      {
+       "name": "time",
+       "label": "提醒時間",
+       "type": "time",
+       "required": true,
+       "placeholder": "08:00"
+      },
+      {
+       "name": "med_name",
+       "label": "提醒藥品",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：降血壓藥"
+      }
+     ]
+    },
+    {
+     "type": "section_title",
+     "text": "現有提醒列表"
+    },
+    {
+     "type": "list",
+     "collection": "reminders",
+     "title_field": "title",
+     "subtitle_field": "time",
+     "meta": [
+      {
+       "field": "med_name",
+       "label": "藥品"
+      }
+     ]
+    }
+   ],
+   "states": [
+    "空白：目前尚無設定任何用藥提醒",
+    "載入中：正在讀取提醒列表...",
+    "錯誤：無法載入提醒，請稍後再試"
+   ],
+   "copy": {
+    "empty": "目前尚無設定任何用藥提醒",
+    "loading": "正在讀取提醒列表...",
+    "error": "無法載入提醒，請稍後再試",
+    "submit": "新增提醒"
+   }
+  },
+  {
+   "name": "衝突查詢頁",
+   "route": "/conflicts",
+   "purpose": "查詢慢性病藥物與保健食品是否有副作用或衝突。",
+   "maps_to_feature": "藥物與保健食品衝突查詢",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "section_title",
+     "text": "藥物與保健食品衝突查詢"
+    },
+    {
+     "type": "form",
+     "collection": "conflicts",
+     "submit_label": "開始查詢",
+     "success_message": "查詢完成！",
+     "success_to": "/conflicts",
+     "default_status": "已查詢",
+     "fields": [
+      {
+       "name": "title",
+       "label": "查詢組合",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：斯斯 與 B群"
+      },
+      {
+       "name": "drug_name",
+       "label": "藥品名稱",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：斯斯"
+      },
+      {
+       "name": "supplement_name",
+       "label": "保健食品名稱",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：B群"
+      },
+      {
+       "name": "severity",
+       "label": "嚴重程度",
+       "type": "select",
+       "required": true,
+       "options": [
+        "可能產生輕微交互作用",
+        "目前未發現明顯衝突，建議仍向醫師確認"
+       ],
+       "placeholder": "選擇嚴重程度"
+      },
+      {
+       "name": "description",
+       "label": "副作用說明",
+       "type": "textarea",
+       "required": true,
+       "placeholder": "例：同時服用可能影響代謝..."
+      }
+     ]
+    },
+    {
+     "type": "section_title",
+     "text": "查詢結果歷史"
+    },
+    {
+     "type": "card_grid",
+     "collection": "conflicts",
+     "title_field": "title",
+     "subtitle_field": "severity",
+     "badge_field": "status",
+     "meta": [
+      {
+       "field": "description",
+       "label": "說明"
+      }
+     ]
+    }
+   ],
+   "states": [
+    "空白：請輸入藥品與保健食品進行衝突查詢",
+    "載入中：正在比對藥物資料庫...",
+    "錯誤：查詢失敗，請確認輸入內容後重試"
+   ],
+   "copy": {
+    "empty": "請輸入藥品與保健食品進行衝突查詢",
+    "loading": "正在比對藥物資料庫...",
+    "error": "查詢失敗，請確認輸入內容後重試",
+    "submit": "開始查詢"
+   }
+  },
+  {
+   "name": "匯出紀錄頁（示範）",
+   "route": "/export",
+   "purpose": "將長者近期用藥紀錄匯出成報告，方便就醫時給醫師參考。",
+   "maps_to_feature": "匯出用藥紀錄給醫師參考",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "section_title",
+     "text": "匯出用藥紀錄給醫師參考"
+    },
+    {
+     "type": "form",
+     "collection": "exports",
+     "submit_label": "產生並匯出報告",
+     "success_message": "已成功匯出用藥紀錄報告！",
+     "success_to": "/export",
+     "default_status": "已匯出",
+     "fields": [
+      {
+       "name": "title",
+       "label": "報告標題",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：王大明近一個月用藥報告"
+      },
+      {
+       "name": "doctor_name",
+       "label": "看診醫師",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：林醫師"
+      },
+      {
+       "name": "date",
+       "label": "匯出日期",
+       "type": "date",
+       "required": true,
+       "placeholder": "2027-06-01"
+      }
+     ]
+    },
+    {
+     "type": "section_title",
+     "text": "歷史匯出紀錄"
+    },
+    {
+     "type": "card_grid",
+     "collection": "exports",
+     "title_field": "title",
+     "subtitle_field": "doctor_name",
+     "badge_field": "status",
+     "meta": [
+      {
+       "field": "date",
+       "label": "日期"
+      }
+     ]
+    }
+   ],
+   "states": [
+    "空白：尚無匯出紀錄",
+    "載入中：正在產生匯出報告...",
+    "錯誤：匯出失敗，請稍後再試"
+   ],
+   "copy": {
+    "empty": "尚無匯出紀錄",
+    "loading": "正在產生匯出報告...",
+    "error": "匯出失敗，請稍後再試",
+    "submit": "產生並匯出報告"
+   }
+  },
+  {
+   "name": "多位長者切換管理頁",
+   "route": "/elders",
+   "purpose": "提供多位長者的切換與管理介面，方便照顧多人的家屬使用。",
+   "maps_to_feature": "多位長者切換管理",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "section_title",
+     "text": "多位長者切換管理"
+    },
+    {
+     "type": "form",
+     "collection": "elders",
+     "submit_label": "新增長者",
+     "success_message": "已成功新增長者資料！",
+     "success_to": "/elders",
+     "default_status": "切換管理",
+     "fields": [
+      {
+       "name": "title",
+       "label": "長者姓名與年齡",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：王大明 (82歲)"
+      },
+      {
+       "name": "relation",
+       "label": "與您的關係",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：父親"
+      },
+      {
+       "name": "status",
+       "label": "狀態",
+       "type": "text",
+       "required": true,
+       "placeholder": "例：切換管理"
+      }
+     ]
+    },
+    {
+     "type": "section_title",
+     "text": "長者清單"
+    },
+    {
+     "type": "card_grid",
+     "collection": "elders",
+     "title_field": "title",
+     "subtitle_field": "relation",
+     "badge_field": "status",
+     "meta": [
+      {
+       "field": "status",
+       "label": "狀態"
+      }
+     ]
+    }
+   ],
+   "states": [
+    "空白：尚未新增長者資料",
+    "載入中：正在載入長者清單...",
+    "錯誤：無法載入長者清單"
+   ],
+   "copy": {
+    "empty": "尚未新增長者資料",
+    "loading": "正在載入長者清單...",
+    "error": "無法載入長者清單",
+    "submit": "新增長者"
+   }
+  },
+  {
+   "name": "設定頁（示範）",
+   "route": "/settings",
+   "purpose": "提供App基本設定與操作說明，方便家屬管理長者資料。",
+   "maps_to_feature": "雙向即時語音對話",
+   "components": [
+    {
+     "type": "navbar"
+    },
+    {
+     "type": "section_title",
+     "text": "家屬設定與說明"
+    },
+    {
+     "type": "text",
+     "text": "本應用程式協助照顧長者的家屬管理用藥與查詢衝突。若有任何健康疑問，請務必諮詢專業醫師與藥師。"
+    },
+    {
+     "type": "button",
+     "label": "回首頁查看用藥總覽",
+     "to": "/",
+     "variant": "primary"
+    }
+   ],
+   "states": [
+    "空白：無設定資料",
+    "載入中：載入設定中...",
+    "錯誤：無法載入設定"
+   ],
+   "copy": {
+    "empty": "無設定資料",
+    "loading": "載入設定中...",
+    "error": "無法載入設定"
+   }
+  }
+ ],
+ "style_options": [
+  {
+   "id": "elder_warm",
+   "name": "暖陽大字",
+   "rationale": "內文 22px、文字對比 12.7:1、按鈕對比 5.0:1。暖色淺底、圓角 16px，看起來親切。建議這套：目標使用者「照顧長者的家屬」身邊有長輩，畫面也會拿給長輩看，淺色底比較接近一般手機畫面，字也比一般網頁的 16px 大。　樣子：圓體標題、膠囊按鈕、淡色無框卡片、留白寬鬆、置中大標題。",
+   "audience": "長輩、視力退化的使用者，白天在室內用手機",
+   "tokens": {
+    "primary": "#B65314",
+    "primary_fg": "#FFFFFF",
+    "accent": "#FFD9B8",
+    "bg": "#FFF4E6",
+    "surface": "#FFFFFF",
+    "ink": "#3A2A1A",
+    "muted": "#866B52",
+    "line": "#F1DEC6",
+    "danger": "#B42318",
+    "success": "#1F7A4D",
+    "radius": "16px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Yuanti TC', 'Yuppy TC', 'PingFang TC', 'Noto Sans TC', sans-serif",
+    "font_size": "22px",
+    "font_weight_heading": "800",
+    "shadow": "0 2px 8px rgba(58,42,26,0.08)",
+    "density": "roomy",
+    "button_shape": "pill",
+    "card_style": "flat",
+    "header": "centered"
+   },
+   "metrics": {
+    "contrast": 12.7,
+    "button_contrast": 5.0,
+    "body_px": 22
+   },
+   "recommended": true
+  },
+  {
+   "id": "elder_clinic",
+   "name": "診所清爽",
+   "rationale": "內文 18px、文字對比 13.0:1、按鈕對比 4.9:1。冷色淺底、圓角 8px，像診所或藥局的單子，資訊看起來整齊。　樣子：黑體標題、圓角按鈕、細框卡片、間距適中、主色實心頁首。",
+   "audience": "習慣看處方箋、藥袋的長輩與家屬",
+   "tokens": {
+    "primary": "#0E7D7F",
+    "primary_fg": "#FFFFFF",
+    "accent": "#CFE9EA",
+    "bg": "#F3F8F9",
+    "surface": "#FFFFFF",
+    "ink": "#12303A",
+    "muted": "#5B757E",
+    "line": "#D3E3E6",
+    "danger": "#B42318",
+    "success": "#1F7A4D",
+    "radius": "8px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_size": "18px",
+    "font_weight_heading": "700",
+    "shadow": "0 1px 3px rgba(18,48,58,0.08)",
+    "density": "cozy",
+    "button_shape": "rounded",
+    "card_style": "outline",
+    "header": "solid"
+   },
+   "metrics": {
+    "contrast": 13.0,
+    "button_contrast": 4.9,
+    "body_px": 18
+   },
+   "recommended": false
+  },
+  {
+   "id": "elder_night",
+   "name": "夜讀高對比",
+   "rationale": "內文 24px、文字對比 18.9:1、按鈕對比 13.1:1（三套裡字最大、三套裡對比最高）。深色底配白字和黃色按鈕，光線暗或怕刺眼時比較好讀；白天在亮處看會比較暗。　樣子：黑體標題、方角按鈕、粗框卡片、留白寬鬆、細線頁首。",
+   "audience": "視力不好、怕刺眼，或常在晚上、光線暗的地方用手機的人",
+   "tokens": {
+    "primary": "#FFD23F",
+    "primary_fg": "#101114",
+    "accent": "#FFD23F",
+    "bg": "#101114",
+    "surface": "#22242B",
+    "ink": "#FFFFFF",
+    "muted": "#B8BAC2",
+    "line": "#3A3D47",
+    "danger": "#FF8A80",
+    "success": "#6EE7A0",
+    "radius": "4px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_size": "24px",
+    "font_weight_heading": "900",
+    "shadow": "none",
+    "density": "roomy",
+    "button_shape": "square",
+    "card_style": "bold",
+    "header": "bar"
+   },
+   "metrics": {
+    "contrast": 18.9,
+    "button_contrast": 13.1,
+    "body_px": 24
+   },
+   "recommended": false
+  }
+ ],
+ "chosen_style": {
+  "id": "elder_warm",
+  "name": "暖陽大字",
+  "rationale": "內文 22px、文字對比 12.7:1、按鈕對比 5.0:1。暖色淺底、圓角 16px，看起來親切。建議這套：目標使用者「照顧長者的家屬」身邊有長輩，畫面也會拿給長輩看，淺色底比較接近一般手機畫面，字也比一般網頁的 16px 大。　樣子：圓體標題、膠囊按鈕、淡色無框卡片、留白寬鬆、置中大標題。",
+  "audience": "長輩、視力退化的使用者，白天在室內用手機",
+  "tokens": {
+   "primary": "#B65314",
+   "primary_fg": "#FFFFFF",
+   "accent": "#FFD9B8",
+   "bg": "#FFF4E6",
+   "surface": "#FFFFFF",
+   "ink": "#3A2A1A",
+   "muted": "#866B52",
+   "line": "#F1DEC6",
+   "danger": "#B42318",
+   "success": "#1F7A4D",
+   "radius": "16px",
+   "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+   "font_heading": "'Yuanti TC', 'Yuppy TC', 'PingFang TC', 'Noto Sans TC', sans-serif",
+   "font_size": "22px",
+   "font_weight_heading": "800",
+   "shadow": "0 2px 8px rgba(58,42,26,0.08)",
+   "density": "roomy",
+   "button_shape": "pill",
+   "card_style": "flat",
+   "header": "centered"
+  },
+  "metrics": {
+   "contrast": 12.7,
+   "button_contrast": 5.0,
+   "body_px": 22
+  },
+  "recommended": true
+ },
+ "key_screens": [
+  {
+   "route": "/",
+   "name": "首頁",
+   "why": "首頁"
+  },
+  {
+   "route": "/voice-input",
+   "name": "語音輸入頁（示範）",
+   "why": "主要任務「語音輸入藥單與健保卡紀錄」會經過"
+  },
+  {
+   "route": "/reminders",
+   "name": "提醒設定頁",
+   "why": "對應功能「用藥時間提醒通知」"
+  }
+ ],
+ "layout": {
+  "archetype": "calendar",
+  "nav": "bottom_tabs",
+  "variants": {
+   "list": "calendar",
+   "card_grid": "list"
+  },
+  "why": "版面用「行事曆」：功能「用藥時間提醒通知」、點子「我想要用語音輸入方式，可以把自己去醫…」，事情跟日期時間綁在一起，用日曆看哪天要做什麼最直覺。也考慮過「對話優先」（功能「語音輸入藥單與健保卡紀錄」），但這個點子主要是照日期時間安排事情，所以以行事曆為主。導覽用「底部分頁」：4 個主要頁面固定在底部、按鈕大，「長輩」不用找選單。"
+ },
+ "main_task": {
+  "name": "語音輸入藥單與健保卡紀錄",
+  "steps": 2,
+  "path": [
+   "/",
+   "/voice-input"
+  ]
+ },
+ "source": "data/test.db:prj_fda46e421d（只重跑 #2 規則，沒有呼叫模型）"
+}

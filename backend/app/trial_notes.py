@@ -11,6 +11,7 @@ SMOKE-n 條目格式（CriterionResult.note）：「<outcome>｜<控制項名稱
 from __future__ import annotations
 
 import json
+import logging
 import re
 from pathlib import Path
 from typing import Optional
@@ -165,7 +166,7 @@ def feedback_info(log: list[dict], pages: Optional[list[dict]] = None) -> tuple[
     if not log:
         return None, []
     last, prev = log[-1], log[:-1]
-    items = [i for i in last.get("items") or [] if i.get("kind") != "new_feature"] or [
+    items = [i for i in last.get("items") or [] if i.get("kind") not in ("new_feature", "new_capability")] or [
         {"quote": last.get("quote"), "maps_to": None, "summary": last.get("summary")}]
     steps = [FeedbackStep(**x) for x in last.get("steps") or []]
     uiux_unchanged = any(x.agent == "uiux" and x.changed is False for x in steps)
@@ -217,7 +218,11 @@ def feedback_info(log: list[dict], pages: Optional[list[dict]] = None) -> tuple[
                 short = q if len(q) <= 40 else q[:40] + "…"
                 unmet[:] = [u for u in unmet if u.name != f"使用者要求但這次沒有做到：{short}"]     # 位置檢查比「頁面沒被改」更精確：同一個要求只留這一筆
                 unmet.append(TrialItem(id=f"unmet-place-{k}", name=f"使用者要求但這次沒有做到：{short}", source="unmet_request", detail=why))
-    fb = LastFeedback(n=last.get("n", len(log)), quote=last.get("quote") or "", kind=last.get("kind") if last.get("kind") in ("fix", "new_feature") else "unknown",
+    for k, it in enumerate([i for i in last.get("items") or [] if i.get("kind") == "new_capability" and i.get("capability") != "web_lookup"], 1):
+        q = (it.get("quote") or "").strip()                              # 這個 POC 做不到的要求：照實放在試用卡，不交給 Dev 做假的
+        unmet.append(TrialItem(id=f"unmet-cap-{k}", name=f"這個 POC 做不到：{q[:40]}", source="unmet_request",
+                               detail="原因：POC 執行時不能連網，只能用模擬資料，並清楚標示是模擬的；這次不會做一個假的"))
+    fb = LastFeedback(n=last.get("n", len(log)), quote=last.get("quote") or "", kind=last.get("kind") if last.get("kind") in ("fix", "new_feature", "new_capability") else "unknown",
                       targets=[t for t in last.get("targets") or [] if t in ("uiux", "dev")], summary=last.get("summary") or "",
                       steps=steps, deferred=[d for d in last.get("deferred") or [] if d], repeated=any_repeat)
     return fb, unmet
@@ -242,8 +247,48 @@ def unmet_criteria(brief: Optional[dict], acc: Optional[dict]) -> list[UnmetCrit
     return out
 
 
+def lookup_items(design: Optional[dict], lk: Optional[dict]) -> tuple[list[TrialItem], list[str]]:
+    """ai_lookup 元件：查到的歸「真實資料（build 時查的，有出處）」；一筆都沒查到歸「尚未實作」；查不到的名稱逐一列出。"""
+    comps = [(pg.get("name"), c) for pg in (design or {}).get("pages", []) or [] for c in pg.get("components", []) or []
+             if isinstance(c, dict) and c.get("type") == "ai_lookup"]
+    if not comps:
+        return [], []
+    lk = lk or {}
+    found = [i for i in lk.get("items") or [] if any((t or {}).get("found") for t in (i.get("topics") or {}).values())]
+    missing = list(lk.get("not_found") or [])
+    if lk.get("status") in (None, "off", "offline", "failed") or not found:
+        default = {"off": "這次沒有開啟 build 前查資料", "offline": "沒有網路或沒有搜尋工具", "failed": "搜尋失敗或查無結果"}.get(lk.get("status"), "沒有查資料")
+        why = (lk.get("note") or "").strip() or default
+        return [TrialItem(id="lookup-1", name="AI 查詢", source="lookup_empty", page=comps[0][0],
+                          detail=f"AI 查詢：這次沒有查到資料（原因：{why}）；示範版會照實顯示「示範版沒有查到資料」")], missing
+    day = lk.get("searched_at") or ""
+    return [TrialItem(id="lookup-1", name="AI 查資料填入", source="lookup", page=comps[0][0],
+                      detail=f"建置時從網路查的真實資料（有出處{('，查詢日期 ' + day) if day else ''}），不是模擬；共 {len(found)} 項有查到")], missing
+
+
+log = logging.getLogger(__name__)
+
+
+def auto_fixed(design: Optional[dict]) -> list[dict]:
+    """design_spec.warnings → 試用卡「設計時自動修補」：只列 plain 非空的（去重）；內部檢查錯誤（kind=internal 或舊字串的「（內部檢查）」）不給使用者看，只記 log。"""
+    out: list[dict] = []
+    for w in (design or {}).get("warnings") or []:
+        if isinstance(w, str):
+            w = {"plain": "", "detail": w, "kind": "internal" if w.lstrip().startswith("（內部檢查）") else ""}
+        if not isinstance(w, dict):
+            continue
+        if w.get("kind") == "internal" or not str(w.get("plain") or "").strip():
+            if w.get("kind") == "internal":
+                log.info("design_spec 內部檢查：%s", w.get("detail"))
+            continue
+        item = {"text": w["plain"].strip(), "kind": w.get("kind") if w.get("kind") in ("fixed", "unresolved", "invariant") else "fixed"}
+        if item not in out:
+            out.append(item)
+    return out
+
+
 def build(pid: str, poc: Optional[dict], brief: Optional[dict], design: Optional[dict], acc: Optional[dict],
-          mvp: Optional[list] = None, feedback_log: Optional[list] = None) -> dict:
+          mvp: Optional[list] = None, feedback_log: Optional[list] = None, lookup_data: Optional[dict] = None) -> dict:
     """回傳 TrialNotes 的 dict（已通過 schema 驗證）。"""
     not_impl: list[TrialItem] = []
     simulated: list[TrialItem] = []
@@ -323,10 +368,16 @@ def build(pid: str, poc: Optional[dict], brief: Optional[dict], design: Optional
     controls, _ = meta_audit(pid, poc or {})
     feat_rows = by_feature([f for f in feats if f], (design or {}).get("pages") or [], [u.name for u in usable],
                            {i.name for i in not_impl}, {i.name for i in simulated}, controls)
-    return TrialNotes(usable=usable, not_implemented=not_impl, simulated=simulated, smoke=summary, feedback=fb,
-                      unmet_criteria=unmet_criteria(brief, acc), by_feature=feat_rows).model_dump(mode="json")
+    looked_up, lk_missing = lookup_items(design, lookup_data)
+    for it in looked_up:
+        if it.source == "lookup_empty":
+            not_impl.append(it)
+    looked_up = [i for i in looked_up if i.source == "lookup"]
+    return TrialNotes(usable=usable, not_implemented=not_impl, simulated=simulated, smoke=summary,
+                      looked_up=looked_up, lookup_not_found=lk_missing, lookup_disclaimer=(lookup_data or {}).get("disclaimer") if looked_up or lk_missing else None, feedback=fb,
+                      unmet_criteria=unmet_criteria(brief, acc), by_feature=feat_rows, auto_fixed=auto_fixed(design)).model_dump(mode="json")
 
 
 def for_state(s: dict) -> dict:
     return build(s["project_id"], s.get("poc_build"), s.get("idea_brief"), s.get("design_spec"), s.get("acceptance_report"),
-                 s.get("selected_mvp"), s.get("feedback_log"))
+                 s.get("selected_mvp"), s.get("feedback_log"), s.get("lookup_data"))

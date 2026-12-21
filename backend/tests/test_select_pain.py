@@ -1,4 +1,4 @@
-"""第 3 步：研究後的「採納痛點」關卡 select_pain（多選＋文字；數字全由程式從 research_report 算；預設關，options.pain_gate=true 或 IDEA2POC_PAIN_GATE=1 可開）。"""
+"""第 3 步：研究後的「採納痛點」關卡 select_pain（多選＋文字；數字全由程式從 research_report 算；預設開，options.pain_gate=false 或 IDEA2POC_PAIN_GATE=0 可關）。"""
 import pytest
 from fastapi.testclient import TestClient
 
@@ -49,7 +49,7 @@ def test_gate_sits_between_research_and_mvp_with_program_computed_counts():
             p1, p3 = ctx["pain_points"][0], ctx["pain_points"][2]
             assert p1["evidence_count"] == 1 and p1["by_source"] == {"爬蟲": 1, "搜尋": 0, "AI推測": 0} and p1["quotes"][0]["url"]
             assert p1["frequency_estimate"] == 42 and p1["frequency_label"] == "AI 估計"                              # 模型估的數字要標 AI 估計
-            assert p3["by_source"]["AI推測"] == 1 and p3["quotes"][0]["url"] is None
+            assert p3["evidence_count"] == 0 and p3["unsupported"] is True and p3["quotes"] == [] and p3["rationale"].startswith("AI 推測：")   # 沒佐證就是沒有，不補 AI推測 證據
             assert cp["options"][0]["description"] == "1 則引用：爬蟲1"
             s = _decide(c, pid, s, ["pain-1", "pain-3"], "老人家尤其怕麻煩")
             assert s["pending_checkpoint"]["kind"] == "select_mvp"
@@ -69,7 +69,7 @@ def test_gate_must_pick_at_least_one_and_valid_ids():
         assert c.post(f"/api/projects/{pid}/checkpoints/{cp['id']}/decision", json={"option_ids": ["pain-9"]}).status_code == 422
 
 
-def test_option_false_skips_the_gate_and_default_is_off(monkeypatch):
+def test_option_false_skips_the_gate_and_default_is_on(monkeypatch):
     with TestClient(app) as c:
         pid, s = _to_brief(c, pain_gate=False)
         s = _decide(c, pid, s, ["approve"])
@@ -78,7 +78,9 @@ def test_option_false_skips_the_gate_and_default_is_off(monkeypatch):
     assert graph.route_research({"s": {"research_report": {"pain_points": []}}}) == "pm_mvp"
     assert graph.route_research({"s": {"research_report": {"pain_points": [{"summary": "x"}]}}}) == "gate_pain"       # 測試把環境變數設成 1
     monkeypatch.delenv("IDEA2POC_PAIN_GATE")
-    assert graph.route_research({"s": {"research_report": {"pain_points": [{"summary": "x"}]}}}) == "pm_mvp"          # 預設關
+    assert graph.route_research({"s": {"research_report": {"pain_points": [{"summary": "x"}]}}}) == "gate_pain"        # 預設開
+    monkeypatch.setenv("IDEA2POC_PAIN_GATE", "0")
+    assert graph.route_research({"s": {"research_report": {"pain_points": [{"summary": "x"}]}}}) == "pm_mvp"
     assert graph.route_research({"s": {"options": {"pain_gate": True}, "research_report": {"pain_points": [{"summary": "x"}]}}}) == "gate_pain"
     assert graph.route_research({"s": {"options": {"pain_gate": False}, "research_report": {"pain_points": [{"summary": "x"}]}}}) == "pm_mvp"
 

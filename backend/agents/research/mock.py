@@ -93,3 +93,120 @@ SYNTH = {
         {"id": "mvp-4", "title": "以書換書配對", "rationale": "差異化：不用花錢也能拿到課本", "priority": "should", "pain_refs": ["pain-2"]},
     ],
 }
+
+
+# ---------------------------------------------------------------- 0→1 steps 4–6 (zero_to_one.py); still made-up, textbook topic
+def _turns(rows):
+    return [{"round": r, "persona_id": p, "stance": s, "text": t} for r, p, s, t in rows]
+
+
+DEBATE = {
+    "personas": [
+        {"id": "P1", "name": "小芸", "role": "大一新生", "age": 18, "background": "第一次買大學用書，不知道去哪找二手",
+         "grounded_in": [{"pain_index": 2, "quote": "光課本就花了快五千"}]},
+        {"id": "P2", "name": "阿哲", "role": "大三賣書的人", "age": 21, "background": "每學期在臉書社團賣舊課本",
+         "grounded_in": [{"pain_index": 3, "quote": "常常已經賣掉了沒改標題"}]},
+        {"id": "P3", "name": "佩君", "role": "系學會幹部", "age": 20, "background": "幫系上整理學長姐的用書清單",
+         "grounded_in": [{"pain_index": 1, "quote": "用課名搜根本搜不到"}]},
+        {"id": "P4", "name": "志明", "role": "拍賣 App 老用戶", "age": 22, "background": "習慣在綜合拍賣買二手東西",
+         "grounded_in": [{"pain_index": 4, "quote": "約好面交結果對方沒出現"}]},
+        {"id": "P5", "name": "雅婷", "role": "研究生助教", "age": 25, "background": "知道哪些課每年換版本",
+         "grounded_in": [{"pain_index": 1, "quote": "這句是模型捏造的不在原文裡"}]},     # must be dropped by code
+        {"id": "P6", "name": "怡安", "role": "存疑的學生", "age": 19, "background": "覺得電子書和影印就夠了", "grounded_in": []},
+    ],
+    "questions": [{
+        "id": "D1", "text": "要不要只開放同校學生面交，不做寄送？", "pro_label": "只做同校面交", "con_label": "也要能寄送",
+        "turns": _turns([
+            (1, "P1", "pro", "同校面交最省錢，運費對一本二手課本來說太貴了。"),
+            (1, "P2", "con", "我畢業後就不在學校了，不能寄的話書就賣不掉。"),
+            (1, "P3", "pro", "同校的書單最準，系學會也可以幫忙集中面交。"),
+            (1, "P4", "con", "面交常被放鳥，寄送反而比較確定。"),
+            (1, "P5", "neutral", "要看課程，有些書全台都在用，有些只有本校。"),
+            (1, "P6", "con", "如果只限同校，可能根本找不到想要的書。"),
+            (2, "P1", "pro", "被放鳥的問題可以用預約和提醒改善，不一定要寄送。"),
+            (2, "P2", "neutral", "如果有固定面交點，我可以回學校一次賣完。"),
+            (2, "P3", "pro", "可以在系館設面交時段，大家一起來。"),
+            (2, "P4", "con", "預約也擋不住臨時不來的人，還是需要寄送當備案。"),
+            (2, "P5", "pro", "先做同校，資料少的課再開放跨校比較穩。"),
+            (2, "P6", "neutral", "如果同校找不到時會提醒我其他管道，我可以接受。"),
+            (3, "P1", "pro", "第一版先做同校面交，把預約做好。"),
+            (3, "P2", "pro", "有固定時段的話，我願意只做面交。"),
+            (3, "P3", "pro", "同意，先證明同校有足夠的書。"),
+            (3, "P4", "neutral", "可以先試，但要看放鳥的情況有沒有改善。"),
+            (3, "P5", "pro", "先同校，之後再評估寄送。"),
+            (3, "P6", "con", "我還是擔心冷門課的書太少。"),
+        ]),
+        "stance_before": {"P1": 60, "P2": -50, "P3": 55, "P4": -60, "P5": 0, "P6": -40},
+        "stance_after": {"P1": 70, "P2": 30, "P3": 65, "P4": -10, "P5": 40, "P6": -30},
+        "common_ground": ["面交要有預約和提醒", "冷門課的書可能不夠，要另外處理"],
+    }],
+    "hypotheses": [
+        {"text": "同校學生願意為了省錢改用面交，不需要寄送", "from_persona_id": "P1", "question_id": "D1", "needs": "interview"},
+        {"text": "固定面交時段能減少被放鳥", "from_persona_id": "P4", "question_id": "D1", "needs": "interview"},
+        {"text": "同校的二手書數量足夠覆蓋大部分必修課", "from_persona_id": "P6", "question_id": "D1", "needs": "evidence"},
+        {"text": "賣家畢業後仍願意回學校面交", "from_persona_id": "P2", "question_id": "D1", "needs": "questionnaire"},
+    ],
+}
+
+GAPS = {
+    "cells": [  # features = pm mock must_have: 1 刊登書籍, 2 依課程／書名搜尋, 3 預約面交, 4 以書換書配對
+        {"feature_index": 2, "competitor_index": 1, "value": "partial", "basis": "搜尋結果太雜"},
+        {"feature_index": 2, "competitor_index": 3, "value": "none", "basis": "無法依課名搜尋"},
+        {"feature_index": 1, "competitor_index": 3, "value": "has", "basis": "免費刊登"},
+        {"feature_index": 3, "competitor_index": 1, "value": "partial", "basis": "面交被放鳥"},
+        {"feature_index": 4, "competitor_index": 2, "value": "none", "basis": "這句不在研究資料裡"},     # must stay unknown
+    ],
+    "gaps": [
+        {"question": "學生買二手課本時最在意價格、書況還是方便？", "kind": "info_gap", "reason": "社群只說貴，沒說取捨", "hypothesis_id": "H1"},
+        {"question": "固定面交時段真的能減少放鳥嗎？", "kind": "ai_only", "reason": "目前只有模擬辯論的說法", "hypothesis_id": "H2"},
+        {"question": "依課名找不到書是不是主要痛點？", "kind": "evidence_sufficient", "reason": "已有多則社群引用", "hypothesis_id": None},
+        {"question": "賣家畢業後還願意回學校賣書嗎？", "kind": "info_gap", "reason": "研究沒有賣家的資料", "hypothesis_id": "H4"},
+    ],
+    "questions": [
+        {"gap_id": "G1", "text": "上學期你怎麼買課本？最後為什麼選那個管道？", "helps_with": "了解價格和方便的取捨"},
+        {"gap_id": "G2", "text": "你曾經面交被放鳥嗎？當時是怎麼約的？", "helps_with": "確認放鳥的原因"},
+        {"gap_id": "G3", "text": "這題不該出現（證據已足夠）", "helps_with": "（應被程式擋掉）"},
+        {"gap_id": "G4", "text": "畢業後你會怎麼處理用過的課本？", "helps_with": "了解賣家畢業後的做法"},
+    ],
+    "to_verify": [{"opportunity_index": 1, "pain_index": 1, "text": "學生是否習慣用課名或課號找書"},
+                  {"opportunity_index": 2, "pain_index": 3, "text": "賣家會不會記得把書標成已售出"}],
+}
+
+SAMPLE_TRANSCRIPT = """（模擬逐字稿，Demo 用，不是真人資料）
+訪談者：上學期你怎麼買課本？
+受訪者A：我先去臉書社團找，可是用課名搜不到，最後還是買新的。
+受訪者A：如果同校就能面交，我會比較願意買二手。
+訪談者：你曾經面交被放鳥嗎？
+受訪者B：有，約好在圖書館前面，對方一直沒出現。
+受訪者B：要是有固定的面交時間，我覺得會好很多。
+訪談者：畢業後你會怎麼處理用過的課本？
+受訪者C：應該會直接丟掉或送學弟妹，回學校賣太麻煩了。
+受訪者C：除非價錢真的很便宜，不然我會用影印的。
+"""
+
+
+_DOUBT = ("不會", "不想", "麻煩", "不划算", "丟掉", "除非", "只要", "很少", "影印")
+
+
+def evidence_for(text: str) -> dict:
+    """Mock extraction in the two-list shape that only quotes real respondent lines of the given text (so the code's substring
+    check keeps them). Lines with a doubt word go to refute_or_reserved (除非／只要 = reserved), the rest to support."""
+    refute, support = [], []
+    for line in text.splitlines():
+        who, sep, said = line.partition("：")
+        if not sep or not said.strip() or who.strip() in ("訪談者", "訪問者", "主持人") or len(who) > 8:
+            continue
+        hid = "H4" if "畢業" in said or "丟掉" in said else "H2" if any(w in said for w in ("放鳥", "時間", "沒出現")) else "H1"
+        item = {"quote": said.strip()[:60], "respondent_label": who.strip(), "hypothesis_ids": [hid]}
+        if any(w in said for w in _DOUBT):
+            refute.append({**item, "kind": "reserved" if any(w in said for w in ("除非", "只要")) else "refute"})
+        else:
+            support.append(item)
+    refs = [(f"R{i}", t) for i, t in enumerate(refute, 1)] + [(f"S{i}", t) for i, t in enumerate(support, 1)]
+    finds = []
+    for hid, statement in (("H1", "同校面交能讓學生願意買二手"), ("H2", "固定面交時間可能減少放鳥"), ("H4", "賣家畢業後不太會回學校賣書")):
+        mine = [(r, t) for r, t in refs if hid in t["hypothesis_ids"]]
+        if mine:
+            sides = {"support" if r.startswith("S") else "refute" for r, _ in mine}
+            finds.append({"statement": statement, "stance": sides.pop() if len(sides) == 1 else "mixed", "refs": [r for r, _ in mine]})
+    return {"refute_or_reserved": refute, "support": support, "findings": finds}

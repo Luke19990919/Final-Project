@@ -1,9 +1,10 @@
 """Static preview server: http://127.0.0.1:4173/preview/<project_id>/<version>/  (serves versions/*/*/dist)."""
 from __future__ import annotations
-import re, threading, urllib.error, urllib.request
+import os, re, threading, urllib.error, urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from .paths import PREVIEW_HOST, PREVIEW_PORT, VERSIONS_DIR
+from .ttsd import DynamicTts
 
 _ROUTE = re.compile(r"^/preview/([A-Za-z0-9_.-]+)/(v\d+)(/.*)?$")
 
@@ -12,7 +13,7 @@ def preview_url(project_id: str, version: str, host=PREVIEW_HOST, port=PREVIEW_P
     return f"http://{host}:{port}/preview/{project_id}/{version}/"
 
 
-def make_handler(root: Path):
+def make_handler(root: Path, tts: DynamicTts | None = None):
     class H(SimpleHTTPRequestHandler):
         def translate_path(self, path):
             path = path.split("?", 1)[0].split("#", 1)[0]
@@ -32,6 +33,29 @@ def make_handler(root: Path):
                 self.send_response(301); self.send_header("Location", self.path.split("?")[0] + "/"); self.end_headers(); return
             super().do_GET()
 
+        def do_POST(self):
+            # POST /_tts {text, lang} -> audio/wav | 503 {fallback}; see pocrt/ttsd.py. Nothing else accepts POST.
+            if self.path.split("?", 1)[0] != "/_tts" or tts is None:
+                self.send_response(404); self.end_headers(); return
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = 0
+            body = self.rfile.read(n) if 0 < n <= 4096 else b""
+            status, headers, data = tts.handle(body)
+            self.send_response(status)
+            for k, v in headers.items():
+                self.send_header(k, v)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_OPTIONS(self):
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.end_headers()
+
         def end_headers(self):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Access-Control-Allow-Origin", "*")
@@ -44,13 +68,16 @@ def make_handler(root: Path):
 
 
 class PreviewServer:
-    def __init__(self, root: Path | None = None, host=PREVIEW_HOST, port=PREVIEW_PORT):
+    def __init__(self, root: Path | None = None, host=PREVIEW_HOST, port=PREVIEW_PORT, tts_cache: Path | None = None):
         self.root, self.host, self.port = Path(root or VERSIONS_DIR), host, port
         self.httpd = None
+        # sentence-speech cache: <root>/.tts-cache/ — inside the (git-ignored) versions root but outside every <project>/<version> directory
+        default = self.root / ".tts-cache"
+        self.tts = DynamicTts(Path(os.environ.get("TTS_DYNAMIC_CACHE") or tts_cache or default))
 
     def start(self, background=True):
         self.root.mkdir(parents=True, exist_ok=True)
-        self.httpd = ThreadingHTTPServer((self.host, self.port), make_handler(self.root))
+        self.httpd = ThreadingHTTPServer((self.host, self.port), make_handler(self.root, self.tts))
         self.port = self.httpd.server_address[1]          # real port when started with port=0
         if background:
             threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
@@ -61,6 +88,7 @@ class PreviewServer:
     def stop(self):
         if self.httpd:
             self.httpd.shutdown(); self.httpd.server_close()
+        self.tts.close()
 
 
 def _alive(host, port) -> bool:

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Check, ChevronLeft, ChevronRight, LayoutGrid, RotateCcw, Smartphone, Tablet } from 'lucide-react'
 import { api, usingMock } from '../../api'
 import type { Project, TrialNotes } from '../../types'
+import { AutoFixedBlock } from '../../components/TrialNotes'
 import './step9.css'
 
 /**
@@ -50,12 +52,13 @@ export default function Step9Prototype({ p, replay }: { p: Project; replay: bool
   const [dl, setDl] = useState<{ busy: boolean; err: string }>({ busy: false, err: '' })
   const stale = !!build && !!p.artifact_refs?.find((r) => r.type === 'poc_build' && r.version === build.version)?.stale
 
-  const cur = route || pages[0]?.route || ''
-  const idx = Math.max(0, pages.findIndex((x) => x.route === cur))
-  const num = (r?: string | null) => { const i = pages.findIndex((x) => x.route === r); return i < 0 ? null : i + 1 }
   const go = (r: string) => { setRoute(r); setNonce((n) => n + 1) }
   const mainPath = (spec?.main_task?.path ?? []).filter((r) => pages.some((x) => x.route === r))
   const groups = mainPath.length ? [['主流程', mainPath.map((r) => pages.find((x) => x.route === r)!)], ['其他畫面', pages.filter((x) => !mainPath.includes(x.route))]] as const : ([['', pages]] as const)
+  const ordered = groups.flatMap(([, list]) => list)                      // 編號、翻頁、「去 n」都照左邊清單的順序（主流程在前）
+  const cur = route || ordered[0]?.route || ''
+  const idx = Math.max(0, ordered.findIndex((x) => x.route === cur))
+  const num = (r?: string | null) => { const i = ordered.findIndex((x) => x.route === r); return i < 0 ? null : i + 1 }
   const myControls = (ctl?.available ? ctl.controls : []).filter((c) => c.route === cur)
   const nControls = ctl?.available ? ctl.controls.length : 0
   const simHere = (notes?.simulated ?? []).filter((s) => s.page === cur)
@@ -82,7 +85,7 @@ export default function Step9Prototype({ p, replay }: { p: Project; replay: bool
       {stale && <p className="s9-stale" role="status">這個版本是依據舊的決定做的，只供比對；重做完成後請看最新版。</p>}
       {!build ? <p className="s9-cap">原型還在開發中，完成後會出現在這裡。</p> : (<>
         <div className="s9-file s9-card">
-          <div className="s9-ico" aria-hidden>▤</div>
+          <div className="s9-ico" aria-hidden><LayoutGrid size={20} /></div>
           <div className="s9-ftxt"><b>{spec?.app_name ?? '原型'}・原型 v{build.version}</b><span>ZIP 壓縮檔・原型、原始碼和報告・解壓後照 README 打開</span>{dl.err && <span className="s9-err" role="alert">下載失敗：{dl.err}</span>}</div>
           <button className="s9-btn" title="這個連結只有這台電腦打得開" onClick={copy}>{copied ? '已複製' : '複製連結'}</button>
           <button className="s9-btn" data-testid="download-zip" disabled={dl.busy} onClick={download}>{dl.busy ? '準備中…' : '下載 ZIP'}</button>
@@ -102,10 +105,10 @@ export default function Step9Prototype({ p, replay }: { p: Project; replay: bool
           <div className="s9-stage">
             <div className="s9-tools">
               <div className="s9-seg" role="group" aria-label="裝置">
-                <button className={device === 'phone' ? 'on' : ''} onClick={() => setDevice('phone')}>手機</button>
-                <button className={device === 'tablet' ? 'on' : ''} onClick={() => setDevice('tablet')}>平板</button>
+                <button className={device === 'phone' ? 'on' : ''} onClick={() => setDevice('phone')}><Smartphone size={14} aria-hidden /> 手機</button>
+                <button className={device === 'tablet' ? 'on' : ''} onClick={() => setDevice('tablet')}><Tablet size={14} aria-hidden /> 平板</button>
               </div>
-              <button className="s9-redo" onClick={() => go('/')}>↺ 從頭走一次</button>
+              <button className="s9-redo" onClick={() => go(ordered[0]?.route ?? '/')}><RotateCcw size={13} aria-hidden /> 從頭走一次</button>
             </div>
             <div className="s9-device" style={{ width: dim.w, height: dim.h, borderRadius: dim.r }}>
               <iframe data-testid="poc-frame" key={`${build.version}-${nonce}-${device}`} title="POC 預覽" src={`${build.preview_url}#${cur}`}
@@ -113,9 +116,9 @@ export default function Step9Prototype({ p, replay }: { p: Project; replay: bool
                 sandbox="allow-scripts allow-forms allow-same-origin allow-downloads" allow="microphone; camera; clipboard-write; autoplay" />
             </div>
             {pages.length > 0 && (
-              <div className="s9-pager"><button aria-label="上一個畫面" disabled={idx === 0} onClick={() => go(pages[idx - 1].route)}>‹</button>
-                <b>{idx + 1} / {pages.length}　{pages[idx]?.name}</b>
-                <button aria-label="下一個畫面" disabled={idx >= pages.length - 1} onClick={() => go(pages[idx + 1].route)}>›</button></div>
+              <div className="s9-pager"><button aria-label="上一個畫面" disabled={idx === 0} onClick={() => go(ordered[idx - 1].route)}><ChevronLeft size={20} /></button>
+                <b>{idx + 1} / {ordered.length}　{ordered[idx]?.name}</b>
+                <button aria-label="下一個畫面" disabled={idx >= ordered.length - 1} onClick={() => go(ordered[idx + 1].route)}><ChevronRight size={20} /></button></div>
             )}
             <p className="s9-cap">在畫面裡點按鈕換頁時，左邊清單不會跟著動。{replay ? '（回放模式）' : ''}</p>
           </div>
@@ -125,7 +128,7 @@ export default function Step9Prototype({ p, replay }: { p: Project; replay: bool
                 <h3>這一頁可以點 {myControls.length} 個地方</h3>
                 <ol className="s9-ctl">{myControls.map((c, i) => { const o = OUTCOME[c.outcome]; const n = num(c.to_route); return (
                   <li key={i}><span className="s9-n">{i + 1}</span><div><b>{c.label}{o && <i className={`s9-tag ${o[1]}`}>{o[0]}</i>}</b>
-                    <small>→ {c.to_route && n ? `去「${n} ${pages[n - 1].name}」` : '留在這一頁'}</small></div></li>
+                    <small>→ {c.to_route && n ? `去「${n} ${ordered[n - 1].name}」` : '留在這一頁'}</small></div></li>
                 ) })}</ol>
               </>) : <><h3>可以點的地方</h3><p className="s9-cap">這一版沒有巡檢資料</p></>}
             </section>
@@ -141,12 +144,13 @@ export default function Step9Prototype({ p, replay }: { p: Project; replay: bool
           </aside>
         </div>
         <Coverage notes={notes} />
+        {(notes?.auto_fixed ?? []).some((x) => x?.text?.trim()) && <AutoFixedBlock items={notes!.auto_fixed!.filter((x) => x?.text?.trim())} />}
       </>)}
     </div>
   )
 }
 
-const STATUS: Record<ByFeature['status'], [string, string]> = { works: ['✓ 點得動', 'ok'], screen_only: ['只有畫面，還不能點', 'warn'], demo_data: ['用示範資料代替', 'sim'], no_screen: ['沒有對應畫面', 'err'] }
+const STATUS: Record<ByFeature['status'], [string, string]> = { works: ['點得動', 'ok'], screen_only: ['只有畫面，還不能點', 'warn'], demo_data: ['用示範資料代替', 'sim'], no_screen: ['沒有對應畫面', 'err'] }
 
 function Coverage({ notes }: { notes?: Notes }) {
   if (!notes) return null
@@ -157,7 +161,7 @@ function Coverage({ notes }: { notes?: Notes }) {
       <section className="s9-card s9-cov" data-testid="s9-coverage">
         <header><h3>概念書的 MVP 功能，原型都做了嗎？</h3><span>{bf.length} 項裡 {ok} 項點得動</span></header>
         {bf.map((f) => (
-          <div key={f.feature} className="s9-row" title={f.note}><b>{f.feature}</b><span>{f.pages?.length ? f.pages.join('、') : '沒有對應畫面'}</span><i className={`s9-tag ${STATUS[f.status][1]}`}>{STATUS[f.status][0]}</i></div>
+          <div key={f.feature} className="s9-row" title={f.note}><b>{f.feature}</b><span>{f.pages?.length ? f.pages.join('、') : '沒有對應畫面'}</span><i className={`s9-tag ${STATUS[f.status][1]}`}>{f.status === 'works' && <Check size={12} aria-hidden />}{STATUS[f.status][0]}</i></div>
         ))}
       </section>
     )

@@ -6,11 +6,11 @@ EXPAND_SYSTEM = """你是「#1 研究 Agent」的關鍵字規劃員。根據需�
 只輸出 JSON：
 {
   "keywords": ["3～6 個核心關鍵字"],
-  "pain_queries": ["6～8 個找抱怨／心得的搜尋句，口語，例如「二手課本 很難找 dcard」；其中至少 2 個加 site:dcard.tw"],
+  "pain_queries": ["6～8 個找抱怨／心得的搜尋句，口語，例如「〈東西〉 很難找 dcard」；其中至少 2 個加 site:dcard.tw"],
   "ptt_boards": ["2～4 個最相關的 PTT 看板英文名稱，例如 Textbook、NTU、CCU"],
   "ptt_queries": ["3～5 個 PTT 站內搜尋用的短詞（2～4 字，PTT 搜尋只吃短詞）"],
   "app_terms": ["2～4 個 App Store 搜尋詞"],
-  "competitor_queries": ["3～5 個找競品的搜尋句，例如「二手教科書 買賣 平台 推薦」"]
+  "competitor_queries": ["3～5 個找競品的搜尋句，例如「〈東西〉 買賣 平台 推薦」"]
 }"""
 
 EXTRACT_SYSTEM = """你是「#1 研究 Agent」，要從原始資料中找出使用者的抱怨／痛點／未被滿足的需求（與這個產品相關的才要）。

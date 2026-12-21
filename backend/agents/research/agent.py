@@ -7,7 +7,9 @@ Interface: run(state) -> state
 
 Evidence rules: every pain-point quote is copied verbatim from the original text and checked programmatically
 (the model cannot make it up). URL and quote both come from the collected data, not the model.
-Pain points with no data source are marked source_type=AI推測, url=None.
+Pain points with no data source have evidence=[] and unsupported=True (PM 2026-12-21: AI reasoning is never shown as evidence;
+the model's reason goes in PainPoint.rationale as 「AI 推測：…」 once the schema has it). No pain point at all → left empty: the
+contract falls back to the brief's pain points, each marked unsupported, with its plain warning.
 
 Environment variables: RESEARCH_OFFLINE=1 (or LLM_MOCK=1) uses built-in fixture data with no network access.
 """
@@ -20,11 +22,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from shared.schemas import Competitor, Evidence, IdeaBrief, MvpSuggestion, PainPoint, ResearchReport
 
-from ..common import complete_json, is_mock, progress_handler
+from ..common import LLMError, complete_json, is_mock, progress_handler
+from ..common.robust import as_dict, as_list, dicts, texts
 from . import mock, prompts
 from .sources import appstore, ptt, websearch
 from .sources.base import Document, norm
@@ -92,6 +95,41 @@ class _SynthOut(BaseModel):
     mvp_suggestions: list[_MvpDraft] = Field(min_length=1)
 
 
+def _keeping(model: type[BaseModel]):
+    """A model_cls for complete_json that remembers the last reply it was given. When the reply keeps failing only the ≥3 / ≥1 rule,
+    its usable items are kept (PM 2026-12-21: degrade, never fail the project; the contract's degrade_research says so plainly)."""
+    seen: dict[str, Any] = {}
+
+    class _Keep:
+        @staticmethod
+        def model_validate(data: Any) -> BaseModel:
+            seen["last"] = data
+            return model.model_validate(data)
+    return _Keep, seen
+
+
+def _usable(last: Any, key: str, item: type[BaseModel]) -> list[dict]:
+    """The items of last[key] that validate on their own (a one-item list around the object is unwrapped)."""
+    last = last[0] if isinstance(last, list) and last else last
+    out = []
+    for x in dicts(as_dict(last).get(key)):
+        try:
+            out.append(item.model_validate(x).model_dump())
+        except ValidationError:
+            continue
+    return out
+
+
+def _n_items(last: Any, key: str) -> int:
+    last = last[0] if isinstance(last, list) and last else last
+    return len(as_list(as_dict(last).get(key)))
+
+
+def _warn(ctx: "_Ctx", text: str) -> None:
+    ctx.warnings.append(text)
+    ctx.log(text)
+
+
 def _offline() -> bool:
     return is_mock() or os.getenv("RESEARCH_OFFLINE", "") in {"1", "true"}
 
@@ -102,6 +140,7 @@ class _Ctx:
         self.rs = state.setdefault("research", {"log": [], "stats": {}})
         self.on_progress = on_progress
         self.t0 = time.perf_counter()
+        self.warnings: list[str] = []          # plain sentences for research_report.warnings (when the schema has the field)
 
     def log(self, msg: str) -> None:
         line = f"[{time.perf_counter() - self.t0:5.1f}s] {msg}"
@@ -124,7 +163,8 @@ def expand_keywords(brief: IdeaBrief, ctx: _Ctx) -> dict:
          {"role": "user", "content": brief.model_dump_json(include={"title", "one_liner", "target_users", "pain_points", "must_have"})}],
         tier="cheap", agent=AGENT, state=ctx.state, max_tokens=1200, mock_response=mock.EXPAND)
     caps = {"keywords": 6, "pain_queries": 8, "ptt_boards": 4, "ptt_queries": 5, "app_terms": 4, "competitor_queries": 5}
-    return {k: [str(x) for x in (out.get(k) or [])][:n] for k, n in caps.items()}
+    out = as_dict(out[0] if isinstance(out, list) and out else out)       # not an object → no keywords (searches use the brief alone)
+    return {k: texts(out.get(k))[:n] for k, n in caps.items()}
 
 
 # ------------------------------------------------------------------ 2. collect
@@ -200,7 +240,7 @@ def extract_complaints(docs: list[Document], brief: IdeaBrief, ctx: _Ctx) -> lis
             out = complete_json([{"role": "system", "content": sys}, {"role": "user", "content": body}],
                                 tier="cheap", agent=AGENT, state=ctx.state, max_tokens=2500,
                                 mock_response=mock.extract_for([i for i, _ in batch]))
-            return out.get("items", [])
+            return dicts(as_dict(out).get("items"))            # not an object / not a list → nothing from this batch
         except Exception as e:
             ctx.log(f"有一批資料分析失敗，已略過：{str(e)[:80]}")
             return []
@@ -214,6 +254,9 @@ def extract_complaints(docs: list[Document], brief: IdeaBrief, ctx: _Ctx) -> lis
 
     kept, dropped = [], 0
     for x in raw:
+        if not isinstance(x, dict):
+            dropped += 1
+            continue
         if x.get("seg") is not None:          # segment-number form: the quote is the source segment itself (verbatim by construction)
             hit = _resolve_seg(x["seg"], segs)
             if hit is None:
@@ -252,8 +295,10 @@ def cluster(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> list[PainPoi
     by_n = {c["n"]: c for c in complaints}
     used: set[int] = set()
     pains: list[PainPoint] = []
-    for cl in out.get("clusters", []):
-        members = [by_n[m] for m in cl.get("members", []) if isinstance(m, int) and m in by_n and m not in used]
+    out = as_dict(out)                                     # not an object → no clusters (falls back to the user's pain points)
+    for cl in dicts(out.get("clusters")):
+        members = [by_n[m] for m in as_list(cl.get("members")) if isinstance(m, int) and not isinstance(m, bool) and m in by_n
+                   and m not in used]
         if not members:
             continue
         used.update(m["n"] for m in members)
@@ -265,14 +310,18 @@ def cluster(complaints: list[dict], brief: IdeaBrief, ctx: _Ctx) -> list[PainPoi
               for m in sorted(per_url.values(), key=lambda m: m["source_type"] != "爬蟲")[:MAX_EVIDENCE_PER_PAIN]]
         pains.append(PainPoint(summary=str(cl.get("summary", "")).strip(), frequency=len(per_url), evidence=ev))
     pains.sort(key=lambda p: -p.frequency)
-    for ai in (out.get("ai_inferred") or [])[:3]:
-        pains.append(PainPoint(summary=str(ai.get("summary", "")).strip(), frequency=0,
-                               evidence=[Evidence(url=None, quote=f"AI 推測：{ai.get('reason', '')}", source_type="AI推測")]))
-    if not pains:  # no data at all: fall back to the user's own pain points, marked AI inferred (contract: pain_points must not be empty)
-        pains = [PainPoint(summary=x, frequency=0, evidence=[Evidence(url=None, quote=f"AI 推測：來自使用者自述，未找到外部資料佐證", source_type="AI推測")])
-                 for x in brief.pain_points] or [PainPoint(summary=brief.one_liner, frequency=0,
-                                                           evidence=[Evidence(url=None, quote="AI 推測：未找到外部資料", source_type="AI推測")])]
-    ctx.log(f"痛點分群完成：{len(pains)} 個（有來源 {sum(p.frequency > 0 for p in pains)}、AI 推測 {sum(p.frequency == 0 for p in pains)}）")
+    for ai in dicts(out.get("ai_inferred"))[:3]:          # the model's own guesses: no evidence, said plainly (never AI推測 evidence)
+        summary = ai["summary"].strip() if isinstance(ai.get("summary"), str) else ""
+        if not summary:
+            continue
+        pain = PainPoint(summary=summary, frequency=0, evidence=[], unsupported=True)
+        reason = ai["reason"].strip() if isinstance(ai.get("reason"), str) else ""
+        if reason and "rationale" in PainPoint.model_fields:   # the architect's field (extra="forbid": only once it exists)
+            pain.rationale = f"AI 推測：{reason}"
+        pains.append(pain)
+    if not pains:   # nothing found: left empty, the contract falls back to the brief's pain points (unsupported) and says so
+        ctx.log("沒有找到任何痛點，交給契約改用需求摘要裡的痛點（標「沒有找到佐證」）")
+    ctx.log(f"痛點分群完成：{len(pains)} 個（有來源 {sum(not p.unsupported for p in pains)}、沒有找到佐證 {sum(p.unsupported for p in pains)}）")
     return pains
 
 
@@ -286,10 +335,19 @@ def competitors(apps: list[dict], comp_docs: list[Document], complaints: list[di
                                      "complaints": c}, ensure_ascii=False))
     web_lines = [f"- {d.title} | {d.url}\n  {d.text[:300]}" for d in comp_docs[:12]]
     user = "## App Store\n" + ("\n".join(app_lines) or "（無）") + "\n\n## 網路搜尋\n" + ("\n".join(web_lines) or "（無）")
-    out = complete_json([{"role": "system", "content": prompts.COMPETITOR_SYSTEM.format(product=_product(brief))},
-                         {"role": "user", "content": user}],
-                        _CompetitorOut, retries=2, tier="default", agent=AGENT, state=ctx.state, max_tokens=4000,
-                        mock_response=mock.COMPETITORS).model_dump()
+    model, seen = _keeping(_CompetitorOut)
+    try:
+        out = complete_json([{"role": "system", "content": prompts.COMPETITOR_SYSTEM.format(product=_product(brief))},
+                             {"role": "user", "content": user}],
+                            model, retries=2, tier="default", agent=AGENT, state=ctx.state, max_tokens=4000,
+                            mock_response=mock.COMPETITORS).model_dump()
+    except LLMError as e:
+        if type(e) is not LLMError:                    # quota / rate limit / overload / budget keep their own kind
+            raise
+        out = {"competitors": _usable(seen.get("last"), "competitors", _CompetitorDraft)}
+        bad = _n_items(seen.get("last"), "competitors") - len(out["competitors"])
+        if bad:
+            _warn(ctx, f"競品比較的回覆裡有 {bad} 家資料格式不對，已略過")
     known_urls = {a["url"] for a in apps if a.get("url")} | {d.url for d in comp_docs}
     result = []
     for c in out.get("competitors", [])[:6]:
@@ -305,6 +363,8 @@ def competitors(apps: list[dict], comp_docs: list[Document], complaints: list[di
         except Exception:
             continue
     ctx.log(f"競品比較完成：{len(result)} 家（有來源 {sum(1 for c in result if c.url)}）")
+    if len(result) < 3:                                # handed over as it is, never filled up (PM 2026-12-21); the card shows this line
+        _warn(ctx, f"這次只找到 {len(result)} 家可比較的產品" if result else "沒有找到可比較的產品")
     return result
 
 
@@ -327,9 +387,22 @@ def synthesize(brief: IdeaBrief, pains: list[PainPoint], comps: list[Competitor]
         "pain_points": [{"id": f"pain-{i}", "summary": p.summary, "frequency": p.frequency} for i, p in enumerate(pains, 1)],
         "competitors": [c.model_dump(include={"name", "strengths", "weaknesses", "user_complaints"}) for c in comps],
     }, ensure_ascii=False)
-    out = complete_json([{"role": "system", "content": prompts.SYNTH_SYSTEM}, {"role": "user", "content": user}],
-                        _SynthOut, retries=2, tier="default", agent=AGENT, state=ctx.state, max_tokens=3000,
-                        mock_response=mock.SYNTH).model_dump()
+    model, seen = _keeping(_SynthOut)
+    try:
+        out = complete_json([{"role": "system", "content": prompts.SYNTH_SYSTEM}, {"role": "user", "content": user}],
+                            model, retries=2, tier="default", agent=AGENT, state=ctx.state, max_tokens=3000,
+                            mock_response=mock.SYNTH).model_dump()
+    except LLMError as e:
+        if type(e) is not LLMError:
+            raise
+        last = seen.get("last")
+        last = last[0] if isinstance(last, list) and last else last
+        out = {"opportunities": texts(as_dict(last).get("opportunities")), "mvp_suggestions": _usable(last, "mvp_suggestions", _MvpDraft)}
+        bad = _n_items(last, "mvp_suggestions") - len(out["mvp_suggestions"])
+        if bad and out["mvp_suggestions"]:
+            _warn(ctx, f"MVP 建議的回覆裡有 {bad} 項格式不對，已略過")
+        elif not out["mvp_suggestions"]:               # none: the contract builds options from must_have and says so (no "MVP" line here)
+            ctx.log("沒有得到可用的 MVP 建議")
     mvps = []
     for i, m in enumerate(out.get("mvp_suggestions", [])[:8], 1):
         pr = m.get("priority") if m.get("priority") in {"must", "should", "could"} else "should"
@@ -366,6 +439,9 @@ def _run(state: dict, on_progress: Callable[[str], None] | None) -> dict:
 
     report = ResearchReport(project_id=state.get("project_id", ""), created_by=AGENT, keywords=plan["keywords"],
                             pain_points=pains, competitors=comps, opportunities=opps, mvp_suggestions=mvps)
+    if ctx.warnings and "warnings" in ResearchReport.model_fields:   # the architect's field (extra="forbid": only once it exists)
+        report.warnings = list(dict.fromkeys(ctx.warnings))
+    ctx.rs["stats"]["warnings"] = list(dict.fromkeys(ctx.warnings))
     ctx.rs["stats"].update({"docs": len(pain_docs), "apps": len(apps), "competitors": len(comps),
                             "pain_points": len(pains), "issues": check_report(report)})
     state["research_report"] = report.model_dump(mode="json")
@@ -378,7 +454,7 @@ def check_report(r: ResearchReport) -> list[str]:
     if len(r.competitors) < 3:
         issues.append(f"fewer than 3 competitors ({len(r.competitors)})")
     for p in r.pain_points:
-        if not p.evidence:
+        if not p.evidence and not p.unsupported:
             issues.append(f"pain point has no evidence: {p.summary}")
         for e in p.evidence:
             if e.source_type != "AI推測" and not e.url:

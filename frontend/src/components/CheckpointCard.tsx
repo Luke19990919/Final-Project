@@ -77,7 +77,7 @@ export default function CheckpointCard({ cp, onAnswer, extra, design, previous, 
       {cp.allow_text && !needText && (
         <details style={{ marginTop: 12, font: 'var(--text-body-sm)' }}>
           <summary className="muted" style={{ cursor: 'pointer' }}>想補充說明？</summary>
-          <div className="cp-textrow"><textarea className="cp-text" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="例如：想要更簡潔…" /><MicButton disabled={disabled} onText={(t) => setText((v) => appendText(v, t))} /></div>
+          <div className="cp-textrow"><textarea className="cp-text" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder={cp.kind === 'select_style' ? '想怎麼調？例如：字再大一點、主色換成藍色' : '例如：想要更簡潔…'} /><MicButton disabled={disabled} onText={(t) => setText((v) => appendText(v, t))} /></div>
           {cp.kind === 'trial' && <div className="cap" data-testid="trial-text-hint" style={{ marginTop: 4 }}>寫了文字就會當成調整要求處理；只想交付請留空</div>}
         </details>
       )}

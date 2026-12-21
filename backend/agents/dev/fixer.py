@@ -23,7 +23,8 @@ SYSTEM = """你是 #3 開發 Agent，負責修正 React＋Vite＋Tailwind 的 PO
 3. 不可連外：不可 fetch／XHR 外部網址，不可引用外部圖片或字型；資料一律用 mock 假資料。
 4. 只修驗收問題指出的地方，最小改動；不要重寫無關檔案。每個元件請保留既有的 data-testid。
 5. 規格與驗收引用的文案（按鈕文字、標題、sample_text、驗收條件裡「」內的字串）不可刪除或改寫；要改的是行為，不是文案。違反會整個被拒絕。
-6. 回覆只能是一個 JSON 物件，不要 markdown：
+6. 誠實：POC 只是前端加假資料。不可寫出或暗示它能聯網、爬取、即時更新、自動從任何機構取得資料；也不可寫死藥物交互作用、副作用、禁忌、劑量等醫療建議（違反整個檔案會被拒絕）。使用者要的功能若做不到，不要假裝：只做得到的部分，summary 以「沒做到：…，原因：…」開頭。
+7. 回覆只能是一個 JSON 物件，不要 markdown：
    {"summary": "一句話說明改了什麼", "files": [{"path": "src/...", "content": "<整個檔案的新內容>"}]}
    files 最多 8 個，content 必須是完整檔案內容（不是 diff）。
 模板事實（src/lib/ui.jsx）：
@@ -105,6 +106,47 @@ def parse_patch(text: str) -> dict:
             raise ValueError(f"檔案過大：{f['path']}")
         f["path"] = p
     return patch
+
+
+class HonestyGuardError(ValueError):
+    """The patch makes the POC claim a capability it does not have, or hard-codes medical advice."""
+
+
+# Keyword / phrase rules, NOT a semantic judgement: they catch the common ways a model dresses a static page up as a live system.
+# Known gaps are listed in poc-runtime/README.md (「誠實檢查」).
+_CLAIM_RULES = [
+    ("宣稱聯網／爬取／即時更新", re.compile(r"爬蟲|爬取|網路爬|聯網|連網|連線到網|即時更新|自動更新|即時同步|即時查詢|自動搜尋|crawl|scrap(?:e|ing)|web\s*search|real-?time|live\s*data|up-?to-?date\s+from", re.I)),
+    ("宣稱自動從外部來源取得／帶入", re.compile(r"自動(?:從|由|向|到).{0,16}(?:取得|抓取|擷取|查詢|帶入|同步|蒐集|搜集)|從.{0,14}(?:資料庫|衛福部|食藥署|FDA|官方|醫院|網站|網路).{0,10}(?:取得|抓取|擷取|同步|查詢|蒐集|爬)|新增.{0,8}時會自動帶入|AI\s*(?:自動)?(?:聯網|上網|搜尋|查詢)")),
+]
+_MEDICAL_RULES = [
+    ("寫死醫療建議（禁忌／交互作用／副作用／劑量）", re.compile(
+        r"避免.{0,12}(?:同時|一起|併)?.{0,4}(?:食用|服用|使用|併用|攝取)|不(?:可|能|宜|建議).{0,8}(?:同時|一起|併).{0,4}(?:食用|服用|使用)|禁忌|交互作用|相互作用|藥物衝突"
+        r"|(?:增加|提高|導致|造成|引起).{0,10}(?:出血|風險|副作用|過低|過高|不適)|降低(?:藥效|療效)|可能(?:導致|造成|引起).{0,12}(?:血壓|出血|心跳|過敏|不適)|劑量.{0,6}\d|每(?:日|天).{0,4}\d+\s*(?:mg|毫克|顆|錠)")),
+]
+_DEMO_WORDS = re.compile(r"示範|模擬|假資料|範例|僅供展示|不是真")
+
+
+def check_honest(patch: dict) -> None:
+    """Reject any patched file that claims a capability the POC does not have (it is a front end with fake data: no network, no crawling,
+    no live updates) or that hard-codes medical advice. A line that says plainly that it is demo / simulated data is allowed for the
+    capability rules (not for medical advice)."""
+    hits: list[str] = []
+    for f in patch["files"]:
+        if not str(f["path"]).endswith((".jsx", ".js", ".tsx", ".ts", ".json", ".md", ".html")):
+            continue
+        for ln, line in enumerate(f["content"].splitlines(), 1):
+            for why, rx in _CLAIM_RULES:
+                m = rx.search(line)
+                if m and not _DEMO_WORDS.search(line):
+                    hits.append(f"{f['path']}:{ln} {why}：「{m.group(0)}」")
+            for why, rx in _MEDICAL_RULES:
+                m = rx.search(line)
+                if m:
+                    hits.append(f"{f['path']}:{ln} {why}：「{m.group(0)}」")
+    if hits:
+        raise HonestyGuardError(
+            "不可讓 POC 宣稱它沒有的能力，也不可寫死醫療建議。POC 只是前端加假資料：不能聯網、不能爬取、不會即時更新、也不會從任何機構取得資料。"
+            "若使用者要的是這類功能，請不要假裝做到：改成只做畫面上能真的做到的部分，並在回覆 summary 以「沒做到：…，原因：…」開頭照實說明。違規處：" + "；".join(hits[:6]))
 
 
 class CopyGuardError(ValueError):

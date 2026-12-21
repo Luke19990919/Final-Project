@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { X } from 'lucide-react'
 import { api } from '../api'
 import type { Checkpoint, Project } from '../types'
 
@@ -50,7 +51,7 @@ export function ReportModal({ title, sub, icon, onClose, side, children }: { tit
           <span className="nx-bookic sm">{icon}</span>
           <div><h2>{title}</h2><div className="nx-sub">{sub}</div></div>
           <span className="nx-grow" />
-          <button type="button" className="nx-icon-btn" aria-label="關閉" onClick={onClose}>✕</button>
+          <button type="button" className="nx-icon-btn" aria-label="關閉" onClick={onClose}><X size={18} aria-hidden /></button>
         </header>
         <div className="nx-modal-body">
           <div className="nx-modal-main">{children}</div>
@@ -76,5 +77,17 @@ export function RadioRow({ on, onClick, label, desc, disabled }: { on: boolean; 
       <i aria-hidden />
       <span className="nx-opt-t"><b>{label}</b>{desc && <small>{desc}</small>}</span>
     </button>
+  )
+}
+
+/** 研究降級提示（research_report.warnings）：淡黃提示列，照實列出，沒有就不顯示 */
+export function ResearchWarnings({ p }: { p: Project }) {
+  const w = (p.artifacts.research_report?.warnings ?? []).filter((x) => typeof x === 'string' && x.trim())
+  if (!w.length) return null
+  return (
+    <div className="nx-qwarn nx-rwarn" role="note" data-testid="research-warnings">
+      <b>這次研究有幾個地方不完整</b>
+      <ul>{w.map((x, i) => <li key={i}>{x}</li>)}</ul>
+    </div>
   )
 }

@@ -117,7 +117,7 @@ def test_segments_carry_pauses_for_piecewise_synthesis():
 def test_the_file_loads_by_path_with_only_the_stdlib_and_taibun():
     src = FILE.read_text(encoding="utf-8")
     imported = set(re.findall(r"^\s*(?:from|import)\s+([\w.]+)", src, re.M))
-    assert imported <= {"__future__", "hashlib", "os", "re", "unicodedata", "typing", "taibun"}, imported
+    assert imported <= {"__future__", "hashlib", "itertools", "os", "re", "unicodedata", "typing", "taibun", "taibun.taibun"}, imported
     spec = importlib.util.spec_from_file_location("taigi_converter", FILE)          # how Dev B's vits_cli loads it
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

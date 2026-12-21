@@ -68,14 +68,15 @@ def test_bad_output_fails_then_retry(monkeypatch):
 
     def bad(state):
         state = good(state)
-        state["research_report"]["competitors"] = state["research_report"]["competitors"][:1]
+        state["research_report"]["pain_points"] = []
+        state["idea_brief"] = {**state["idea_brief"], "pain_points": []}      # 需求書也沒有痛點可以降級才會失敗
         return state
     monkeypatch.setitem(registry.FAKES, "research", bad)
     with TestClient(app) as c:
         pid, s = _to_research(c)
         s = c.post(f"/api/projects/{pid}/checkpoints/{s['pending_checkpoint']['id']}/decision?wait=true",
                    json={"option_ids": ["approve"]}).json()
-        assert s["status"] == "failed" and "competitors" in s["error"]
+        assert s["status"] == "failed" and "pain_points" in s["error"]
         assert c.get(f"/api/projects/{pid}/artifacts/research_report").status_code == 404   # 髒資料沒存
         t = [x for x in c.get(f"/api/projects/{pid}/tasks").json() if x["status"] == "failed"][0]
         assert t["error_kind"] == "validation"

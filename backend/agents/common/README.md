@@ -143,3 +143,84 @@ Accuracy:
 The evaluation and the engine comparison are in `tts/TAIGI_EVAL.md` (local only; `tts/` is not committed).
 
 Tests: `agents/common/tests/test_taigi.py`.
+
+## Build-time lookup (`research/lookup.py`)
+
+The POC cannot go online while it runs. So when the design spec has a `lookup_plan`, #1 looks the facts up **before #3 builds** and
+saves them as `lookup_data`. #3's `ai_lookup` component then shows them, with their sources.
+
+- **Cost:** for each name, 1 web search, up to 3 page fetches and 1 lite call. No rewrite and no escalation.
+- **Honesty, enforced by code:**
+  - every value is text from a fetched page, widened to its whole sentence;
+  - sentences that read like instructions to an AI are dropped;
+  - every value keeps its URL and the day the page was fetched;
+  - a fact that was not found stays not found. The model never fills a gap.
+- **Sources by topic** (`domain`: medical / food / price / spec / place / general): official and professional sites first. A brand's own
+  site counts as a good source for prices and specs. Other sites are used only when nothing better came back, and are marked `other`.
+- **Offline** (`LLM_MOCK` / `RESEARCH_OFFLINE`): demo pages that say plainly they are not a real lookup.
+
+### Known limitations
+
+- **Knowledge questions without "online" in them.** In #0 feedback triage, code always catches explicit wording such as 「上網查」
+  「爬資料」「參考網路上的行情」. A question like 「可以自動查〈某件事〉要多久一次嗎」 has no such word. Only the model can tell that it
+  asks for outside knowledge. The prompt says so, but under `LLM_MOCK` it comes out as a new feature.
+- **Marketplace pages are rarely fetchable.** Most auction and shopping pages need JavaScript, so a price lookup usually gets only the
+  search snippet. The prices found are therefore scattered (several listings, not one price), and each one is quoted with its own source.
+- **Names that are categories.** A name that is a category rather than a product gives general answers, usually from health or
+  guide pages. Demo data should use specific names.
+- **Food lookups rarely reach the official database.** The national nutrition database is a search form, and its result pages
+  are not in web search. In the real check (2026-12-20) a food lookup was answered from a blog and an insurer's article. Each value
+  still keeps its source and is marked `other`, so the screen can show that it is not an official figure.
+
+## Never crash on model output (`robust.py`, `pm/coerce.py`)
+
+When a model reply is not quite right, #0, triage and #1 still hand over a usable result and record a warning. The project does
+not fail.
+
+- **Post-processing steps run under `guard()`.** This covers simulated capabilities, quality rules, `keep_scope`, sources, the
+  short title and the hand-over clean-up. If one raises, it is skipped and the traceback is logged. #0 also adds a plain line to
+  `IdeaBrief.quality_warnings`, such as 「自動檢查「模擬功能說明」出錯，已略過這一步」.
+- **Almost-right briefs are cleaned up, not rejected.** Strict validation runs first. Only if it fails does `pm/coerce.py`
+  fix the shape:
+  - unknown keys are dropped;
+  - a string where a list belongs becomes a one-item list;
+  - invalid source tags are dropped;
+  - AC type synonyms are mapped;
+  - missing AC ids get the next free number.
+
+  It never adds content: an empty title or one-liner is filled from the user's own idea. Changes the user would notice are
+  listed in `quality_warnings`.
+- **A failed repair call keeps the brief before it.** That brief is valid, and the failure is recorded as a warning.
+- **Before hand-over** (`coerce.handover`):
+  - duplicate AC ids are renumbered;
+  - an empty `must_have` is filled from the features the ACs map to.
+- **Triage and research** treat a reply that is not an object as empty. Triage then decides by code alone, so wording that
+  asks for going online still becomes `new_capability`. Lookup treats an item it cannot build as "not found".
+- **#0 fails only when it has no usable brief at all.** The error says so in plain words. Quota, rate-limit, overload and
+  budget errors keep their own kind.
+- **Research hands over what it has.** If the competitor or MVP reply keeps failing the at-least-3 / at-least-1 rule, the usable
+  items of the last reply are kept. Fewer than 3 competitors goes into `research_report.warnings` as the card's line,
+  「這次只找到 N 家可比較的產品」 or 「沒有找到可比較的產品」. No competitor is ever invented. With no MVP suggestion, the architect's
+  `contracts.degrade_research` builds the options from `must_have` (`source="brief_features"`) and adds its own line. Quota,
+  rate-limit, overload and budget errors still raise.
+- **#0 with no acceptance criterion.** It first sends one targeted retry (`prompts.CRITERIA_USER`, one criterion per feature).
+  If there are still none, `coerce.handover` writes 「可以使用「〈功能〉」這項功能」 for each feature. Those criteria are listed in
+  `ai_items["acceptance_criteria"]`, `field_sources["acceptance_criteria"]` is `ai_guess`, and a warning is added. With no
+  feature either, nothing is invented and the contract fails with its own reason.
+
+`common/tests/test_never_crash.py` runs over 1,000 seeded random mutations of the mock replies with no model calls.
+
+## Raw model replies for failure analysis (`raw_output`)
+
+- **Where it goes.** Every call that gets a reply passes the reply text to the usage sinks as `rec["raw_output"]`. The
+  architect's `usage.sink` stores it in `llm_raw`, which keeps the last 20 per project and is copied to `failed/<pid>/llm_raw/`.
+  The JSONL log and `state["llm_usage"]` never get it.
+- **What is masked.** Only the reply is kept, never the request or headers. `redact()` masks:
+  - key-like strings (`AIza…`, `tvly-…`, `sk-…`, `ghp_…`, `BSA…`, bearer tokens);
+  - header lines;
+  - the values of this process's `*_KEY`, `*_TOKEN` and `*_SECRET` environment variables.
+
+  It then caps the text at 20,000 characters.
+- **Failed replies.** When `complete_json` cannot parse or validate a reply, it sends one extra record to the sinks only, with
+  `tag="json_invalid"`, the error and the reply text. That record has zero tokens and zero cost, and it is not in the log or
+  the ledger. `usage.sink` never counts it as a call: the batch runner counts lite calls by rows.

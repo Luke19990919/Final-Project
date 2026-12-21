@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Check, Minus, Undo2 } from 'lucide-react'
 import type { ArtifactKind, Checkpoint, Message, Project, Question } from '../types'
 import CheckpointCard from './CheckpointCard'
 import DownloadButton from './DownloadButton'
@@ -10,12 +11,17 @@ import { pendingCheckpoint } from '../useProject'
 const AV = { pm: ['PM', 'av-pm'], research: ['研究', 'av-research'], uiux: ['UX', 'av-uiux'], dev: ['開發', 'av-dev'] } as const
 const RUNNING_AGENT = { clarify: 'pm', research: 'research', design: 'uiux', develop: 'dev', verify: 'research' } as const
 
-const KIND_LABEL = { confirm_brief: '① 需求確認', select_mvp: '② MVP 範圍', select_style: '③ 介面風格', trial: '④ 試用 POC' } as const
+const KIND_LABEL: Record<string, string> = {
+  confirm_brief: '① 需求確認', select_mvp: '② MVP 範圍', select_style: '③ 介面風格', trial: '④ 試用 POC',
+  select_pain: '痛點', debate_decide: '辯論焦點', expert_decide: '專家問卷', evidence: '真人資料',
+}
+/** 決策摘要開頭的標籤；不認得的把關種類就沒有標籤，連同冒號一起省略（不留開頭的標點） */
+const kindPrefix = (kind: string) => (KIND_LABEL[kind] ? `${KIND_LABEL[kind]}：` : '')
 
 interface Props {
   p: Project
   replay?: boolean
-  onSend: (t: string, answers?: Record<string, string>) => void
+  onSend: (t: string, answers?: Record<string, string | string[]>) => void
   onAnswer: (cpId: string, ids: string[], text: string) => void
   onOpen: (k: ArtifactKind) => void
   /** 新介面（#/next）用自己的「等你回答」卡取代預設的題目區 */
@@ -26,11 +32,13 @@ interface Props {
   seed?: { text: string; n: number }
   /** 新介面：某些把關卡用自己的決定卡（回傳 null＝用預設的 CheckpointCard） */
   CardView?: (cp: Checkpoint) => React.ReactNode
+  /** 新介面：交接物卡標題旁的小標（例如研究報告「有 N 處不完整」）；回傳 null＝不顯示 */
+  artifactBadge?: (kind: ArtifactKind) => React.ReactNode
 }
 
-export interface QuestionsProps { qs: Question[]; active: boolean; onSubmit: (text: string, answers?: Record<string, string>) => void }
+export interface QuestionsProps { qs: Question[]; active: boolean; onSubmit: (text: string, answers?: Record<string, string | string[]>) => void }
 
-export default function Flow({ p, replay, onSend, onAnswer, onOpen, QuestionsView, whoLabel, seed, CardView }: Props) {
+export default function Flow({ p, replay, onSend, onAnswer, onOpen, QuestionsView, whoLabel, seed, CardView, artifactBadge }: Props) {
   const QView = QuestionsView ?? Questions
   const [text, setText] = useState('')
   const [reopening, setReopening] = useState<Checkpoint>()
@@ -50,7 +58,7 @@ export default function Flow({ p, replay, onSend, onAnswer, onOpen, QuestionsVie
     end.current?.scrollIntoView({ block: 'end' })
   }, [p.messages.length, typing])
 
-  function send(t: string, answers?: Record<string, string>) {
+  function send(t: string, answers?: Record<string, string | string[]>) {
     if (!t.trim() || !canReply) return
     setSentAt(p.messages.length)
     onSend(t.trim(), answers); setText('')
@@ -86,9 +94,9 @@ export default function Flow({ p, replay, onSend, onAnswer, onOpen, QuestionsVie
         const canEdit = !cp.superseded && (cp.kind !== 'trial' || !!cp.user_decision?.option_ids.includes('revise'))
         return (
           <div key={m.id} className={`decided ${cp.superseded ? 'superseded' : ''}`}>
-            <span className="ok">{choice(cp) ? '✓' : '—'}</span>
+            <span className="ok">{choice(cp) ? <Check size={14} aria-hidden /> : <Minus size={14} aria-hidden />}</span>
             <span className="sum">
-              {KIND_LABEL[cp.kind]}：<b>{choice(cp) || '（尚未決定）'}</b>{cp.user_decision?.text ? `（${cp.user_decision.text}）` : ''}
+              {kindPrefix(cp.kind)}<b>{choice(cp) || '（尚未決定）'}</b>{cp.user_decision?.text ? `（${cp.user_decision.text}）` : ''}
               {cp.superseded && <span className="badge b-stale" style={{ marginLeft: 8 }}>已作廢</span>}
             </span>
             {cp.decided_at && <span className="cap">{new Date(cp.decided_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
@@ -101,7 +109,7 @@ export default function Flow({ p, replay, onSend, onAnswer, onOpen, QuestionsVie
       if (cp.status === 'pending')
         return (
           <div key={m.id}>
-            {cp.reopened_from && <div className="sysline">↺ 你修改了「{p.checkpoints.find((c) => c.id === cp.reopened_from)?.question ?? cp.question}」{p.reopen_reasons?.[cp.reopened_from] ? `・原因：${p.reopen_reasons[cp.reopened_from]}` : ''}</div>}
+            {cp.reopened_from && <div className="sysline"><Undo2 size={14} aria-hidden /> 你修改了「{p.checkpoints.find((c) => c.id === cp.reopened_from)?.question ?? cp.question}」{p.reopen_reasons?.[cp.reopened_from] ? `・原因：${p.reopen_reasons[cp.reopened_from]}` : ''}</div>}
           {CardView?.(cp) ?? <CheckpointCard cp={cp} design={p.artifacts.design_spec} disabled={replay} previous={p.checkpoints.find((c) => c.id === cp.reopened_from)} onAnswer={(ids, t) => onAnswer(cp.id, ids, t)}
             extra={cp.kind === 'trial' ? <a className="btn btn-ghost" href={`#/projects/${p.id}/poc`}>開啟 POC 試用</a>
               : cp.kind === 'confirm_brief' ? <button className="btn btn-ghost" onClick={() => onOpen('idea_brief')}>查看需求摘要</button>
@@ -113,16 +121,21 @@ export default function Flow({ p, replay, onSend, onAnswer, onOpen, QuestionsVie
     if (m.role === 'system') return <div key={m.id} className="sysline">{m.text}</div>
     if (m.role === 'user') return <div key={m.id} className="msg user"><span className="avatar av-user">你</span><div className="bubble">{m.text}</div></div>
     const [label, cls] = AV[m.role === 'agent' ? m.agent! : 'pm']
+    // 沒有任何看得到的內容（文字被題目蓋掉、題目已答過、不是交接物）就整則不畫，連名稱標籤也不要
+    const hasQ = (m.questions?.length ?? 0) > 0 || (m.options?.length ?? 0) > 0
+    const textShown = !!m.text?.trim() && !(m.questions?.length && m.questions.every((q) => m.text.includes(q.text)))
+    const qShown = hasQ && (!QuestionsView || (canReply && m.id === lastId))
+    if (!textShown && !m.artifact && !qShown) return null
     return (
       <div key={m.id} className="msg agent">
         <span className={`avatar ${cls}`}>{label}</span>
         <div style={{ flex: 1, minWidth: 0 }}>
           {whoLabel ? (whoLabel(m) && <div className="who">{whoLabel(m)}</div>) : <div className="who">{m.role === 'pm' || m.agent === 'pm' ? '#0 PM Agent' : label + ' Agent'}{m.questions && m.questions.length > 1 && `・第 ${p.messages.filter((x) => x.questions && x.questions.length > 1 && x.created_at <= m.created_at).length} 輪（共 ${m.questions.length} 題）`}</div>}
-          {m.text && !(m.questions?.length && m.questions.every((q) => m.text.includes(q.text))) && <div className="bubble" style={{ maxWidth: '100%' }}>{m.text}</div>}
+          {textShown && <div className="bubble" style={{ maxWidth: '100%' }}>{m.text}</div>}
           {m.artifact && (
             <div className={`card artifact${stale(m) ? ' stale' : ''}`} style={{ padding: 16, marginTop: m.text ? 8 : 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {stale(m) ? <span className="badge b-stale">已過期</span> : <span className="badge b-agent">交接物</span>}<b>{m.artifact.label}</b>
+                {stale(m) ? <span className="badge b-stale">已過期</span> : <span className="badge b-agent">交接物</span>}<b>{m.artifact.label}</b>{artifactBadge?.(m.artifact.kind)}
                 {m.artifact.version && <span className="cap" style={{ marginLeft: 'auto' }}>v{m.artifact.version}</span>}
               </div>
               {stale(m) && <p className="cap" style={{ margin: '6px 0 0' }}>依據舊的決定產生，仍可查看；重做完成後會有新版本</p>}

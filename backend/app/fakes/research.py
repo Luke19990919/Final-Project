@@ -9,8 +9,8 @@ def run(state: dict) -> dict:
                 {"url": "https://www.ptt.cc/bbs/studyinTaiwan/M.0000000001.A.html", "quote": "一本原文書快兩千，期末就沒用了", "source_type": "爬蟲"}]},
             {"summary": "臉書社團貼文雜亂，找不到指定課本", "frequency": 27, "evidence": [
                 {"url": "https://www.dcard.tw/f/university/p/000000001", "quote": "社團每天幾百篇，根本搜不到我要的書", "source_type": "搜尋"}]},
-            {"summary": "面交時間地點難協調", "frequency": 15, "evidence": [
-                {"url": None, "quote": "學生課表不同，約面交常常放鳥", "source_type": "AI推測"}]},
+            {"summary": "面交時間地點難協調", "frequency": 15, "evidence": [], "unsupported": True,
+             "rationale": "AI 推測：學生課表不同，約面交容易放鳥"},
         ],
         "competitors": [
             {"name": "Facebook 二手書社團", "url": "https://facebook.com", "features": ["貼文刊登", "留言詢問"], "pricing": "免費",

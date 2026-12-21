@@ -29,9 +29,9 @@ s['task'] = 'design'; s = run(s); print(s['design_spec']['pages'][0])"
 
 | task | 讀 | 寫 |
 | --- | --- | --- |
-| `design` | `idea_brief`、`selected_mvp`、`research_report`、`user_feedback` | `design_spec`（3 套 `style_options`，`chosen_style=null`）＋一則訊息（含推薦風格） |
-| `finalize` | `chosen_style`（完整 StyleOption dict 或 id） | `design_spec.chosen_style`＝預設庫裡的完整 tokens（不信任外部傳入的色碼） |
-| `revise` | `feedback_for.issues`（owner=uiux 的 CriterionResult）、`feedback_for.user_note` | 修正後的 `design_spec`（保留 `style_options`、`chosen_style`）＋變更清單訊息 |
+| `design` | `idea_brief`、`selected_mvp`、`research_report`、`user_feedback` | `design_spec`（3 套 `style_options`，`chosen_style=null`；`key_screens`、`main_task`、`layout`）＋一則訊息（含版面理由、推薦風格） |
+| `finalize` | `chosen_style`（完整 StyleOption dict 或 id）、`style_note`（選風格時打的調整文字，可空） | `design_spec.chosen_style`＝預設庫裡的完整 tokens（不信任外部傳入的色碼），有 `style_note` 時再照它調；`state["style_adjustment"]` |
+| `revise` | `feedback_for.issues`（owner=uiux 的 CriterionResult）、`feedback_for.user_note` | 修正後的 `design_spec`（保留 `style_options`、`chosen_style`；`layout` 重挑，換了就列進變更清單）＋變更清單訊息 |
 
 LLM 只呼叫一次（`default` 級模型），輸出不合格時會把問題清單丟回去重寫，最多 2 次。
 
@@ -134,15 +134,222 @@ LLM 只呼叫一次（`default` 級模型），輸出不合格時會把問題清
 - **AI 回覆不要有英文**（PM 12/20：朗讀改用聯發科 Breeze2-VITS，只念中文字，英文字母整段跳過；數字、NT$ 由 Dev B 轉讀法）：prompt 要求 ai_result 的 replies text、default_reply 用中文說法。本地檢查不會讓規格失敗：常見英文就地改中文（App→應用程式、AI→人工智慧、OK→好、MacBook→筆電、Email→電子郵件、2000ml→2000毫升、3 PM→下午3點…，`_ZH_SAY`／`_ZH_UNIT`）；改不了的（例「LINE」）只在本來就要重寫時排在最後順便請模型改。不動：驗收條件引號字、上一輪已通過測試會找的值、revise 時上一版就有的回覆、語言學習／翻譯類需求（test6 查詞助手）、範例輸入是英文的元件。測試：`tests/test_spoken_reply.py`
 - 測試：`tests/test_ac_coverage.py`（fixtures：med3_v3＝實測最後一版要被抓、med3_full＝用新元件修好、AC-1～8 全涵蓋要通過、fda_v3/6/9 仍被抓、所有好 spec 0 誤判）
 
+### 永遠交得出設計（PM 12/21；第一批真實批次 空教室 prj_86026288a3、語音記帳 prj_2ac1e6263f 都因 #2 自我檢查 3 次沒過而整個專案失敗）
+
+- **退回給模型的訊息要給具體改法**：AC 覆蓋的訊息寫出「哪條 AC、哪個字、目前只寫在哪（purpose／states／placeholder…）、要放到哪一頁的哪個鍵」，
+  例：「把「查詢」做成頁面「首頁」的按鈕：在 filter 元件加 "apply_label":"查詢"（一字不差）」。按鈕的落點依序是 search.button_label、filter.apply_label、
+  form.submit_label（Dev B 12/21 已實作：按了才套用、顯示「已套用」、Enter 也算按）。
+- **最後一次嘗試**：`_lenient`（原本的本地補救）→ `_ac_coverage_fix` 確定性補 AC 字：篩選要點的值補進第一筆資料、按鈕字放到該頁的搜尋／篩選／表單按鈕或加一顆前往按鈕、
+  畫面文字加一個 text 元件、語音提示放 voice_input 的 success_text；其他（按了之後變成「X」、要真的填值的、元件型別）每條 AC 在首頁加一個 custom 缺口（帶 acceptance_ids）。
+  還沒解決的問題不再丟 LLMError：`_deliver` 模式照樣交出設計，每條寫進 `spec.warnings`（「（自我檢查沒過）…」；本地補的是「（本地補救）…」）。只有模型輸出解析不了、
+  結構型別錯到建不出 DesignSpec 才算失敗。
+- **語音抓得到的字也算**：chat_home／voice_input 的 fields（options、keywords、item_keywords、derive）在有麥克風的頁算看得到（語音記帳 AC-2「交通」誤判）。
+- **步驟各自防護**（`guard.py`）：design_problems 每個子檢查、本地修正、_build_spec 每一步、_publish 的 invariants／conform 都包在 `guard.safe` 裡；某一步出錯只記
+  「（內部檢查）步驟 X 出錯：…」進 warnings 與 `state["design_invariants"]["errors"]`，用預設值繼續。**檢查自己出錯不算模型的錯**，不會退回重寫。
+- **入口整形**（`shape.py`，不變條件類別 A0）：型別錯的鍵（pages 不是清單、元件缺 type、fields 是字串、data_model 是清單…）在檢查前統一整形；合法的 spec 一個位元都不動（測試用 100+ 份沒整形過的合法 spec 證明）。
+- **隨機變異測試**（`eval/fuzz.py`；`tests/test_fuzz.py` 每次跑 600 個）：84 份合成＋8 份真實 spec 做刪鍵、換型別、塞垃圾值，打 invariants check／fix、lookup_rules、
+  style_names_in、known_limitations、elder_reason、style_trigger。命令列 `LLM_MOCK=1 backend/.venv/bin/python -m backend.agents.uiux.eval.fuzz 3000` 會列出當掉的位置（12/21：3000 個變異、21023 次呼叫、0 次）。
+- **不變條件排最後**：退回訊息最多 14 條，（X0）不變條件的訊息只用剩下的名額，不會擠掉 AC 覆蓋這種會讓專案失敗的問題。
+- **AI 上網查資料**（`lookup_rules.py`；架構師契約 `lookup_plan`＋元件 `{"type":"ai_lookup","plan_id","collection","name_field","label"}`）：點子／需求／回饋寫
+  「AI（上網／自動）查出／查詢／帶出…（X 的）A 和 B」→ 在最像的表單旁放 ai_lookup、寫 lookup_plan（domain 依主題字分 medical／food／price／spec／place／general、
+  subject_field＝表單上名稱欄位、subjects＝AC 引號字＋資料前幾筆、topics 對到表單欄位，沒有就加 textarea 欄位）。不寫領域名稱表；醫療主題的示範值清空（D4），
+  其他數字照留。測試 `tests/test_lookup.py`（健身「AI 自動查出食物的熱量和蛋白質」、藥品副作用、書名帶出作者定價、景點營業時間；記帳／查空教室不會誤加）。
+- **數字要說得出是什麼**（健身首頁「合計 850／平均 850」、卡片副標只有「850」）：dashboard 的 kpi／chart 用表單欄位名稱與單位（「熱量合計（大卡）」「每日熱量」）；
+  不變條件 D8：卡片／列表的副標或標籤全是數字 → 改放 meta 並加名稱（表單 label → 其他元件用的名稱 → 常見欄位名 → 「數值」）；meta 是數字卻沒 label → 補上。
+- **spec.warnings 的格式**（PM 12/21；架構師 `DesignWarning{plain, detail, kind}`；`plain.py`，測試 `tests/test_plain.py`）：
+  detail＝工程版（給開發者、#1 驗收）；plain＝試用卡「設計時自動修補了 N 處」的白話一句，不帶內部編號或鍵名；
+  kind：fixed（系統補的：最後一次補救每一步有改到東西就記，白話句在補的當下寫，例「驗收要的「查詢」按鈕是系統補的（在「首頁」頁）」）、
+  unresolved（自我檢查沒過照樣交出）、invariant（不變條件剩下的；兩者依問題類別寫「可能看得出來的小問題」）、internal（內部檢查出錯，plain 一律空）。
+  分類只看系統自己寫的字（引號裡的 AC 原文、頁名不算）；頁面對應功能、style_notes 這類使用者看不出差別的不寫白話句；同一句白話只列一次（不寫「共 N 處」，同一個問題常被兩個檢查各抓一次）。
+  一次就過的設計沒有 warnings。
+- **示範資料筆數**（A6）：列表只有 1 筆 → 前 2 次請模型補到 3～5 筆（門檻提醒的上限設定本來就 1 筆，不算）；2 筆只記 warnings。
+- 測試：`tests/test_never_fail.py`（空教室重現：模型 3 次都寫在 purpose／states，專案不失敗、補成 apply_label、warnings 寫清楚；修不了的照交；解析不了仍失敗；
+  檢查自己出錯不重寫）、`tests/test_fuzz.py`、`tests/test_lookup.py`；fixtures `batch1_rooms_brief.json`、`batch1_voice_brief.json`（真實 brief）、
+  `batch1_rooms_llm_out.json`（依失敗訊息重建的草稿——批次沒存模型原始輸出）
+
 ## 3 套風格預設
 
 | id | 名稱 | 個性 | 適合客群 | 不適合 |
 | --- | --- | --- | --- | --- |
-| `clean` | 清爽專業 | 冷靜可信、留白、色彩克制、8px 圓角 | 上班族、研究生、工具型／預約／金融／資訊查詢 | 主打社群娛樂的年輕族群 |
-| `young` | 活潑年輕 | 高彩紫＋亮黃、16px 大圓角、口語文案 | 18–24 歲學生、社群／交換／媒合／揪團，IG／Dcard 使用者 | 醫療、法律、金融等需要權威感 |
-| `warm` | 溫暖生活 | 大地色、柔和背景、12px 圓角、標題襯線 | 社區、二手／手作、餐飲、親子、寵物 | 科技感、效率型工具 |
+| `clean` | 清爽專業 | pen.dev B 青綠 #0E7D7F、淺色底；15px；黑體 600、6px、方角按鈕、細框卡片無陰影、資訊密集、透明頁首 | 上班族、研究生、工具型／預約／金融／資訊查詢 | 主打社群娛樂的年輕族群 |
+| `young` | 夜色活力 | pen.dev C 深色底＋亮黃 #FFD23F、口語文案；16px；圓體 800、20px、膠囊按鈕、浮起的卡片、間距適中、主色實心頁首 | 18–24 歲學生、社群／交換／媒合／揪團，IG／Dcard 使用者 | 醫療、法律、金融等需要權威感；白天戶外強光 |
+| `warm` | 暖陽生活 | pen.dev A 暖橘 #B65314、米色底；16px；明體 700、14px、圓角按鈕、淡色無框卡片、留白寬鬆、置中大標題 | 社區、二手／手作、餐飲、親子、寵物 | 科技感、效率型工具 |
+
+**pen.dev 色系**（PM 12/20 第二輪，使用者：「POC 的主題選擇不是應該照著 pen.dev 的顏色去選擇才對嗎？」）：一般三套的色碼跟長輩三套一樣
+（A 暖橘、B 青綠、C 深色高對比，對比都已驗過），差別在字級（一般 15～16px、長輩 18～24px）和個性 token。id 保留 clean／young／warm。
+
+**個性 token**（PM 12/20：三個提案要一眼看出不同，不能只差顏色；合約 design/poc_skeletons/SPEC.md 第 2 節）：
+`font_heading, font_weight_heading, radius, button_shape, card_style, density, header`＋`shadow`。三個一般提案兩兩至少 4 項不同，
+字型、圓角、陰影都不同（`tests/test_skeletons.py`）。推薦理由後面接「樣子：圓體標題、膠囊按鈕、浮起的卡片…」（`styles.look()`）。
 
 色碼固定在 `styles.py`（tokens 鍵名對齊 Dev B theme：`primary, primary_fg, accent, bg, surface, ink, muted, line, danger, success, radius, font`）；LLM 只針對客群寫推薦理由並選一套，因此色彩對比與 build 都可預期。
+
+**對比**：當文字用的顏色（ink、muted、primary、danger、success）對 bg、surface，以及按鈕字對按鈕底，全部 ≥ 4.5（測試鎖住）。
+- 教科書 Demo 的輸出用 `tests/test_elder_styles.py` 的 sha256 鏈鎖住：每次 PM 核准的改動（調深 4 色 → layout → 個性 token → pen.dev 色系）
+  各加一段，把那次的改動還原就要等於前一段的 hash，證明其他一個字都沒變。
+
+**metrics**：每個 `style_options[]`（還有 `chosen_style`）都附 `{contrast, button_contrast, body_px}`。
+- 由 `styles.metrics()` 從 tokens 算，四捨五入到小數 1 位，跟 Dev B 的 `metrics_for` 一樣。
+- `finalize` 調整 tokens 後會重算。
+
+### 長輩取向 3 套（`ELDER_PRESETS`；設計稿 design/prodvigator_0to1/SPEC.md 9.1）
+
+**觸發**：`style_trigger(state)`。目標使用者是長輩（照顧長輩的家屬不算），或需求提到視力不好。
+- 觸發時 `style_options` 換成下面 3 套，推薦 `elder_warm`。
+- 推薦理由由程式用數字寫，不用模型寫的 `style_notes`。
+- 模型摘要裡推薦一般風格的句子會拿掉，避免同一則訊息推薦兩套。
+
+| id | 名稱 | 內文 | 標題字重 | 圓角 | 文字對比 | 按鈕對比 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `elder_warm` | 暖陽大字（推薦） | 22px | 800 | 16px | 12.7 | 5.0 |
+| `elder_clinic` | 診所清爽 | 18px | 700 | 8px | 13.0 | 4.9 |
+| `elder_night` | 夜讀高對比（深色） | 24px | 900 | 4px | 18.9 | 13.1 |
+
+多出來的 token：`font_size`、`font_weight_heading`。Dev B codegen 對應 `--c-font-size`、`--c-font-weight-heading`。
+
+### key_screens／main_task（程式算，不用模型）
+
+- **`main_task`**：`{name, steps, path}`。
+  - `name`：第一個 MVP 功能。
+  - `path`：從首頁沿著導覽列和元件連結，走到那個功能頁的最短路徑。
+  - `steps`：點擊數；到了以後那頁有表單或按鈕之類的動作，再加 1 下。
+  - 走不到就是 `None`。
+- **`key_screens`**：給 Dev B 風格預覽截圖用，3 筆 `{route, name, why}`。
+  - 首頁，加上主要任務路上的頁面，再加上其他對應 MVP 功能的頁面。
+  - 帶參數的路由不選。
+
+### layout：依點子挑版面（`layout.py`，規則式，不呼叫模型；使用者回饋 12/20 第 2 點）
+
+`design_spec.layout = {archetype, nav, variants, why}`，放在 design_spec 頂層（PM 拍板，不放 tokens）。值清單是 Dev B 模板實際支援的（12/20 承諾值）；
+沒寫或不認得時，Dev B 用 catalog／top／忽略變體。版面只換外框和排列，不改 pages 結構（wizard 只是把 form 預設成分步）。
+
+| archetype | 中文 | 什麼點子 | 預設變體 |
+| --- | --- | --- | --- |
+| `catalog` | 市集目錄 | 二手、交換、刊登、商品、找書…（也是沒線索時的預設，＝現在的樣子） | card_grid: grid |
+| `chat_first` | 對話優先 | 首頁就是 AI 對話（核心是聊天、回饋指定首頁、chat_home） | hero: minimal |
+| `dashboard` | 儀表板 | 記帳、統計、報表、血壓、營收… | card_grid: compact、list: compact、hero: minimal |
+| `feed` | 動態牆 | 分享、貼文、社群、留言、心得… | card_grid: feed、list: plain |
+| `wizard` | 步驟精靈 | 申請、報名、問卷、評估、試算… | form: stepped、hero: minimal |
+| `map_list` | 地圖清單 | 地圖、附近、店家、路線、據點… | card_grid: list、list: compact |
+| `calendar` | 行事曆 | 預約、行程、提醒、服藥、回診… | list: timeline、card_grid: list |
+
+- **計分**：每段文字比對每種版面的關鍵字，同一段對同一種只算一次。權重：回饋 5、第一項功能 4、其他功能 3、點子／標題／一句話 2、痛點和限制 1。
+  前面 3 個字內有否定（不、別、沒、莫、免）的不算。
+- **一定照做的兩種**：回饋明講要哪種版面（「改成地圖」「要像行事曆」）加 20 分；首頁就是 AI 對話 → 一定是 chat_first。
+- **理由**：引用點子原文，同出處併在一起（「版面用「儀表板」：功能「每日記帳」「月花費報表」，…」）。第二名分數有第一名一半以上，或是被上面兩種壓過，
+  就寫「也考慮過「X」（…），但…」。
+- **導覽**：chat_first 只有一頁就 `none`，否則 `top`；wizard `top`；使用者是店家、老闆、管理者，而且有 3 頁以上 → `sidebar`；6 頁以上 `top`；
+  長輩 → `bottom_tabs`；dashboard 5 頁以上 `sidebar`；feed、calendar、map_list、dashboard → `bottom_tabs`；其他（catalog）`top`。
+- **變體**：只寫頁面上真的有的元件；長輩不用緊湊排列（compact 換成 list／plain）。
+- **教科書 Demo**：`{archetype: catalog, nav: top, variants: {card_grid: grid}}`，就是現在的樣子；設計訊息多一行版面理由。
+
+### 首頁骨架：每種版面的首頁長得不一樣（`skeleton.py`，規則式，不呼叫模型；PM 12/20）
+使用者第二次說「POC 的介面還是跟之前一樣，沒有客製化的效果」：layout 只換外框不夠。`_build_spec` 挑完 layout 後改寫 "/"
+（合約與每種骨架的表見 design/poc_skeletons/SPEC.md）：
+
+| archetype | 首頁主角（`lead:true`） | 收進抽屜（`placement:"drawer"`） |
+|---|---|---|
+| chat_first | chat_home `full:true` 整頁對話串，AI 對話緊接在後；最近紀錄 compact 3 筆 | 首頁表單（「手動填寫」） |
+| dashboard | 依假資料產生的 `kpi`（收支合計、結餘、筆數）→ `chart`（類別甜甜圈、每日長條）→ threshold_alert；最近 5 筆 | 首頁表單（「＋ 送出鍵」） |
+| feed | 主集合 card_grid `variant:"feed"`（avatar／body／time_field） | 首頁表單 |
+| calendar | 主集合 list `variant:"calendar"`＋`date_field`（月曆格） | 首頁表單 |
+| map_list | 主集合 `variant:"map"`＋`place_field` | 首頁表單 |
+| wizard | 主要表單 `variant:"stepped"` 整頁 | — |
+| catalog | 不動（教科書 Demo）；首頁沒有清單才補搜尋＋卡片牆 | — |
+
+- dashboard／feed／calendar／map_list 拿掉 hero、連到 nav 已有頁面的按鈕、空的小標題；驗收條件「」引用到的元件一律保留。
+- 驗收要打字操作的表單（AC 寫了送出鍵，或輸入＋欄位名，不是用說的）不收進抽屜。Dev B：自動化執行時抽屜預設打開。
+- **頁面副標**：畫面上不顯示 `purpose`（給開發者的說明）；副標用 `copy.subtitle`，要過 `skeleton.subtitle_ok`（≤24 字、不像功能說明、不帶測試值），
+  有 hero 的頁不放；首頁拿掉 hero 時 hero 副標移上來。`_unbake` 把 AC 測試值從按鈕、說明文字拿掉（「新增收支1200」→「新增收支」）。
+- 重跑兩次結果一樣。驗證工具 `eval/rerun_specs.py`：拿資料庫裡真的 design_spec 只重跑 #2 規則（不呼叫模型），樣本在 design/poc_skeletons/samples/。
+
+### chat_home：AI 對話首頁（`chat_home.py`，規則式，不呼叫模型；使用者回饋 12/20 第 3 點）
+
+點子有 AI 對話或語音輸入 → 首頁 "/" 放 `chat_home` 元件（參考 Claude app 首頁）。格式與 Dev B 12/20 對齊：
+
+```json
+{"type":"chat_home","greeting":"你好！要刊登的話，直接用說的或打字告訴我就好。","greeting_nan":"你好！欲刊登的話，直接講予我聽就好喔。",
+ "placeholder":"輸入想說的話，或按麥克風說話","voice":true,
+ "samples":["我要刊登，書名是微積分（第八版），使用課程是微積分（一），參考價350元，書況是九成新"],
+ "fields":[{"id":"price","type":"number","label":"參考價（元）","required":true,"synonyms":["參考價（元）","參考價","多少錢","價格","金額","元","塊"],
+            "examples":["350","280"],"unit":"元"}, …],
+ "collection":"books","form_route":"/post",
+ "confirm":{"zh":"已幫你填好：書名「{title}」、…，請確認後按「刊登」。","nan":"已經共你填好矣：書名「{title}」、…，請你確認了後揤「刊登」喔。"},
+ "missing":{"zh":"還需要知道{label}，請再說一次。","nan":"閣愛知影{label}，請你閣講一擺喔。"}}
+```
+
+- **放哪裡**：navbar 後面；同頁的 ai_result（mode:"chat"）緊接在下面。
+  - 原首頁的 hero 拿掉，但它的連結（cta）改成按鈕，留在原位置，不然會有頁面走不到。驗收條件引用 hero 的字時，hero 留著。
+  - 其他功能元件留在下面。
+- **填哪個表單**：依序找下面幾種：
+  1. 語音輸入（voice_input）填的那個表單。
+  2. 首頁上的表單。
+  3. 只有語音、沒有 AI 對話時：第一項功能頁上的表單，再沒有就找第一個有必填欄位的表單。
+  - AI 對話的點子沒有 1、2 這兩種表單，`fields` 就是空的，整句話交給 ai_result。這時 `samples` 用 ai_result 的範例。
+  - 帶參數的路由不選。
+- **fields**：
+  - `id`＝表單欄位 name。
+  - `synonyms`：label 加內建詞表。先比中文 label；label 都沒命中，才看英文 id 以 _ 切開的整個字。
+  - `examples`、`values`：假資料裡的值，「—」這類符號不算；沒有就用 placeholder 的「例：…」。
+  - select 給 `options`；number 給 `unit`。
+  - label 有華語用字時加 `label_nan`（給 missing.nan 的 {label} 念）。
+- **samples**：每一句都涵蓋全部必填欄位，用假資料的不同筆。
+  - 巡檢會把範例句輸進對話框，看必填欄位有沒有被填上。
+  - `uncovered()` 用跟 Dev B 抓欄位同一套線索檢查。抓不到就列進 design_problems，請模型補假資料或 placeholder；最後一次嘗試不擋。
+  - 服藥（時間＋藥名）寫成「08:00吃降血壓藥」。
+- **國語／台語**：
+  - greeting_nan 只顯示，confirm.nan 和 missing.nan 會唸。
+  - 服藥用 PM 的模板「已幫你設定{time}吃{drug}」／「已經共你設好{time}食{drug}喔」，其他用通用模板。
+  - 台語句子都過 `taigi.check`（測試鎖住）。
+- **版面**：首頁有 chat_home → layout 一定是 chat_first（理由寫「首頁改成對話首頁，用說的或打字就能填好表單」）。
+
+### 表單欄位規則：說的話填得進對的欄位（`field_rules.py`，規則式，不呼叫模型；PM 12/20 語音記帳回饋）
+
+使用者實測 prj_e5b6691fd9（語音記帳）：「按住說話沒辦法辨識我講的話，自動填入應當的欄位」。原因是首頁有 3 個麥克風，只有 chat_home
+的會拆欄位；範例句又像機器講的（「我要確認新增，項目與金額是午餐 120 元，金額120元…」）。現在：
+
+| 規則 | 做什麼 | 例子 |
+|---|---|---|
+| select 選項同義詞 | chat_home 欄位加 `keywords`（動詞，說到就選、詞吃掉）和 `item_keywords`（名詞，選選項但詞留給文字欄位）；內建詞表＋模型在 form 欄位寫的 `keywords`（2–8 字、不是贅字、不跟別的選項撞詞才收） | 「花了」→支出、「午餐」→餐飲（項目也是午餐） |
+| takes_rest | 表單只有一個必填文字欄位時，剩下的字都給它（Dev B extract） | 「晚餐吃牛肉麵花了150」→ 項目「晚餐吃牛肉麵」 |
+| 自然範例句 | 名詞在項目裡就不用講選項、動詞放中間；每句都涵蓋全部必填（`uncovered()` 檢查）；placeholder 示範第一句 | 「午餐花了120元」「薪水35000元」 |
+| 一欄兩事拆開 | 「項目與金額」＋另一個金額欄 → 「項目」；假資料、placeholder、拍照帶入值尾巴的數字等於那筆金額才拿掉；沒有金額欄就新增（只收有「元／塊／NT$」的數字） | 「午餐 120 元」→「午餐」 |
+| derive | Emoji←類別 `editable:false`（唯讀、自動帶入、不放進 chat_home）；收支類型←類別 `editable:true`（預設值，可改；確認句照念） | 「早餐60元」→ 收支類型「支出」 |
+| AC 的 Emoji | AC「」裡寫了 Emoji（例「🍔」），對照表和假資料都沒有 → 補進對照表：對到同一條 AC 提到的類別（或項目的同義詞），那個類別用舊 emoji 的假資料一起換 | 「帶入「餐飲」類別與對應 Emoji「🍱」」→ 餐飲→🍱 |
+| 只留一個麥克風 | 首頁 chat_home 開語音又會填表單：同頁 voice_input 拿掉（AC 引用它 success_text 等才留）；ai_result 關 voice；只是假記錄入口的 ai_result（存同一集合或回「已記錄」）不是 AI 對話點子就拿掉 | v4 的「按住說話記錄」×2 |
+| tone／icon | 點子提到紅綠、顏色、emoji 才加；假資料裡值分成正負兩類的欄位 → `tone`（success／danger，依點子原話「綠色當作收入」決定）；emoji 欄 → `icon` | 收入綠、支出紅 |
+| threshold_alert | 點子提到預算／超支：首頁清單上方和預算頁放門檻提醒（over_text 用 AC 原話）；拿掉寫死的「已超支」（text、要使用者自己打的狀態欄、success_message、default_status）；AC 寫了預算數字又要超支 → 示範資料合計不夠就補一筆 | 「預算已超支（超過 {over} 元）」 |
+
+格式與 Dev B 12/20 對齊（extract.js 已實作）；`tests/test_field_rules.py` 用 test8 v4 真 spec 當 fixture，並用 node 跑 Dev B 的 extract.js
+驗 11 句自然說法 4 個必填都填對。
+
+### 國語／台語：會唸的都有兩版（使用者回饋 12/20 第 4 點；PM 拍板範圍）
+
+**範圍**：點子只要有會唸出來的文字，就寫國語、台語兩版，並在首頁 navbar 開 `lang_switch`（以前只有長輩、台語情境）。規則 25 的道地用字檢查照樣適用。
+
+- **會唸的文字**（Dev B 12/20）：
+  - ai_result 開了 `speak` 的 `replies[].text`／`default_reply` → `text_nan`／`default_reply_nan`。
+  - chat_home 的 `confirm`／`missing` → `.nan`。
+  - greeting_nan 只顯示不唸。success_text、retry_status 不唸，不用台語版。
+- **判斷**：
+  - 需求階段（`user_context`→`ctx["lang"]`）：長輩、提到台語（照舊），或需求就看得出會唸。
+    - AI 回覆會唸：needs_ai_talk／home_ask 的 speak，或核心是 AI 對話。
+    - 有語音輸入：chat_home 的確認句會唸。
+  - 設計階段（`_spoken_in_design`）：需求看不出來，但設計裡有會唸的文字（例：視障情境補了自動朗讀），也開。
+  - 語言學習、翻譯類（`_FOREIGN_LANG`）不寫台語版：回覆本身要教外語，台語版又不能有英文字母。
+- **檢查**：前 2 次缺台語版或有華語用字，請模型重寫（`_nan_problems`）。
+- **最後一次嘗試**（`_nan_salvage`）：還沒有的台語版，用 `chat_home.to_nan`（taigi.suggest 用字表）逐詞轉寫，過得了 `taigi.check` 才填。
+  填了就在元件標 `"nan_auto": true`，給試用卡寫「系統轉寫」；過不了就留空，Dev B 退回國語。
+- **沒開 lang_switch**：chat_home 不寫 greeting_nan，打字聊天、教科書都維持單一語言。
+
+### 選風格時打字調整（`style_tweak.py`，規則式，不呼叫模型）
+
+graph 把 select_style 的文字存成 `state["style_note"]`，`finalize` 只調被選那套的 tokens：
+
+- **能調**：內文字級（14～32px）、標題粗細、圓角、主色（重點色跟著換）、顏色柔和度、文字對比。
+- **不能調**：背景色、整套換深色或淺色、只調標題大小、換字型、文字換顏色、版面和功能。看不懂的也算。這些都回「這項沒辦法調：…」並說原因。
+- **對比**：每一項改完都重算，任何文字組合不能低於 4.5 而且比原本差，不然不採用。
+- **回覆**：一則對話訊息，只列最後真的有變的 key，前後互相抵銷的不算。完整結果放在 `state["style_adjustment"] = {note, applied, kept, declined}`，只留在 state，不進 artifact。
 
 ## 視覺驗收清單（給 #1 驗收 Agent，與 AI 工程師對齊）
 
