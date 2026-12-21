@@ -1,5 +1,6 @@
 """批次跑測器的安全規則與整理邏輯（不跑完整流程）。"""
 import json
+from pathlib import Path
 
 from backend.tests import real_ideas_batch as b
 
@@ -70,3 +71,34 @@ def test_summary_json_has_meta_and_rows(tmp_path, monkeypatch):
     assert d["meta"]["group"] == "A" and d["meta"]["ideas"] == ["甲"] and d["meta"]["mode"] == "mock" and d["meta"]["git_commit"]
     assert [r["title"] for r in d["rows"]] == ["甲"] and d["rows"][0]["category"] == "記帳" and rc in (0, 1)
     assert "git `" in (tmp_path / "o" / "summary.md").read_text("utf-8")
+
+
+def test_delivered_but_not_pass_keeps_evidence_and_lists_unmet_ac(tmp_path, monkeypatch):
+    """交付但 verdict 不是 pass：和失敗一樣保留 artifacts.json／poc_versions／acceptance，summary.md 在該點子下列出每條沒過的 AC＋note（前 150 字）。"""
+    import os
+    saved = dict(os.environ)
+    monkeypatch.delenv("BATCH_REAL_APPROVED", raising=False)
+    orig = b.collect
+
+    def forced(*a, **k):
+        r = orig(*a, **k)
+        r["verdict"] = "fail"
+        r["unmet"] = [{"id": "AC-9", "status": "fail", "note": "N" * 200}, {"id": "AC-10", "status": "unknown", "note": "沒有量到"}]
+        return r
+    monkeypatch.setattr(b, "collect", forced)
+    f = tmp_path / "i.json"
+    f.write_text(json.dumps([{"title": "甲", "idea": "記帳小幫手", "category": "記帳", "group": "A"}]), "utf-8")
+    try:
+        b.main(["--ideas", str(f), "--out", str(tmp_path / "o"), "--no-shots"])
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+    d = json.loads((tmp_path / "o" / "summary.json").read_text("utf-8"))
+    row = d["rows"][0]
+    assert row["status"] == "delivered", (row.get("stopped"), row.get("failure"))
+    assert row["verdict"] == "fail" and not row.get("failure")
+    ev = Path(row["evidence_dir"])
+    assert (ev / "artifacts.json").is_file() and "acceptance_report" in json.loads((ev / "artifacts.json").read_text("utf-8"))
+    md = (tmp_path / "o" / "summary.md").read_text("utf-8")
+    assert "沒過的驗收條件" in md and "AC-9（fail）：" + "N" * 150 in md and "N" * 151 not in md and "AC-10（unknown）：沒有量到" in md
+    assert "失敗細節" not in md

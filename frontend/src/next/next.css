@@ -582,3 +582,24 @@
 .nx-nosup-tag { background: #FFF1CC; color: #8A5A00; }
 .tn-fixed > summary { cursor: pointer; font-weight: 700; font-size: 13px; }
 .tn-fixed .badge { margin-left: 6px; }
+
+/* 競品分析卡（研究段固定） */
+.nx-comp-card { padding: 6px 4px; }
+.nx-comp-t { width: 100%; border-collapse: collapse; font: 500 13px/1.55 var(--pv-font-sans); }
+.nx-comp-t th { text-align: left; font: 700 12px var(--pv-font-sans); color: var(--pv-text-muted); padding: 10px 12px; border-bottom: 1px solid var(--pv-border-card); white-space: nowrap; }
+.nx-comp-t td { vertical-align: top; padding: 12px; border-bottom: 1px solid var(--pv-border-card); min-width: 110px; }
+.nx-comp-t tr:last-child td { border-bottom: 0; }
+.nx-comp-n b a { color: var(--pv-text-brand); text-decoration: underline; }
+.nx-comp-n small, .nx-aiguess { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #FFF3C4; color: #7A5A00; font: 700 11px var(--pv-font-sans); }
+.nx-comp-src a, .nx-comp-src span { display: block; word-break: break-all; }
+.nx-comp-src a { color: var(--pv-text-brand); }
+.nx-none { color: var(--pv-text-muted); }
+.nx-diffs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } @media (max-width: 800px) { .nx-diffs { grid-template-columns: 1fr; } }
+.nx-diff { background: #fff; border: 1px solid var(--pv-border-card); border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+.nx-diff-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .nx-diff-h b { font: 700 15px/1.4 var(--pv-font-sans); }
+.nx-diff-r { display: flex; flex-direction: column; gap: 2px; } .nx-diff-r small { font: 700 12px var(--pv-font-sans); color: var(--pv-text-muted); } .nx-diff-r span { font: 500 13px/1.6 var(--pv-font-sans); }
+.nx-aidiff { margin-left: 6px; padding: 2px 8px; border-radius: 999px; border: 1.5px dashed var(--pv-brand-primary); font: 700 11px var(--pv-font-sans); color: var(--pv-text-brand); font-style: normal; }
+.nx-sect h3 svg { vertical-align: -2px; }
+.nx-diff.flash { box-shadow: 0 0 0 3px var(--pv-brand-primary); transition: box-shadow .3s; }
+.nx-diff-ev { font-size: 12px !important; color: var(--pv-text-muted); } .nx-diff-ev a { color: var(--pv-text-brand); }
+.nx-frombrief a { color: var(--pv-text-brand); text-decoration: underline; }

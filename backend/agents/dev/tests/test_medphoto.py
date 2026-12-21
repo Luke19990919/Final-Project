@@ -51,7 +51,7 @@ class MedPhoto(unittest.TestCase):
         s = r["steps"]
         self.assertTrue(all(x["url"].endswith("#/") for x in s))                    # never left the page
         names = [c["name"] for c in s[1]["controls"]]
-        self.assertIn("按住說話", names); self.assertNotIn("模擬說出", names)
+        self.assertIn("麥克風 按住說話", names); self.assertNotIn("模擬說出", names)          # accessible name starts with 麥克風 (12/21), the spec label follows
         self.assertIn("模擬模式", s[2]["visible_text"])                              # sim note is separate from the button
 
     def test_photo_automated_fills_thumbnail_and_navigates_with_values(self):

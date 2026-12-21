@@ -104,7 +104,7 @@ class Components(unittest.TestCase):
                         {"action": "assert_value", "selector": "textarea[name=ai_input]", "value": "今天身體感覺好一點了"},
                         {"action": "click", "selector": "role=button[name=發送給 AI]"},
                         {"action": "assert_text", "value": "聽到您身體好一點了，真好！記得按時吃藥。"},
-                        {"action": "assert_text", "value": "🔊 正在朗讀…"},
+                        {"action": "assert_visible", "selector": "html[data-spoke-count=\"1\"]"},          # lasting trace of "it was read aloud" (the 「正在朗讀」 status is transient and differs without audio output, e.g. CI)
                         {"action": "assert_value", "selector": "textarea[name=ai_input]", "value": ""},
                         {"action": "click", "selector": "role=button[name=重新播放]"},
                         {"action": "click", "selector": "role=button[name=停止]"},
@@ -124,7 +124,7 @@ class Components(unittest.TestCase):
     def test_ai_voice_auto_send_replies_right_after_the_mic(self):
         r = self.shoot([{"action": "goto", "value": "#/companion2"}, {"action": "click", "selector": "role=button[name=按住說話]"},
                         {"action": "assert_text", "value": "聽到您身體好一點了，真好！記得按時吃藥。"},
-                        {"action": "assert_text", "value": "🔊 正在朗讀…"}, {"action": "assert_text", "value": "模擬模式"}], "autosend")
+                        {"action": "assert_visible", "selector": "html[data-spoke-count=\"1\"]"}, {"action": "assert_text", "value": "模擬模式"}], "autosend")
         self.assertEqual(len(r["steps"][-1]["spoken"]), 1)
 
     def test_ai_empty_send_uses_demo_content_and_is_labelled(self):

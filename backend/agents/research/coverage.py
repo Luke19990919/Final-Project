@@ -7,7 +7,16 @@
         round): a click the criterion names but the plan skipped is inserted by code when the spec page has that control;
         a section heading with that text needs no click (its content is already on the page); only the rest stays missing
 
-Not checked: things a browser cannot do (選取文字, 說出…, 拍照: the plan clicks the trigger instead, see acceptance rule 8).
+  speech_lines(description) / use_speech(description, steps) → PM 2026-12-21 (prj_e99542537a AC-1/AC-2): a criterion that says
+        「說／語音輸入「X」」 is run through Dev B's simulated-speech entry, one {"action": "speak", "value": X} step (the tool calls
+        window.__i2pSimulateSpeech(X), the same path as a real recognition). Mic clicks / holds and the plan typing X itself are
+        replaced; the chat's 送出 right after them goes too (what was heard is handled by the component). The speak step covers
+        the criterion's 「點擊麥克風」 and 「輸入「X」」.
+  autosaves(spec, route) / saved_not_filled(steps, spec) → Dev B 2026-12-21: a chat_home or a voice_input with fields saves the
+        record as soon as every required field was heard (「已記下 ✓」, the list shows it; only a missing field gives 「還差…」), so
+        nothing is left in the input box: an assert_value after the line is said becomes an assert_text of the same value.
+
+Not checked: things a browser cannot do (選取文字, 拍照: the plan clicks the trigger instead, see acceptance rule 8).
 """
 from __future__ import annotations
 
@@ -26,7 +35,17 @@ _CLICK_BARE = re.compile(_CLICK_VERB + r"\s*([^「」，。；、\s並和後的]
 _FILL_Q = re.compile(_FILL_VERB + r"[^「」，。；]{0,8}?「([^「」]{1,40})」")
 _SELECT_Q = re.compile(_SELECT_VERB + r"[^「」，。；]{0,6}?「([^「」]{1,30})」")
 _VOICEISH = re.compile(r"麥克風|語音|錄音")      # also matches the ai_result voice button (ai-voice-btn) via "voice" in the selector
+_VOICE_SEL = re.compile(r"voice|(?<![a-z])mic", re.I)      # voice-btn, ai-voice-btn, chat-mic (chat_home's 麥克風)
 _CAMERAISH = re.compile(r"拍照|拍攝|相機")
+
+SPEAK = "speak"                                   # Dev B's step: window.__i2pSimulateSpeech(value) (shot.mjs); agreed 2026-12-21
+_SPEECH_Q = re.compile(r"(語音輸入|用語音說?|語音說|口述|用說的|說出|說(?![明服])|講出|講(?![座義解])|唸出|唸|念出)"
+                       r"[^「」，。；]{0,8}?「([^「」]{1,60})」")
+# the app is the one speaking (「AI 會說「…」」「系統回覆說」「朗讀「…」」); talking TO it (「對 AI 說「…」」) is user input
+_APP_SPEAKS = re.compile(r"(?:(?:AI|ＡＩ|助理|機器人|系統|App|程式)\s*(?:會|就|自動|再)?\s*(?:語音)?|回覆|回答|回應|朗讀|播放|自動|會)\s*$", re.I)
+_MIC_TARGET = re.compile(r"麥克風|錄音|按住說話|^語音(?:輸入)?(?:按鈕|按鍵|鈕|鍵)?$")
+_MIC_STEP = re.compile(r"(?<![a-z])mic|voice-btn|麥克風|按住說話|錄音|🎤|🎙", re.I)
+_SEND_STEP = re.compile(r"chat-send|name=送出|text=送出|^送出$", re.I)
 
 
 _PASSIVE = re.compile(r"(被|自動|會|已|將|就)$")
@@ -90,7 +109,7 @@ def _click_matches(target: str, st: dict, spec: Optional[dict], route: str) -> b
     if lang and t in ({"zh": ("國語", "華語", "中文"), "nan": ("台語", "臺語", "閩南語", "台灣話")}[lang.group(1)]):
         return True
     comps_all = [c for p in (spec or {}).get("pages") or [] for c in p.get("components") or [] if isinstance(c, dict)]
-    if _VOICEISH.search(target) and (re.search(r"voice", sel) or any(
+    if _VOICEISH.search(target) and (_VOICE_SEL.search(sel) or any(
             c.get("type") == "voice_input" and lab and lab in _n(c.get("label")) for c in comps_all)):
         return True
     if _CAMERAISH.search(target) and (re.search(r"photo", sel) or any(
@@ -125,13 +144,17 @@ def _hits(description: str, steps: list[dict], spec: Optional[dict]) -> list[tup
     """Each action of the criterion with the plan step that performs it (None = no step does). One step serves one action."""
     used: set[int] = set()
     out: list[tuple[dict, Optional[int]]] = []
+    speaks = [i for i, st in enumerate(steps) if st.get("action") == SPEAK]
     for act in ac_actions(description):
+        if act["kind"] == "click" and speaks and _MIC_TARGET.search(_n(act["target"])):
+            out.append((act, speaks[0]))              # the speech entry stands in for pressing the mic (not used up: it also types)
+            continue
         hit = None
         for i, st in enumerate(steps):
             if i in used:
                 continue
             a = st.get("action")
-            if act["kind"] == "fill" and a == "fill" and _n(act["target"]) and _n(act["target"]) in _n(st.get("value")):
+            if act["kind"] == "fill" and a in ("fill", SPEAK) and _n(act["target"]) and _n(act["target"]) in _n(st.get("value")):
                 hit = i
             elif act["kind"] == "select" and ((a == "select" and _n(act["target"]) in _n(st.get("value")))
                                               or (a == "click" and _click_matches(act["target"], st, spec, _route_at(steps, i)))):
@@ -245,3 +268,139 @@ def insert_missing_clicks(description: str, steps: list[dict], spec: Optional[di
         elif head:
             needless.append(_verb(act))
     return steps, inserted, needless
+
+
+# ------------------------------------------------------------------ simulated speech (PM 2026-12-21)
+def speech_lines(description: str) -> list[str]:
+    """What the criterion has the USER say, in order: 「說／講／唸／語音輸入／用說的…「X」」. Lines the app says (「AI 回覆說「…」」,
+    朗讀／播放) are not input. After the first 「後」 only a continued action counts (「…後，再說「Y」」)."""
+    d = description or ""
+    cut = re.search(r"後[，,、]?", d)
+    out: list[str] = []
+    for m in _SPEECH_Q.finditer(d):
+        before = d[max(0, m.start() - 6):m.start()]
+        app = _APP_SPEAKS.search(before)
+        if app and not re.search(r"[對跟向和給]\s*$", before[:app.start()]):
+            continue
+        if cut and m.start() >= cut.end() and not re.search(r"(?:再|接著|然後|並且?|又)\s*$", d[max(0, m.start() - 3):m.start()]):
+            continue
+        x = m.group(2).strip()
+        if x and x not in out:
+            out.append(x)
+    return out
+
+
+def _sel_label(sel: str) -> str:
+    """label_of, plus a CSS [name="…"] / [aria-label="…"] (the planner writes button[name="…"] for chips)."""
+    m = re.search(r"""(?:name|aria-label)\*?=\s*["']?([^"'\]]+)""", sel or "")
+    return label_of(sel) or (m.group(1).strip() if m else "")
+
+
+def _micish(st: dict) -> bool:
+    sel = str(st.get("selector") or "")
+    return st.get("action") in ("click", "hold") and bool(_MIC_STEP.search(sel) or _MIC_STEP.search(_sel_label(sel)))
+
+
+def _sendish(st: dict) -> bool:
+    sel = str(st.get("selector") or "")
+    return st.get("action") == "click" and bool(_SEND_STEP.search(sel) or _SEND_STEP.search(_sel_label(sel)))
+
+
+def use_speech(description: str, steps: list[dict]) -> tuple[list[dict], list[str]]:
+    """(steps, spoken lines): each line the criterion says goes in through one speak step (plus a short wait for the component to
+    save and show it). It takes the place of the plan's mic click / hold or of the plan typing that line itself (and the chat's
+    送出 right after either); with neither, it goes before the first assertion. Plans that already speak the line are left alone.
+    A click on a canned sample sentence (≥ 12 chars) that already contains a result string is dropped: it would pass by itself
+    (test8 round 1 AC-2 clicked 「我要手動新增紀錄…薪水，金額30000元…」 instead of saying 「發薪水三萬」)."""
+    steps = [dict(st) for st in steps or [] if isinstance(st, dict)]
+    done: list[str] = []
+    lines = speech_lines(description)
+    cut = re.search(r"後[，,、]?", description or "")
+    results = [_n(q) for q in re.findall(r"「([^「」]+)」", description[cut.end():])] if cut else []
+    if lines and results:                              # a canned sample sentence that already holds the result would pass by itself
+        steps = [st for st in steps if not (st.get("action") == "click" and len(_n(_sel_label(str(st.get("selector") or "")))) >= 12
+                                            and any(r and r in _n(_sel_label(str(st.get("selector") or ""))) for r in results))]
+    for x in lines:
+        if any(st.get("action") == SPEAK and _n(st.get("value")) == _n(x) for st in steps):
+            continue
+        pos: Optional[int] = None
+        k = next((i for i, st in enumerate(steps) if st.get("action") == "fill" and _n(st.get("value")) == _n(x)), None)
+        if k is not None:                              # the plan typed what should be said: replaced
+            steps.pop(k)
+            pos = k
+            if k < len(steps) and _sendish(steps[k]):
+                steps.pop(k)
+        m = next((i for i, st in enumerate(steps) if _micish(st)), None)
+        if m is not None:                              # a browser cannot talk into the mic: the speech entry does it
+            steps.pop(m)
+            pos = m if pos is None else min(pos, m)
+            if m < len(steps) and _sendish(steps[m]):
+                steps.pop(m)
+        if pos is None:
+            first_assert = next((i for i, st in enumerate(steps) if str(st.get("action") or "").startswith("assert")), len(steps))
+            pos = max(first_assert, 1 if steps and steps[0].get("action") == "goto" else 0)
+        steps[pos:pos] = [{"action": SPEAK, "value": x, "note": f"auto: 條件要說「{x}」，用模擬語音入口送出（不點麥克風等辨識）"},
+                          {"action": "wait", "value": "800", "note": "auto"}]
+        done.append(x)
+    return steps, done
+
+
+# ------------------------------------------------------------------ voice entries that save by themselves (Dev B 2026-12-21)
+SAVED_TEXT = "已記下"          # the template's fixed line once a spoken / chatted record is saved (「已記下 ✓」)
+MISSING_TEXT = "還差"          # only while a required field is still missing (「還差「{label}」，直接講就好。」)
+
+
+def autosaves(spec: Optional[dict], route: str) -> bool:
+    """The page's chat_home, or a voice_input with fields, saves the record by itself once every required field was heard
+    (「已記下 ✓」, undo for 5 s, the list shows it at once) instead of leaving the words in the form. auto_save:false turns it off;
+    a single-field voice_input (target only) and a form for another record (?ref=) never save by themselves."""
+    if "ref=" in str(route or ""):
+        return False
+    _, page = spec_page(spec, str(route or "/").split("?", 1)[0])
+    return any(isinstance(c, dict) and c.get("auto_save") is not False
+               and (c.get("type") == "chat_home" or (c.get("type") == "voice_input" and c.get("fields")))
+               for c in (page or {}).get("components") or [])
+
+
+def saved_not_filled(steps: list[dict], spec: Optional[dict]) -> tuple[list[dict], list[str]]:
+    """(steps, values): after a line is said (a speak step, or the mic) on a page whose entry saves by itself, the words are not left
+    in the input box — the entry shows 「已記下 ✓」 with each 欄位＝值 and the list gets the row (with a field missing, 「已幫你填好：
+    欄位＝值。還差…」 shows the values too). An assert_value of a value there could only fail, so it becomes an assert_text of the same
+    value. PM 2026-12-21: a voice criterion never expects 「說完後輸入框填入 X」."""
+    steps = [dict(st) for st in steps or [] if isinstance(st, dict)]
+    said = next((i for i, st in enumerate(steps) if st.get("action") == SPEAK or (st.get("action") == "click" and _micish(st))), None)
+    if said is None or not autosaves(spec, _route_at(steps, said)):
+        return steps, []
+    out: list[str] = []
+    for st in steps[said + 1:]:
+        v = str(st.get("value") or "").strip()
+        if st.get("action") == "assert_value" and v:
+            st.clear()
+            st.update({"action": "assert_text", "value": v,
+                       "note": f"auto: 說完必填齊了會直接存（「{SAVED_TEXT}」），輸入框不會留著「{v}」：改看畫面上記下的內容"})
+            out.append(v)
+    return steps, out
+
+
+# ------------------------------------------------------------------ who understood the spoken line: the AI or the POC's rules (PM 12/21)
+AI_FILL_INIT = "window.__I2P_FILL__ = true;"      # Dev B: an automated browser calls /_fill (the AI) only with this set
+
+
+def rules_heard(steps: list[dict], res: dict, ai_on: bool) -> Optional[str]:
+    """Why the line a criterion says was understood by the POC's rules instead of the AI (None: the AI did it, or nothing was said,
+    or the run broke before the speech). Mock / CI never turn the AI on; in live the speak step's result may report
+    {"fill": {"source": "ai"|"rules", "reason"}} (Dev B) — a missing report counts as the AI."""
+    said_at = [i for i, st in enumerate(steps or []) if isinstance(st, dict) and st.get("action") == SPEAK]
+    if not said_at:
+        return None
+    rs = {int(s.get("index", k)): s for k, s in enumerate(res.get("steps") or []) if isinstance(s, dict)}
+    broke = [i for i, s in rs.items() if s.get("ok") is False and not str(s.get("action") or "").startswith("assert")]
+    if broke and min(broke) < said_at[0]:
+        return None                                   # something before the line failed: not about understanding it
+    if not ai_on:
+        return "這次驗收沒有開 AI 填欄位（mock／CI），這句話由 POC 的規則理解"
+    for i in said_at:
+        f = (rs.get(i) or {}).get("fill")
+        if isinstance(f, dict) and f.get("source") not in (None, "ai"):
+            return f"AI 填欄位這次沒有用上（{str(f.get('reason') or f.get('source'))[:60]}），這句話由 POC 的規則理解"
+    return None

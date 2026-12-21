@@ -8,7 +8,10 @@
                         source such as voice_input.sample_text — a placeholder is NOT a value; elements per component options)
   decide(...)         → (owner, note suffix) or None to keep the judge's owner
   typed_values(...)   → what the acceptance run typed itself (plan fill steps, 「輸入…「X」」 in the criterion): such a value is
-                        never a spec gap — saved and not shown is the developer's (PM rule 2026-12-21, prj_2d3fbf124a AC-3)
+                        never a spec gap — saved and not shown is the developer's (PM rule 2026-12-21, prj_2d3fbf124a AC-3);
+                        lines the run SAID (speak steps) count the same
+  mic_in_spec(spec)   → a chat_home / voice_input (or ai_result with voice) anywhere in the spec has the mic: 「麥克風」 is then
+                        never 「設計規格沒有」 (PM 2026-12-21, prj_e99542537a AC-2)
 """
 from __future__ import annotations
 
@@ -31,10 +34,26 @@ ELEMENTS: list[tuple[str, re.Pattern, Any]] = [
      lambda nav, comps: any(re.search(r"title|標題", k, re.I) and v for k, v in nav.items())
      or any(c.get("type") in ("section_title", "page_title", "hero") for c in comps)),
     ("搜尋框", re.compile(r"搜尋框|搜尋欄"), lambda nav, comps: any(c.get("type") == "search" for c in comps)),
-    ("麥克風按鈕", re.compile(r"麥克風"), lambda nav, comps: any(c.get("type") == "voice_input" for c in comps)),
+    ("麥克風按鈕", re.compile(r"麥克風"), lambda nav, comps: any(has_mic(c) for c in comps)),
     ("拍照按鈕", re.compile(r"拍照按鈕|拍攝按鈕|相機按鈕"),
      lambda nav, comps: any(c.get("type") == "photo_capture" or any(re.search(r"拍", t) for t in _texts(c)) for c in comps)),
 ]
+
+
+MIC_TYPES = ("voice_input", "chat_home")       # components that always render a mic (Dev B's template: aria-label starts with 麥克風)
+_MIC_WORDS = re.compile(r"麥克風|錄音|按住說話|^語音(?:輸入)?(?:按鈕|按鍵|鈕|鍵)?$|(?<![a-z])mic|voice-btn")
+
+
+def has_mic(c: dict) -> bool:
+    """chat_home / voice_input, or an ai_result with voice on."""
+    return c.get("type") in MIC_TYPES or (c.get("type") == "ai_result" and bool(c.get("voice")))
+
+
+def mic_in_spec(spec: Optional[dict]) -> bool:
+    """PM 2026-12-21 (prj_e99542537a AC-2 was sent to UIUX as 「設計規格沒有：麥克風按鈕」 while 「/」 had chat_home): a spec with a
+    chat_home or voice_input anywhere HAS the mic; failing to press or hear through it is the POC's."""
+    return any(isinstance(c, dict) and has_mic(c) for p in (spec or {}).get("pages") or [] if isinstance(p, dict)
+               for c in p.get("components") or [])
 
 
 def _texts(c: dict) -> list[str]:
@@ -108,6 +127,8 @@ def element_in_spec(name: str, spec: Optional[dict], route: str, navbar_scope: b
     pat_fn = next((fn for n, _, fn in ELEMENTS if n == name), None)
     if pat_fn is None:
         return True
+    if name == "麥克風按鈕" and not navbar_scope:
+        return mic_in_spec(spec)
     _, page = spec_page(spec, route)
     comps = [c for c in ((page or {}).get("components") or []) if isinstance(c, dict)]
     nav = next((c for c in comps if c.get("type") == "navbar"), {}) or {}
@@ -160,7 +181,7 @@ def typed_values(description: str, plan: dict) -> set[str]:
     (A select / option is not here: an option the spec never defines is a real spec gap.)"""
     from .coverage import ac_actions
     out = {_norm(st.get("value")) for st in plan.get("steps") or []
-           if isinstance(st, dict) and st.get("action") == "fill" and str(st.get("value") or "").strip()}
+           if isinstance(st, dict) and st.get("action") in ("fill", "speak") and str(st.get("value") or "").strip()}
     out |= {_norm(a["target"]) for a in ac_actions(description) if a["kind"] == "fill" and a.get("target")}
     return {v for v in out if v}
 
@@ -189,6 +210,8 @@ def failing_items(description: str, plan: dict, res: dict, verdict: dict) -> lis
             items.append(("value", str(st["value"])))
         elif a in ("click", "fill", "select", "assert_visible") and label_of(st.get("selector")):
             items.append(("target", label_of(st.get("selector"))))
+        elif a == "speak":                             # the simulated-speech entry found no voice component on the page
+            items.append(("element", "麥克風按鈕"))
     said = f"{verdict.get('note') or ''} {verdict.get('design_mismatch') or ''}"
     for name, pat, _ in ELEMENTS:
         if pat.search(said) and pat.search(description or ""):
@@ -280,6 +303,14 @@ def component_behaviour(description: str, plan_steps: list[dict], res: dict, spe
     return None
 
 
+def _mic_comp(spec: Optional[dict]) -> str:
+    for p in (spec or {}).get("pages") or []:
+        for c in (p or {}).get("components") or []:
+            if isinstance(c, dict) and has_mic(c):
+                return f"規格「{p.get('name') or p.get('route')}」頁的 {c.get('type')} "
+    return ""
+
+
 def decide(description: str, plan: dict, res: dict, verdict: dict, spec: Optional[dict], route: str,
            missing: Optional[list[str]] = None) -> Optional[tuple[str, str]]:
     """New owner + note suffix for a failed criterion, or None (keep the judge's).
@@ -305,10 +336,14 @@ def decide(description: str, plan: dict, res: dict, verdict: dict, spec: Optiona
             (present if ok else gaps).append(f"「{item}」（輸入框的值；placeholder 不算）" if not ok else f"「{item}」")
         elif kind == "element":
             (present if element_in_spec(item, spec, route, navbar_scope) else gaps).append(item + ("（導覽列）" if navbar_scope else ""))
+        elif kind == "target" and _MIC_WORDS.search(_norm(item)) and mic_in_spec(spec):
+            present.append(f"「{item}」（{_mic_comp(spec)}的麥克風）")
         else:
             (present if text_in_spec(item, spec, blob) else gaps).append(f"「{item}」")
     for act in missing or []:                       # e.g. 點擊「新增標籤」 when no spec component offers it
         m = re.match(r"(點擊|選擇)「(.+)」$", act)
+        if m and _MIC_WORDS.search(_norm(m.group(2))) and mic_in_spec(spec):
+            continue                                  # the spec's chat_home / voice_input has it (PM 2026-12-21)
         if m and not text_in_spec(m.group(2), spec, blob) and not is_typed(m.group(2), typed):
             gaps.append(f"「{m.group(2)}」（要{m.group(1)}的元件）")
     gaps = list(dict.fromkeys(gaps))

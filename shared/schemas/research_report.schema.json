@@ -76,6 +76,111 @@
       "title": "Competitor",
       "type": "object"
     },
+    "Differentiator": {
+      "additionalProperties": false,
+      "description": "差異化重點：我們能做、競品做不到（或做不好）的一件事。研究步驟的競品分析卡讀這些欄位。",
+      "properties": {
+        "id": {
+          "default": "",
+          "title": "Id",
+          "type": "string"
+        },
+        "feature": {
+          "title": "Feature",
+          "type": "string"
+        },
+        "what_competitors_lack": {
+          "default": "",
+          "title": "What Competitors Lack",
+          "type": "string"
+        },
+        "which_competitors": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Which Competitors",
+          "type": "array"
+        },
+        "ai_automation": {
+          "default": "",
+          "title": "Ai Automation",
+          "type": "string"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "unsupported": {
+          "default": false,
+          "title": "Unsupported",
+          "type": "boolean"
+        },
+        "demo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DifferentiatorDemo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "feature"
+      ],
+      "title": "Differentiator",
+      "type": "object"
+    },
+    "DifferentiatorDemo": {
+      "additionalProperties": false,
+      "description": "差異化功能的示範操作（研究 Agent 寫、程式檢查；驗收條件用它寫出「輸入什麼、預期出現什麼」，不編造）。",
+      "properties": {
+        "how": {
+          "enum": [
+            "say",
+            "type",
+            "click"
+          ],
+          "title": "How",
+          "type": "string"
+        },
+        "input": {
+          "default": "",
+          "title": "Input",
+          "type": "string"
+        },
+        "where": {
+          "default": "",
+          "title": "Where",
+          "type": "string"
+        },
+        "button": {
+          "default": "",
+          "title": "Button",
+          "type": "string"
+        },
+        "expect": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Expect",
+          "type": "array"
+        }
+      },
+      "required": [
+        "how"
+      ],
+      "title": "DifferentiatorDemo",
+      "type": "object"
+    },
     "Evidence": {
       "additionalProperties": false,
       "properties": {
@@ -151,7 +256,8 @@
             {
               "enum": [
                 "research",
-                "brief_features"
+                "brief_features",
+                "differentiator"
               ],
               "type": "string"
             },
@@ -161,6 +267,18 @@
           ],
           "default": null,
           "title": "Source"
+        },
+        "differentiator_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Differentiator Ref"
         }
       },
       "required": [
@@ -268,6 +386,14 @@
         "$ref": "#/$defs/MvpSuggestion"
       },
       "title": "Mvp Suggestions",
+      "type": "array"
+    },
+    "differentiators": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Differentiator"
+      },
+      "title": "Differentiators",
       "type": "array"
     },
     "warnings": {

@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { NAN_SPEAK_NOTE, useLang, useRecognizer, useSpeaker, setFieldByName, useMicSlot } from './ui.jsx'
+import { NAN_SPEAK_NOTE, useLang, useRecognizer, useSpeaker, setFieldByName, useMicSlot, useAutoSave } from './ui.jsx'
 import { useLayout } from './layout.jsx'
 import { extract, reply } from './extract.js'
+import { understand, askFirst, askMissing, AI_BUSY_TEXT } from './aifill.js'
 
 /** chat_home: an AI-chat style home page (greeting, big input, ＋, mic, voice chat). What you say or type is parsed with plain rules
  *  (lib/extract.js — no model, no network) and written into the matching form fields; the reply says exactly what was filled.
@@ -11,7 +12,7 @@ import { extract, reply } from './extract.js'
 /** What is read aloud: 「藥名＝降血壓藥」 stays on screen, but the voice says 「藥名是降血壓藥」. */
 const aloud = (s) => String(s).replace(/＝/g, '是')
 
-export default function ChatHome({ greeting = '今天想做什麼？', greetingNan, placeholder = '說說看，或直接打字…', samples = [], samplesNan, fields = [], formRoute, confirm, missing, voice = true, speak = true, sampleText, full }) {
+export default function ChatHome({ greeting = '今天想做什麼？', greetingNan, placeholder = '說說看，或直接打字…', samples = [], samplesNan, fields = [], formRoute, confirm, missing, voice = true, speak = true, sampleText, full, save }) {
   const L = useLang()
   const { archetype, nav: navMode } = useLayout()
   const thread = full === undefined || full === null ? archetype === 'chat_first' : !!full            // full: the whole page is the conversation, the input bar is fixed at the bottom
@@ -22,7 +23,11 @@ export default function ChatHome({ greeting = '今天想做什麼？', greetingN
   const [plus, setPlus] = useState(false)
   const [pending, setPending] = useState(null)        // values waiting to be carried to the form page
   const [call, setCall] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [src, setSrc] = useState(null)                    // 'ai' | 'rules': who understood the last sentence (the note under the box says so honestly)               // waiting for the AI to understand a sentence
   const speaker = useSpeaker('zh-TW')
+  const auto = useAutoSave(save)
+  const partial = useRef(null)                  // what was already understood while required fields are still missing: {values, missing:[field]}
   const end = useRef(null)
   const dock = useRef(null)
   const micOn = useMicSlot(0, !!voice)
@@ -43,18 +48,55 @@ export default function ChatHome({ greeting = '今天想做什麼？', greetingN
   const pick = (zh, nanText) => (nan && nanText ? nanText : zh)
   const shownSamples = nan && samplesNan?.length ? samplesNan : samples
 
-  const send = (raw) => {
+  const send = async (raw) => {
     const input = String(raw ?? text).trim()
     if (!input) return
     setText(''); setPlus(false)
-    const res = extract(input, fields)
-    if (!res.filled.filter((x) => !x.silent).length) {                                          // nothing to fill: let a chat on the same page answer
+    setLog((l) => [...l, { role: 'me', text: input }])
+    setBusy(true)
+    const lang = nan ? 'nan' : 'zh'
+    // Follow-up to a question about missing fields: the answer is read against ONLY those fields and merged with what was already understood.
+    let res
+    const pend = partial.current
+    try {
+    if (pend && pend.missing.length) {
+      const only = pend.missing.map((f) => (pend.missing.length === 1 && ['text', 'textarea', undefined].includes(f.type) ? { ...f, takes_rest: true } : f))
+      const more = await understand(input, only, { lang })
+      if (more.filled.some((x) => !x.silent && !x.defaulted)) {
+        const values = { ...pend.values, ...more.values }
+        const filled = [...pend.filled.filter((x) => !(x.id in more.values)), ...more.filled]
+        const missing = fields.filter((f) => !((f.id ?? f.name) in values))
+        res = { values, filled, missing, required_missing: missing.filter((f) => f.required), leftover: more.leftover, source: more.source, heard: more.heard, records: more.records }
+      }
+    }
+    if (!res) res = await understand(input, fields, { lang })                      // AI first (aifill.js); the rules in extract.js only when the AI is unavailable
+    } finally { setBusy(false) }
+    setSrc(res.source === 'ai' ? 'ai' : 'rules')
+    if (!res.filled.filter((x) => !x.silent && !x.defaulted).length) {                          // nothing to fill: let a chat on the same page answer
       const ev = new CustomEvent('poc:chat-input', { detail: { text: input, handled: false } })
       window.dispatchEvent(ev)
       if (ev.detail.handled) { setPending(null); return }
+      partial.current = null; setPending(null)                                                  // never open a blank form: say what was heard and ask for the main required field
+      const ask = askFirst(res, input)
+      setLog((l) => [...l, { role: 'ai', text: ask, sayNan: askFirst(res, input, { nan: true }), ok: false }])
+      if (speak) speaker.speak(aloud(ask), nan ? aloud(askFirst(res, input, { nan: true })) : undefined)
+      return
     }
+    if (auto.complete(res)) {                                                                    // every required field was heard: save it
+      const made = auto.commit(res)
+      partial.current = null; setPending(null)
+      const shown = res.filled.filter((x) => !x.silent)
+      const n = made.count > 1 ? `（共 ${made.count} 筆）` : ''
+      const say = `已記下 ✓${n}`
+      const sayNan = `已經記起來矣 ✓${n}`
+      setLog((l) => [...l, { role: 'ai', text: say, sayNan, filled: shown, ok: true, saved: made.id }])
+      if (speak) speaker.speak(aloud(`已記下。${shown.filter((x) => !x.defaulted).map((x) => `${x.label}＝${x.value}`).join('、')}`), nan ? aloud(`已經記起來矣。${shown.filter((x) => !x.defaulted).map((x) => `${x.label}＝${x.value}`).join('、')}`) : undefined)
+      return
+    }
+    partial.current = res.required_missing.length && res.filled.some((x) => !x.silent && !x.defaulted) ? { values: res.values, filled: res.filled, missing: res.required_missing } : null
     const zhOf = (o) => (o && typeof o === 'object' ? o.zh : typeof o === 'string' ? o : undefined)
     const r = reply(res, { confirm: zhOf(confirm), missing: zhOf(missing) })
+    if (res.heard && res.required_missing.length) r.say = `${askMissing(res)}`
     // Taiwanese version of the same reply, only when the spec wrote the templates it needs (otherwise Mandarin is shown and read, with the notice)
     const needNan = res.required_missing.length > 0
     const sayNan = res.filled.some((x) => !x.silent) && confirm?.nan && (!needNan || missing?.nan) ? reply(res, { confirm: confirm.nan, missing: missing?.nan, nan: true }).say : undefined
@@ -63,12 +105,12 @@ export default function ChatHome({ greeting = '今天想做什麼？', greetingN
     res.filled.forEach((x) => { if (setFieldByName(x.id, x.value)) onPage.push(x.id); else away[x.id] = x.value })
     onPage.forEach((id) => { const el = document.querySelector(`form [name="${id}"]`); if (el) { el.setAttribute('data-ai-filled', 'true'); el.style.outline = '3px solid var(--c-primary, #2563eb)'; el.style.outlineOffset = '2px'; setTimeout(() => { el.style.outline = ''; el.style.outlineOffset = '' }, 2500) } })
     setPending(Object.keys(away).length && formRoute ? away : null)
-    let say = r.say
+    let say = r.say + (res.records?.length > 1 ? '（這句有好幾筆，這裡一次只能記一筆，先取第一筆；其他可以再講一次）' : '')       // never drop the other records silently
     if (Object.keys(away).length && !formRoute) say += '（這頁找不到對應的表單，沒有填進去）'
-    setLog((l) => [...l, { role: 'me', text: input }, { role: 'ai', text: say, sayNan, filled: res.filled, ok: r.ok }])
+    setLog((l) => [...l, { role: 'ai', text: say, sayNan, filled: res.filled, ok: r.ok }])
     if (speak) speaker.speak(aloud(say), nan && sayNan ? aloud(sayNan) : undefined)           // every reply is read aloud in the selected language (pre-recorded file, else the preview server, else the browser voice)
   }
-  const recog = useRecognizer({ lang: 'zh-TW', sampleText: sampleText || samples[0] || '我每天早上八點吃降血壓藥', onText: (s) => { setText(s); send(s); callRef.current = false; setCall(false) } })
+  const recog = useRecognizer({ lang: 'zh-TW', sampleText: sampleText || samples[0] || '我每天早上八點吃降血壓藥', onText: async (s) => { setText(s); await send(s); callRef.current = false; setCall(false) }, active: !!voice && micOn, prio: 0 })
   const toggleCall = () => {
     if (call) { callRef.current = false; setCall(false); recog.cancel(); speaker.stop('已結束語音對話'); return }
     callRef.current = true; setCall(true); recog.start()
@@ -82,6 +124,10 @@ export default function ChatHome({ greeting = '今天想做什麼？', greetingN
           <span aria-hidden="true" className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-sm ${m.role === 'ai' ? 'bg-primary text-primary-fg' : 'bg-accent/30'}`}>{m.role === 'ai' ? 'AI' : '我'}</span>
           <div className="min-w-0 max-w-[85%]">
             <span className={`inline-block max-w-full whitespace-pre-wrap rounded-2xl px-4 py-2 border border-line text-left ${m.role === 'ai' ? 'bg-surface rounded-tl-sm' : 'bg-primary text-primary-fg rounded-tr-sm'}`}>{m.role === 'ai' && nan && m.sayNan ? m.sayNan : m.text}</span>
+            {m.saved != null && (auto.last === m.saved
+              ? <button type="button" data-testid="chat-undo" onClick={() => { if (auto.undo()) setLog((l) => l.map((x) => (x.saved === m.saved ? { ...x, text: '已復原，剛剛那筆沒有記。', sayNan: '已經復原矣，拄才彼筆無記。', saved: null, undone: true } : x))) }}
+                  className="mt-1 mr-2 rounded-full border border-primary text-primary px-3 py-0.5 text-sm font-medium bg-surface">復原</button>
+              : null)}
             {m.role === 'ai' && m.filled?.filter((x) => !x.silent).length > 0 && (
               <ul className="mt-1 flex flex-wrap gap-1.5" data-testid="chat-filled">
                 {m.filled.filter((x) => !x.silent).map((x) => <li key={x.id} data-testid={`chat-filled-${x.id}`} className="text-xs rounded-full bg-accent/20 border border-accent/40 px-2 py-0.5">{x.label}＝{x.value}</li>)}
@@ -90,6 +136,7 @@ export default function ChatHome({ greeting = '今天想做什麼？', greetingN
           </div>
         </li>
       ))}
+      {busy && <li data-testid="chat-busy" role="status" className="text-sm text-muted">{AI_BUSY_TEXT}</li>}
       <li ref={end} aria-hidden="true" />
     </ul>
   )
@@ -124,6 +171,7 @@ export default function ChatHome({ greeting = '今天想做什麼？', greetingN
         {speak && nan && log.length > 0 && speaker.nanFallback !== false && <p className="text-xs text-muted" data-testid="chat-nan-notice">{NAN_SPEAK_NOTE}</p>}
       </form>
   )
+  const hint = auto.enabled && !/記下來|記起來/.test(pick(greeting, greetingNan)) && <p className="text-sm text-muted" data-testid="chat-autohint">{nan ? '直接講就會記起來' : '直接講就會記下來'}</p>
   const openForm_ = pending && formRoute && (
     <button type="button" data-testid="chat-open-form" onClick={openForm} className="rounded-full border border-primary text-primary px-5 py-2 font-medium bg-surface">打開表單確認</button>
   )
@@ -139,6 +187,7 @@ export default function ChatHome({ greeting = '今天想做什麼？', greetingN
         <div className="text-center space-y-2" data-testid="chat-greeting-row">
           <span aria-hidden="true" className="mx-auto w-12 h-12 rounded-full bg-primary text-primary-fg flex items-center justify-center">AI</span>
           <h2 data-testid="chat-greeting" className="text-2xl font-semibold">{pick(greeting, greetingNan)}</h2>
+          {hint}
         </div>
       ) : (
         <div className="flex gap-2" data-testid="chat-greeting-row">
@@ -158,10 +207,11 @@ export default function ChatHome({ greeting = '今天想做什麼？', greetingN
   return (
     <section className="min-h-[60vh] flex flex-col items-center justify-center gap-6 py-6" data-testid="chat-home" data-component="chat_home">
       <h2 className="text-3xl font-semibold text-center" data-testid="chat-greeting">{pick(greeting, greetingNan)}</h2>
+      {hint}
       {log.length > 0 && bubbles}
       {openForm_}
       {box}
-      {fields.length === 0 ? null : <p className="text-xs text-muted" data-testid="chat-note">填欄位用的是固定規則（不是 AI 模型）；沒抓到的欄位請直接在表單填寫。</p>}
+      {fields.length === 0 ? null : <p className="text-xs text-muted" data-testid="chat-note" data-source={src || 'none'}>{src === 'ai' ? '這句話是 AI 幫你理解的，填好的內容請看一下；有錯可以按復原或直接在表單改。' : src === 'rules' ? '這句話用的是固定規則（目前沒有用到 AI），沒抓到的欄位請直接在表單填寫。' : '填欄位會先請 AI 理解這句話；AI 用不了（沒連線、今天用量用完）時改用固定規則。'}</p>}
     </section>
   )
 }

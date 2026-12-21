@@ -21,9 +21,17 @@ def run(state: dict) -> dict:
              "strengths": ["品項多"], "weaknesses": ["教科書不好找"], "user_complaints": ["介面老舊"]},
         ],
         "opportunities": ["以『課程』為單位的搜尋是現有平台缺的", "校內面交降低運費與風險"],
+        "differentiators": [
+            {"id": "diff-1", "feature": "以『課程』為單位搜尋教科書", "what_competitors_lack": "現有平台只能用書名或關鍵字搜，沒有課程對應",
+             "which_competitors": ["Facebook 二手書社團", "蝦皮購物"], "ai_automation": "AI 依課程名稱自動配對常用教科書",
+             "demo": {"how": "say", "input": "我要找線性代數的課本", "where": "", "button": "", "expect": ["線性代數", "Linear Algebra 第五版"]},
+             "evidence": [{"url": "https://www.dcard.tw/f/university/p/000000001", "quote": "社團每天幾百篇，根本搜不到我要的書", "source_type": "搜尋"}]},
+            {"id": "diff-2", "feature": "校內面交預約", "what_competitors_lack": "競品多靠寄送，沒有校內面交流程",
+             "which_competitors": ["蝦皮購物", "Ruten 露天拍賣"], "ai_automation": "", "evidence": [], "unsupported": True},
+        ],
         "mvp_suggestions": [
             {"id": "mvp-1", "title": "刊登書籍", "rationale": "供給端起點", "priority": "must"},
-            {"id": "mvp-2", "title": "依課程／書名搜尋", "rationale": "解決找書痛點", "priority": "must"},
+            {"id": "mvp-2", "title": "依課程／書名搜尋", "rationale": "解決找書痛點", "priority": "must", "source": "differentiator", "differentiator_ref": "diff-1"},
             {"id": "mvp-3", "title": "預約面交", "rationale": "完成交易閉環", "priority": "should"},
             {"id": "mvp-4", "title": "以書換書配對", "rationale": "差異化功能", "priority": "could"},
         ],

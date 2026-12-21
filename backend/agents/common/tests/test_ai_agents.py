@@ -965,7 +965,7 @@ def test_simulated_photo_and_voice_lines_match_component_behaviour():
     photo = next(c for c in cons if "拍照" in c)
     voice = next(c for c in cons if "語音輸入" in c)
     assert "會開啟相機" in photo and "示範資料" in photo and "不會開啟相機" not in photo
-    assert "真的語音辨識" in voice and "示範內容" in voice
+    assert "真的語音辨識" in voice and "示範句子" in voice and "AI 聽懂" in voice             # PM 12/21 wording
 
 
 def test_brief_scope_blocks_browser_only_mechanisms():

@@ -72,11 +72,13 @@ def git_meta() -> dict:
 
 
 def count_calls(pid: str) -> dict:
-    """這個專案的模型呼叫數（含失敗的嘗試）：lite 與非 lite。LLM_MOCK 沒有紀錄就是 0。"""
+    """這個專案的模型呼叫數（含失敗的嘗試）：lite 與非 lite。LLM_MOCK 沒有紀錄就是 0。
+    poc_fill＝POC 語音／對話入口請後端 AI 填欄位的次數（/api/poc/fill 帶 project_id 時記在這個專案），已經算在 lite 裡（每點子上限 55 含它）。"""
     from backend.app import db
     rows = db.usage_summary(pid)["calls"]
     lite = sum(1 for r in rows if "lite" in (r.get("model") or ""))
-    return {"lite": lite, "other": sum(1 for r in rows if r.get("model") and "lite" not in r["model"])}
+    return {"lite": lite, "other": sum(1 for r in rows if r.get("model") and "lite" not in r["model"]),
+            "poc_fill": sum(1 for r in rows if r.get("agent") == "poc_fill")}
 
 
 def lite_left(real: bool) -> int | None:
@@ -132,7 +134,7 @@ def preserve_failure(c, pid: str, out_dir: Path, tb: str | None = None) -> dict:
     try:
         d.mkdir(parents=True, exist_ok=True)
         snap = c.get(f"/api/projects/{pid}").json()
-        info["failure"] = snap.get("failure") or {"message": f"狀態 {snap.get('status')}（不是 failed）", "detail": snap.get("error"), "traceback": tb}
+        info["failure"] = snap.get("failure") or {"message": (f"已交付，但驗收 verdict 不是 pass（{(db.get_artifact(pid, 'acceptance_report') or {}).get('verdict')}）" if snap.get("status") == "delivered" else f"狀態 {snap.get('status')}（不是 failed）"), "detail": snap.get("error"), "traceback": tb}
         if tb and not info["failure"].get("traceback"):
             info["failure"]["traceback"] = tb
         (d / "failure.json").write_text(json.dumps({"snapshot": snap, "failure": info["failure"], "runner_traceback": tb}, ensure_ascii=False, indent=2, default=str), "utf-8")
@@ -195,10 +197,11 @@ def collect(c, pid: str, state: dict, out_dir: Path, tag: str, with_shots: bool)
         "audit": (f"{summ['works']}/{summ['total']}" if summ and "works" in summ and "total" in summ else (f"{works}/{len(smoke)}" if smoke else None)),
         "audit_controls": len(ctl) if ctl else 0,
         "criteria": f"{len(results) - len(fails)}/{len(results)}", "failed": [r["criterion_id"] for r in fails],
+        "unmet": [{"id": r.get("criterion_id"), "status": r.get("status"), "note": (r.get("note") or "")[:150]} for r in results if r.get("status") != "pass"],
         "honesty_blocked": bool(honest or brief.get("quality_warnings")), "honesty_notes": [r.get("note", "")[:100] for r in honest][:3],
         "quality_warnings": brief.get("quality_warnings") or [],
         "not_implemented": len(notes["not_implemented"]), "simulated": len(notes["simulated"]),
-        "lite_calls": calls["lite"], "other_calls": calls["other"],
+        "lite_calls": calls["lite"], "other_calls": calls["other"], "poc_fill_calls": calls.get("poc_fill", 0),
         "preview_url": poc.get("preview_url"), "version": poc.get("version"),
         "shots": shoot(poc["preview_url"], spec, out_dir, tag) if with_shots and poc.get("preview_url") else {},
     }
@@ -215,7 +218,7 @@ def run_one(c, idea: dict, tag: str, out_dir: Path, real: bool, say, with_shots:
     def guard(msg):
         say(msg)
         n = count_calls(pid)["lite"]
-        if n > MAX_LITE_PER_IDEA:
+        if real and n > MAX_LITE_PER_IDEA:             # 上限只管真模型；mock 的紀錄不是真呼叫
             raise BudgetStop(f"lite 呼叫 {n} 次，超過每個點子上限 {MAX_LITE_PER_IDEA}")
     try:
         s = demo_record.drive(c, pid, guard, deadline=25 * 60)
@@ -234,7 +237,13 @@ def run_one(c, idea: dict, tag: str, out_dir: Path, real: bool, say, with_shots:
         f = row.get("failure") or {}
         row["stopped"] = row["stopped"] or f"失敗：{f.get('message') or s.get('error')}"
         say(f"  ✗ {row['stopped']}　證據：{row['failed_dir']}")
-    if row["lite_calls"] > MAX_LITE_PER_IDEA and not stopped:
+    elif row.get("verdict") != "pass":            # 交付了但驗收沒全過：一樣留證據（artifacts 含每條 AC 的 note、POC 原始碼、驗收截圖），但不算「失敗」
+        ev = preserve_failure(c, pid, out_dir, tb)
+        row["evidence_dir"] = ev.get("failed_dir")
+        if ev.get("preserve_error"):
+            row["preserve_error"] = ev["preserve_error"]
+        say(f"  △ 交付但驗收 {row.get('verdict')}（{len(row.get('unmet') or [])} 條沒過）　證據：{row['evidence_dir']}")
+    if real and row["lite_calls"] > MAX_LITE_PER_IDEA and not stopped:
         row["stopped"] = f"lite 呼叫 {row['lite_calls']} 次，超過上限 {MAX_LITE_PER_IDEA}"
     return row
 
@@ -248,7 +257,7 @@ def table_md(rows: list[dict], real: bool, meta: dict | None = None) -> str:
         other = r.get("other_calls") or 0
         lines.append(f"| {r['tag']} | {r['title']} | {r.get('category') or '-'} | {r.get('status')} | {r.get('archetype') or '-'} | {r.get('nav') or '-'} | {r.get('style') or '-'} | "
                      f"{r.get('audit') or '-'} | {r.get('criteria')}（{r.get('verdict')}，第 {r.get('round')} 輪） | {'是' if r.get('honesty_blocked') else '否'} | "
-                     f"{r.get('not_implemented')}／{r.get('simulated')} | {r.get('lite_calls')}{flash} | {other} | {r.get('seconds')} | {note} |")
+                     f"{r.get('not_implemented')}／{r.get('simulated')} | {r.get('lite_calls')}{f"（語音填欄位 {r['poc_fill_calls']}）" if r.get('poc_fill_calls') else ""}{flash} | {other} | {r.get('seconds')} | {note} |")
     mode = "真實模型（lite）" if real else "LLM_MOCK（沒有呼叫真模型）"
     fails = [r for r in rows if r.get("failure")]
     detail = ""
@@ -257,6 +266,11 @@ def table_md(rows: list[dict], real: bool, meta: dict | None = None) -> str:
             f"- **{r['tag']} {r['title']}**（專案 {r['project_id']}）：{r['failure'].get('message')}\n"
             f"  - 步驟：{r['failure'].get('stage')}／{r['failure'].get('agent')}／{r['failure'].get('step')}；種類：{r['failure'].get('kind')}；可重試：{r['failure'].get('retryable')}\n"
             f"  - 原始錯誤：{str(r['failure'].get('detail'))[:300]}\n  - 證據：`{r.get('failed_dir')}`（含 traceback、DB 副本；重跑：`--replay`）" for r in fails) + "\n"
+    unmet = [r for r in rows if r.get("unmet")]
+    if unmet:
+        detail += "\n## 沒過的驗收條件\n\n" + "\n".join(
+            f"- **{r['tag']} {r['title']}**（verdict {r.get('verdict')}）" + (f"　證據：`{r.get('failed_dir') or r.get('evidence_dir')}`" if (r.get("failed_dir") or r.get("evidence_dir")) else "") + "\n"
+            + "\n".join(f"  - {u['id']}（{u['status']}）：{(u['note'] or '（沒有 note）')[:150]}" for u in r["unmet"]) for r in unmet) + "\n"
     ver = (f"版本：git `{meta['git_commit']}`　未 commit 的改動：{meta['uncommitted_files']} 個檔"
            f"{'（跑的不是這個 commit 的純淨內容）' if meta['uncommitted_files'] else ''}　開跑時間：{meta['started_at']}\n\n") if meta else ""
     return f"# 多點子批次結果\n\n{ver}模式：{mode}　點子數：{len(rows)}\n\n{head}" + "\n".join(lines) + "\n" + detail

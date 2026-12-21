@@ -86,7 +86,8 @@ export interface MvpSuggestion {
   rationale: string
   priority: 'must' | 'should' | 'could'
   /** brief_features＝研究沒產出建議，由需求書必要功能整理 */
-  source?: 'research' | 'brief_features' | null
+  source?: 'research' | 'brief_features' | 'differentiator' | null
+  differentiator_ref?: string | null
 }
 
 export interface ResearchReport extends ArtifactBase {
@@ -112,7 +113,20 @@ export interface ResearchReport extends ArtifactBase {
     ai_inferred?: boolean
   }[]
   opportunities: string[]
+  /** 他們沒有、我們用 AI 自動化做到的功能 */
+  differentiators?: Differentiator[]
   mvp_suggestions: MvpSuggestion[]
+}
+
+export interface Differentiator {
+  id: string
+  feature: string
+  what_competitors_lack?: string
+  which_competitors?: string[]
+  ai_automation?: string
+  evidence?: { url: string | null; quote: string; source_type?: string }[]
+  /** true＝沒有證據，標「AI 推測・沒有出處」 */
+  unsupported?: boolean
 }
 
 export interface AcceptanceReport extends ArtifactBase {

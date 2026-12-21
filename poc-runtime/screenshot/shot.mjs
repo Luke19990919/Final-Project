@@ -112,6 +112,15 @@ for (let i = 0; i < all.length; i++) {
         const target = v === '' ? url : v.startsWith('#') ? url.replace(/#.*$/, '') + v : abs(url, v)
         await page.goto(target, { waitUntil: 'load', timeout: 15000 }); break
       }
+      case 'speak': {
+        // value: the sentence "heard". Goes through window.__i2pSimulateSpeech = the same code as a finished real recognition (extract → auto-save).
+        // The entry only exists while a voice component is on the page; wait for it like any other step.
+        const ok = await page.waitForFunction(() => typeof window.__i2pSimulateSpeech === 'function', null, { timeout: TIMEOUT }).then(() => true, () => false)
+        if (!ok) throw new Error('頁面沒有模擬語音入口（window.__i2pSimulateSpeech）')
+        const took = await page.evaluate((t) => window.__i2pSimulateSpeech(t), String(s.value ?? ''))
+        if (took !== true) throw new Error('這一頁沒有可以接收語音的元件')
+        break
+      }
       case 'click': await (await resolveTarget(locate(root, sel), 'click', r, TIMEOUT)).click({ timeout: TIMEOUT }); break
       case 'fill': await (await resolveTarget(locate(root, sel), 'fill', r, TIMEOUT)).fill(s.value ?? '', { timeout: TIMEOUT }); break
       case 'select': await (await resolveTarget(locate(root, sel), 'select', r, TIMEOUT)).selectOption(s.value, { timeout: TIMEOUT }); break
@@ -184,6 +193,7 @@ for (let i = 0; i < all.length; i++) {
     ;[r.scroll_width, r.client_width] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth])
     r.visible_text = (await page.locator('body').innerText({ timeout: 1000 })).slice(0, 2000)
     // text the page asked speechSynthesis to read aloud (components record it in window.__spoken), from every frame
+    r.fill = await page.evaluate(() => window.__i2pLastFill || null).catch(() => null)          // who understood the last sentence: {source:'ai'|'rules', reason}
     r.spoken = (await Promise.all(page.frames().map((f) => f.evaluate(() => window.__spoken || []).catch(() => [])))).flat()
     r.dom_hash = await page.evaluate(() => { const h = document.body.innerHTML; let x = 5381; for (let i = 0; i < h.length; i++) x = ((x << 5) + x + h.charCodeAt(i)) | 0; return `${h.length}:${(x >>> 0).toString(16)}` })
     // visible form controls: always judge input content by .value, never by placeholder text

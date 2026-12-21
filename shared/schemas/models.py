@@ -52,7 +52,7 @@ class AcceptanceCriterion(Base):
     description: str                         # 必須可被檢查（可操作、可觀察）
     type: Literal["functional", "visual"]    # functional→退回 dev；visual→退回 uiux
     maps_to_feature: Optional[str] = None
-    source: Optional[Literal["feedback"]] = None   # 程式依使用者試用回饋補上的 AC（不是 PM 產生的）；一般 AC 為 null
+    source: Optional[Literal["feedback", "differentiator"]] = None   # feedback＝程式依使用者試用回饋補上的 AC；differentiator＝使用者在 select_mvp 勾了 AI 差異化選項，程式補的 AC（maps_to_feature＝差異化功能名稱前 40 字）；一般 AC 為 null
 
 
 class Assumption(Base):
@@ -112,7 +112,29 @@ class MvpSuggestion(Base):
     rationale: str = ""
     priority: Literal["must", "should", "could"] = "should"
     pain_refs: list[str] = []                # 這個功能解決哪些痛點："pain-1"、"pain-2"…＝research_report.pain_points 的順序（從 1 起）；舊報告為空
-    source: Optional[Literal["research", "brief_features"]] = None   # brief_features＝研究沒有產出建議，由需求書的必要功能降級組成（契約補的，並帶 warnings）；None＝研究產出
+    source: Optional[Literal["research", "brief_features", "differentiator"]] = None   # brief_features＝研究沒有產出建議，由需求書的必要功能降級組成（契約補的，並帶 warnings）；differentiator＝由差異化重點轉成（differentiator_ref 指回哪一條）；None＝研究產出
+    differentiator_ref: Optional[str] = None  # 這個建議來自哪一條差異化重點："diff-1"…＝research_report.differentiators[].id；指到不存在的 id 時契約清成 None 並把 source 改回 research
+
+
+class DifferentiatorDemo(Base):
+    """差異化功能的示範操作（研究 Agent 寫、程式檢查；驗收條件用它寫出「輸入什麼、預期出現什麼」，不編造）。"""
+    how: Literal["say", "type", "click"]     # 用說的／在某欄打字／點某個按鈕
+    input: str = ""                          # 說或打的那句話（say／type）
+    where: str = ""                          # 要打字的欄位或要點的按鈕名稱（type／click）
+    button: str = ""                         # type 之後要按的送出鈕（可空）
+    expect: list[str] = []                   # 做完畫面上會出現的字，1～3 個；至少一個不是使用者自己說或打的字（看得出 AI 做了事）
+
+
+class Differentiator(Base):
+    """差異化重點：我們能做、競品做不到（或做不好）的一件事。研究步驟的競品分析卡讀這些欄位。"""
+    id: str = ""                             # "diff-1"…；沒給由契約依順序補
+    feature: str                             # 這個差異化功能／做法
+    what_competitors_lack: str = ""          # 競品缺的是什麼（白話一句）
+    which_competitors: list[str] = []        # 哪幾家競品缺（對應 competitors[].name；可為空）
+    ai_automation: str = ""                  # AI 在這裡自動做什麼（讓使用者不用手動）；沒有就留空，不要硬編
+    evidence: list[Evidence] = []            # 佐證（網址＋引用）；可以是空的，不要拿 AI 推測冒充證據
+    unsupported: bool = False                # True＝沒有找到佐證（契約對 evidence 為空的自動設）
+    demo: Optional[DifferentiatorDemo] = None   # 示範操作（驗收條件用）；沒有或程式檢查不合格＝None
 
 
 class ResearchReport(ArtifactBase):
@@ -121,6 +143,7 @@ class ResearchReport(ArtifactBase):
     competitors: list[Competitor] = []       # 目標 3 家以上；不足時照實交出（0 家也可以），研究 Agent／契約在 warnings 寫「這次只找到 N 家」，研究卡照實顯示
     opportunities: list[str] = []
     mvp_suggestions: list[MvpSuggestion] = []
+    differentiators: list[Differentiator] = []   # 差異化重點（競品分析卡用）；沒有就是空陣列並在 warnings 說明，不失敗
     warnings: list[str] = []                 # 降級交出的原因（白話一句一條；研究 Agent 或契約 degrade 補，研究卡照實顯示）；沒有＝完整
 
 

@@ -155,7 +155,7 @@ function SectionBody({ s, c, p }: { s: Concept['sections'][number]; c: Concept; 
 }
 
 /** select_mvp 決定卡（SPEC 8.4）：預設收起，「修改」展開複選＋補充說明 */
-export function MvpDecision({ cp, onAnswer, replay, fromBrief }: { cp: Checkpoint; onAnswer: (ids: string[], text: string) => void; replay: boolean; fromBrief?: Set<string> }) {
+export function MvpDecision({ cp, onAnswer, replay, fromBrief, onJumpDiff }: { cp: Checkpoint; onAnswer: (ids: string[], text: string) => void; replay: boolean; fromBrief?: Set<string>; onJumpDiff?: (ref: string) => void }) {
   const rec = cp.options.filter((o) => o.recommended).map((o) => o.id)
   const defaults = rec.length ? rec : cp.options.map((o) => o.id)
   const [expanded, setExpanded] = useState(false)
@@ -174,7 +174,7 @@ export function MvpDecision({ cp, onAnswer, replay, fromBrief }: { cp: Checkpoin
               return (
                 <button key={o.id} type="button" className={`nx-choice nx-check ${on ? 'sel' : ''}`} role="checkbox" aria-checked={on} disabled={busy || replay} onClick={() => setSel((s) => (on ? s.filter((x) => x !== o.id) : [...s, o.id]))}>
                   <i aria-hidden>{on && <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>}</i>
-                  <span className="nx-opt-t"><b>{o.label}{o.recommended && <em className="nx-rec">建議</em>}</b>{o.description && <small>{o.description}</small>}{fromBrief?.has(o.id) && <small className="nx-frombrief">由需求摘要的必要功能整理</small>}</span>
+                  <span className="nx-opt-t"><b>{o.label}{o.recommended && <em className="nx-rec">建議</em>}{(o.preview as { source?: string } | null)?.source === 'differentiator' && <em className="nx-aidiff">AI 差異化</em>}</b>{o.description && <small>{o.description}</small>}{(o.preview as { source?: string; differentiator_ref?: string } | null)?.source === 'differentiator' && (o.preview as { differentiator_ref?: string }).differentiator_ref && <small className="nx-frombrief"><a href={`#diff-${(o.preview as { differentiator_ref?: string }).differentiator_ref}`} onClick={(e) => { e.preventDefault(); onJumpDiff?.((o.preview as { differentiator_ref: string }).differentiator_ref) }}>看競品分析裡這一條</a></small>}{fromBrief?.has(o.id) && <small className="nx-frombrief">由需求摘要的必要功能整理</small>}</span>
                 </button>
               )
             })}

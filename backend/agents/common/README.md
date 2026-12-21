@@ -262,3 +262,88 @@ took down `pm_clarify`, whose own limit was also 120 seconds.
   `[aria-label]`.
 
 Tests: `common/tests/test_batch_am_fixes.py`.
+
+## After the 12/21 hands-on test (prj_e99542537a): differentiators, speech, analysis tier
+
+- **AI differentiators** (`research/differentiators.py`). The synthesis call also writes `research_report.differentiators`: 3 to 5
+  things the competitors lack that AI does for the user. The schema is the architect's `Differentiator`. Code keeps an item only
+  when:
+  - it has a feature and an AI part (`ai_automation`);
+  - it does not need a real outside system (such as syncing a bank account or an e-invoice carrier), push, hardware, login or
+    maps;
+  - it does not describe how the demo is built (「點擊模擬」).
+
+  Other rules:
+  - `which_competitors` keeps only names that are in the competitor table.
+  - `evidence` is only a sourced competitor's own feature, weakness or complaint line, written as 「競品名：原句」. An
+    AI-inferred competitor is never evidence; with no evidence, `unsupported=true`.
+  - Every kept differentiator ends up as an MVP option. A suggestion the model linked gets `source="differentiator"` and
+    `differentiator_ref`; one that nothing covers is added with priority `should`.
+  - `pm/mvp.py` lists musts first, then the differentiators (tagged ［AI 差異化］, unchecked, saying what competitors lack and
+    what AI does), then the rest. It carries `source` and `differentiator_ref`, which graph shows as the option's preview.
+  - With no differentiators, or fewer than 3, the report gets a plain warning; nothing fails. Opportunities that describe the
+    demo's build are dropped.
+- **Saying something during acceptance** (`coverage.speech_lines`, `coverage.use_speech`). A criterion with 「說／講／語音輸入「X」」
+  runs `{"action": "speak", "value": X}`. Dev B's `shot.mjs` passes X to `window.__i2pSimulateSpeech`, which follows the same
+  path as a real recognition; a `?speech=` link also works.
+  - The speak step replaces mic clicks and holds, the plan typing X itself, and the chat's 送出 right after them.
+  - A canned sample sentence that already holds the result is dropped, because it would pass by itself.
+  - The speak step covers both 「點擊麥克風」 and 「輸入「X」」 in `missing_actions`.
+  - Lines the app says (「AI 會說」「朗讀」) are not input.
+  - `testid=chat-mic` now counts as the mic.
+- **The mic is never a spec gap when the spec has one** (`ownership.mic_in_spec`). A `chat_home`, a `voice_input` or an
+  `ai_result` with voice on, anywhere in the spec, means 「麥克風」 is present. A failed press, or a failed speak step, is then
+  the developer's to fix. A spec with no mic still goes to UIUX.
+- **`IDEA2POC_ANALYSIS_TIER=strong|cheap`** (default `cheap`, the everyday tier these calls always used). It applies to the
+  competitor table and the differentiation call (`research.agent._analysis`).
+  - `strong` uses one rewrite only.
+  - If there is no strong quota or not enough step time, or the strong call fails with quota, overload, rate limit or step
+    deadline, the same call runs on the everyday tier and the report gets a warning such as 「…，競品分析改用輕量模型」.
+
+- **A picked differentiator gets an acceptance criterion** (`pm/feedback_acs.criterion_for_differentiator(diff, pages, nav)`,
+  called by the architect's `graph._differentiator_acs`).
+  - The criterion comes from the differentiator's `demo`, checked by `differentiators.clean_demo`. It says what to input and
+    what appears: 「用語音說「X」後，畫面出現「a」、「b」」, 「在「欄位」輸入「X」並按「鈕」後…」 or 「點擊「鈕」後…」.
+  - The demo must show something the AI added; item and amount are split.
+  - The page is named only when the spec already says where it is.
+  - Without a usable demo, it gives an outcome-only criterion with `exact=False`; with no feature name, an empty description.
+  - `Differentiator.demo` is written only once the architect's schema has the field.
+- **One differentiator is ticked by default** (`pm/mvp._default_differentiator`): the first with evidence, else the first.
+  Nothing is added when a ticked must item already links to one, or when every differentiator was set aside.
+
+Tests: `common/tests/test_voice_and_differentiators.py`. It uses test8's real AC-1 and AC-2 plans from all 3 rounds and the
+real spec.
+
+## One sentence → field values: `poc_fill.fill_fields` (12/21, prj_2445a4c8ad)
+
+The POC's voice and chat entries send what the user said to the architect's `POST /api/poc/fill`, which calls
+`fill_fields(text, fields, today, lang, page=None) -> {values, records, heard}`. The route owns the mock switch, the daily cap,
+the "lite left < 100" check, the 8 s limit and `missing`.
+
+- **One call:** one lite call (tier `default`) through `complete(once=True, overload_retry_s=3)`. The whole call is limited
+  to 7 s. It never waits for the per-minute limit and never makes a second try with more tokens. Usage is tagged `poc_fill`
+  (agent and tag), so the batch's per-idea lite count includes it and shows it separately.
+  - **One more try only after a quick overload (12/22):** if the first attempt gets a 503 within 3 s, it tries once more on
+    the backup lite model (the first of `fallback_chain`, or the same model when no backup is set). That try gets only what
+    is left of the 7 s. The usage record shows the backup model, `fallback_from` and `retries=1`; the quota ledger records
+    both attempts.
+  - **Never tried again:** a timeout, the day's quota, the per-minute limit, a 500, a reply cut short or not JSON, a second
+    overload, or an overload that took longer than 3 s. A `once` call without `overload_retry_s` is still one attempt.
+- **Honesty, checked in code:** a value that fails its check is dropped, never repaired.
+  - Text must be words the user said.
+  - Numbers must come from the sentence, with the right unit: a money field does not take the 11 of 「11月」, and a field with
+    unit 「元」 does not take the 4 of 「四次」.
+  - Dates must be named in the sentence (明天、下週三、週一三五、12月5日、11月).
+  - Times must be a clock time the user said, or fall inside a period they named (三餐飯後、睡前…).
+  - Options must be in `options`.
+  - A record holding only options the user never said is invented and dropped.
+  - `heard` is rebuilt from the kept values when it names a dropped word, or a number with the wrong unit.
+- **Several values:** a field that holds one value but got several (four times, three days) becomes one record per value,
+  with the other values copied into each. Different things said in one sentence are separate records. At most 6; one record
+  means `records: []`.
+- **Acceptance:** in live mode, a plan that speaks runs with `window.__I2P_FILL__ = true`, so the POC asks the AI.
+  - A spoken check that fails while the POC's rules understood the line (mock/CI, or the AI was off) becomes `unknown`
+    ("judge it live"), not `fail`.
+  - Dead controls and missing pages still fail.
+
+Tests: `common/tests/test_poc_fill.py` uses a fake model, including a TestClient run through the architect's route.

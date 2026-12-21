@@ -149,23 +149,45 @@ def _field_info(spec: dict) -> dict:
     return {k: v for k, v in info.items() if v}
 
 
+def _chat_form(c: dict, spec: dict, page: dict | None) -> tuple[dict | None, str | None, bool]:
+    """The form a chat_home / voice_input feeds: (form component, route of its page, True when it is on this very page)."""
+    def forms(p):
+        return [x for x in (p or {}).get("components") or [] if isinstance(x, dict) and x.get("type") == "form"]
+    pages = spec.get("pages") or []
+    if forms(page):
+        return forms(page)[0], None, True
+    want = c.get("form_route")
+    cand = [p for p in pages if want and p.get("route") == want and forms(p)]
+    cand = cand or [p for p in pages if c.get("collection") and any(f.get("collection") == c["collection"] for f in forms(p))]
+    cand = cand or [p for p in pages if forms(p)]
+    if cand:
+        return forms(cand[0])[0], cand[0].get("route") or want, False
+    return None, None, False
+
+
+_AUTO_GREETING = ("你好！直接說或打字，講完就會幫你記下來。", "你好！直接講，講完就會幫你記起來。")
+
+
+def _chat_save(c: dict, spec: dict, page: dict | None) -> dict | None:
+    """Voice auto-save target: the collection and field list of the form the sentence feeds (None = nothing to save into / switched off)."""
+    if c.get("auto_save") is False:
+        return None
+    form, _, _ = _chat_form(c, spec, page)
+    if not form or form.get("ref_collection"):                       # a form about ANOTHER record (needs ?ref=) cannot be filled by one sentence
+        return None
+    flds = [{"name": f["name"], "label": f.get("label") or f["name"], "type": f.get("type") or "text", **({"required": True} if f.get("required") else {})}
+            for f in form.get("fields") or [] if isinstance(f, dict) and f.get("name") and f.get("type") != "state"]
+    col = form.get("collection") or c.get("collection") or _first_collection(spec)
+    if not flds or not col:
+        return None
+    return {"collection": col, "fields": flds, "derive": form.get("derive") or {}, **({"defaultStatus": form["default_status"]} if form.get("default_status") else {})}
+
+
 def _chat_fields(c: dict, spec: dict, page: dict | None) -> tuple[list[dict], str | None]:
     """chat_home slot definitions + the route of the form page when the form is NOT on this page.
     Base = the fields of the form it feeds (same page, else form_route, else the form of `collection`, else any form);
     spec fields (keyed by id|name) add/override keywords, unit, values, ...; text fields learn `values` from the demo rows."""
-    def forms(p):
-        return [x for x in (p or {}).get("components") or [] if isinstance(x, dict) and x.get("type") == "form"]
-    pages = spec.get("pages") or []
-    form, route, here = None, None, False
-    if forms(page):
-        form, here = forms(page)[0], True
-    else:
-        want = c.get("form_route")
-        cand = [p for p in pages if want and p.get("route") == want and forms(p)]
-        cand = cand or [p for p in pages if c.get("collection") and any(f.get("collection") == c["collection"] for f in forms(p))]
-        cand = cand or [p for p in pages if forms(p)]
-        if cand:
-            form, route = forms(cand[0])[0], cand[0].get("route") or want
+    form, route, here = _chat_form(c, spec, page)
     base = {}
     for f in (form or {}).get("fields") or []:
         if isinstance(f, dict) and f.get("name"):
@@ -179,7 +201,7 @@ def _chat_fields(c: dict, spec: dict, page: dict | None) -> tuple[list[dict], st
         if not key:
             continue
         d = base.setdefault(str(key), {"id": str(key), "label": f.get("label") or str(key), "type": f.get("type") or "text"})
-        for k in ("label", "label_nan", "type", "unit", "required", "options", "values", "keywords", "item_keywords", "takes_rest", "derive"):
+        for k in ("label", "label_nan", "type", "unit", "required", "options", "values", "keywords", "item_keywords", "takes_rest", "derive", "default", "hint"):
             if f.get(k) not in (None, "", []):
                 d[k] = f[k]
         if isinstance(f.get("synonyms"), dict):
@@ -213,9 +235,16 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
         return (f'<StatCards collection={js(c["collection"])} labels={{{js(c.get("labels") or {})}}} categoryFields={{{js(c.get("category_fields") or [])}}} title={at(c.get("title"))} />')
     if t == "chat_home":
         flds, froute = _chat_fields(c, spec, ctx.get("page"))
+        save = _chat_save(c, spec, ctx.get("page"))
+        greet, greet_nan = c.get("greeting") or "今天想做什麼？", c.get("greeting_nan")
+        if save:                                                      # speech saves the record itself: never tell people to press a manual button / fill by hand
+            if "手動" in greet or "手动" in greet:
+                greet, greet_nan = _AUTO_GREETING
+            elif greet_nan and ("手動" in greet_nan or "欲手動" in greet_nan):
+                greet_nan = _AUTO_GREETING[1]
         def bi(v):
             return js(v) if isinstance(v, (dict, str)) else "undefined"
-        return (f'<ChatHome greeting={js(c.get("greeting") or "今天想做什麼？")} greetingNan={at(c.get("greeting_nan"))} placeholder={js(c.get("placeholder") or "說說看，或直接打字…")} '
+        return (f'<ChatHome greeting={js(greet)} greetingNan={at(greet_nan)} save={{{js(save) if save else "undefined"}}} placeholder={js(c.get("placeholder") or "說說看，或直接打字…")} '
                 f'samples={{{js([str(x) for x in c.get("samples") or []])}}} samplesNan={{{js([str(x) for x in c.get("samples_nan") or []])}}} fields={{{js(flds)}}} '
                 f'formRoute={at(froute)} confirm={{{bi(c.get("confirm"))}}} missing={{{bi(c.get("missing"))}}} voice={{{js(c.get("voice") is not False)}}} '
                 f'speak={{{js(c.get("speak") is not False)}}} sampleText={at(c.get("sample_text"))} full={{{js(c["full"]) if isinstance(c.get("full"), bool) else "undefined"}}} />')
@@ -223,7 +252,7 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
         page = ctx.get("page") or {}
         has_form = any(isinstance(x, dict) and x.get("type") == "form" for x in page.get("components") or [])
         vflds = _chat_fields({"fields": c.get("fields") or []}, spec, page)[0] if has_form else []        # a form on this page: the whole sentence fills every field it names
-        return (f'<VoiceInput fields={{{js(vflds)}}} confirm={{{js(c.get("confirm")) if isinstance(c.get("confirm"), (dict, str)) else "undefined"}}} missing={{{js(c.get("missing")) if isinstance(c.get("missing"), (dict, str)) else "undefined"}}} '
+        return (f'<VoiceInput fields={{{js(vflds)}}} save={{{js(_chat_save({"fields": c.get("fields") or [], "auto_save": c.get("auto_save"), "collection": c.get("collection")}, spec, page)) if has_form and c.get("fields") else "undefined"}}} confirm={{{js(c.get("confirm")) if isinstance(c.get("confirm"), (dict, str)) else "undefined"}}} missing={{{js(c.get("missing")) if isinstance(c.get("missing"), (dict, str)) else "undefined"}}} '
                 f'target={js(c.get("target", ""))} sampleText={js(c.get("sample_text", ""))} '
                 f'label={js(c.get("label") or "按住說話")} lang={js(c.get("lang", "zh-TW"))} '
                 f'retryLabel={at(c.get("retry_label"))} retryStatus={at(c.get("retry_status"))} successText={at(c.get("success_text"))} />')

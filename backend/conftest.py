@@ -21,3 +21,11 @@ def _never_call_real_models(request, monkeypatch):
     monkeypatch.setenv("LLM_MOCK", "1")
     monkeypatch.setenv("LLM_RPM", "0")
     monkeypatch.delenv("LLM_USE_RESERVE", raising=False)
+
+
+def pytest_collection_modifyitems(config, items):
+    """backend/agents/dev/tests 底下的測試全部標 browser（POC build／截圖／audit／語音元件）；其餘不標。
+    CI 的 backend-unit 跑 -m "not browser and not slow"、backend-browser 跑 -m "browser and not slow"：兩個加起來＝全部，新增的測試資料夾自動落在 unit。"""
+    for item in items:
+        if "backend/agents/dev/tests/" in str(item.path).replace("\\", "/"):
+            item.add_marker(pytest.mark.browser)

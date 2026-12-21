@@ -1,0 +1,885 @@
+{
+ "source": "test8.db prj_e99542537a（12/21 使用者第 4 次實測，語音記帳）design_spec v4",
+ "brief": {
+  "project_id": "prj_e99542537a",
+  "version": 1,
+  "created_by": "pm",
+  "created_at": "2026-12-21T09:20:43.993670Z",
+  "title": "聲控記帳",
+  "one_liner": "幫全年齡使用者用說的快速記帳並自動分類收支",
+  "target_users": [
+   "全年齡使用者"
+  ],
+  "pain_points": [
+   "手動打字太慢",
+   "常常忘記記帳",
+   "分類項目好麻煩"
+  ],
+  "must_have": [
+   "用語音輸入並自動分辨收支與分類",
+   "預算提醒功能",
+   "歷史紀錄清單",
+   "每月收支圖表"
+  ],
+  "nice_to_have": [
+   "匯出記帳資料成 Excel 檔案",
+   "自訂常用分類與專屬 emoji"
+  ],
+  "constraints": [
+   "假設：POC 以模擬方式呈現語音辨識與自動分類結果",
+   "假設：預算上限以固定示範數額進行提醒測試",
+   "POC 以模擬方式呈現：語音輸入：在預覽畫面允許麥克風時會真的語音辨識；拒絕麥克風或沒有麥克風時，按下麥克風會填入標示「模擬」的示範內容",
+   "POC 以模擬方式呈現：推播通知：不會真的發送手機通知，以畫面上的提醒列表與彈窗代替"
+  ],
+  "acceptance_criteria": [
+   {
+    "id": "AC-1",
+    "description": "在首頁點擊麥克風按鈕模擬語音輸入「早餐花了一百元」後，清單出現項目「早餐」、金額「100」、類別「支出」",
+    "type": "functional",
+    "maps_to_feature": "用語音輸入並自動分辨收支與分類",
+    "source": null
+   },
+   {
+    "id": "AC-2",
+    "description": "在首頁點擊麥克風按鈕模擬語音輸入「發薪水三萬」後，清單出現項目「薪水」、金額「30000」、類別「收入」",
+    "type": "functional",
+    "maps_to_feature": "用語音輸入並自動分辨收支與分類",
+    "source": null
+   },
+   {
+    "id": "AC-3",
+    "description": "在設定頁把預算上限改成「100」並按「儲存」後，出現「已超過上限」提醒",
+    "type": "functional",
+    "maps_to_feature": "預算提醒功能",
+    "source": null
+   },
+   {
+    "id": "AC-4",
+    "description": "在歷史紀錄頁點擊搜尋框輸入「早餐」後，列表出現項目「早餐」，且不出現「薪水」",
+    "type": "functional",
+    "maps_to_feature": "歷史紀錄清單",
+    "source": null
+   },
+   {
+    "id": "AC-5",
+    "description": "在圖表頁點擊「切換」按鈕後，畫面上顯示收入圓餅圖與支出長條圖，並出現「收支分佈圖」標題",
+    "type": "functional",
+    "maps_to_feature": "每月收支圖表",
+    "source": null
+   },
+   {
+    "id": "AC-6",
+    "description": "導覽列顯示 App 名稱，且主要按鈕顏色和導覽列一致",
+    "type": "visual",
+    "maps_to_feature": null,
+    "source": null
+   },
+   {
+    "id": "AC-7",
+    "description": "收支記錄卡片顯示 emoji、項目、金額、類別 4 個欄位",
+    "type": "visual",
+    "maps_to_feature": null,
+    "source": null
+   },
+   {
+    "id": "AC-8",
+    "description": "當歷史紀錄清單沒有資料時，畫面顯示「尚無記錄」與引導說明",
+    "type": "visual",
+    "maps_to_feature": null,
+    "source": null
+   },
+   {
+    "id": "AC-9",
+    "description": "收入數字以綠色標記，支出數字以紅色標記",
+    "type": "visual",
+    "maps_to_feature": "用語音輸入並自動分辨收支與分類",
+    "source": null
+   }
+  ],
+  "open_questions": [
+   "未來是否需要支援多幣別計算？"
+  ],
+  "quality_warnings": [],
+  "ai_items": {},
+  "field_sources": {
+   "target_users": "user",
+   "pain_points": "user",
+   "must_have": "user",
+   "constraints": "ai_guess"
+  },
+  "assumptions": [
+   {
+    "id": "AS-1",
+    "kind": "alternative",
+    "text": "使用者目前多半使用傳統手動記帳 App 或紙本記事本記帳。",
+    "source": "ai_guess"
+   },
+   {
+    "id": "AS-2",
+    "kind": "demand",
+    "text": "嫌打字麻煩且容易忘記記帳的忙碌族群最需要語音秒記功能。",
+    "source": "ai_guess"
+   },
+   {
+    "id": "AS-3",
+    "kind": "business",
+    "text": "未來可透過進階圖表分析或廣告訂閱模式進行獲利。",
+    "source": "ai_guess"
+   },
+   {
+    "id": "AS-4",
+    "kind": "research_method",
+    "text": "招募 10 位有記帳困擾的目標使用者進行 3 天 prototype 試用。",
+    "source": "ai_guess"
+   },
+   {
+    "id": "AS-5",
+    "kind": "decision_rule",
+    "text": "若 10 位使用者中至少有 7 位願意每天使用語音記帳，代表方向正確。",
+    "source": "ai_guess"
+   }
+  ]
+ },
+ "spec": {
+  "project_id": "prj_e99542537a",
+  "version": 4,
+  "created_by": "uiux",
+  "created_at": "2026-12-21T09:30:53.200784Z",
+  "app_name": "聲控記帳",
+  "nav": [
+   {
+    "label": "首頁",
+    "to": "/"
+   },
+   {
+    "label": "預算提醒",
+    "to": "/budget"
+   },
+   {
+    "label": "歷史紀錄",
+    "to": "/history"
+   },
+   {
+    "label": "收支圖表",
+    "to": "/charts"
+   }
+  ],
+  "data_model": {
+   "records": {
+    "rows": [
+     {
+      "id": 1,
+      "emoji": "🍔",
+      "title": "早餐",
+      "amount": 100,
+      "type": "支出",
+      "category": "餐飲",
+      "date": "2027-05-01"
+     },
+     {
+      "id": 2,
+      "emoji": "💰",
+      "title": "薪水",
+      "amount": 30000,
+      "type": "收入",
+      "category": "其他",
+      "date": "2027-05-02"
+     },
+     {
+      "id": 3,
+      "emoji": "🚆",
+      "title": "捷運",
+      "amount": 35,
+      "type": "支出",
+      "category": "交通",
+      "date": "2027-05-03"
+     }
+    ]
+   },
+   "budgets": {
+    "rows": [
+     {
+      "id": 1,
+      "amount": 100
+     },
+     {
+      "id": 2,
+      "amount": 5000
+     }
+    ]
+   }
+  },
+  "user_flow": "flowchart LR\n  A[首頁] --> B[預算提醒頁]\n  A --> C[歷史紀錄頁]\n  A --> D[收支圖表頁]\n  B --> C",
+  "pages": [
+   {
+    "name": "首頁",
+    "route": "/",
+    "purpose": "語音快速記帳",
+    "maps_to_feature": "用說的快速記錄並自動分辨收支與分類",
+    "components": [
+     {
+      "type": "navbar",
+      "lang_switch": true
+     },
+     {
+      "type": "chat_home",
+      "greeting": "你好！要手動新增紀錄的話，直接用說的或打字告訴我就好。",
+      "greeting_nan": "你好！欲手動新增紀錄的話，直接講予我聽就好喔。",
+      "placeholder": "輸入想說的話，或按麥克風說話",
+      "confirm": {
+       "zh": "已幫你填好：圖示符號「{emoji}」、項目名稱「{title}」、金額「{amount}」、收支類型「{type}」，請確認後按「手動新增紀錄」。",
+       "nan": "已經共你填好矣：圖示符號「{emoji}」、項目名稱「{title}」、金額「{amount}」、收支類型「{type}」，請你確認了後揤「手動新增紀錄」喔。"
+      },
+      "missing": {
+       "zh": "還需要知道{label}，請再說一次。",
+       "nan": "閣愛知影{label}，請你閣講一擺喔。"
+      },
+      "voice": true,
+      "samples": [
+       "我要手動新增紀錄，圖示符號是🍔，項目名稱是早餐，金額100元，收支類型是支出，分類是餐飲，2027-05-01",
+       "我要手動新增紀錄，圖示符號是💰，項目名稱是薪水，金額30000元，收支類型是收入，分類是其他，2027-05-02"
+      ],
+      "fields": [
+       {
+        "id": "emoji",
+        "type": "text",
+        "label": "圖示符號",
+        "required": true,
+        "synonyms": [
+         "圖示符號"
+        ],
+        "examples": [
+         "🍔"
+        ],
+        "values": [
+         "🍔"
+        ]
+       },
+       {
+        "id": "title",
+        "type": "text",
+        "label": "項目名稱",
+        "required": true,
+        "synonyms": [
+         "項目名稱"
+        ],
+        "examples": [
+         "早餐",
+         "薪水",
+         "捷運"
+        ],
+        "values": [
+         "早餐",
+         "薪水",
+         "捷運"
+        ]
+       },
+       {
+        "id": "amount",
+        "type": "number",
+        "label": "金額",
+        "required": true,
+        "synonyms": [
+         "金額",
+         "多少錢",
+         "價格",
+         "元",
+         "塊"
+        ],
+        "examples": [
+         "100",
+         "30000",
+         "35"
+        ],
+        "unit": "元/塊"
+       },
+       {
+        "id": "type",
+        "type": "select",
+        "label": "收支類型",
+        "required": true,
+        "synonyms": [
+         "收支類型"
+        ],
+        "options": [
+         "收入",
+         "支出"
+        ],
+        "examples": [
+         "收入",
+         "支出"
+        ],
+        "keywords": {
+         "收入": [
+          "入帳",
+          "進帳",
+          "領了",
+          "領到",
+          "領",
+          "賺了",
+          "賺",
+          "收到"
+         ],
+         "支出": [
+          "花了",
+          "花",
+          "買了",
+          "買",
+          "付了",
+          "付",
+          "繳了",
+          "繳",
+          "刷卡"
+         ]
+        },
+        "item_keywords": {
+         "收入": [
+          "薪水",
+          "獎金",
+          "紅包",
+          "利息",
+          "股息"
+         ]
+        }
+       },
+       {
+        "id": "category",
+        "type": "text",
+        "label": "分類",
+        "required": true,
+        "synonyms": [
+         "分類",
+         "類別",
+         "種類"
+        ],
+        "examples": [
+         "餐飲",
+         "其他",
+         "交通"
+        ],
+        "values": [
+         "餐飲",
+         "其他",
+         "交通"
+        ]
+       },
+       {
+        "id": "date",
+        "type": "date",
+        "label": "日期",
+        "required": true,
+        "synonyms": [
+         "日期",
+         "哪天",
+         "今天",
+         "明天",
+         "後天",
+         "星期",
+         "禮拜",
+         "號"
+        ],
+        "examples": [
+         "2027-05-01",
+         "2027-05-02",
+         "2027-05-03"
+        ]
+       }
+      ],
+      "collection": "records",
+      "sample_text": "早餐花了一百元",
+      "full": true,
+      "lead": true
+     },
+     {
+      "type": "list",
+      "collection": "records",
+      "title_field": "title",
+      "subtitle_field": "category",
+      "meta": [
+       {
+        "field": "amount",
+        "label": "金額（元）",
+        "prefix": "$"
+       }
+      ],
+      "tone": {
+       "field": "type",
+       "map": {
+        "收入": "success",
+        "支出": "danger"
+       }
+      },
+      "icon": {
+       "field": "emoji"
+      },
+      "variant": "compact",
+      "limit": 3,
+      "section": "最近紀錄"
+     },
+     {
+      "type": "form",
+      "collection": "records",
+      "submit_label": "手動新增紀錄",
+      "success_message": "已成功新增記帳紀錄",
+      "success_to": "/",
+      "default_status": "待確認",
+      "fields": [
+       {
+        "name": "emoji",
+        "label": "圖示符號",
+        "type": "text",
+        "required": true,
+        "placeholder": "例：🍔"
+       },
+       {
+        "name": "title",
+        "label": "項目名稱",
+        "type": "text",
+        "required": true,
+        "placeholder": "例如 早餐"
+       },
+       {
+        "name": "amount",
+        "label": "金額",
+        "type": "number",
+        "required": true,
+        "placeholder": "例如 100"
+       },
+       {
+        "name": "type",
+        "label": "收支類型",
+        "type": "select",
+        "required": true,
+        "options": [
+         "收入",
+         "支出"
+        ]
+       },
+       {
+        "name": "category",
+        "label": "分類",
+        "type": "text",
+        "required": true,
+        "placeholder": "例如 餐飲"
+       },
+       {
+        "name": "date",
+        "label": "日期",
+        "type": "date",
+        "required": true,
+        "placeholder": "例：2027-05-01"
+       }
+      ],
+      "placement": "drawer",
+      "drawer_label": "手動填寫"
+     },
+     {
+      "type": "section_title",
+      "text": "快捷導航"
+     },
+     {
+      "type": "button",
+      "label": "前往預算提醒",
+      "to": "/budget",
+      "variant": "primary"
+     },
+     {
+      "type": "button",
+      "label": "前往收支圖表",
+      "to": "/charts",
+      "variant": "secondary"
+     },
+     {
+      "type": "custom",
+      "name": "驗收條件 AC-5 的缺口",
+      "acceptance_ids": [
+       "AC-5"
+      ],
+      "description": "示範版還做不到：「切換」（按鈕）"
+     }
+    ],
+    "states": [
+     "空白：尚無任何記帳資料，請點擊上方按鈕開始記錄。",
+     "載入中：正在讀取記帳資料中...",
+     "錯誤：讀取資料失敗，請重新整理頁面。"
+    ],
+    "copy": {
+     "subtitle": "用說的輕鬆記帳，自動幫你分類收支",
+     "empty": "尚無任何記帳資料，請點擊上方按鈕開始記錄。",
+     "loading": "正在讀取記帳資料中...",
+     "error": "讀取資料失敗，請重新整理頁面。"
+    }
+   },
+   {
+    "name": "預算提醒頁",
+    "route": "/budget",
+    "purpose": "設定預算上限與超支提醒",
+    "maps_to_feature": "超額時彈窗與列表即時預算提醒",
+    "components": [
+     {
+      "type": "navbar"
+     },
+     {
+      "type": "section_title",
+      "text": "本月預算控制"
+     },
+     {
+      "type": "text",
+      "text": "已超過上限"
+     },
+     {
+      "type": "threshold_alert",
+      "label": "本月支出合計",
+      "collection": "records",
+      "sum": "amount",
+      "where": {
+       "type": "支出"
+      },
+      "limit": {
+       "collection": "budgets",
+       "field": "amount"
+      },
+      "over_text": "已超過上限",
+      "under_text": "預算額度尚可"
+     },
+     {
+      "type": "action_button",
+      "label": "儲存",
+      "create": {
+       "collection": "budgets",
+       "values": {
+        "amount": 100
+       }
+      },
+      "success_text": "已出現「已超過上限」提醒",
+      "success_to": "/budget"
+     },
+     {
+      "type": "form",
+      "collection": "budgets",
+      "submit_label": "儲存預算上限",
+      "success_message": "已成功更新預算上限",
+      "success_to": "/history",
+      "default_status": "設定中",
+      "fields": [
+       {
+        "name": "amount",
+        "label": "預算上限金額",
+        "type": "number",
+        "required": false,
+        "placeholder": "100",
+        "options": []
+       }
+      ]
+     }
+    ],
+    "states": [
+     "空白：尚無預算上限設定。",
+     "載入中：正在載入預算設定...",
+     "錯誤：無法載入預算設定。"
+    ],
+    "copy": {
+     "subtitle": "隨時掌握預算額度，避免超支",
+     "empty": "尚無預算上限設定。",
+     "loading": "正在載入預算設定...",
+     "error": "無法載入預算設定。"
+    }
+   },
+   {
+    "name": "歷史紀錄頁",
+    "route": "/history",
+    "purpose": "檢視與搜尋歷史記帳紀錄",
+    "maps_to_feature": "一目了然的歷史紀錄清單",
+    "components": [
+     {
+      "type": "navbar"
+     },
+     {
+      "type": "section_title",
+      "text": "歷史記帳清單"
+     },
+     {
+      "type": "search",
+      "placeholder": "輸入關鍵字搜尋紀錄（例：早餐）"
+     },
+     {
+      "type": "filter",
+      "field": "type",
+      "label": "篩選收支類型"
+     },
+     {
+      "type": "list",
+      "collection": "records",
+      "title_field": "title",
+      "subtitle_field": "category",
+      "meta": [
+       {
+        "field": "amount",
+        "label": "金額（元）",
+        "prefix": "$"
+       },
+       {
+        "field": "date",
+        "label": "日期"
+       }
+      ],
+      "tone": {
+       "field": "type",
+       "map": {
+        "收入": "success",
+        "支出": "danger"
+       }
+      },
+      "icon": {
+       "field": "emoji"
+      }
+     }
+    ],
+    "states": [
+     "空白：尚無記錄",
+     "載入中：正在載入歷史紀錄...",
+     "錯誤：無法載入歷史紀錄。"
+    ],
+    "copy": {
+     "subtitle": "所有收支明細，輕鬆查詢一目了然",
+     "empty": "尚無記錄",
+     "loading": "正在載入歷史紀錄...",
+     "error": "無法載入歷史紀錄。"
+    }
+   },
+   {
+    "name": "收支圖表頁",
+    "route": "/charts",
+    "purpose": "以圖表檢視每月收支狀況",
+    "maps_to_feature": "直覺易讀的每月收支圖表",
+    "components": [
+     {
+      "type": "navbar"
+     },
+     {
+      "type": "section_title",
+      "text": "收支分佈圖"
+     },
+     {
+      "type": "text",
+      "text": "收入總計：30000 元 | 支出總計：135 元"
+     },
+     {
+      "type": "list",
+      "collection": "records",
+      "title_field": "title",
+      "subtitle_field": "type",
+      "meta": [
+       {
+        "field": "amount",
+        "label": "金額（元）",
+        "prefix": "$"
+       }
+      ],
+      "tone": {
+       "field": "type",
+       "map": {
+        "收入": "success",
+        "支出": "danger"
+       }
+      },
+      "icon": {
+       "field": "emoji"
+      }
+     }
+    ],
+    "states": [
+     "空白：尚無圖表數據可供顯示。",
+     "載入中：正在計算收支數據...",
+     "錯誤：無法載入圖表。"
+    ],
+    "copy": {
+     "subtitle": "直覺掌握每月財務收支分佈",
+     "empty": "尚無圖表數據可供顯示。",
+     "loading": "正在計算收支數據...",
+     "error": "無法載入圖表。"
+    }
+   }
+  ],
+  "style_options": [
+   {
+    "id": "clean",
+    "name": "清爽專業",
+    "rationale": "適合上班族與追求效率的記帳使用者，資訊清晰、冷靜可信。　樣子：黑體標題、方角按鈕、細框卡片、資訊密集、透明頁首。",
+    "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+    "recommended": true,
+    "tokens": {
+     "primary": "#0E7D7F",
+     "primary_fg": "#FFFFFF",
+     "accent": "#CFE9EA",
+     "bg": "#F3F8F9",
+     "surface": "#FFFFFF",
+     "ink": "#12303A",
+     "muted": "#5B757E",
+     "line": "#D3E3E6",
+     "danger": "#B42318",
+     "success": "#1F7A4D",
+     "radius": "6px",
+     "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "font_size": "15px",
+     "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "shadow": "none",
+     "density": "compact",
+     "font_weight_heading": "600",
+     "button_shape": "square",
+     "card_style": "outline",
+     "header": "minimal"
+    },
+    "metrics": {
+     "contrast": 13.0,
+     "button_contrast": 4.9,
+     "body_px": 15
+    }
+   },
+   {
+    "id": "young",
+    "name": "夜色活力",
+    "rationale": "適合年輕族群，活潑且互動性高。　樣子：圓體標題、膠囊按鈕、浮起的卡片、間距適中、主色實心頁首。",
+    "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者，常在晚上滑手機",
+    "recommended": false,
+    "tokens": {
+     "primary": "#FFD23F",
+     "primary_fg": "#101114",
+     "accent": "#FFD23F",
+     "bg": "#101114",
+     "surface": "#22242B",
+     "ink": "#FFFFFF",
+     "muted": "#B8BAC2",
+     "line": "#3A3D47",
+     "danger": "#FF8A80",
+     "success": "#6EE7A0",
+     "radius": "20px",
+     "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "font_size": "16px",
+     "font_heading": "'Yuanti TC', 'Yuppy TC', 'PingFang TC', 'Noto Sans TC', sans-serif",
+     "shadow": "0 4px 14px rgba(0,0,0,0.45)",
+     "density": "cozy",
+     "font_weight_heading": "800",
+     "button_shape": "pill",
+     "card_style": "raised",
+     "header": "solid"
+    },
+    "metrics": {
+     "contrast": 18.9,
+     "button_contrast": 13.1,
+     "body_px": 16
+    }
+   },
+   {
+    "id": "warm",
+    "name": "暖陽生活",
+    "rationale": "適合家庭與日常生活記帳，親切溫暖。　樣子：明體標題、圓角按鈕、淡色無框卡片、留白寬鬆、置中大標題。",
+    "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+    "recommended": false,
+    "tokens": {
+     "primary": "#B65314",
+     "primary_fg": "#FFFFFF",
+     "accent": "#FFD9B8",
+     "bg": "#FFF4E6",
+     "surface": "#FFFFFF",
+     "ink": "#3A2A1A",
+     "muted": "#866B52",
+     "line": "#F1DEC6",
+     "danger": "#B42318",
+     "success": "#1F7A4D",
+     "radius": "14px",
+     "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "font_size": "16px",
+     "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+     "shadow": "0 2px 8px rgba(58,42,26,0.08)",
+     "density": "roomy",
+     "font_weight_heading": "700",
+     "button_shape": "rounded",
+     "card_style": "flat",
+     "header": "centered"
+    },
+    "metrics": {
+     "contrast": 12.7,
+     "button_contrast": 5.0,
+     "body_px": 16
+    }
+   }
+  ],
+  "chosen_style": {
+   "id": "young",
+   "name": "夜色活力",
+   "rationale": "適合年輕族群，活潑且互動性高。　樣子：圓體標題、膠囊按鈕、浮起的卡片、間距適中、主色實心頁首。",
+   "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者，常在晚上滑手機",
+   "recommended": false,
+   "tokens": {
+    "primary": "#FFD23F",
+    "primary_fg": "#101114",
+    "accent": "#FFD23F",
+    "bg": "#101114",
+    "surface": "#22242B",
+    "ink": "#FFFFFF",
+    "muted": "#B8BAC2",
+    "line": "#3A3D47",
+    "danger": "#FF8A80",
+    "success": "#6EE7A0",
+    "radius": "20px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_size": "16px",
+    "font_heading": "'Yuanti TC', 'Yuppy TC', 'PingFang TC', 'Noto Sans TC', sans-serif",
+    "shadow": "0 4px 14px rgba(0,0,0,0.45)",
+    "density": "cozy",
+    "font_weight_heading": "800",
+    "button_shape": "pill",
+    "card_style": "raised",
+    "header": "solid"
+   },
+   "metrics": {
+    "contrast": 18.9,
+    "button_contrast": 13.1,
+    "body_px": 16
+   }
+  },
+  "key_screens": [
+   {
+    "route": "/",
+    "name": "首頁",
+    "why": "首頁"
+   },
+   {
+    "route": "/budget",
+    "name": "預算提醒頁",
+    "why": "對應功能「超額時彈窗與列表即時預算提醒」"
+   },
+   {
+    "route": "/history",
+    "name": "歷史紀錄頁",
+    "why": "對應功能「一目了然的歷史紀錄清單」"
+   }
+  ],
+  "layout": {
+   "archetype": "chat_first",
+   "nav": "top",
+   "variants": {},
+   "why": "版面用「對話優先」：首頁改成對話首頁，用說的或打字就能填好表單、功能「用說的快速記錄並自動分辨收支與分類」，使用者主要用說的或打字跟 AI 對話完成事情，一打開就是對話框。也考慮過「儀表板」（功能「超額時彈窗與列表即時預算提醒」），但首頁就是跟 AI 對話，所以以對話優先為主。導覽用「上方導覽列」：對話框佔滿畫面，其他 3 頁收在上方導覽列。"
+  },
+  "lookup_plan": [],
+  "changed_pages": [
+   "/"
+  ],
+  "warnings": [
+   {
+    "plain": "",
+    "detail": "（內部說明）（修訂）頁面「預算提醒頁」不在這次要修的範圍，沿用上一版",
+    "kind": "internal"
+   }
+  ],
+  "known_limitations": [],
+  "main_task": {
+   "name": "用說的快速記錄並自動分辨收支與分類",
+   "steps": 1,
+   "path": [
+    "/"
+   ]
+  }
+ }
+}

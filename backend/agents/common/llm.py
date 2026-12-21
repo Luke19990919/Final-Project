@@ -19,6 +19,8 @@ Environment variables (see .env.example):
   LLM_FALLBACK_STRONG=0    do not add the strong model (Flash, 20/day) as the last backup; it is only used when can_use("strong") passes
   LLM_UNAVAILABLE_RETRIES  short retries on the same model before switching; default 2 (waits capped by LLM_UNAVAILABLE_MAX_WAIT, default 15 s)
   LLM_UNAVAILABLE_COOLDOWN seconds an overloaded model is tried after the others in this process; default 60 (0 = off)
+                           complete(once=True) skips all of this; with overload_retry_s a quick 503 gets exactly one more try on
+                           the first backup, inside the same timeout (poc_fill: 3 s window, 7 s in all)
   LLM_COST_MODE            equivalent (default: cost at the LiteLLM price list, keeps the budget meaningful even on the free tier) | zero
   LLM_BUDGET_USD           cost cap for standalone CLI runs only; 0 or unset means no cap.
                            Inside the backend the budget provider registered by set_budget_provider is the only standard
@@ -283,13 +285,18 @@ def _semaphore() -> threading.BoundedSemaphore:
         return _sem
 
 
-def _acquire(model: str, project_id: str, agent: str) -> float:
-    """Every real attempt: wait for RPM, check RPD, record one attempt in the ledger. Mock mode skips it all."""
+def _no_wait(wait: float) -> None:
+    raise RateLimited(f"這一分鐘的呼叫次數已滿（要等 {wait:.0f} 秒），這次不等")
+
+
+def _acquire(model: str, project_id: str, agent: str, wait: bool = True) -> float:
+    """Every real attempt: wait for RPM, check RPD, record one attempt in the ledger. Mock mode skips it all.
+    wait=False: a full minute raises RateLimited instead of sleeping (nothing is recorded)."""
     if is_mock():
         return 0.0
     try:
         return quota.acquire(model, agent=agent, project_id=project_id, on_wait=lambda m: _notify(project_id, agent, m),
-                             sleep=time.sleep)
+                             sleep=time.sleep if wait else _no_wait)
     except quota.QuotaUnavailable as e:
         raise QuotaExceeded(str(e)) from e
 
@@ -574,10 +581,19 @@ def complete(
     json_mode: bool = False,
     meta: Optional[dict] = None,
     tag: str = "",
+    once: bool = False,
+    overload_retry_s: float = 0.0,
 ) -> str:
     """Call the model and return its text. Every call (including its internal retries) writes one usage record.
     meta: pass a dict to get back {"finish_reason": ...} (complete_json uses it to detect truncation).
-    tag: written into the usage record (e.g. "pm_escalate"), so evaluations can count it."""
+    tag: written into the usage record (e.g. "pm_escalate"), so evaluations can count it.
+    once: one attempt on the tier's own model and nothing else — no retries, no backup models, no waiting for the per-minute
+          limit (RateLimited instead), no second try with more tokens. For a person waiting on a screen (poc_fill, 8 s).
+    overload_retry_s (with once): when that attempt is an overload (503 / UNAVAILABLE) that came back within this many seconds of
+          the start, one more attempt on the tier's first backup model (the same model when there is none), given only what is left
+          of `timeout`, so the whole call still ends within `timeout`. Nothing else is tried again: a timeout, the day's quota, the
+          per-minute limit, a reply cut short or not JSON, a second overload. (PM 12/22: 2 of 10 real poc_fill calls were a 503 in
+          0.8 s.) No progress notices and no cooldown mark in once mode."""
     project_id = (state or {}).get("project_id", "") if state is not None else ""
     _guard_tests()
     _check_budget(state)
@@ -600,16 +616,18 @@ def complete(
         "tag": tag, "mock": is_mock(), "created_at": datetime.now(timezone.utc).isoformat(),
         "fallback_from": "", "fallback_tried": [],
     }
-    max_retries = int(os.getenv("LLM_MAX_RETRIES") or 5)
-    chain = [model] + fallback_chain(tier, model)
-    strong = _strong_backup(tier, chain)
+    max_retries = 0 if once else int(os.getenv("LLM_MAX_RETRIES") or 5)
+    chain = [model] + ([] if once else fallback_chain(tier, model))
+    strong = None if once else _strong_backup(tier, chain)
     order = _order(chain) + ([strong] if strong else [])      # Flash: very last, and only after can_use("strong")
-    short_n = int(os.getenv("LLM_UNAVAILABLE_RETRIES") or 2)
+    if once and overload_retry_s > 0:                         # the one more try after a quick overload: first backup, else itself
+        order = [model] + (_order(fallback_chain(tier, model))[:1] or [model])
+    short_n = 0 if once else int(os.getenv("LLM_UNAVAILABLE_RETRIES") or 2)
     short_cap = float(os.getenv("LLM_UNAVAILABLE_MAX_WAIT") or 15)
     tried: list[str] = rec["fallback_tried"]                  # what happened to each model given up on (for the error and the log)
     grew = False
     try:
-        for cur in order:
+        for i, cur in enumerate(order):
             backup = cur != model
             if backup:
                 if cur == strong and not can_use("strong"):
@@ -618,7 +636,9 @@ def complete(
                 if not time_for("strong" if cur == strong else tier, state):
                     tried.append(f"{_short(cur)}：步驟時限快到，未使用")
                     continue
-                _notify(project_id, agent, f"改用備援模型 {_short(cur)}（{tried[-1] if tried else _short(model) + ' 稍後再試'}）")
+                if not once:
+                    _notify(project_id, agent, f"改用備援模型 {_short(cur)}（{tried[-1] if tried else _short(model) + ' 稍後再試'}）")
+            want = timeout - (time.perf_counter() - t0) if once and i else timeout   # once: the retry gets only what is left
             rec["model"], rec["fallback_from"] = cur, (model if backup else "")
             kwargs["model"] = cur
             kwargs.pop("response_format", None)
@@ -627,16 +647,16 @@ def complete(
             attempt, waited = 0, 0.0
             heavy = tier == "strong" or cur == strong
             while True:
-                kwargs["timeout"] = _call_timeout(timeout, state, "呼叫模型" if attempt == 0 else "重試", heavy)   # each attempt
+                kwargs["timeout"] = _call_timeout(want, state, "呼叫模型" if attempt == 0 else "重試", heavy)   # each attempt
                 try:
-                    rec["rate_limited_ms"] += int(_acquire(cur, project_id, agent) * 1000)   # every attempt (retries included) is counted
+                    rec["rate_limited_ms"] += int(_acquire(cur, project_id, agent, wait=not once) * 1000)   # every attempt (retries included) is counted
                 except QuotaExceeded:
-                    if not backup:
+                    if not backup or once:
                         raise
                     tried.append(f"{_short(cur)}：額度帳本顯示今日已用完")
                     break
                 if remaining(state) is not None:            # the RPM wait above may have used part of the step's time
-                    kwargs["timeout"] = _call_timeout(timeout, state, "呼叫模型（等待限速後時間不夠）", heavy)
+                    kwargs["timeout"] = _call_timeout(want, state, "呼叫模型（等待限速後時間不夠）", heavy)
                 try:
                     if is_mock():
                         resp = litellm.completion(num_retries=0, **kwargs)
@@ -645,6 +665,19 @@ def complete(
                             resp = litellm.completion(num_retries=0, **kwargs)
                 except Exception as e:
                     kind = _classify(e)
+                    if once:                            # PM 12/22: only a quick overload gets the one more try; nothing else does
+                        spent = time.perf_counter() - t0
+                        if kind == "unavailable" and i + 1 < len(order) and spent < min(overload_retry_s, timeout - 1):
+                            rec["retries"] += 1
+                            tried.append(f"{_short(cur)}：過載 503（{spent:.1f} 秒就回來，再試 1 次）")
+                            break
+                        if kind == "quota":
+                            raise QuotaExceeded(f"daily quota exhausted (per day / PerDay)｜{_short(cur)} 每日額度用完：{str(e)[:300]}") from e
+                        if kind == "rate":
+                            raise RateLimited(f"{_short(cur)} 被限速，這次不重試：{str(e)[:300]}") from e
+                        if kind == "unavailable":
+                            raise ModelUnavailable("；".join(tried + [f"{_short(cur)}：過載 503，這次不再試：{str(e)[:300]}"])) from e
+                        raise
                     if kind == "quota":
                         if backup:                      # a backup that is out of quota: just try the next one
                             tried.append(f"{_short(cur)}：今日額度用完（429）")
@@ -699,7 +732,7 @@ def complete(
                 if meta is not None:
                     meta["finish_reason"] = getattr(choice, "finish_reason", "") or ""
                 # thinking models can spend the whole output budget on reasoning and return nothing: double max_tokens once and retry
-                if not text.strip() and getattr(choice, "finish_reason", "") == "length" and not grew:
+                if not text.strip() and getattr(choice, "finish_reason", "") == "length" and not grew and not once:
                     grew = True
                     kwargs["max_tokens"] = min(int(kwargs["max_tokens"]) * 2, 32000)
                     continue

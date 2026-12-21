@@ -1,14 +1,15 @@
 """Template stress matrix (no model calls): synthetic specs x archetype x nav x style x viewport, extreme content, a browser-side defect detector.
 Run:  PYTHONPATH=. uv run --project backend python backend/agents/dev/tests/stress_matrix.py [--quick] [--out DIR] [--data extreme|empty|many]
 Specs here use neutral words only (no product idea): the point is that the shared template layer holds for ANY idea."""
-import argparse, collections, json, subprocess, sys, tempfile, time
+import argparse, collections, json, re, subprocess, sys, tempfile, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "poc-runtime"))
-from backend.agents.dev import agent
+from backend.agents.dev import agent, codegen
 from pocrt import VersionStore, PreviewServer
 from pocrt.screenshot import run_steps
+from fake_fill_api import FakeFillApi
 
 ARCHS = ("catalog", "chat_first", "dashboard", "feed", "wizard", "map_list", "calendar")
 NAVS = ("top", "bottom_tabs", "sidebar", "none")
@@ -178,7 +179,97 @@ def functional_steps(spec):
             if primary:
                 steps.append({"action": "assert_text", "value": primary}); shown.append((len(steps) - 1, lr))
         checks.append({"form": f"{route}:{col}", "submit_at": at, "success": form.get("success_message"), "success_at": ok_at, "value": primary, "lists": shown})
+    v_steps, v_checks = voice_steps(spec, len(steps))
+    return steps + v_steps, checks + v_checks
+
+
+def _say(f, k):
+    """One clause the person could say for a form field (None = leave it to the default / derive / a field that cannot be spoken)."""
+    t, label = f.get("type") or "text", str(f.get("label") or "")
+    if (f.get("derive") or {}).get("editable") is False or len(label) < 2:
+        return None
+    if t in ("text", "textarea", None, ""):
+        v = f"語音{k}"; return f"{label}是{v}", v
+    if t == "number":
+        return f"{label}是7", None
+    if t == "select" and f.get("options"):
+        o = str(f["options"][0]); return f"{label}是{o}", None
+    if t == "date":
+        return "2027-03-04", None
+    if t == "time":
+        return "09:30", None
+    return None
+
+
+def voice_steps(spec, base, ai=False):
+    """「語音入口自動存」: for every chat_home / voice_input(with fields) page that auto-saves into a collection, say one sentence that names every required
+    field (window.__i2pSimulateSpeech via the runner's `speak` step): 「已記下 ✓」 must appear and the new value must be listed in every list of that collection."""
+    steps, checks = [], []
+    pages = spec.get("pages") or []
+    for k, p in enumerate(pages):
+        route = (p.get("route") or "/").replace(":id", "1")
+        if ":" in (p.get("route") or ""):
+            continue
+        for c in p.get("components") or []:
+            if not (isinstance(c, dict) and c.get("type") in ("chat_home", "voice_input")) or (c["type"] == "voice_input" and not c.get("fields")):
+                continue
+            save = codegen._chat_save(c, spec, p)
+            form = codegen._chat_form(c, spec, p)[0]
+            if not save or not form:
+                continue
+            fields = [f for f in form.get("fields") or [] if isinstance(f, dict) and f.get("name") and f.get("type") != "state"]
+            parts, primary = [], None
+            for f in fields:
+                if not f.get("required"):
+                    continue
+                say = _say(f, k)
+                if say is None:
+                    if f.get("default") is None and not f.get("derive"):
+                        parts = None; break                          # a required field nobody can say and nothing fills: cannot build a sentence (not a defect of the page)
+                    continue
+                parts.append(say[0]); primary = primary or say[1]
+            if not parts or not primary:
+                continue
+            col = save["collection"]
+            lists = [q.get("route") or "/" for q in pages if ":" not in (q.get("route") or "") and any(
+                isinstance(x, dict) and x.get("type") in ("card_grid", "list") and x.get("collection") == col and not x.get("limit") for x in q.get("components") or [])]
+            steps.append({"action": "goto", "value": f"#{route}"}); steps.append({"action": "wait", "value": "300"})
+            if ai:                                           # 「AI 填欄位（假 API）」: same pages, the sentence only carries a marker; the fake /_fill answers a value for every field
+                parts, primary = [f"AI句{k}"], f"AI值{k}"
+            steps.append({"action": "speak", "value": "，".join(parts)}); at = base + len(steps) - 1
+            steps.append({"action": "wait", "value": "1200" if ai else "800"})
+            steps.append({"action": "assert_text", "value": "已記下 ✓"}); ok_at = base + len(steps) - 1
+            shown = []
+            for lr in lists:
+                steps.append({"action": "goto", "value": f"#{lr}"}); steps.append({"action": "wait", "value": "300"})
+                steps.append({"action": "assert_text", "value": primary}); shown.append((base + len(steps) - 1, lr))
+            checks.append({"form": f"{route}:{'AI填欄位（假API）' if ai else '語音自動存'}:{col}", "submit_at": at, "success": "已記下 ✓", "success_at": ok_at, "value": primary, "lists": shown})
     return steps, checks
+
+
+def ai_fill_steps(spec):
+    """「AI 填欄位（假 API）」: the same voice pages, but the page asks /_fill (fake backend) and saves what the fake returned."""
+    return voice_steps(spec, 0, ai=True)
+
+
+def fake_fill(body):
+    """A stand-in for POST /api/poc/fill: a plausible value for every field; text fields carry the marker found in the sentence (AI句k → AI值k)."""
+    m = re.search(r"AI句(\d+)", body.get("text") or "")
+    k = m.group(1) if m else "0"
+    vals = {}
+    for f in body.get("fields") or []:
+        t = f.get("type") or "text"
+        if f.get("options"):
+            vals[f["id"]] = f["options"][0]
+        elif t == "number":
+            vals[f["id"]] = 7
+        elif t == "date":
+            vals[f["id"]] = "2027-03-04"
+        elif t == "time":
+            vals[f["id"]] = "09:30"
+        elif t in ("text", "textarea"):
+            vals[f["id"]] = f"AI值{k}"
+    return {"values": vals, "records": [], "missing": [], "heard": body.get("text") or "", "source": "ai", "reason": None}
 
 
 def evaluate_functional(checks, res):
@@ -204,7 +295,9 @@ def evaluate_functional(checks, res):
 def run_functional(out, combos, data, specs_dir=None):
     """Fill + submit every form of every combination: the success text must appear and the new value must show up in every list of that collection."""
     out = Path(out); out.mkdir(parents=True, exist_ok=True)
-    tmp = Path(tempfile.mkdtemp()); store = VersionStore(tmp / "v"); srv = PreviewServer(tmp / "v", port=0).start()
+    tmp = Path(tempfile.mkdtemp()); store = VersionStore(tmp / "v")
+    fake = FakeFillApi(fake_fill); fake.__enter__()
+    srv = PreviewServer(tmp / "v", port=0, fill_backend=fake.url).start()           # /_fill goes to the fake: never the real backend, never the model
     rows, t0 = [], time.time()
     try:
         for arch, nav, style in combos:
@@ -219,8 +312,15 @@ def run_functional(out, combos, data, specs_dir=None):
             if b["status"] != "success":
                 rows.append({"combo": (arch, nav, style), "vp": None, "route": "-", "defects": [{"type": "build_failed", "detail": str(b.get("error"))[:140], "where": ""}], "shot": None}); continue
             steps, checks = functional_steps(spec)
-            if not checks:
+            a_steps, a_checks = ai_fill_steps(spec)
+            if not checks and not a_checks:
                 rows.append({"combo": (arch, nav, style), "vp": 1280, "route": "(no form)", "defects": [], "shot": None}); continue
+            if a_checks:
+                ra = run_steps(f"http://127.0.0.1:{srv.port}/preview/{pid}/v1/", a_steps, out / "shots" / (pid + "_ai"), viewport=(1280, 800), step_timeout_ms=4000, init_script="window.__I2P_FILL__ = true;")
+                for d, c in evaluate_functional(a_checks, ra["steps"]):
+                    rows.append({"combo": (arch, nav, style), "vp": 1280, "route": c["form"], "defects": d, "shot": None})
+            if not checks:
+                continue
             r = run_steps(f"http://127.0.0.1:{srv.port}/preview/{pid}/v1/", steps, out / "shots" / pid, viewport=(1280, 800), step_timeout_ms=4000)
             for d, c in evaluate_functional(checks, r["steps"]):
                 rows.append({"combo": (arch, nav, style), "vp": 1280, "route": c["form"], "defects": d, "shot": None})
@@ -228,7 +328,7 @@ def run_functional(out, combos, data, specs_dir=None):
                 rows.append({"combo": (arch, nav, style), "vp": 1280, "route": "console", "defects": [{"type": "console_error", "detail": str(r["console_errors"][0])[:140], "where": ""}], "shot": None})
             print(f"  {arch}/{nav}/{style}: {sum(len(x['defects']) for x in rows if x['combo'] == (arch, nav, style))} defects ({time.time() - t0:.0f}s)", flush=True)
     finally:
-        srv.stop()
+        srv.stop(); fake.__exit__()
     (out / f"functional_{data}.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
     return rows
 

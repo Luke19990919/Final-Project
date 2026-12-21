@@ -84,12 +84,28 @@ COMPETITORS = {
 }
 
 SYNTH = {
-    "opportunities": ["社團與拍賣都不能依課名找書 → 以課名／課號為核心的搜尋",
+    # differentiators quote the mock competitors' own lines (COMPETITORS above); 蝦皮 has no url, so it is never evidence
+    "differentiators": [
+        {"id": "diff-1", "feature": "說出課名就找到要用的書", "what_competitors_lack": "社團和拍賣都不能用課名找書",
+         "which_competitors": ["臉書二手書社團", "示範拍賣 App"], "ai_automation": "輸入或說出課名，AI 自動對應這門課的指定用書並列出在賣的",
+         "evidence": [{"competitor": "臉書二手書社團", "text": "無法依課名搜尋"}, {"competitor": "示範拍賣 App", "text": "搜尋結果太雜"}],
+         "pain_refs": ["pain-1"], "demo": {"how": "type", "input": "微積分", "where": "搜尋", "expect": ["指定用書", "微積分（第 8 版）"]}},
+        {"id": "diff-2", "feature": "刊登時自動整理書的資料", "what_competitors_lack": "刊登都要自己打書名、版次和書況",
+         "which_competitors": ["蝦皮"], "ai_automation": "貼上書名或拍封面，AI 自動填好書名、版次和建議的書況描述",
+         "evidence": [{"competitor": "蝦皮", "text": "綜合電商"}], "pain_refs": ["pain-3"],
+         "demo": {"how": "say", "input": "我要賣微積分第八版，有一點畫線", "expect": ["第 8 版", "書況：少量畫線"]}},
+        {"id": "diff-3", "feature": "面交前自動提醒與備案", "what_competitors_lack": "約好面交被放鳥沒有任何補救",
+         "which_competitors": ["示範拍賣 App"], "ai_automation": "面交前 AI 自動提醒雙方，對方沒回應就列出同一本書的其他賣家",
+         "evidence": [{"competitor": "示範拍賣 App", "text": "面交被放鳥"}], "pain_refs": ["pain-4"],
+         "demo": {"how": "click", "where": "面交提醒", "expect": ["已提醒雙方", "其他賣家"]}},
+    ],
+    "opportunities": ["社團與拍賣都不能依課名找書 → 說出課名，AI 自動對應指定用書",
                       "書已售出資訊不同步 → 刊登狀態一鍵切換「已售出」"],
-    "mvp_suggestions": [  # same as the 4 must_have in pm/mock.py BRIEF (shared Demo feature names)
-        {"id": "mvp-1", "title": "依課程／書名搜尋", "rationale": "最多來源提到找不到特定課程的書", "priority": "must", "pain_refs": ["pain-1"]},
-        {"id": "mvp-2", "title": "刊登書籍", "rationale": "供給端基本功能", "priority": "must", "pain_refs": ["pain-2", "pain-3"]},
-        {"id": "mvp-3", "title": "預約面交", "rationale": "面交難約、被放鳥是常見抱怨", "priority": "must", "pain_refs": ["pain-4"]},
+    "mvp_suggestions": [  # same as the 4 must_have in pm/mock.py BRIEF (shared Demo feature names); each differentiator is linked
+        {"id": "mvp-1", "title": "依課程／書名搜尋", "rationale": "最多來源提到找不到特定課程的書", "priority": "must", "pain_refs": ["pain-1"],
+         "diff": "diff-1"},
+        {"id": "mvp-2", "title": "刊登書籍", "rationale": "供給端基本功能", "priority": "must", "pain_refs": ["pain-2", "pain-3"], "diff": "diff-2"},
+        {"id": "mvp-3", "title": "預約面交", "rationale": "面交難約、被放鳥是常見抱怨", "priority": "must", "pain_refs": ["pain-4"], "diff": "diff-3"},
         {"id": "mvp-4", "title": "以書換書配對", "rationale": "差異化：不用花錢也能拿到課本", "priority": "should", "pain_refs": ["pain-2"]},
     ],
 }

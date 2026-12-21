@@ -50,6 +50,26 @@ def degrade_research(s: dict) -> None:
                                      "pain_refs": [], "source": "brief_features"} for i, f in enumerate(feats[:8], 1)]
             if not any("MVP" in x for x in w):
                 w.append("研究沒有產出 MVP 建議，這裡改用需求書的必要功能當選項")
+    raw = r.get("differentiators")
+    diffs = [d for d in raw if isinstance(d, dict) and str(d.get("feature") or "").strip()] if isinstance(raw, list) else []
+    for i, d in enumerate(diffs, 1):
+        d["id"] = str(d.get("id") or "").strip() or f"diff-{i}"
+        if not d.get("evidence"):
+            d["evidence"] = []
+            d["unsupported"] = True                                       # 沒有佐證就照實標，不補 AI 推測冒充
+    r["differentiators"] = diffs
+    if not diffs and not any("差異化" in x for x in w):
+        w.append("這次沒有整理出差異化重點，只能列出各家現有做法的優缺點")
+    ids = {d["id"] for d in diffs}
+    for m in r.get("mvp_suggestions") or []:
+        if isinstance(m, dict):
+            ref = m.get("differentiator_ref")
+            if ref and ref not in ids:
+                m["differentiator_ref"] = None                           # 指到不存在的差異化重點：不留壞的指向
+                if m.get("source") == "differentiator":
+                    m["source"] = "research"
+            elif ref and not m.get("source"):
+                m["source"] = "differentiator"
     r["warnings"] = list(dict.fromkeys(w))
 
 

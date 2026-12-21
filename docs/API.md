@@ -369,6 +369,18 @@ POC 執行時不連網，所以「AI 去網路查資料自動填入」改成 **b
 - `mvp_suggestions` 是空的 → 由 `idea_brief.must_have` 組成（`source="brief_features"`、`priority="must"`），並在 `warnings` 說明。需求書也沒有必要功能時才失敗（原因寫在 `failure`）。
 - `ResearchReport.warnings: list[str]`（研究 Agent 與契約的 `degrade_research` 都會寫，不重複）。
 
+### 差異化重點（`research_report.differentiators`，12/21 新增，競品分析卡用）
+`ResearchReport.differentiators: list[Differentiator] = []`，每筆 `{id, feature, what_competitors_lack, which_competitors[], ai_automation, evidence[], unsupported, demo}`：
+- `id`：`diff-1`…（沒給由契約依順序補）；`feature` 必填（空的整筆丟掉）；`what_competitors_lack`＝競品缺什麼（白話一句）；`which_competitors`＝競品名稱（對應 `competitors[].name`，可為空，契約不驗證）；`ai_automation`＝AI 自動做什麼，沒有就空字串，不硬編；`evidence`＝`Evidence[]`（url＋quote＋source_type），**可以是空的，不放 AI推測 冒充**。
+- `unsupported`：evidence 為空就由契約設 `true`，畫面照實寫「沒有找到佐證」。
+- `demo`：`DifferentiatorDemo{how: say|type|click, input, where, button, expect[]}`，示範操作（驗收條件用它寫出「輸入什麼、預期出現什麼」）；研究 Agent 寫、程式檢查，沒有或不合格＝`null`。
+- 降級：沒有 differentiators → 空陣列＋`warnings`「這次沒有整理出差異化重點，只能列出各家現有做法的優缺點」，**不失敗**。
+- `MvpSuggestion.source` 多一個值 `"differentiator"`，`MvpSuggestion.differentiator_ref`＝指回 `differentiators[].id`（例 `"diff-1"`）。指到不存在的 id → 契約清成 `null` 並把 `source` 改回 `research`；有 ref 但 source 沒填 → 補成 `differentiator`。
+
+把關 select_mvp 的選項：候選帶 `source`／`differentiator_ref` 時，放在 `options[].preview = {source, differentiator_ref}`（例 `{"source":"differentiator","differentiator_ref":"diff-1"}`；都沒有＝`preview:null`）。前端可用它在選項上標「AI 差異化」，並用 ref 去 `research_report.differentiators` 找對應那一條。
+
+使用者在 select_mvp 勾了 `source="differentiator"` 的選項 → `_apply_mvp` 呼叫 `graph._differentiator_acs`（比照 `_feedback_acs`，不花模型呼叫）：為每個勾選的差異化重點補 1 條 AC 進新版 `idea_brief.acceptance_criteria`，`source="differentiator"`、`maps_to_feature`＝差異化功能名稱前 40 字、`must_have` 也加該功能名；UIUX 設計與驗收都讀得到。AC 文字來自 `backend/agents/pm/feedback_acs.criterion_for_differentiator(diff, pages, nav) -> {description, type}`；函式不存在、丟例外或回傳不合格 → 不補 AC、不失敗，在 `idea_brief.quality_warnings` 記「你勾選的 AI 差異化功能「…」沒有產生驗收條件，驗收不會檢查它」。函式回傳多帶 `exact: false`（沒有具體示範操作的退路寫法）→ 仍補 AC，但 `quality_warnings` 加「AI 差異化功能「…」沒有具體的操作示範，驗收只能看整體結果」；`exact` 不存進 AC。沒勾就不補；同一條不重複補。`AcceptanceCriterion.source` 因此多一個值 `differentiator`。
+
 ### 契約降級清單（`contracts.degrade`，PM 12/21 核准）
 模型輸出不夠時能照實降級就降級，不編造；降級後仍不可用的才失敗，原因寫在 `failure.detail`。
 | 節點 | 輸出不夠時 |
@@ -409,3 +421,30 @@ UIUX 修訂（revise）後：設計規格內容指紋（不含版本／時間／
 
 ## CI 草稿
 `.github/workflows/ci.yml`（草稿，尚未推）：backend job（uv sync --frozen、Playwright chromium、`LLM_MOCK=1` 跑 pytest、不放任何金鑰）與 frontend job（`npm ci`、`tsc -b`、`vite build`）平行。本機 TTS 模型不在 CI 裝（約 4.3GB），相關測試用 skipif／假 TTS 伺服器，沒有模型就跳過。
+
+## POST /api/poc/fill — POC 用 AI 理解一句話再填欄位
+產出的 POC 把使用者說（語音辨識後的文字）或打的一句話交給後端，由 AI 理解成欄位值。實作：`backend/app/poc_fill.py`（路由、schema、上限、額度、逾時）＋ `backend/agents/common/poc_fill.fill_fields`（AI 工程師：模型呼叫與誠實守門）。金鑰只在後端。
+
+**請求**：
+```json
+{"text": "幫我登記心臟病要一天吃四次", "fields": [{"id": "times", "label": "一天幾次", "type": "number", "options": ["…"], "unit": "次", "required": true, "hint": "一天吃幾次"}],
+ "today": "2026-12-21", "lang": "zh-TW", "project_id": "prj_…", "page": "/add"}
+```
+- `fields[]`：`id`、`label`、`type`（text／number／money／date／time／select／textarea…）、`options?`、`unit?`、`required?`、`hint?`（UIUX 給的欄位提示）。最多收 40 個欄位；`text` 最多 500 字（多的截掉）。
+- `lang`：`"zh-TW"` 或 `"nan"`（其他值 422）。`project_id?`：有就把這次呼叫記在該專案的用量（agent=`poc_fill`），批次工具的每點子 lite 上限（55）會算進去。
+
+**回應**（一律 200，除非請求格式錯誤＝422）：
+```json
+{"values": {"times": 4}, "records": [], "missing": ["name"], "heard": "…", "source": "ai", "reason": null}
+```
+- `values`：只放使用者真的說到的欄位（後端再守一次門：不在請求裡的 id、空值丟掉）。`records`：一句話說了多筆時的逐筆值，最多 6 筆（沒有就空）。`missing`：必填但沒說到的欄位 id。`heard`：AI 聽懂的復述（給畫面顯示「我聽到…」）。
+- `source`：`"ai"`＝用了 AI；`"off"`＝這次沒有用 AI，`reason` 是白話原因，**POC 端改用內建規則**（不當成錯誤）。內部錯誤細節不會放進 `reason`。
+
+**什麼時候回 `source:"off"`**：沒有聽到內容、沒有欄位、`LLM_MOCK=1`（mock 一律 off，不佔額度）、lite 今天剩不到 100 次、今天用量已達上限、AI 逾時（8 秒，不重試）、AI 出錯、AI 端模組還沒啟用。
+**用量上限**：每日（本機日期）`IDEA2POC_POC_FILL_CAP` 次，預設 150，0＝全部拒絕；計數存在 DB 的 `poc_fill_usage(day, n)`，每次真的要呼叫 AI 前原子佔一次（被拒絕的不佔）。lite 剩餘用 `quota.remaining(lite, include_reserve=False)`，不動保留額度；用 lite（default tier），不用 Flash。
+
+**AI 端介面**：`fill_fields(text, fields, today, lang, page=None) -> {"values", "records", "heard"}`（可多帶 `missing`；後端自己重算）。丟例外或逾時＝off。
+
+**CORS 與 CSP**：後端 CORS 是 `allow_origins=["*"]`（含 4173 預覽頁，測試確認 preflight 回 `*`）。**但 POC 範本的 CSP 是 `connect-src 'self'`**（`poc-runtime/template/index.html`），瀏覽器會擋 POC 頁面直接呼叫後端 8000。解法二選一（Dev B）：① 比照 `/_tts`，在預覽伺服器加同源的 `/_fill`，由它轉給後端；② CSP 的 `connect-src` 加上後端網址。建議 ①（不用把後端位址寫進產出的程式，金鑰與上限也都不離開後端）。
+
+串接測試 `backend/tests/test_poc_fill_e2e.py`（標 browser）：真的 uvicorn 上的 `/api/poc/fill` ← `PreviewServer(fill_backend=…)` 的 `/_fill` ← 打包好的 POC 頁面（`window.__I2P_FILL__=true`），只把 `fill_fields` 換成假的。驗證：Referer／頁面把 `project_id` 帶到後端、用量記到該專案（agent=poc_fill，批次工具的 lite 計數會算到）；source=ai 時一次存 N 筆並顯示「已記下 ✓（共 N 筆）」；後端關掉時頁面改走規則、不當掉；`LLM_MOCK` 時 `/_fill` 回 off。

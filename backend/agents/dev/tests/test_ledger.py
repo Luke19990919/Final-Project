@@ -110,16 +110,23 @@ class Page(unittest.TestCase):
         r = self.run_([{"action": "goto", "value": "#/"}, {"action": "assert_visible", "selector": "[data-testid=chat-mic]"},
                        {"action": "assert_count", "selector": "[data-testid=voice-btn]", "value": "0"}], "mic")
 
-    def test_chat_fills_every_field_and_says_the_derived_type(self):
-        r = self.run_([{"action": "goto", "value": "#/"}, {"action": "fill", "selector": "[data-testid=chat-input]", "value": "午餐花了120元"},
+    def test_chat_saves_straight_away_when_every_required_field_was_heard(self):          # 12/21: speech/typing saves the record itself
+        self.run_([{"action": "goto", "value": "#/"}, {"action": "fill", "selector": "[data-testid=chat-input]", "value": "午餐花了120元"},
+                   {"action": "click", "selector": "[data-testid=chat-send]"},
+                   {"action": "assert_text", "selector": "[data-testid=chat-msg-ai]", "value": "已記下 ✓"},
+                   {"action": "assert_text", "selector": "[data-testid=chat-filled-type]", "value": "收支類型＝支出"},
+                   {"action": "assert_count", "selector": "[data-testid=chat-filled-emoji]", "value": "0"},         # the silent derived field is not announced
+                   {"action": "assert_text", "selector": "[data-testid=row-icon]", "value": "🍔"},
+                   {"action": "assert_visible", "selector": "[data-testid=chat-undo]"},
+                   {"action": "assert_value", "selector": "form input[name=title]", "value": ""}], "chat")           # the form was not filled: nothing is left to press
+
+    def test_chat_with_a_missing_required_field_fills_the_form_and_asks_only_for_it(self):
+        r = self.run_([{"action": "goto", "value": "#/"}, {"action": "fill", "selector": "[data-testid=chat-input]", "value": "午餐"},
                        {"action": "click", "selector": "[data-testid=chat-send]"},
                        {"action": "assert_value", "selector": "form input[name=title]", "value": "午餐"},
-                       {"action": "assert_value", "selector": "form input[name=amount]", "value": "120"},
-                       {"action": "assert_value", "selector": "form select[name=type]", "value": "支出"},
-                       {"action": "assert_value", "selector": "form select[name=category]", "value": "餐飲"},
-                       {"action": "assert_value", "selector": "form input[name=emoji]", "value": "🍔"}], "chat")
-        self.assertIn("收支類型＝支出", r["steps"][-1]["visible_text"])
-        self.assertNotIn("Emoji＝", r["steps"][-1]["visible_text"].split("已幫你填好")[-1].split("還差")[0])
+                       {"action": "assert_count", "selector": "[data-testid=chat-undo]", "value": "0"},
+                       {"action": "assert_text", "selector": "[data-testid=chat-msg-ai]", "value": "還差：金額"}], "chatmiss")
+        self.assertNotIn("已記下", r["steps"][-1]["visible_text"].split("今天花了什麼")[-1].split("還差")[0])
 
     def test_editable_derive_follows_category_until_the_person_picks(self):
         self.run_([{"action": "goto", "value": "#/"}, {"action": "select", "selector": "form select[name=category]", "value": "薪資"},
@@ -156,9 +163,8 @@ class Page(unittest.TestCase):
           window.SpeechRecognition = window.webkitSpeechRecognition = FakeSR; Object.defineProperty(navigator, 'webdriver', {get: () => false})"""
         r = run_steps(self.url + "#/v", [{"action": "goto", "value": "#/v"}, {"action": "click", "selector": "testid=voice-btn"}, {"action": "wait", "value": "300"}, {"action": "click", "selector": "testid=voice-btn"},
                       {"action": "wait", "value": "300"},
-                      {"action": "assert_value", "selector": "form input[name=title]", "value": "午餐"},
-                      {"action": "assert_value", "selector": "form input[name=amount]", "value": "120"},
-                      {"action": "assert_value", "selector": "form select[name=category]", "value": "餐飲"}],
+                      {"action": "assert_text", "selector": "[data-testid=voice-fill-note]", "value": "已記下 ✓"},
+                      {"action": "assert_visible", "selector": "[data-testid=voice-undo]"}],
                       Path(self.tmp.name) / "vi", step_timeout_ms=5000, fake_media=True, init_script=fake)
         self.assertEqual([(s["action"], s["error"]) for s in r["steps"] if not s["ok"]], [])
         self.assertIn("聽到：午餐花了120元", r["steps"][-1]["visible_text"])

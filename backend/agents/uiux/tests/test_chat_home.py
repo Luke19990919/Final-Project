@@ -71,8 +71,11 @@ def test_uncovered_reports_required_fields_missing_from_samples():
 
 
 def test_medicine_uses_pm_templates():
-    comp = ch.build(MED_FORM, MED_ROWS, form_route="/remind", voice=True)
+    comp = ch.build(MED_FORM, MED_ROWS, form_route="/remind", voice=True, auto_save=False)      # 只填表單：PM 12/20 的模板
     assert comp["confirm"] == {"zh": "已幫你設定{time}吃{drug}", "nan": "已經共你設好{time}食{drug}喔"}
+    saving = ch.build(MED_FORM, MED_ROWS, form_route="/remind", voice=True)                        # 自動存：還缺欄位才出現，不能說已設定
+    assert saving["confirm"] == {"zh": "已幫你填好：{time}吃{drug}", "nan": "已經共你填好矣：{time}食{drug}喔"}
+    assert saving["missing"] == {"zh": "還差「{label}」，直接講就好。", "nan": "猶欠「{label}」，直接講就好喔。"}
     assert comp["samples"] == ["08:00吃降血壓藥", "21:00吃維他命C"] and ch.uncovered(comp) == []
     f = {x["id"]: x for x in comp["fields"]}
     assert f["time"]["label_nan"] == "食藥仔時間" and "label_nan" not in f["drug"]    # missing.nan 的 {label} 念這個
@@ -80,7 +83,8 @@ def test_medicine_uses_pm_templates():
 
 
 def test_spoken_taigi_is_authentic():
-    for comp in (ch.build(POST, BOOKS, voice=True), ch.build(MED_FORM, MED_ROWS, voice=True), ch.build(None, [], talk=True)):
+    for comp in (ch.build(POST, BOOKS, voice=True), ch.build(MED_FORM, MED_ROWS, voice=True), ch.build(None, [], talk=True),
+                 ch.build(POST, BOOKS, voice=True, auto_save=False), ch.build(MED_FORM, MED_ROWS, voice=True, auto_save=False)):
         assert _nan_ok(comp["greeting_nan"], comp["fields"]), comp["greeting_nan"]
         for k in ("confirm", "missing"):
             if k in comp:
@@ -92,8 +96,14 @@ def test_greeting_and_placeholder_follow_voice():
     typed = ch.build(None, [], talk=True)
     assert typed["greeting"] == "你好！想聊什麼都可以，直接打字告訴我。" and typed["placeholder"] == "輸入想說的話"
     assert "confirm" not in typed and typed["fields"] == []
-    spoken = ch.build(POST, BOOKS, voice=True)
-    assert spoken["greeting"] == "你好！要刊登的話，直接用說的或打字告訴我就好。" and "麥克風" in spoken["placeholder"]
+    spoken = ch.build(POST, BOOKS, voice=True)                          # 有表單、有集合＝講完就存（PM 12/21）
+    demo = ch.demo(spoken["fields"], BOOKS)                              # 歡迎詞示範一句完整的話（PM 12/21）
+    assert demo and spoken["greeting"] == f"你好！要刊登的話，直接講就會記下來。例如：「{demo}」" and "麥克風" in spoken["placeholder"]
+    assert spoken["auto_save"] is True and "記下來" in spoken["placeholder"]
+    fill_only = ch.build(POST, BOOKS, voice=True, auto_save=False)       # 只填表單：照舊叫人說或打字
+    assert fill_only["greeting"] == f"你好！要刊登的話，直接用說的或打字告訴我就好。例如：「{demo}」" and fill_only["auto_save"] is False
+    bare = ch.texts(spoken["fields"], POST, False, True, True)          # 沒有例句可示範：歡迎詞照舊
+    assert bare["greeting"] == "你好！要刊登的話，直接講就會記下來。"
 
 
 # ---------------------------------------------------------------- 放到首頁

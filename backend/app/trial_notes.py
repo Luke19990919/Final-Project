@@ -23,7 +23,7 @@ from . import bundle
 SIM_PREFIX = "POC 以模擬方式呈現："
 COMPONENT_SIM = {"voice_input": "語音輸入", "photo_capture": "拍照／掃描辨識", "ai_result": "AI 產生的結果"}
 COMPONENT_DETAIL = {   # 與 agents/pm/simulated.py 的說明一致
-    "voice_input": "在預覽畫面允許麥克風時會真的語音辨識；拒絕麥克風或沒有麥克風時，按下麥克風會填入標示「模擬」的示範內容",
+    "voice_input": "在預覽畫面允許麥克風時會真的語音辨識，再由 AI 聽懂這句話填進欄位（AI 用不了時改用固定規則）；這個環境沒有麥克風（或拒絕使用）時，按麥克風會用示範句子代替你說話。必填的都講到就直接記下（幾秒內可復原），少講的會提示還差什麼",
     "photo_capture": "會開啟相機實際拍照，辨識結果為示範資料",
 }
 SMOKE_OUTCOMES = ("works", "no_effect", "error", "dead_link", "nav_only_action", "fake_page")

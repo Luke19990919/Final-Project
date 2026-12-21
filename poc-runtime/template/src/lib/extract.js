@@ -128,7 +128,7 @@ export function findWan(text) {
   return { value: String(v), start: m.index, end: m.index + m[0].length }
 }
 
-const UNIT = '顆粒個次人份元塊公斤毫克毫升片包瓶錠杯碗歲天分鐘小時週周月年cc'
+const UNIT = '顆粒個次人份元塊公斤毫克毫升片包瓶錠杯碗歲天分鐘小時週周cc'
 /** First number (optionally followed by the field's unit). Chinese numerals count only when followed by a unit char. */
 export function findNumber(text, f = {}) {
   const w = findWan(text); if (w) return w
@@ -144,7 +144,57 @@ export function findNumber(text, f = {}) {
   return null
 }
 
-const FILLER = ['凌晨', '清晨', '早上', '早晨', '上午', '中午', '下午', '傍晚', '晚上', '夜晚', '半夜', '等一下', '待會', '麻煩你', '麻煩', '幫我', '幫忙', '請你', '請', '我想要', '我要', '我想', '我們', '我', '想要', '想', '要', '記錄', '紀錄', '記下', '新增', '加入', '設定', '提醒', '每天', '每日', '天天', '每週', '每周', '每月', '每次', '都要', '都', '會', '需要', '一下', '去', '有', '在', '的', '了', '吧', '啊', '呢', '是', '為', '叫做', '叫', '吃', '服用', '喝', '買', '做', '把', '給', '和', '跟', '還', '就', '也', '一次', '一顆', '一個']
+
+// ---- number roles. A number field is read by what KIND of number it holds (money / count / other), never "the first digits":
+//      「11月薪水58000」→ 11月 is a month (date), 58000 is the money. Dates, months, years, times and phone numbers are removed first. ----
+const COUNT_CH = '顆粒個次人份片包瓶錠杯碗本件張隻條套組回'
+const COUNT_AFTER = new RegExp(`^\\s*[${COUNT_CH}天分鐘小時週周歲公斤克毫]`)          // a number followed by one of these is a quantity / duration, never money
+const MONEY_UNIT = /元|塊|块|圓|圆|NT|\$|台幣|新台幣/i
+const MONEY_LABEL = /金額|價|錢|費|薪|收入|支出|預算|成本|總額|租金|花費|price|amount|cost/i
+const COUNT_LABEL = /數量|份數|次數|個數|人數|件數/
+export const isMoney = (f) => MONEY_UNIT.test(String(f.unit || '')) || (!f.unit && MONEY_LABEL.test(String(f.label || '')))
+export const isCount = (f) => !isMoney(f) && ((f.unit && [...String(f.unit)].some((ch) => COUNT_CH.includes(ch))) || COUNT_LABEL.test(String(f.label || '')))
+const escRe = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** Month / year / day-of-month words left over after full dates were taken (「11月」「2027年」「5號」). Returns spans. */
+function dateWords(s) {
+  const out = []
+  const re = new RegExp(`(?<!每|\\d)(?:${'\\d{4}'}\\s*年|(?:${NUMRE})\\s*月份?(?![\\d日號号])|(?:${NUMRE})\\s*[日號号])`, 'g')
+  let m
+  while ((m = re.exec(s))) out.push({ start: m.index, end: m.index + m[0].length, text: m[0] })
+  return out
+}
+/** Money: a number next to 元／塊／$／NT／薪水／花了／收入／支出…; with no such cue, the largest bare number that is not a quantity. */
+export function findMoney(text) {
+  const w = findWan(text); if (w) return w
+  const cands = []
+  const ok = (end) => !COUNT_AFTER.test(text.slice(end))
+  const num = '\\d+(?:\\.\\d+)?|[零〇一二兩两三四五六七八九十百]+'
+  const push = (m, g) => { const v = cnNum(m[g]); const end = m.index + m[0].length; if (!isNaN(v) && ok(end)) cands.push({ value: String(v), start: m.index, end }) }
+  let m
+  const a = new RegExp(`(?:NT\\$?|\\$|新台幣|台幣)\\s*(${num})`, 'gi'); while ((m = a.exec(text))) push(m, 1)
+  const b = new RegExp(`(${num})\\s*(?:元|塊|块|圓|圆)`, 'g'); while ((m = b.exec(text))) push(m, 1)
+  // cue words in front of a number. Verbs (花了、買、領…) are part of the span that gets eaten; NOUNS (薪水、收入、金額…) are the item
+  // itself and stay in the sentence, so the span is the number only.
+  const c = new RegExp(`(?:花了|花費|花|付了|付|買了|賺了|賺|領了|領到|領|收到|繳了|繳|共|總共)\\s*(\\d+(?:\\.\\d+)?)`, 'g'); while ((m = c.exec(text))) push(m, 1)
+  const n = new RegExp(`(?:薪水|薪資|工資|收入|支出|費用|金額|價格|價錢)\\s*(\\d+(?:\\.\\d+)?)`, 'g')
+  while ((m = n.exec(text))) { const v = cnNum(m[1]); const start = m.index + m[0].length - m[1].length; if (!isNaN(v) && ok(m.index + m[0].length)) cands.push({ value: String(v), start, end: m.index + m[0].length }) }
+  if (cands.length) return cands.sort((x, y) => x.start - y.start || y.end - x.end)[0]          // the same number named twice (薪水30000元): keep the longer span so 元 goes with it
+  const d = /\d+(?:\.\d+)?/g
+  let best = null
+  while ((m = d.exec(text))) { const end = m.index + m[0].length; if (!ok(end)) continue; const v = Number(m[0]); if (!best || v > Number(best.value)) best = { value: String(v), start: m.index, end } }
+  return best
+}
+/** Count: only a number that carries a counting unit (顆、個、次、本…) — the field's own unit when it has one. */
+export function findCount(text, f = {}) {
+  const units = f.unit ? String(f.unit).split(/[|,、/]/).map(escRe).filter(Boolean) : []
+  const re = new RegExp(`(${NUMRE})\\s*(?:${units.length ? units.join('|') : `[${COUNT_CH}]`})`, 'g')
+  let m
+  while ((m = re.exec(text))) { const v = cnNum(m[1]); if (!isNaN(v)) return { value: String(v), start: m.index, end: m.index + m[0].length } }
+  return null
+}
+
+const FILLER = ['凌晨', '清晨', '早上', '早晨', '上午', '中午', '下午', '傍晚', '晚上', '夜晚', '半夜', '等一下', '待會', '麻煩你', '麻煩', '幫我', '幫忙', '請你', '請', '我想要', '我要', '我想', '我們', '我', '想要', '想', '要', '記錄', '紀錄', '記下', '新增', '加入', '設定', '提醒', '填入', '填寫', '填', '每天', '每日', '天天', '每週', '每周', '每月', '每次', '都要', '都', '會', '需要', '一下', '去', '有', '在', '的', '了', '吧', '啊', '呢', '是', '為', '叫做', '叫', '吃', '服用', '喝', '買', '做', '把', '給', '和', '跟', '還', '就', '也', '一次', '一顆', '一個']
 FILLER.sort((a, b) => b.length - a.length)
 const stripEdges = (s) => {
   let prev
@@ -152,7 +202,7 @@ const stripEdges = (s) => {
   do {
     prev = s
     for (const w of FILLER) { if (s.startsWith(w) && s.length > w.length) { s = s.slice(w.length); break } if (s === w) { s = ''; break } }
-    for (const w of FILLER) { if (s.endsWith(w) && s.length > w.length) { s = s.slice(0, -w.length); break } }
+    for (const w of FILLER) { if (w !== '會' && s.endsWith(w) && s.length > w.length) { s = s.slice(0, -w.length); break } }
   } while (s !== prev && s)
   return s.trim()
 }
@@ -169,7 +219,7 @@ const fid = (f) => f.id ?? f.name
 /** extract(text, fields, {now}) → { values:{id:value}, filled:[{id,label,value}], missing:[field], required_missing:[field], leftover:string }
  *  fields: [{id|name, label, type: text|textarea|number|date|time|select|tel|email, options?, unit?, keywords?|synonyms?, values?, required?}] */
 export function extract(text, fields, { now = new Date() } = {}) {
-  let s = String(text || '')
+  let s = String(text || '').replace(/(\d),(?=\d{3}(?!\d))/g, '$1')            // 58,000 → 58000
   const orig = s                       // keywords / item_keywords are matched against the ORIGINAL sentence, not the one already eaten by other fields
   const values = {}
   const set = (f, v, a, b) => { values[fid(f)] = v; if (a != null) s = blank(s, a, b) }
@@ -195,10 +245,16 @@ export function extract(text, fields, { now = new Date() } = {}) {
   // 2. time
   for (const f of todo(['time'])) { const t = findTime(s); if (t) set(f, t.value, t.start, t.end) }
   // 3. date
-  for (const f of todo(['date'])) { const d = findDate(s, now); if (d) set(f, d.value, d.start, d.end) }
+  for (const f of todo(['date'])) {
+    const d = findDate(s, now)
+    if (d) { set(f, d.value, d.start, d.end); continue }
+    const mo = dateWords(s).find((w) => /月/.test(w.text))                            // 「11月」 alone belongs to the date field: the 1st of the most recent such month
+    if (mo) { const n = cnNum(mo.text.replace(/\s*月份?$/, '')); if (n >= 1 && n <= 12) { const y = now.getFullYear() - (new Date(now.getFullYear(), n - 1, 1) > now ? 1 : 0); set(f, `${y}-${pad(n)}-01`, mo.start, mo.end) } }
+  }
   // recognised time / date words never belong in a free-text field, even when the form has no field for them
   for (let t = findTime(s); t; t = findTime(s)) s = blank(s, t.start, t.end)
   for (let d = findDate(s, now); d; d = findDate(s, now)) s = blank(s, d.start, d.end)
+  for (let w = dateWords(s)[0]; w; w = dateWords(s)[0]) s = blank(s, w.start, w.end)        // leftover months / years / days are never quantities
   // 4. option
   for (const f of todo(['option'])) {
     let o = findOption(s, f) || findOption(orig, { ...f, options: [] })               // literal options on what is left; spec keywords (動詞) on the whole sentence
@@ -209,9 +265,13 @@ export function extract(text, fields, { now = new Date() } = {}) {
   // 5. number / tel / email
   for (const f of todo(['email'])) { const m = /[\w.+-]+@[\w-]+(\.[\w-]+)+/.exec(s); if (m) set(f, m[0], m.index, m.index + m[0].length) }
   for (const f of todo(['tel'])) { const m = /0\d[\d\s-]{6,12}\d/.exec(s); if (m) set(f, m[0].replace(/[\s-]/g, ''), m.index, m.index + m[0].length) }
-  for (const f of todo(['number'])) { const n = findNumber(s, f); if (n) set(f, n.value, n.start, n.end) }
-  const numFields = fields.filter((f) => kindOf(f) === 'number')
-  if (numFields.length === 1 && !(fid(numFields[0]) in values)) {                 // 「花了350」: one number field, so a bare number is unambiguous
+  for (let m = /(?<![\d.])0\d[\d\s-]{6,12}\d/.exec(s); m; m = /(?<![\d.])0\d[\d\s-]{6,12}\d/.exec(s)) s = blank(s, m.index, m.index + m[0].length)   // phone numbers are never amounts
+  // number fields by role: counts first (only numbers with a counting unit), then money, then any other measure
+  for (const f of todo(['number']).filter(isCount)) { const n = findCount(s, f); if (n) set(f, n.value, n.start, n.end) }
+  for (const f of todo(['number']).filter(isMoney)) { const n = findMoney(s); if (n) set(f, n.value, n.start, n.end) }
+  for (const f of todo(['number'])) { if (isCount(f) || isMoney(f)) continue; const n = findNumber(s, f); if (n) set(f, n.value, n.start, n.end) }
+  const numFields = fields.filter((f) => kindOf(f) === 'number' && !isCount(f) && !isMoney(f))
+  if (numFields.length === 1 && !(fid(numFields[0]) in values)) {                 // one plain measure field, so a bare number is unambiguous
     const w = findWan(s)
     const m = w ? null : /\d+(?:\.\d+)?/.exec(s)
     if (w) set(numFields[0], w.value, w.start, w.end)
@@ -242,18 +302,35 @@ export function extract(text, fields, { now = new Date() } = {}) {
     const v = (d.map && d.map[src]) ?? d.default
     if (v !== undefined && v !== '') { values[fid(f)] = v; derivedIds.add(fid(f)) }
   }
-  const filled = fields.filter((f) => fid(f) in values).map((f) => ({ id: fid(f), label: f.label || fid(f), value: values[fid(f)], ...(derivedIds.has(fid(f)) ? { derived: true, silent: f.derive.editable === false } : {}) }))
+  const defaulted = new Set()
+  for (const f of fields) {                                                       // spoken > derive > default
+    if (fid(f) in values || f.default === undefined || f.default === null || f.default === '') continue
+    if (kindOf(f) === 'text' && f.default !== 'today' && f.default !== 'now') continue               // a literal default is never put into a name-like text field: what was not said stays empty (no invented name)
+    const v = f.default === 'today' ? iso(now) : f.default === 'now' ? `${pad(now.getHours())}:${pad(now.getMinutes())}` : String(f.default)
+    values[fid(f)] = v; defaulted.add(fid(f))
+  }
+  const filled = fields.filter((f) => fid(f) in values).map((f) => ({ id: fid(f), label: f.label || fid(f), value: values[fid(f)], ...(derivedIds.has(fid(f)) ? { derived: true, silent: f.derive.editable === false } : {}), ...(defaulted.has(fid(f)) ? { defaulted: true } : {}) }))
   const missing = fields.filter((f) => !(fid(f) in values))
   return { values, filled, missing, required_missing: missing.filter((f) => f.required), leftover: rest.join(' ') }
 }
 
 const fill = (tpl, vars) => String(tpl).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '')
+/** A confirmation template names every field, but a sentence may not have filled all of them. A field with no value is left out together with its
+ *  label and the 、 in front of it (「、金額「」」), so the reply never shows an empty 「」; what is missing is only named in the 「還差…」 sentence. */
+const fillKnown = (tpl, vars) => {
+  const has = (k) => vars[k] !== undefined && vars[k] !== null && String(vars[k]) !== ''
+  let t = String(tpl)
+  for (const k of [...new Set([...t.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].filter((k) => !has(k))) {
+    t = t.replace(new RegExp(`[、，,]?[^、，,：:。「」{}]*「\\{${k}\\}」`, 'g'), '').replace(new RegExp(`[、，,]?[^、，,：:。「」{}]*\\{${k}\\}[^、，,：:。「」{}]*`, 'g'), '')
+  }
+  return fill(t.replace(/([：:])[、，,]+/g, '$1').replace(/[、，,]+([。.！!]|$)/g, '$1').replace(/[、，,]{2,}/g, '、'), vars)
+}
 /** The one-line reply: 「已幫你填好：藥名＝降血壓藥、時間＝08:00」(+「還差：…」). `confirm`/`missing` may override with {id}/{label} templates. */
 export function reply(res, { confirm, missing, nan = false } = {}) {
   const lab = (f) => (nan && f.label_nan) || f.label || fid(f)
   const vars = Object.fromEntries(res.filled.map((x) => [x.id, x.value]))
-  if (!res.filled.filter((x) => !x.silent).length) return { say: '我沒有從這句話抓到可以填的欄位，可以換個說法，或直接在表單裡填寫。', ok: false }
-  let say = confirm ? fill(confirm, vars) : `已幫你填好：${res.filled.filter((x) => !x.silent).map((x) => `${x.label}＝${x.value}`).join('、')}`
+  if (!res.filled.filter((x) => !x.silent && !x.defaulted).length) return { say: '我沒有從這句話抓到可以填的欄位，可以換個說法，或直接在表單裡填寫。', ok: false }
+  let say = confirm ? fillKnown(confirm, vars) : `已幫你填好：${res.filled.filter((x) => !x.silent).map((x) => `${x.label}＝${x.value}`).join('、')}`
   const need = res.required_missing
   if (need.length) say = say.replace(/[。.！!]+$/, '') + `。${missing ? fill(missing, { label: need.map(lab).join('、') }) : `還差：${need.map(lab).join('、')}，請再補充，或直接在表單填寫`}`
   return { say, ok: true }

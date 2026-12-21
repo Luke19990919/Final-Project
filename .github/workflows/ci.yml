@@ -1,9 +1,9 @@
 # CI 草稿（尚未推上去；要不要推由使用者決定）。
 # 原則：不放任何金鑰——後端測試一律 LLM_MOCK=1（backend/conftest.py 也會強制，沒有金鑰一樣全過）；不連真模型、不連真搜尋。
-# 目標：15 分鐘內跑完。後端與前端兩個 job 平行跑。
+# 目標：15 分鐘內跑完。backend-unit、backend-browser、frontend 三個 job 平行跑，每個 timeout 30 分鐘。
 # 本機 TTS 模型（tts/ 約 4.3GB，.gitignore 不收）CI 裝不起來：相關測試用 skipif／假 TTS 伺服器（backend/agents/dev/tests/fake_tts_serve.py）涵蓋，
 #   真模型的測試不在 CI 跑（沒有模型就跳過，不是失敗）。台語漢字轉白話字（taibun）是純 Python 套件，會跟著 uv sync 安裝。
-# Playwright 瀏覽器（chromium）裝得起來：下面兩個步驟安裝；裝不起來時 `-m "not slow"` 之外的截圖測試會失敗，請看 job 日誌。
+# Playwright 瀏覽器（chromium）只有 backend-browser 需要：該 job 安裝；裝不起來時截圖測試會失敗，請看 job 日誌。
 name: CI
 
 on:
@@ -16,11 +16,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend:
+  # 後端測試拆成兩個平行 job，加起來＝pytest.ini 裡全部 testpaths（不用 -m "not slow" 省時間，slow 仍照 pytest.ini 預設排除）：
+  #   backend-browser：backend/agents/dev/tests（POC build／截圖／audit／語音元件，要 Playwright chromium 與 node 截圖器）
+  #   backend-unit：其餘全部（backend/conftest.py 把 dev/tests 的測試標 browser；unit 跑 -m "not browser and not slow"、browser 跑 -m "browser and not slow"，兩邊互補；之後新增的測試資料夾自動落在 unit，不會漏）
+  # 本機驗證過：backend-unit 在「沒有任何瀏覽器」的環境全部通過（PLAYWRIGHT_BROWSERS_PATH 指到空資料夾）。
+  backend-unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       LLM_MOCK: "1"          # 不放任何金鑰；也不設 GEMINI_API_KEY／TAVILY_API_KEY
+      PYTHONPATH: "."
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install backend (frozen lock)
+        run: uv sync --project backend --frozen
+
+      - name: Backend unit tests (no browser; LLM_MOCK, no secrets)
+        run: uv run --project backend pytest -q -p no:cacheprovider --durations=15 -m "not browser and not slow"
+
+  backend-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LLM_MOCK: "1"
       PYTHONPATH: "."
       PYTHONUNBUFFERED: "1"
     steps:
@@ -46,9 +72,8 @@ jobs:
         run: npm ci
         working-directory: poc-runtime/screenshot
 
-      - name: Backend tests (LLM_MOCK, no secrets)
-        # 根目錄 pytest.ini 已列出 4 個 testpaths，預設不跑 slow；PM 全量也是同一個指令
-        run: uv run --project backend pytest -q -p no:cacheprovider --durations=15
+      - name: Backend browser tests (LLM_MOCK, no secrets)
+        run: uv run --project backend pytest -q -p no:cacheprovider --durations=15 -m "browser and not slow"
 
   frontend:
     runs-on: ubuntu-latest

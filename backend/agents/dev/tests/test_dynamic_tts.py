@@ -160,7 +160,7 @@ class InThePage(Base):
     def test_the_equals_sign_is_never_read_aloud(self):
         form = [{"name": "name", "label": "藥名", "type": "text", "required": True}, {"name": "time", "label": "時間", "type": "time"}]
         spec = {"app_name": "測試", "chosen_style": {"tokens": TOK}, "pages": [{"name": "首頁", "route": "/", "purpose": "p", "maps_to_feature": "f", "components": [
-            {"type": "navbar"}, {"type": "chat_home", "fields": [{"id": "name", "label": "藥名", "type": "text", "values": ["降血壓藥"]}, {"id": "time", "label": "時間", "type": "time"}]},
+            {"type": "navbar"}, {"type": "chat_home", "auto_save": False, "fields": [{"id": "name", "label": "藥名", "type": "text", "values": ["降血壓藥"]}, {"id": "time", "label": "時間", "type": "time"}]},
             {"type": "form", "collection": "meds", "fields": form}]}]}
         self.build(spec, "eq")
         r = run_steps(f"http://127.0.0.1:{self.srv.port}/preview/eq/v1/", [{"action": "goto", "value": "#/"}, {"action": "fill", "selector": "[data-testid=chat-input]", "value": "我早上八點吃降血壓藥"},
@@ -173,7 +173,7 @@ class InThePage(Base):
         form = [{"name": "name", "label": "藥名", "type": "text", "required": True}, {"name": "time", "label": "時間", "type": "time", "required": True}]
         spec = {"app_name": "測試", "chosen_style": {"tokens": TOK}, "pages": [{"name": "首頁", "route": "/", "purpose": "p", "maps_to_feature": "f", "components": [
             {"type": "navbar", "lang_switch": True},
-            {"type": "chat_home", "samples": ["我早上八點吃降血壓藥"], "confirm": {"zh": "已幫你設定{time}吃{name}", "nan": "已經共你設好{time}食{name}"},
+            {"type": "chat_home", "auto_save": False, "samples": ["我早上八點吃降血壓藥"], "confirm": {"zh": "已幫你設定{time}吃{name}", "nan": "已經共你設好{time}食{name}"},
              "fields": [{"id": "name", "label": "藥名", "type": "text", "values": ["降血壓藥"]}, {"id": "time", "label": "時間", "type": "time"}]},
             {"type": "form", "collection": "meds", "fields": form}]}]}
         self.build(spec, "p2")

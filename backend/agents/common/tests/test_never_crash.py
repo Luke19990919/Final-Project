@@ -319,12 +319,14 @@ def test_research_hands_over_two_competitors_and_no_mvp_with_warnings(monkeypatc
     st = R.run({"project_id": "fz", "idea_brief": copy.deepcopy(BRIEF)})
     r = ResearchReport.model_validate(st["research_report"])
     assert len(r.competitors) == 2 and r.mvp_suggestions == [] and r.opportunities == ["機會"]
-    assert r.warnings == ["這次只找到 2 家可比較的產品"]                       # the card's line, in the PM's words
+    assert r.warnings == ["這次只找到 2 家可比較的產品",                       # the card's line, in the PM's words
+                          "這次沒有整理出和 AI 自動化有關的差異化重點"]             # the reply had no differentiators (12/21)
     from backend.app import contracts                                          # the architect's degrade: MVP options from must_have
     ok = contracts.validate("research", "research", st, ["research_report"], 0)["research_report"]
     assert [m["title"] for m in ok["mvp_suggestions"]] == BRIEF["must_have"][:8]
     assert {m["source"] for m in ok["mvp_suggestions"]} == {"brief_features"}
-    assert ok["warnings"] == ["這次只找到 2 家可比較的產品", "研究沒有產出 MVP 建議，這裡改用需求書的必要功能當選項"]
+    assert ok["warnings"] == ["這次只找到 2 家可比較的產品", "這次沒有整理出和 AI 自動化有關的差異化重點",
+                              "研究沒有產出 MVP 建議，這裡改用需求書的必要功能當選項"]   # the contract adds no second 差異化 line
 
 
 def test_research_with_no_competitor_says_so_and_invents_none(monkeypatch):

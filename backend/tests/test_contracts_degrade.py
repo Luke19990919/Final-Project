@@ -23,7 +23,7 @@ def test_fewer_than_three_competitors_delivered_with_warning(monkeypatch, tmp_pa
 def test_three_competitors_no_warning(monkeypatch, tmp_path):
     monkeypatch.setenv("IDEA2POC_DB", str(tmp_path / "t.db"))
     r = _run({"pain_points": PAIN, "competitors": [{"name": n} for n in "ABC"], "mvp_suggestions": [{"id": "mvp-1", "title": "x"}]})
-    assert r["warnings"] == []
+    assert not any("競品" in w for w in r["warnings"])
 
 
 def test_empty_mvp_falls_back_to_brief_features(monkeypatch, tmp_path):

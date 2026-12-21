@@ -11,7 +11,13 @@ Pain points with no data source have evidence=[] and unsupported=True (PM 2026-1
 the model's reason goes in PainPoint.rationale as 「AI 推測：…」 once the schema has it). No pain point at all → left empty: the
 contract falls back to the brief's pain points, each marked unsupported, with its plain warning.
 
+Differentiators (PM 2026-12-21): the synthesis call also writes research_report.differentiators — what the competitors lack that
+AI does for the user. Code keeps only buildable ones with an AI part, evidence only from sourced competitors' own lines, and each
+kept one becomes an MVP option (source="differentiator", differentiator_ref) — see differentiators.py.
+
 Environment variables: RESEARCH_OFFLINE=1 (or LLM_MOCK=1) uses built-in fixture data with no network access.
+IDEA2POC_ANALYSIS_TIER=strong|cheap (default cheap): tier of the competitor table and the differentiation call. strong falls back to
+the everyday tier with a warning when there is no strong quota or step time, or the strong model fails (_analysis).
 """
 from __future__ import annotations
 
@@ -24,10 +30,12 @@ from typing import Any, Callable
 
 from pydantic import BaseModel, Field, ValidationError
 
-from shared.schemas import Competitor, Evidence, IdeaBrief, MvpSuggestion, PainPoint, ResearchReport
+from shared.schemas import Competitor, Differentiator, Evidence, IdeaBrief, MvpSuggestion, PainPoint, ResearchReport
 
-from ..common import LLMError, complete_json, is_mock, progress_handler
+from ..common import (LLMError, ModelUnavailable, QuotaExceeded, RateLimited, StepDeadline, can_use, complete_json, is_mock,
+                      progress_handler, time_for)
 from ..common.robust import as_dict, as_list, dicts, texts
+from . import differentiators as diffs_mod
 from . import mock, prompts
 from .sources import appstore, ptt, websearch
 from .sources.base import Document, norm
@@ -88,9 +96,11 @@ class _MvpDraft(BaseModel):
     rationale: str = ""
     priority: str = "should"
     pain_refs: list[Any] = []          # "pain-N" (N = 1-based order of pain_points); checked against the real list in synthesize
+    diff: Any = None                   # "diff-N": the differentiator this comes from; mapped to the kept ids in differentiators.attach
 
 
 class _SynthOut(BaseModel):
+    differentiators: list[Any] = []    # checked item by item in differentiators.clean (a bad one is dropped, never the reply)
     opportunities: list[str] = []
     mvp_suggestions: list[_MvpDraft] = Field(min_length=1)
 
@@ -132,6 +142,41 @@ def _warn(ctx: "_Ctx", text: str) -> None:
 
 def _offline() -> bool:
     return is_mock() or os.getenv("RESEARCH_OFFLINE", "") in {"1", "true"}
+
+
+ANALYSIS_ENV = "IDEA2POC_ANALYSIS_TIER"
+_STRONG_FAILED = {"quota": "強模型今天的額度用完了", "unavailable": "強模型目前過載", "rate_limit": "強模型被限速",
+                  "timeout": "強模型來不及在這一步的時限內回覆"}
+
+
+def analysis_tier() -> str:
+    """IDEA2POC_ANALYSIS_TIER: "strong" → the competitor table and the differentiation call use the strong model; anything else
+    (default "cheap") → the everyday tier these two calls always used (LLM_MODEL_DEFAULT; lite on the free tier)."""
+    return "strong" if (os.getenv(ANALYSIS_ENV) or "cheap").strip().lower() == "strong" else "cheap"
+
+
+def _analysis(ctx: "_Ctx", what: str, call: Callable[[str, int], Any]) -> Any:
+    """Run one analysis call (call(tier, retries)) on the tier IDEA2POC_ANALYSIS_TIER asks for (PM 2026-12-21).
+    cheap: tier "default", 2 rewrites (the shared escalation rule still applies).
+    strong: 1 rewrite on the strong model (it has no stronger model to escalate to; a 2nd rewrite would spend scarce quota).
+    No strong quota today, not enough time left in the step for a strong call, or the strong model fails with quota / overload /
+    rate limit / step deadline → the same call on the everyday tier, with a plain warning on the report. Anything else (budget,
+    invalid JSON) is handled by the caller as before."""
+    if analysis_tier() != "strong":
+        return call("default", 2)
+    why = None
+    if not can_use("strong"):
+        why = _STRONG_FAILED["quota"]
+    elif not time_for("strong", ctx.state):
+        why = "這一步剩下的時間不夠用強模型"
+    else:
+        try:
+            ctx.log(f"{what}使用強模型")
+            return call("strong", 1)
+        except (QuotaExceeded, ModelUnavailable, RateLimited, StepDeadline) as e:
+            why = _STRONG_FAILED.get(e.error_kind, "強模型這次沒有回覆")
+    _warn(ctx, f"{why}，{what}改用輕量模型")
+    return call("default", 2)
 
 
 class _Ctx:
@@ -336,11 +381,11 @@ def competitors(apps: list[dict], comp_docs: list[Document], complaints: list[di
     web_lines = [f"- {d.title} | {d.url}\n  {d.text[:300]}" for d in comp_docs[:12]]
     user = "## App Store\n" + ("\n".join(app_lines) or "（無）") + "\n\n## 網路搜尋\n" + ("\n".join(web_lines) or "（無）")
     model, seen = _keeping(_CompetitorOut)
+    msgs = [{"role": "system", "content": prompts.COMPETITOR_SYSTEM.format(product=_product(brief))}, {"role": "user", "content": user}]
     try:
-        out = complete_json([{"role": "system", "content": prompts.COMPETITOR_SYSTEM.format(product=_product(brief))},
-                             {"role": "user", "content": user}],
-                            model, retries=2, tier="default", agent=AGENT, state=ctx.state, max_tokens=4000,
-                            mock_response=mock.COMPETITORS).model_dump()
+        out = _analysis(ctx, "競品分析", lambda tier, retries: complete_json(
+            msgs, model, retries=retries, tier=tier, agent=AGENT, state=ctx.state, max_tokens=4000,
+            mock_response=mock.COMPETITORS)).model_dump()
     except LLMError as e:
         if type(e) is not LLMError:                    # quota / rate limit / overload / budget keep their own kind
             raise
@@ -381,34 +426,54 @@ def pain_refs(raw: Any, n_pains: int) -> list[str]:
     return out
 
 
-def synthesize(brief: IdeaBrief, pains: list[PainPoint], comps: list[Competitor], ctx: _Ctx) -> tuple[list[str], list[MvpSuggestion]]:
+def synthesize(brief: IdeaBrief, pains: list[PainPoint], comps: list[Competitor], ctx: _Ctx
+               ) -> tuple[list[str], list[MvpSuggestion], list[Differentiator]]:
+    """One call: differentiators (what competitors lack, done by AI), opportunities and MVP suggestions. Runs on the analysis tier.
+    Differentiators are checked by code (differentiators.clean) and every kept one ends up as an MVP option (attach)."""
     user = json.dumps({
         "brief": brief.model_dump(include={"title", "one_liner", "target_users", "must_have", "nice_to_have", "constraints"}),
         "pain_points": [{"id": f"pain-{i}", "summary": p.summary, "frequency": p.frequency} for i, p in enumerate(pains, 1)],
-        "competitors": [c.model_dump(include={"name", "strengths", "weaknesses", "user_complaints"}) for c in comps],
+        "competitors": [{**c.model_dump(include={"name", "features", "strengths", "weaknesses", "user_complaints"}),
+                         "has_source": bool(c.url) and not c.ai_inferred} for c in comps],
     }, ensure_ascii=False)
     model, seen = _keeping(_SynthOut)
+    msgs = [{"role": "system", "content": prompts.SYNTH_SYSTEM}, {"role": "user", "content": user}]
     try:
-        out = complete_json([{"role": "system", "content": prompts.SYNTH_SYSTEM}, {"role": "user", "content": user}],
-                            model, retries=2, tier="default", agent=AGENT, state=ctx.state, max_tokens=3000,
-                            mock_response=mock.SYNTH).model_dump()
+        out = _analysis(ctx, "差異化分析", lambda tier, retries: complete_json(
+            msgs, model, retries=retries, tier=tier, agent=AGENT, state=ctx.state, max_tokens=4500,
+            mock_response=mock.SYNTH)).model_dump()
     except LLMError as e:
         if type(e) is not LLMError:
             raise
         last = seen.get("last")
         last = last[0] if isinstance(last, list) and last else last
-        out = {"opportunities": texts(as_dict(last).get("opportunities")), "mvp_suggestions": _usable(last, "mvp_suggestions", _MvpDraft)}
+        out = {"opportunities": texts(as_dict(last).get("opportunities")), "mvp_suggestions": _usable(last, "mvp_suggestions", _MvpDraft),
+               "differentiators": as_list(as_dict(last).get("differentiators"))}
         bad = _n_items(last, "mvp_suggestions") - len(out["mvp_suggestions"])
         if bad and out["mvp_suggestions"]:
             _warn(ctx, f"MVP 建議的回覆裡有 {bad} 項格式不對，已略過")
         elif not out["mvp_suggestions"]:               # none: the contract builds options from must_have and says so (no "MVP" line here)
             ctx.log("沒有得到可用的 MVP 建議")
-    mvps = []
+    diffs, id_map, notes, diff_refs = diffs_mod.clean(out.get("differentiators"), comps, pains)
+    for n in notes:
+        ctx.log(f"差異化重點：{n}")
+    if not diffs:
+        _warn(ctx, "這次沒有整理出和 AI 自動化有關的差異化重點" + ("（模型給的都不合格）" if notes else ""))
+    elif len(diffs) < 3:
+        _warn(ctx, f"這次只整理出 {len(diffs)} 條和 AI 自動化有關的差異化重點")
+    ctx.log(f"差異化重點 {len(diffs)} 條（有佐證 {sum(not d.unsupported for d in diffs)}）")
+    mvps, raw_refs = [], []
     for i, m in enumerate(out.get("mvp_suggestions", [])[:8], 1):
         pr = m.get("priority") if m.get("priority") in {"must", "should", "could"} else "should"
         mvps.append(MvpSuggestion(id=f"mvp-{i}", title=str(m.get("title", "")), rationale=str(m.get("rationale", "")), priority=pr,
                                   pain_refs=pain_refs(m.get("pain_refs"), len(pains))))
-    return [str(x) for x in out.get("opportunities", [])][:5], mvps
+        raw_refs.append(m.get("diff"))
+    mvps = diffs_mod.attach(mvps, raw_refs, diffs, id_map, diff_refs) if mvps or diffs else mvps
+    opps = [str(x) for x in out.get("opportunities", []) if isinstance(x, str)]
+    talk = [o for o in opps if diffs_mod.poc_talk(o)]
+    if talk:
+        ctx.log(f"機會點略過 {len(talk)} 點（寫的是示範版怎麼做，不是使用者得到的價值）")
+    return [o for o in opps if o not in talk][:5], mvps, diffs
 
 
 # ------------------------------------------------------------------ entry point
@@ -434,11 +499,11 @@ def _run(state: dict, on_progress: Callable[[str], None] | None) -> dict:
         f_pains = ex.submit(cluster, complaints, brief, ctx)
         f_comps = ex.submit(competitors, apps, comp_docs, complaints, brief, ctx)
         pains, comps = f_pains.result(), f_comps.result()
-    ctx.log("整理機會點與 MVP 建議中")
-    opps, mvps = synthesize(brief, pains, comps, ctx)
+    ctx.log("整理差異化重點、機會點與 MVP 建議中")
+    opps, mvps, diffs = synthesize(brief, pains, comps, ctx)
 
     report = ResearchReport(project_id=state.get("project_id", ""), created_by=AGENT, keywords=plan["keywords"],
-                            pain_points=pains, competitors=comps, opportunities=opps, mvp_suggestions=mvps)
+                            pain_points=pains, competitors=comps, opportunities=opps, mvp_suggestions=mvps, differentiators=diffs)
     if ctx.warnings and "warnings" in ResearchReport.model_fields:   # the architect's field (extra="forbid": only once it exists)
         report.warnings = list(dict.fromkeys(ctx.warnings))
     ctx.rs["stats"]["warnings"] = list(dict.fromkeys(ctx.warnings))

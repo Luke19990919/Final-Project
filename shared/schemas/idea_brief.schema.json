@@ -34,7 +34,10 @@
         "source": {
           "anyOf": [
             {
-              "const": "feedback",
+              "enum": [
+                "feedback",
+                "differentiator"
+              ],
               "type": "string"
             },
             {

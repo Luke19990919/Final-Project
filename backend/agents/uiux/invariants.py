@@ -6,6 +6,10 @@
   B 導覽  B1 數量配合樣式  B2 每頁從首頁到得了
   C 互動  C1 同頁最多一個麥克風  C2 一格一件事  C3 計算的狀態不寫死  C4 chat_home 欄位對得到表單  C5 抽屜表單不是驗收要打字的
           C6 可操作元件有文字標籤  C7 開了台語切換，念出來的字有兩版
+          C8 語音入口（chat_home／有 fields 的 voice_input）存得到、一句話講得完：指到有表單的集合；自動存的表單「必填而且沒有預設值」≤ 3；
+             歡迎詞、提示不寫「手動新增」，確認句不叫人按送出、也不說已存（還缺欄位時才出現），缺欄位句叫人直接講（PM 12/21）；
+             這筆記的是什麼（名稱、項目）不給字面預設值；歡迎詞示範一句完整的話
+          C9 語音入口的每個欄位都有 hint（一句白話：意思＋例子，給 POC 的 AI 填欄位用；見 field_hint.py）
   D 文案  D1 副標  D2 測試值不上畫面  D3 不誇大能力  D4 查資料的欄位不寫死  D5 kpi／chart 標「示範資料」  D6 風格名稱來自 style_options
           D7 AI 產生的數值（估價、推薦分數、預測…）標「AI 模擬」  D8 畫面上的數字要有名稱（卡片副標／標籤只有數字 → 放 meta 加名稱）
   E 風格  E1 chosen_style／tokens  E2 對比與字級  E3 三提案個性不同
@@ -492,6 +496,123 @@ def c7(spec, ctx, fix):
     return out
 
 
+_PRESS = re.compile(r"請[^。！]{0,8}按「")
+_SAVED = re.compile(r"已記下|已經記起來|已記錄|已儲存|已存|記好了|已新增|已幫[你您]?設定|設好")     # confirm 只在還沒存時出現（Dev B 12/21）
+_TO_FORM = re.compile(r"手動|按「|揤「|在表單|表單裡|表單填")
+
+
+def _entry_form(spec, pg, c):
+    """語音入口要存的表單：form_route 那頁（沒有就同一頁）上 collection 一樣的 form。"""
+    route = c.get("form_route") or pg.get("route")
+    host = next((p for p in spec.get("pages") or [] if p.get("route") == route), pg)
+    forms = [x for x in host.get("components") or [] if isinstance(x, dict) and x.get("type") == "form"]
+    return forms, next((x for x in forms if x.get("collection") and x.get("collection") == c.get("collection")), None)
+
+
+def c8(spec, ctx, fix):
+    from . import chat_home as ch
+    from . import voice_entry as ve
+    out = []
+    data = spec.get("data_model") or {}
+    for pg, c in list(_comps(spec)):
+        t = c.get("type")
+        if t not in ("chat_home", "voice_input") or not c.get("fields"):
+            continue
+        where = f"頁面「{pg.get('name')}」{t}"
+        forms, form = _entry_form(spec, pg, c)
+        if form is None:                                        # 1. 指到存得到的表單
+            ids = {_fname(f) for f in c["fields"] if isinstance(f, dict)}
+            cand = [x for x in forms if x.get("collection") and ids <= {_fname(f) for f in x.get("fields") or [] if isinstance(f, dict)}]
+            if fix and len(cand) == 1:
+                form = cand[0]
+                c["collection"] = form["collection"]
+                ctx["fixed"].append(("C8", pg.get("route"), f"{t} 指到表單的集合「{form['collection']}」"))
+            else:
+                out.append(f"{where} 沒有對到要存的表單（collection「{c.get('collection') or ''}」）")
+                continue
+        if form.get("collection") not in data:
+            out.append(f"{where} 要存的集合「{form.get('collection')}」不在 data_model")
+            continue
+        if c.get("auto_save") is False:                         # 不自動存：只填表單，不用一句話講完
+            continue
+        rows = _rows(spec, form["collection"])
+        need = ve.must_say(form.get("fields"))
+        fdefs = {_fname(x): x for x in form.get("fields") or [] if isinstance(x, dict)}
+        stale = any(isinstance(f, dict) and _fname(f) in fdefs and (
+                    (f.get("required") and not ve.has_default(f) and ve.has_default(fdefs[_fname(f)]))     # 表單有預設值、入口還要人講
+                    or (f.get("default") not in (None, "") and fdefs[_fname(f)].get("default") in (None, "")))  # 表單拿掉的預設值入口還在
+                    for f in c["fields"])
+        fake = ve.fake_default(form.get("fields"))
+        talk = any(x.get("type") == "ai_result" and (x.get("mode") == "chat" or x.get("chat")) for x in pg.get("components") or [])
+        did = ve.fit(form, rows, ctx["acs"], demote=t == "chat_home") if fix and (len(need) > ve.MAX_SAY or stale or fake) else []
+        if did or (fix and stale):                              # 2. 一句話講得完
+            if t == "voice_input":
+                ve.sync(c, form, rows)
+                ids = {_fname(f) for f in c["fields"] if isinstance(f, dict)}
+                c["auto_save"] = all(_fname(f) in ids for f in ve.must_say(form.get("fields"))) and len(ve.must_say(form.get("fields"))) <= ve.MAX_SAY
+            else:
+                new = ch.build(form, rows, form_route=c.get("form_route", ""), talk=talk, voice=c.get("voice") is not False,
+                               all_rows={k: [r for r in (v or {}).get("rows") or [] if isinstance(r, dict)] for k, v in data.items()},
+                               auto_save=True)
+                for k in ("fields", "samples", "greeting", "placeholder", "confirm", "missing", "auto_save") + (("greeting_nan",) if "greeting_nan" in c else ()):
+                    if k in new:
+                        c[k] = new[k]
+            ctx["fixed"].append(("C8", pg.get("route"), "語音一句話講得完：" + ("；".join(did) or "入口欄位跟表單的預設值同步")))
+            need = ve.must_say(form.get("fields"))
+        if c.get("auto_save") is not False and len(need) > ve.MAX_SAY:
+            labels = "、".join(f"「{f.get('label') or _fname(f)}」" for f in need)
+            out.append(f"{where} 自動存的表單有 {len(need)} 個必填沒有預設值（{labels}），語音一句話講不完：最多 {ve.MAX_SAY} 個，"
+                       "其他給 default（日期 \"today\"、時間 \"now\"、分類「其他」）或改選填")
+        fake = ve.fake_default(form.get("fields"))
+        if c.get("auto_save") is not False and fake is not None:
+            out.append(f"{where} 這筆要記的「{fake.get('label') or _fname(fake)}」有固定預設值「{fake.get('default')}」，"
+                       "什麼都沒講到也會存一筆：拿掉 default，讓使用者一定要講")
+        if t != "chat_home" or c.get("auto_save") is False:   # 3. 文案：不叫人手動、不叫人按送出
+            continue
+        conf = c.get("confirm") if isinstance(c.get("confirm"), dict) else {"zh": str(c.get("confirm") or "")}
+        example = ch.demo(c["fields"], rows)
+        bad = [k for k in ("greeting", "placeholder") if "手動" in str(c.get(k) or "") or ve._MANUAL.search(str(c.get(k) or ""))
+               or (k == "greeting" and ("記下來" not in str(c.get(k) or "") or (example and "例如" not in str(c.get(k) or ""))))]
+        cz = str(conf.get("zh") or "")
+        bad += ["confirm"] if _PRESS.search(cz) or "手動" in cz or _SAVED.search(cz) else []
+        miss = c.get("missing") if isinstance(c.get("missing"), dict) else {"zh": str(c.get("missing") or "")}
+        bad += ["missing"] if _TO_FORM.search(str(miss.get("zh") or "")) else []
+        if not bad:
+            continue
+        if fix:
+            new = ch.texts(ch.clean_fields(c["fields"]), form, talk, c.get("voice") is not False, True, example)
+            for k in bad:
+                c[k] = new[k]
+                if k == "greeting" and "greeting_nan" in c:
+                    c["greeting_nan"] = new["greeting_nan"]
+            ctx["fixed"].append(("C8", pg.get("route"), f"{'、'.join(bad)} 改成「直接講就會記下來」"))
+        else:
+            out.append(f"{where} 的 {'、'.join(bad)} 叫使用者手動新增、按送出、還沒存就說已記下，或歡迎詞沒示範怎麼講"
+                       "（自動存的入口要寫「直接講就會記下來」並舉一句例子，缺欄位時叫人直接講）")
+    return out
+
+
+def c9(spec, ctx, fix):
+    """語音入口（chat_home、有 fields 的 voice_input）的每個欄位都有 hint，而且跟欄位現況一致（PM 12/21：POC 的 AI 靠它把一句話填進對的欄位）。"""
+    from . import field_hint as fh
+    out = []
+    for pg, c in list(_comps(spec)):
+        t = c.get("type")
+        if t not in ("chat_home", "voice_input") or not isinstance(c.get("fields"), list) or not c["fields"]:
+            continue
+        bad = fh.stale(c["fields"])
+        if not bad:
+            continue
+        labels = "、".join(f"「{f.get('label') or _fname(f)}」" for f in bad)
+        if fix:
+            fh.apply(c["fields"])
+            ctx["fixed"].append(("C9", pg.get("route"), f"{t} 的欄位補上給 AI 看的說明：{labels}"))
+            bad = fh.stale(c["fields"])
+        if bad:
+            out.append(f"頁面「{pg.get('name')}」{t} 的欄位 {labels} 沒有 hint（或跟欄位對不上），POC 的 AI 不知道一句話要怎麼填進去")
+    return out
+
+
 def d1(spec, ctx, fix):
     out = []
     for pg in spec.get("pages") or []:
@@ -813,7 +934,7 @@ def g1(spec, ctx, fix):
 REWRITE = ("A6", "C1", "C2", "C3", "D3")          # A6 只在列表只有 1 筆時請模型重寫（PM 12/21），2 筆只記 warnings
 
 RULES = [("A1", a1), ("A2", a2), ("A3", a3), ("A4", a4), ("A5", a5), ("A6", a6), ("B1", b1), ("B2", b2),
-         ("C1", c1), ("C2", c2), ("C3", c3), ("C4", c4), ("C5", c5), ("C6", c6), ("C7", c7),
+         ("C1", c1), ("C2", c2), ("C3", c3), ("C4", c4), ("C5", c5), ("C6", c6), ("C8", c8), ("C9", c9), ("C7", c7),
          ("D1", d1), ("D2", d2), ("D3", d3), ("D4", d4), ("D5", d5), ("D6", d6), ("D7", d7), ("D8", d8),
          ("E1", e1), ("E2", e2), ("E3", e3), ("F1", f1), ("F2", f2), ("G1", g1)]
 CODES = ["A0"] + [c for c, _ in RULES]     # A0＝結構型別（run 一開始整形，見 shape.py）

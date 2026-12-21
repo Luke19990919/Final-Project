@@ -16,7 +16,7 @@ from pydantic import BaseModel
 
 from shared.schemas import ARTIFACT_TYPES, SCHEMA_VERSION, Stage
 
-from . import budget, bundle, concept, db, failure, faults, files, trial_notes, usage, validation
+from . import budget, bundle, concept, db, failure, faults, files, poc_fill, trial_notes, usage, validation
 from . import deliverable as deliverable_pkg
 from .orchestrator import Orchestrator
 
@@ -45,6 +45,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Idea→POC Backend", version=SCHEMA_VERSION, lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
                    expose_headers=["Content-Disposition"])    # 前端跨來源下載要讀得到檔名
+app.include_router(poc_fill.router)                           # POST /api/poc/fill：POC 用 AI 理解一句話再填欄位（上限與額度檢查在 poc_fill.py）
 
 
 # ---------------------------------------------------------------- 請求模型

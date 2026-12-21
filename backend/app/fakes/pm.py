@@ -27,7 +27,7 @@ def clarify(state: dict) -> dict:
             "must_have": ["刊登書籍（ISBN／書名／價格／書況）", "依課程或書名搜尋", "站內訊息與預約面交", "以書換書配對"],
             "nice_to_have": ["校內信箱驗證", "書況照片", "評價系統"],
             "constraints": ["POC 僅前端＋假資料", "不做登入與金流"]
-            + (["POC 以模擬方式呈現：語音輸入：在預覽畫面允許麥克風時會真的語音辨識；拒絕麥克風或沒有麥克風時，按下麥克風會填入標示「模擬」的示範內容",
+            + (["POC 以模擬方式呈現：語音輸入：在預覽畫面允許麥克風時會真的語音辨識，再由 AI 聽懂這句話填進欄位（AI 用不了時改用固定規則）；這個環境沒有麥克風（或拒絕使用）時，按麥克風會用示範句子代替你說話。必填的都講到就直接記下（幾秒內可復原），少講的會提示還差什麼",
                 "POC 以模擬方式呈現：拍照／掃描辨識：會開啟相機實際拍照，辨識結果為示範資料"] if (state.get("options") or {}).get("fake_simulated") else []),
             "acceptance_criteria": [
                 {"id": "AC-1", "description": "可以從首頁進入『刊登書籍』並填寫書名、價格、書況後送出，看到成功提示", "type": "functional", "maps_to_feature": "刊登書籍"},
@@ -47,7 +47,8 @@ def mvp_options(state: dict) -> dict:
     state["mvp_candidates"] = [
         {"id": s["id"], "title": s["title"], "description": s.get("rationale", ""),
          "recommended": s.get("priority") == "must",
-         "recommend_reason": "核心痛點，建議納入" if s.get("priority") == "must" else None}
+         "recommend_reason": "核心痛點，建議納入" if s.get("priority") == "must" else None,
+         **{k: s[k] for k in ("source", "differentiator_ref") if s.get(k)}}      # 與真 pm/mvp.py 一樣帶著差異化來源
         for s in rpt.get("mvp_suggestions", [])]
     fb = state.get("user_feedback")
     news = [i for i in ((state.get("feedback_triage") or {}).get("items") or []) if i.get("kind") == "new_feature" and i.get("quote")]

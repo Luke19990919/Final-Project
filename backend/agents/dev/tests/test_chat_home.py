@@ -120,18 +120,25 @@ class ChatHome(unittest.TestCase):
             {"action": "goto", "value": "#/"},
             {"action": "fill", "selector": "[data-testid=chat-input]", "value": "我每天早上八點吃降血壓藥"},
             {"action": "click", "selector": "[data-testid=chat-send]"},
-            {"action": "assert_value", "selector": "input[name=name]", "value": "降血壓藥"},
-            {"action": "assert_value", "selector": "input[name=time]", "value": "08:00"},
-            {"action": "assert_value", "selector": "select[name=freq]", "value": "每日一次"},
-            {"action": "assert_text", "selector": "[data-testid=chat-msg-ai]", "value": "已幫你填好：藥名＝降血壓藥、時間＝08:00"},
-            {"action": "assert_visible", "selector": "[data-testid=chat-filled-time]"},
-            {"action": "click", "selector": "role=button[name=儲存提醒]"}], "type")
+            {"action": "assert_text", "selector": "[data-testid=chat-msg-ai]", "value": "已記下 ✓"},          # every required field was heard: saved without the form
+            {"action": "assert_text", "selector": "[data-testid=chat-filled-time]", "value": "時間＝08:00"},
+            {"action": "assert_text", "selector": "[data-testid=chat-filled-name]", "value": "降血壓藥"},
+            {"action": "assert_visible", "selector": "[data-testid=chat-undo]"}], "type")
+
+    def test_undo_removes_the_record_that_was_just_saved(self):
+        self.shoot([
+            {"action": "goto", "value": "#/"},
+            {"action": "fill", "selector": "[data-testid=chat-input]", "value": "我每天早上八點吃降血壓藥"},
+            {"action": "click", "selector": "[data-testid=chat-send]"},
+            {"action": "click", "selector": "[data-testid=chat-undo]"},
+            {"action": "assert_text", "selector": "[data-testid=chat-msg-ai]", "value": "已復原"},
+            {"action": "assert_count", "selector": "[data-testid=chat-undo]", "value": "0"}], "undo")
 
     def test_mic_without_speech_support_uses_the_labelled_sample(self):
         self.shoot([
             {"action": "goto", "value": "#/"},
             {"action": "click", "selector": "[data-testid=chat-mic]"},
-            {"action": "assert_value", "selector": "input[name=time]", "value": "08:00"},
+            {"action": "assert_text", "selector": "[data-testid=chat-msg-ai]", "value": "已記下 ✓"},
             {"action": "assert_visible", "selector": "[data-testid=chat-voice-status]"}], "mic")
 
     def test_plus_menu_lists_samples(self):
@@ -159,7 +166,9 @@ class ChatHome(unittest.TestCase):
             {"action": "goto", "value": "#/"},
             {"action": "fill", "selector": "[data-testid=chat-input]", "value": "隨便聊聊"},
             {"action": "click", "selector": "[data-testid=chat-send]"},
-            {"action": "assert_text", "selector": "[data-testid=chat-msg-ai]", "value": "沒有從這句話抓到"}], "none")
+            {"action": "wait", "value": "600"},
+            {"action": "assert_text", "selector": "[data-testid=chat-msg-ai]", "value": "我聽到：「隨便聊聊」"},      # says what was heard and asks; never a blank form
+            {"action": "assert_text", "selector": "[data-testid=chat-msg-ai]", "value": "請問"}], "none")
 
 
 if __name__ == "__main__":

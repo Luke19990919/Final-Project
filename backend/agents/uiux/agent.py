@@ -24,6 +24,7 @@ from typing import Any, ClassVar
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from . import chat_home as chat_homes
+from . import voice_entry
 from . import field_rules
 from . import layout as layouts
 from . import skeleton as skeletons
@@ -1525,9 +1526,12 @@ def _fix_chat_home(d: "LLMDesign", features: list[str] | None, ac_texts: list[st
     if form is None and not chats:                       # 沒有表單可填、首頁也沒有對話可交接
         return []
     col = d.data_model.get((form or {}).get("collection") or "")
+    if form is not None and col is not None:             # PM 12/21：講一句就存 → 要講的必填 ≤ 3，其他給預設值（日期今天、分類其他／自動判斷）
+        for x in guard.safe("voice_entry.fit", voice_entry.fit, form, col.rows, ac_texts, default=[]) or []:
+            guard.internal(f"（語音入口）{x}")
     comp = chat_homes.build(form, col.rows if col else [], form_route=pg.route if pg else "", talk=talk,
                             voice=voice or any(_ai_on(c, "voice") for c in chats),
-                            all_rows={k: v.rows for k, v in d.data_model.items()})
+                            all_rows={k: v.rows for k, v in d.data_model.items()}, auto_save=col is not None)
     if not comp["fields"]:
         comp["samples"] = [str(x) for x in chats[0].get("samples") or [] if str(x).strip()][:3]
     mic_said = _one_mic(root, comp, talk, [q for t in ac_texts or [] for q in re.findall(_Q, t)])
@@ -1549,6 +1553,8 @@ def _fix_chat_home(d: "LLMDesign", features: list[str] | None, ac_texts: list[st
             continue
         rest.append(c)
     root.components = navs + [comp] + chats + rest
+    for x in guard.safe("voice_entry.page_hints", voice_entry.page_hints, root, comp, quotes, default=[]) or []:
+        guard.internal(f"（語音入口）首頁 {x} 的「手動新增」提示改成「{voice_entry.SAY_HINT if comp.get('voice') else voice_entry.TYPE_HINT}」")
     miss = chat_homes.uncovered(comp)
     if not miss:
         return []
@@ -3119,6 +3125,12 @@ def _merge_voice_inputs(d: "LLMDesign") -> None:
         keep["sample_text"] = "，".join(dict.fromkeys(str(c.get("sample_text") or "") for c in vis if c.get("sample_text")))
         keep["label"] = "按住說話"
         pg.components[:] = [c for c in pg.components if c is keep or c not in vis]
+    for pg in d.pages:                                  # PM 12/21：有 fields 的 voice_input 也指到要存的集合（Dev B：必填都抽到就直接存）
+        form = next((c for c in pg.components if c.get("type") == "form"), None)
+        for c in pg.components:
+            if c.get("type") == "voice_input" and c.get("fields") and form is not None:
+                guard.safe("voice_entry.attach", voice_entry.attach, c, form,
+                           d.data_model[form["collection"]].rows if form.get("collection") in d.data_model else None)
 
 
 _CARRIED = ("（自我檢查沒過）", "（本地補救）")

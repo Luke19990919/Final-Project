@@ -2,10 +2,12 @@
 
 Interface: run(state) -> state
   reads:  state["research_report"], state["idea_brief"], state["user_feedback"] (user feedback after trying the POC; optional)
-  writes: state["mvp_candidates"] = [{id, title, description, recommended, recommend_reason}]
+  writes: state["mvp_candidates"] = [{id, title, description, recommended, recommend_reason, source, differentiator_ref}]
           state["messages"] gets one line from #0
 
-No feedback: convert directly from research_report.mvp_suggestions (no LLM call; must items first).
+No feedback: convert directly from research_report.mvp_suggestions (no LLM call; must items first, then the AI differentiators
+tagged ［AI 差異化］ with what competitors lack / what AI does, then the rest). One differentiator is ticked by default (the first with
+evidence, else the first) unless a ticked must item already is one (PM 2026-12-21).
 With feedback: the LLM adjusts the candidate list based on it (add / change / reorder), then the feedback is cleared.
 """
 from __future__ import annotations
@@ -98,14 +100,56 @@ def _scoped(c: dict) -> dict:
     return c
 
 
+DIFF_TAG = "［AI 差異化］"
+
+
+def _origin(s: dict, diffs: dict[str, dict]) -> dict:
+    """source / differentiator_ref carried to the option (graph shows them as the option's preview). A differentiator option's
+    description says what the competitors lack and what AI does, so UIUX reads it in selected_mvp."""
+    ref = s.get("differentiator_ref") if s.get("differentiator_ref") in diffs else None
+    src = "differentiator" if ref else (s.get("source") if s.get("source") in ("research", "brief_features") else None)
+    return {"source": src, "differentiator_ref": ref}
+
+
 def _from_report(report: dict) -> list[dict]:
+    """Must items first (recommended), then the AI differentiators (the user picks them at select_mvp; PM 2026-12-21), then the rest."""
+    diffs = {d["id"]: d for d in report.get("differentiators") or [] if isinstance(d, dict) and d.get("id")}
     sugg = sorted(report.get("mvp_suggestions") or [], key=lambda s: _PRI.get(s.get("priority", "should"), 1))
-    cands = [_scoped({"id": s["id"], "title": s["title"],
-                      "description": f"［{_PRI_LABEL.get(s.get('priority', 'should'), '建議')}］{s.get('rationale', '')}".strip(),
-                      "recommended": s.get("priority") == "must",
-                      "recommend_reason": (f"研究建議必做：{s.get('rationale', '')}".strip("：") if s.get("priority") == "must" else None)})
-             for s in sugg]
-    return [c for c in cands if c["recommended"]] + [c for c in cands if not c["recommended"]]
+    cands = []
+    for s in sugg:
+        o = _origin(s, diffs)
+        d = diffs.get(o["differentiator_ref"] or "") or {}
+        extra = "".join(x for x in (f"｜競品沒有：{d['what_competitors_lack']}" if d.get("what_competitors_lack") else "",
+                                    f"｜AI 自動：{d['ai_automation']}" if d.get("ai_automation") else "")
+                        if x and x[1:] not in (s.get("rationale") or ""))
+        cands.append(_scoped({"id": s["id"], "title": s["title"],
+                              "description": ((DIFF_TAG if d else "") + f"［{_PRI_LABEL.get(s.get('priority', 'should'), '建議')}］"
+                                              f"{s.get('rationale', '')}{extra}").strip(),
+                              "recommended": s.get("priority") == "must",
+                              "recommend_reason": (f"研究建議必做：{s.get('rationale', '')}".strip("：") if s.get("priority") == "must" else None),
+                              **o}))
+    return ([c for c in cands if c["recommended"]] + [c for c in cands if not c["recommended"] and c["differentiator_ref"]]
+            + [c for c in cands if not c["recommended"] and not c["differentiator_ref"]])
+
+
+def _default_differentiator(cands: list[dict], report: dict) -> tuple[list[dict], Optional[dict]]:
+    """PM 2026-12-21: the user asked for "AI automation the others do not have", so ONE differentiator option is ticked by default —
+    the first with evidence, else the first; the rest stay unticked. Nothing changes when a differentiator is already ticked (a
+    must item linked to one) or every one is set aside (POC cannot do it / its pain points were not adopted at select_pain).
+    Returns (candidates with the pick moved right after the ticked ones, the pick or None)."""
+    opts = [c for c in cands if c.get("differentiator_ref")]
+    if not opts or any(c.get("recommended") for c in opts):
+        return cands, None
+    usable = [c for c in opts if not str(c.get("description") or "").startswith(("［加分", "［對應的痛點這次不做"))]
+    if not usable:
+        return cands, None
+    diffs = {d.get("id"): d for d in report.get("differentiators") or [] if isinstance(d, dict)}
+    first = next((c for c in usable if (diffs.get(c["differentiator_ref"]) or {}).get("evidence")), None)
+    pick = first or usable[0]
+    pick = {**pick, "recommended": True,
+            "recommend_reason": "預設勾一項 AI 差異化：競品沒有、AI 自動幫你做" + ("（有競品佐證）" if first else "（目前沒有找到佐證）")}
+    ticked = [c for c in cands if c.get("recommended")]
+    return ticked + [pick] + [c for c in cands if not c.get("recommended") and c["id"] != pick["id"]], pick
 
 
 def _focus(cands: list[dict], report: dict, selected: Any) -> tuple[list[dict], int]:
@@ -132,6 +176,7 @@ def _focus(cands: list[dict], report: dict, selected: Any) -> tuple[list[dict], 
 def run(state: dict) -> dict:
     report = state.get("research_report") or {}
     base, moved = _focus(_from_report(report), report, state.get("selected_pain_ids"))
+    base, picked = _default_differentiator(base, report)
     feedback = (state.get("user_feedback") or "").strip()
     pm = state.setdefault("pm", {})
     note = (state.get("pain_note") or "").strip()                # text the user added at select_pain: used once, like feedback
@@ -141,6 +186,8 @@ def run(state: dict) -> dict:
         n = len(state.get("selected_pain_ids") or [])
         msg = (f"研究完成，我依你採納的 {n} 個痛點整理了 MVP 功能建議（必要的排在前面）；"
                f"只對應到其他痛點的 {moved} 項排在最後、預設不勾。請勾選這次 POC 要做的範圍。")
+    if picked:
+        msg += f"另外預設勾了一項 AI 差異化「{_clip(picked['title'])}」（競品沒有、AI 自動幫你做），不需要可以取消。"
     candidates = base
     triaged = _from_triage(state, base) if feedback else None
     if triaged is not None:
@@ -162,9 +209,12 @@ def run(state: dict) -> dict:
                       "description": str(c.get("description", "")), "recommended": bool(c.get("recommended")),
                       "recommend_reason": (str(c["recommend_reason"]) if c.get("recommended") and c.get("recommend_reason") else None)}
                      for c in out.get("candidates", []) if c.get("id") and c.get("title")]
-            cands = _enforce_literal(cands, {c["id"] for c in (state.get("mvp_candidates") or base)}, feedback)
+            prev = {c["id"]: c for c in (state.get("mvp_candidates") or base)}
+            cands = _enforce_literal(cands, set(prev), feedback)
             for c in cands:
                 c.pop("quote", None)
+                for k in ("source", "differentiator_ref"):        # the model never sees these: kept from the same option
+                    c[k] = prev.get(c["id"], {}).get(k)
             if cands:
                 candidates = cands
                 msg = out.get("reply") or msg

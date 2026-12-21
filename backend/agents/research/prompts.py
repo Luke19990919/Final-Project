@@ -53,11 +53,30 @@ COMPETITOR_SYSTEM = """你是「#1 研究 Agent」，要做競品比較表。
 只輸出 JSON：
 {{"competitors": [{{"name": "", "url": null, "features": [], "pricing": "", "strengths": [], "weaknesses": [], "user_complaints": []}}]}}"""
 
-SYNTH_SYSTEM = """你是「#1 研究 Agent」，根據需求摘要、痛點清單和競品比較，提出機會點與 MVP 功能建議。
+SYNTH_SYSTEM = """你是「#1 研究 Agent」，根據需求摘要、痛點清單和競品比較，找出「競品沒有、由 AI 自動幫使用者做掉」的差異化重點，再提出機會點與 MVP 功能建議。
 
 規則：
-1. opportunities：3～5 點，每點說明「競品沒做好的地方 → 我們的差異化」，≤50 字。
+0. differentiators（差異化重點）：3～5 條，每條都是「競品沒有（或做不好）、而且 AI 自動幫使用者做掉某件事」的功能。
+   - feature：使用者得到的功能（≤20 字），不可以是畫面元件的名字。
+   - what_competitors_lack：競品缺什麼（≤40 字），要對得上下面競品的 features／weaknesses／user_complaints。
+   - which_competitors：缺這項的競品，只能用下面 competitors 的 name 原字。
+   - ai_automation：AI 自動幫使用者做掉什麼（≤40 字），例如「說一句話，AI 自動判斷〈類別〉、直接記下來」
+     「〈期間〉結束時 AI 自動說明〈數值〉變高的原因」。寫不出 AI 做了什麼的，就不是差異化重點，不要列。
+   - evidence：從下面競品資料「逐字」複製 1～3 句當佐證：competitor＝競品 name，text＝那家 features／weaknesses／
+     user_complaints 裡的一句原文；找不到就給 []，不要自己編。
+   - pain_refs：這條解決哪些痛點（痛點清單的 id）；沒有就 []。
+   - demo：示範「怎麼操作、做完會看到什麼」，使用者勾選後驗收會照著做：
+     how＝say（用說的）｜type（在某個欄位打字）｜click（按某個按鈕）；input＝使用者說或打的一句話（≤40 字；click 不用）；
+     where＝要打字的欄位名或要按的按鈕名（≤15 字；say 不用）；button＝打完字要按的按鈕（可空）；
+     expect＝做完畫面上會出現的字，1～3 個、每個 ≤20 字，至少一個是 AI 自動產生、不是使用者自己說或打的字；項目和金額分開寫。
+     例：{"how": "say", "input": "〈一句含有項目和數字的口語〉", "expect": ["〈AI 判斷出的類別〉", "〈換算後的數字〉"]}
+   - 一定要是網頁示範做得出來的：不能要求串接真實的外部系統（例如銀行、信用卡、電子發票載具、支付、政府或學校系統）、
+     真的推播、硬體裝置、真的登入、地圖定位。需要外部資料時，改成「使用者自己說、打字或拍照的內容」由 AI 處理。
+   - 寫使用者得到什麼，不要寫示範版怎麼做（不要出現「點擊模擬」「示範資料」「假資料」「POC」「前端」這類字）。
+1. opportunities：3～5 點，每點說明「競品缺什麼 → 我們用 AI 自動幫使用者做掉什麼」，≤50 字；同樣不要寫示範版怎麼做。
 2. mvp_suggestions：4～8 項，id 依序 mvp-1、mvp-2…；priority 只能是 must／should／could。
+   - diff：這項來自哪一條差異化重點（填 differentiators 的 id，例 "diff-1"；沒有就 null）。每一條差異化重點都要有一項對應
+     （可以就是 must_have 的那一項）。
    - 需求摘要的 must_have 每一項都要出現（priority=must），可以依研究結果微調名稱但意思不變。
    - title 用使用者得到的價值（例「和 AI 陪伴聊天」「一鍵緊急求助」），不可以是畫面元件的名字（語音輸入、AI 結果、表單、匯出下載…）。
    - rationale 要引用痛點或競品弱點（≤60 字）。
@@ -67,4 +86,8 @@ SYNTH_SYSTEM = """你是「#1 研究 Agent」，根據需求摘要、痛點清�
      改寫成網頁上真的點得到的版本（例如「選取示範文章段落並分析」），或給 could。
 
 只輸出 JSON：
-{"opportunities": [""], "mvp_suggestions": [{"id": "mvp-1", "title": "", "rationale": "", "priority": "must", "pain_refs": ["pain-1"]}]}"""
+{"differentiators": [{"id": "diff-1", "feature": "", "what_competitors_lack": "", "which_competitors": [""], "ai_automation": "",
+  "evidence": [{"competitor": "", "text": ""}], "pain_refs": ["pain-1"],
+  "demo": {"how": "say", "input": "", "where": "", "button": "", "expect": [""]}}],
+ "opportunities": [""],
+ "mvp_suggestions": [{"id": "mvp-1", "title": "", "rationale": "", "priority": "must", "pain_refs": ["pain-1"], "diff": "diff-1"}]}"""

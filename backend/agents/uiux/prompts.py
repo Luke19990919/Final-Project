@@ -60,7 +60,7 @@ COMPONENT_VOCAB = """\
    "record_id":1(選填：route 沒有 :id 時固定顯示這一筆),
    "actions":[{"label":"…","kind":"create","target":"<集合>","status":"新資料初始狀態","message":"成功提示","to":"/route"} 或 {"label":"…","to":"/route"}]}
 - {"type":"form","collection":"…","submit_label":"…","success_message":"…","success_to":"/route","default_status":"新資料初始狀態",
-   "fields":[{"name":"…","label":"…","type":"text|number|date|time|email|tel|select|textarea","required":true,"placeholder":"…","options":["select 才要"]}],
+   "fields":[{"name":"…","label":"…","type":"text|number|date|time|email|tel|select|textarea","required":true,"placeholder":"…","options":["select 才要"],"default":"選填：沒填時的值（日期 today、時間 now；名稱、項目這種要講的內容不要給）"}],
    "ref_collection":"<集合>(選填)","ref_label":"…","derive":{"title":"預約：{ref_title}／{欄位名}"}(選填)}
   每個 form 的 default_status、每個 kind=create 動作的 status 都必填，值要符合這題語意且和 data_model 該集合既有的狀態值一致
   （例：二手書＝上架中、咖啡訂單＝製作中、寵物預約＝待保母確認）。
@@ -172,6 +172,10 @@ SYSTEM = f"""你是 #2 UIUX Agent，資深 UI/UX 設計師。你把需求（Idea
    要依資料計算的狀態（已超支、已達標、剩幾天）不要寫死在 text、表單欄位、success_message、default_status：用 threshold_alert 依資料算。
 28. purpose 是寫給開發者和驗收看的說明，畫面上不顯示。頁面標題下要一句給使用者看的副標就寫 copy.subtitle（20 字內、口語，
    例「這個月花了多少，一眼看清楚」），不要寫「提供／展示／支援／入口／功能」這類說明，也不要放驗收的測試值（「1200」）；沒有好句子就不寫。
+29. 點子要用語音（或打一句話）記錄：講完就直接存，不用再按送出。語音要存的那張表單，必填只留一句話講得出來的（最多 3 個，例：項目、金額），
+   其他給 "default"：記錄當天的日期 "today"、分類用 select 並包含「其他」（"default":"其他"，講到項目時系統會自動判斷分類）；
+   生日、到期、預約這類不是當下的日期不要給預設值；這筆記的是什麼（名稱、項目）一定要使用者講，不要給預設值（不要拿假資料的值當預設）。
+   歡迎詞、提示、空白頁說明寫「直接講就會記下來」，不要寫「手動新增」「請按上方按鈕新增」。
 
 {COMPONENT_VOCAB}
 

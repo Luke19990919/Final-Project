@@ -6,6 +6,7 @@ import { FRAME, useLayout, useVariant } from './layout.jsx'
 import { CalendarView, MapView, Timeline } from './views.jsx'
 export { Kpi, Chart } from './views.jsx'
 import { extract, reply } from './extract.js'
+import { understand, askFirst, AI_BUSY_TEXT } from './aifill.js'
 
 /* ---------- Page shell: supports ?state=empty|loading|error for state preview ---------- */
 const PageCtx = createContext({ query: '', setQuery() {}, filters: {}, setFilter() {}, forced: null })
@@ -397,14 +398,15 @@ export function Drawer({ label = '＋ 新增', children }) {
   const [sp] = useSearchParams()
   const forced = sp.get('drawer')
   const auto = typeof navigator !== 'undefined' && navigator.webdriver
+  const inline = !!auto && forced !== 'sheet'          // automated runs: an open drawer is an ordinary section at the end of the page — a floating sheet + dimmed backdrop would cover (and block clicks on) every other control
   const [open, setOpen] = useState(forced === 'open' || (forced !== 'closed' && !!auto))
   useEffect(() => { const on = () => setOpen(true); window.addEventListener('poc:form-touched', on); return () => window.removeEventListener('poc:form-touched', on) }, [])
   useEffect(() => { if (!open) return undefined; const k = (e) => { if (e.key === 'Escape') setOpen(false) }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k) }, [open])
   return (
     <div data-testid="drawer" data-open={open ? 'true' : 'false'}>
       {!open && <button type="button" data-testid="drawer-fab" onClick={() => setOpen(true)} className="poc-btn fixed right-4 bottom-20 md:bottom-6 z-40 rounded-full bg-primary text-primary-fg shadow-lg px-5 py-3 font-semibold">{label}</button>}
-      {open && <div data-testid="drawer-scrim" onClick={() => setOpen(false)} className="fixed inset-0 z-40 bg-ink/40" aria-hidden="true" />}
-      <div hidden={!open} role="dialog" aria-label={label} className="fixed inset-x-0 bottom-0 z-50 max-h-[85vh] overflow-y-auto rounded-t-3xl bg-bg border-t border-line p-4 shadow-2xl">
+      {open && !inline && <div data-testid="drawer-scrim" onClick={() => setOpen(false)} className="fixed inset-0 z-40 bg-ink/40" aria-hidden="true" />}
+      <div hidden={!open} role="dialog" aria-label={label} data-inline={inline ? 'true' : undefined} className={inline ? 'mt-6 rounded-3xl bg-bg border border-line p-4' : 'fixed inset-x-0 bottom-0 z-50 max-h-[85vh] overflow-y-auto rounded-t-3xl bg-bg border-t border-line p-4 shadow-2xl'}>
         <div className="max-w-xl mx-auto space-y-3">
           <div className="flex items-center justify-between"><strong>{String(label).replace(/^[＋+]\s*/, '')}</strong><button type="button" data-testid="drawer-close" onClick={() => setOpen(false)} className="px-3 py-1 rounded-full border border-line bg-surface text-sm">收起</button></div>
           {children}
@@ -775,9 +777,7 @@ export function FormView({ collection, fields = [], submitLabel = '送出', succ
       if (stepped) { const bad = fields.findIndex((f) => errors[f.name]); if (bad >= 0) setStep(Math.floor(bad / PER)) }
       return
     }
-    const row = { ...v, ...(ref ? { ref_id: ref.id, ref_title: ref.title ?? ref.name } : {}) }
-    fields.forEach((f) => { if (f.type === 'number' && row[f.name] !== undefined) row[f.name] = Number(row[f.name]) })
-    Object.entries(derive || {}).forEach(([k, tpl]) => { row[k] = String(tpl).replace(/\{(\w+)\}/g, (_, n) => row[n] ?? '') })
+    const row = buildRow({ fields, derive }, { ...v, ...(ref ? { ref_id: ref.id, ref_title: ref.title ?? ref.name } : {}) })
     const made = add(collection, { ...(defaultStatus ? { status: defaultStatus } : {}), ...row })
     notify(successMessage)
     // success_to like /ticket/1 points at a sample row of THIS collection: show the record that was just made, not the sample
@@ -875,7 +875,24 @@ const isAutomated = () => typeof navigator !== 'undefined' && navigator.webdrive
 
 /** Speech-to-text engine shared by VoiceInput and AiResult: real recognition when the browser/permissions allow it, otherwise a
  *  clearly labelled simulation that "hears" `sampleText`. onText(text, 'real'|'sim') puts the text where the caller wants it. */
-export function useRecognizer({ lang = 'zh-TW', sampleText = '', onText }) {
+const speechSinks = new Set()
+let urlSpeechDone = false
+/** Test entry: window.__i2pSimulateSpeech(text) hands `text` to the visible voice component (best mic priority) exactly as a finished
+ *  recognition would (same code: extract → auto-save). It exists only while such a component is on the page. ?speech=… does the same once at load. */
+function syncSpeechEntry() {
+  if (typeof window === 'undefined') return
+  const live = () => [...speechSinks].filter((x) => x.active).sort((a, b) => a.prio - b.prio)
+  if (live().length) window.__i2pSimulateSpeech = (text) => { const t = String(text ?? '').trim(); const x = live()[0]; if (!t || !x) return false; window.__i2pLastFill = null; return Promise.resolve(x.fire(t)).then(() => true, () => true) }       // resolves (true) once the sentence is fully handled: AI answered or gave up, saved or asked
+  else delete window.__i2pSimulateSpeech
+}
+const urlSpeech = () => {
+  try {
+    const q = new URLSearchParams(window.location.search).get('speech') || new URLSearchParams((window.location.hash.split('?')[1]) || '').get('speech')
+    return q ? q.trim() : ''
+  } catch (_) { return '' }
+}
+
+export function useRecognizer({ lang = 'zh-TW', sampleText = '', onText, active = true, prio = 1 }) {
   const SR = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null
   // Real recognition only where it can work: a non-automated browser that supports it AND (top-level page, or an iframe
   // whose parent allowed the microphone). Otherwise (iframe preview without permission, acceptance runs) -> simulation.
@@ -888,7 +905,7 @@ export function useRecognizer({ lang = 'zh-TW', sampleText = '', onText }) {
   const timer = useRef(null)
   const press0 = useRef(0)
   const swallow = useRef(false)
-  const heard = (text, kind) => { onText(text, kind); setStatus(kind === 'sim' ? '模擬：已填入示範語音內容（不是真的語音辨識）' : '語音辨識完成，已填入欄位'); if (kind !== 'sim') setErrCode('') }
+  const heard = async (text, kind) => { setStatus(kind === 'sim' ? '模擬：已填入示範語音內容（不是真的語音辨識）' : '語音辨識完成，已填入欄位'); if (kind !== 'sim') setErrCode(''); await onText(text, kind) }       // status first (a failure reason set right after must win); the returned promise resolves when the sentence is fully handled
   const simulate = (why) => { setMode('sim'); setListening(false); heard(sampleText, 'sim'); if (why) setStatus(`模擬：${why}（不是真的語音辨識）`) }
   const start = () => {
     if (mode === 'sim' || !SR) return simulate()
@@ -934,6 +951,17 @@ export function useRecognizer({ lang = 'zh-TW', sampleText = '', onText }) {
     onContextMenu: (e) => e.preventDefault(),
     style: { touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' },
   }
+  const sink = useRef({ active, prio, fire: () => {} })
+  sink.current.active = active; sink.current.prio = prio; sink.current.fire = (t) => heard(t, 'real')          // same path as a finished real recognition
+  useEffect(() => {
+    const x = sink.current
+    speechSinks.add(x); syncSpeechEntry()
+    let t = null
+    const q = !urlSpeechDone && active ? urlSpeech() : ''
+    if (q) t = setTimeout(() => { if (!urlSpeechDone && x.active) { urlSpeechDone = true; x.fire(q) } }, 200)
+    return () => { clearTimeout(t); speechSinks.delete(x); syncSpeechEntry() }
+  }, [active])
+  useEffect(() => { syncSpeechEntry() })
   const nan = useLang().lang === 'nan'
   const hint = (nan ? NAN_MIC_NOTE + '。' : '') + (mode === 'real' ? '按住說話，放開就結束；也可以點一下開始、再點一下結束' : '模擬模式（此環境不支援語音辨識或沒有麥克風）：點一下就會填入示範文字')
   useEffect(() => () => { clearTimeout(timer.current); try { rec.current?.abort() } catch (_) { /* ignore */ } }, [])
@@ -960,13 +988,50 @@ export function useMicSlot(prio, enabled = true) {
   return !first || first[0] === me
 }
 
-export function VoiceInput({ target, sampleText = '', label = '按住說話', lang = 'zh-TW', retryLabel, retryStatus, successText, fields = [], confirm, missing }) {
-  // This component NEVER navigates; it only fills the field and shows text.
+/** The record a form would save: numbers cast, derived (template) fields filled. FormView and the voice auto-save both use it. */
+export function buildRow({ fields = [], derive, defaultStatus }, values) {
+  const row = { ...(defaultStatus ? { status: defaultStatus } : {}), ...values }
+  fields.forEach((f) => { if (f.type === 'number' && row[f.name] !== undefined) row[f.name] = Number(row[f.name]) })
+  Object.entries(derive || {}).forEach(([k, tpl]) => { row[k] = String(tpl).replace(/\{(\w+)\}/g, (_, n) => row[n] ?? '') })
+  return row
+}
+/** Voice auto-save: when what was said fills every required field of the form, the record is saved straight into its collection
+ *  ("已記下 ✓" + 5 s to undo). `save` = {collection, fields, derive, defaultStatus, auto}. Missing fields mean: do not save, ask only for those. */
+export function useAutoSave(save) {
+  const store = useStore()
+  const [last, setLast] = useState(null)
+  const timer = useRef(null)
+  const enabled = !!save && save.auto !== false && !!save.collection && (save.fields || []).length > 0
+  const names = new Set((save?.fields || []).map((f) => f.name))
+  const stillMissing = (res) => (save?.fields || []).filter((f) => f.required && !['ref', 'state'].includes(f.name) && !String(res.values[f.name] ?? '').trim()).map((f) => f.label || f.name)
+  const many = (res) => (Array.isArray(res.records) ? res.records.slice(0, 6) : [])
+  const complete = (res) => enabled && (many(res).length >= 2 ? many(res).every((r) => save.fields.every((f) => !f.required || ['ref', 'state'].includes(f.name) || String(r[f.name] ?? '').trim())) : res.required_missing.length === 0 && stillMissing(res).length === 0 && res.filled.some((x) => !x.silent && !x.defaulted && names.has(x.id)))
+  const ids = useRef([])
+  const commit = (res) => {
+    const rows = many(res).length >= 2 ? many(res) : [res.values]                       // several records in one sentence: all saved, all undone together
+    const made = rows.map((v) => store.add(save.collection, buildRow(save, Object.fromEntries(Object.entries(v).filter(([k, x]) => names.has(k) && x !== '' && x != null)))))
+    ids.current = made.map((m) => m.id)
+    store.notify(rows.length > 1 ? `已記下 ✓（共 ${rows.length} 筆）` : '已記下 ✓')
+    clearTimeout(timer.current)
+    setLast(made[0].id)
+    timer.current = setTimeout(() => setLast(null), 5000)
+    return { ...made[0], count: made.length }
+  }
+  const undo = () => { if (last != null) { ids.current.forEach((id) => store.remove(save.collection, id)); store.notify('已復原'); clearTimeout(timer.current); ids.current = []; setLast(null); return true } return false }
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return { enabled, complete, commit, undo, last, stillMissing }
+}
+
+export function VoiceInput({ target, sampleText = '', label = '按住說話', lang = 'zh-TW', retryLabel, retryStatus, successText, fields = [], confirm, missing, save }) {
+  // This component NEVER navigates; it only fills the field and shows text (or, with `save` and every required field heard, saves the record).
   const micOn = useMicSlot(1)
+  const auto = useAutoSave(fields.length ? save : null)
+  const [saved, setSaved] = useState(null)             // {id, text, undone}
   const [heard, setHeard] = useState('')
   const [done, setDone] = useState(false)
   const [transcript, setTranscript] = useState('')   // what was heard, always shown: tells 「沒聽到」 apart from 「聽到了但沒填」
   const [fillNote, setFillNote] = useState('')
+  const [busy, setBusy] = useState(false)
   const speaker = useSpeaker('zh-TW')
   const langNow = useLang().lang
   const cur = useRef(null)
@@ -997,28 +1062,40 @@ export function VoiceInput({ target, sampleText = '', label = '按住說話', la
       if (n) voiceTargets.set(target, n); else voiceTargets.delete(target)
     }
   }, [target])
-  const put = (text) => {
+  const put = async (text) => {
     setTranscript(text); setFillNote('')
     if (fields.length && !strictTargets()) {            // a form on this page: every field the sentence names is filled, not just one
       const tf = fields.find((f) => f.id === target)
       let res
-      if (!tf || tf.takes_rest) res = extract(text, fields)
+      setBusy(true)
+      try {
+      if (!tf || tf.takes_rest) res = await understand(text, fields)
       else {                                                  // the button's own field gets what the other fields did not claim; other free-text fields only fill on evidence
-        res = extract(text, fields.filter((f) => f.id !== target).map((f) => (f.type === 'text' || f.type === 'textarea' || !f.type ? { ...f, no_rest: true } : f)))
+        res = await understand(text, fields.filter((f) => f.id !== target).map((f) => (f.type === 'text' || f.type === 'textarea' || !f.type ? { ...f, no_rest: true } : f)))
         if (res.filled.some((x) => !x.silent)) {
           const left = String(text).trim()                  // the button's own field keeps the whole sentence (declare takes_rest on it to keep only the leftover instead)
-          if (left) { res.values[target] = left; res.filled = [{ id: target, label: tf.label || target, value: left }, ...res.filled]; res.missing = res.missing.filter((f) => f.id !== target) }
+          if (left && !(target in res.values)) { res.values[target] = left; res.filled = [{ id: target, label: tf.label || target, value: left }, ...res.filled]; res.missing = res.missing.filter((f) => f.id !== target) }
         }
       }
+      } finally { setBusy(false) }
+      if (auto.complete(res)) {                                // everything required was heard: save it, no button to press
+        const made = auto.commit(res)
+        const said = (made.count > 1 ? `共 ${made.count} 筆：` : '') + res.filled.filter((x) => !x.silent && !x.defaulted).map((x) => `${x.label}＝${x.value}`).join('、')
+        setSaved({ id: made.id, text: said }); setFillNote(`已記下 ✓：${said}`); setHeard(''); setDone(true)
+        speaker.speak(`已記下。${said}`.replace(/＝/g, '是'))
+        return
+      }
+      setSaved(null)
       const done_ = res.filled.filter((x) => setFieldByName(x.id, x.value))
       if (done_.some((x) => !x.silent)) {
         const zhOf = (o) => (o && typeof o === 'object' ? o.zh : typeof o === 'string' ? o : undefined)
-        const say = reply({ ...res, filled: done_ }, { confirm: zhOf(confirm), missing: zhOf(missing) }).say
+        const say = reply({ ...res, filled: done_ }, { confirm: zhOf(confirm), missing: zhOf(missing) }).say + (res.records?.length > 1 ? '（這句有好幾筆，這裡一次只能記一筆，先取第一筆；其他可以再講一次）' : '')
         done_.forEach((x) => { const e = document.querySelector(`form [name="${x.id}"]`); if (e) { e.setAttribute('data-ai-filled', 'true'); e.style.outline = '3px solid var(--c-primary, #2563eb)'; e.style.outlineOffset = '2px'; setTimeout(() => { e.style.outline = ''; e.style.outlineOffset = '' }, 2500) } })
         setFillNote(say); setHeard(''); setDone(true)
         speaker.speak(String(say).replace(/＝/g, '是'))
         return
       }
+      if (!tf) { const ask = askFirst(res, text); setFillNote(ask); setHeard(''); setDone(true); speaker.speak(ask); return }       // nothing usable and no field to take the sentence: say what was heard and ask, never a blank form
       setFillNote('這句話裡沒有對得上的欄位，整句放進目前選取的欄位')
     }
     const el = refresh()
@@ -1035,7 +1112,7 @@ export function VoiceInput({ target, sampleText = '', label = '按住說話', la
     }
     setDone(true)
   }
-  const { mode, status, setStatus, listening, buttonProps, hint, cancel, errCode } = useRecognizer({ lang, sampleText, onText: put })
+  const { mode, status, setStatus, listening, buttonProps, hint, cancel, errCode } = useRecognizer({ lang, sampleText, onText: put, active: micOn, prio: 1 })
   const retry = () => {
     cancel()
     const el = [last.current, cur.current].find((x) => x && x.isConnected)
@@ -1047,7 +1124,7 @@ export function VoiceInput({ target, sampleText = '', label = '按住說話', la
   return (
     <div className="flex flex-col items-center gap-2 py-4" data-testid="voice-input" data-component="voice_input">
       {/* the button's accessible name is ALWAYS the spec label; "simulation" is a separate note next to it */}
-      <button type="button" {...buttonProps} data-testid="voice-btn" aria-label={label} data-listening={listening ? 'true' : 'false'}
+      <button type="button" {...buttonProps} data-testid="voice-btn" aria-label={`麥克風 ${label}`} data-listening={listening ? 'true' : 'false'}
         className={`rounded-full bg-primary text-primary-fg px-8 py-5 text-lg font-semibold shadow min-w-[12rem] ${listening ? 'ring-4 ring-accent' : ''}`}>
         <span aria-hidden="true">🎤 </span>{label}
       </button>
@@ -1060,7 +1137,9 @@ export function VoiceInput({ target, sampleText = '', label = '按住說話', la
       {mode === 'real' && <span className="text-xs text-muted" data-testid="voice-privacy">語音由瀏覽器（Google）辨識</span>}
       <p className="text-sm text-muted" role="status" data-testid="voice-status">{status}{errCode ? `（錯誤代碼：${errCode}）` : ''}</p>
       {transcript && <p className="text-sm" data-testid="voice-transcript">聽到：{transcript}</p>}
+      {busy && <p className="text-sm text-muted" role="status" data-testid="voice-busy">{AI_BUSY_TEXT}</p>}
       {fillNote && <p className="text-sm font-medium" role="status" data-testid="voice-fill-note">{fillNote}</p>}
+      {saved && auto.last === saved.id && <button type="button" data-testid="voice-undo" onClick={() => { if (auto.undo()) { setSaved(null); setFillNote('已復原，剛剛那筆沒有記。') } }} className="rounded-card border border-line bg-surface px-4 py-2 text-sm font-medium">復原</button>}
       {done && successText && <p className="text-base font-medium text-success" data-testid="voice-success">{successText}</p>}
       {heard && <p className="text-base" data-testid="voice-heard">{heard}</p>}
     </div>
@@ -1367,6 +1446,7 @@ export function useSpeaker(lang = 'zh-TW') {
     if (nan) { try { url = await ttsUrl(nan, 'nan') } catch (_) { /* ignore */ } isNan = !!url; setNanFallback(!url) } else setNanFallback(null)
     if (my !== seq.current) return
     ;(window.__spoken = window.__spoken || []).push(isNan ? nan : text)
+    try { document.documentElement.setAttribute('data-spoke-count', String(window.__spoken.length)) } catch (_) { /* ignore */ }      // lasting trace: the on-screen status is transient (and differs where there is no audio output)
     if (!url) { try { url = await ttsUrl(text, 'zh') } catch (_) { /* ignore */ } }
     if (my !== seq.current) return
     if (url) {                                                                   // pre-synthesised audio
@@ -1419,7 +1499,7 @@ export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel
   const [demoUsed, setDemoUsed] = useState(false)
   const [saved, setSaved] = useState(false)
   const speaker = useSpeaker(sp?.lang || 'zh-TW')
-  const recog = useRecognizer({ lang: v?.lang || 'zh-TW', sampleText: v?.sample_text || samples[0] || '我今天覺得有點不舒服', onText: (s) => { setText(s); if (v?.auto_send) run(s) } })
+  const recog = useRecognizer({ lang: v?.lang || 'zh-TW', sampleText: v?.sample_text || samples[0] || '我今天覺得有點不舒服', onText: (s) => { setText(s); if (v?.auto_send) run(s) }, active: !!v, prio: 2 })
   const pick = (input) => { const r = replies.find((x) => (x.keywords || []).some((k) => input.includes(k))); return r ? { say: r.text, sayNan: r.text_nan, show: (L.lang === 'nan' && r.text_nan) || r.text } : { say: defaultReply, sayNan: defaultReplyNan, show: (L.lang === 'nan' && defaultReplyNan) || defaultReply } }
   const run = (override) => {
     let input = (typeof override === 'string' ? override : text).trim(), demo = false

@@ -13,6 +13,12 @@ Flow (one isolated browser session per criterion):
      - POC matches the DesignSpec but the criterion still is not met (the spec itself is wrong / missing) → uiux
      - unsure → follow the criterion type: functional→dev, visual→uiux
   When evidence is not enough → unknown; never force a verdict.
+  A criterion that has the user SAY something (「說／語音輸入「X」」) runs one speak step per line instead of pressing the mic
+  (coverage.use_speech, PM 2026-12-21); the mic of a chat_home / voice_input in the spec is never a spec gap (ownership).
+  Live: a plan that speaks runs with window.__I2P_FILL__ = true (the POC asks the AI what the line means); a spoken criterion that
+  fails while the rules understood the line (mock / CI, or the AI was off) is unknown, not fail (coverage.rules_heard).
+  Such an entry saves by itself once every required field was heard (Dev B 12/21: 「已記下 ✓」 + the list), so an assert_value
+  after the line becomes an assert_text (coverage.saved_not_filled) and the judge never expects 「說完後輸入框填入 X」.
 
 Environment variables: ACCEPTANCE_OUT_DIR (screenshot folder; default backend/agents/research/out/acceptance)
                        POC_RUNTIME_DIR (default <repo>/poc-runtime)
@@ -31,11 +37,12 @@ from typing import Any, Callable, Optional
 
 from shared.schemas import AcceptanceReport, CriterionResult, IdeaBrief
 
-from ..common import complete_json, progress_handler
+from ..common import complete_json, is_mock, progress_handler
 from ..common.amounts import amount_parts, has_number, parts_in
 from . import coverage, locators, ownership, smoke
 
 AGENT = "research"
+SPEAK_ACTION = coverage.SPEAK      # simulated speech step agreed with Dev B (shot.mjs → window.__i2pSimulateSpeech; also ?speech=)
 _REPO = Path(__file__).resolve().parents[3]
 OUT_DIR = Path(os.getenv("ACCEPTANCE_OUT_DIR") or (Path(__file__).resolve().parent / "out" / "acceptance"))
 MAX_IMAGES = 3
@@ -65,6 +72,7 @@ POC 是 React＋HashRouter 的前端原型（假資料）。
   {"action": "fill", "selector": "...", "value": "..."}
   {"action": "select", "selector": "...", "value": "選項文字"}
   {"action": "wait", "value": "500"}            等待毫秒
+  {"action": "speak", "value": "要說的話"}        模擬語音：把這句話當成麥克風聽到的內容，交給頁面上的語音元件（流程和真的辨識一樣）
   {"action": "assert_text", "value": "應該出現的文字"}   只看畫面上的文字；「看不到」輸入框裡的字
   {"action": "assert_value", "selector": "role=textbox[name=名稱]", "value": "示範內容"}   輸入框／下拉選單「實際的值」要等於 value（placeholder 灰字不算）
   {"action": "assert_url", "value": "#/browse"}     目前網址要包含這段（檢查導頁，例如送出表單後應導到哪）
@@ -101,8 +109,13 @@ selector 寫法：text=刊登｜role=button[name=刊登]｜role=textbox[name=書
 7. 輸入框的內容一律用 assert_value 驗證，不可以用 assert_text 或截圖；placeholder（灰色提示字，例如「例：示範內容」）不是內容。
 8. 條件是「點擊／按 X 後，Y」：一定要 click X 並標 "expect_change": true，接著斷言 Y（文字用 assert_text，輸入框用 assert_value，導頁用 assert_url）。
    ⚠️ 不可以自己用 fill 把 Y 要出現的字填進去，那是驗收自己造出來的結果，不是 POC 做到的。
-   說出、唸、錄音、拍照、掃描、讀卡、定位這類瀏覽器自動化做不到的動作：只 click 觸發元件（麥克風、相機鈕…），看 POC 是否自己產生結果（模擬），不要替它 fill。
+   條件寫「說／講／語音輸入「X」」：用一步 {"action": "speak", "value": "X"} 送出這句話，不要 click 麥克風、不要 fill X、也不要再按送出；
+   接著斷言結果。語音／對話記錄入口（chat_home、有 fields 的 voice_input）講到所有必填欄位就直接存：畫面出現「已記下 ✓」、列表馬上多一筆，
+   輸入框不會留著那些字，所以不要用 assert_value 檢查輸入框，改用 assert_text「已記下」和列表裡的值；
+   缺必填欄位時才不存，出現「還差「〈欄位名〉」…」。
+   拍照、掃描、讀卡、定位這類瀏覽器自動化做不到的動作：只 click 觸發元件（相機鈕…），看 POC 是否自己產生結果（模擬），不要替它 fill。
 9. 條件提到按鈕、麥克風、開關、連結等可操作元件時（visual 條件也一樣），一定要 click 它一次並標 "expect_change": true，確認不是點了沒反應的假按鈕；
+   （條件要說出「X」時，麥克風由 speak 代替，不用 click。）
    要看外觀的話，先截圖或 assert_visible，再 click。
 10. 選取器的名稱一律以「實際畫面」區塊為準（程式先打開每一頁看過）：
    - 規格的 label 和畫面上的名稱不同時，用畫面上的（「可點的元素」列出的 role 與名稱就是 role=…[name=…] 要用的）。
@@ -116,8 +129,13 @@ selector 寫法：text=刊登｜role=button[name=刊登]｜role=textbox[name=書
    click 新增標籤、fill 科技（標籤欄）、fill 科技（搜尋框）三步，少一步程式會退回重做。
 11. 有「上一輪的計畫」時：頁面沒變的部分照抄上一輪的步驟和選取器，只改真的需要改的地方，讓每一輪的結果可以比較。
 12. 模擬元件的行為（驗收環境一律是模擬版）：
-   - voice_input：主鈕 testid=voice-btn（名稱＝規格 label）。點一下立刻把 sample_text 填進 target 欄位（用 assert_value，選取器寫 input[name=<target>]），
-     顯示「模擬：已填入示範語音內容（不是真的語音辨識）」，有 success_text 會顯示；不會導頁。
+   - voice_input：主鈕 testid=voice-btn（名稱＝規格 label，aria-label 以「麥克風」開頭）。點一下用 sample_text 當成聽到的話：
+     · 有 fields（自動存，auto_save 不是 false）：必填欄位都有就直接存，顯示「已記下 ✓：欄位＝值…」，5 秒內有「復原」鈕 testid=voice-undo，
+       列表馬上出現這筆 → 用 assert_text 檢查「已記下」和值，不要 assert_value；缺欄位時把有的值填進表單並顯示「還差…」。
+     · 只有 target、沒有 fields：把 sample_text 填進 target 欄位（用 assert_value，選取器寫 input[name=<target>]）。
+     顯示「模擬：…（不是真的語音辨識）」，有 success_text 會顯示；不會導頁。
+   - chat_home（對話首頁）：輸入框 testid=chat-input，送出 testid=chat-send，麥克風 testid=chat-mic；打字送出或 speak 一句話後，
+     必填欄位都有就直接存：對話出現「已記下 ✓」和「欄位＝值」的小標籤，列表馬上多一筆；缺欄位時 AI 回「已幫你填好：…。還差「〈欄位〉」…」、不存。
      重試鈕 testid=voice-retry（名稱＝retry_label）：清空剛填的欄位並顯示 retry_status。要測重試：先點 voice-btn、再點 voice-retry，不需要 ?state=error。
    - photo_capture：主鈕 testid=photo-btn（名稱＝規格 label）。點一下立刻用示範照片「辨識」，把 fills 填進同頁表單欄位（assert_value input[name=…]），
      顯示「辨識結果為模擬…」；有 success_to 時約 1.5 秒後導到該頁並預填表單：先 {"action":"wait","value":"2000"} 再 assert_url／assert_value。
@@ -167,6 +185,12 @@ visual 條件的判定依據一律是 DesignSpec，不是「好不好看」：
   拆成多欄顯示（「項目A」＋「NT$ 120」）、金額寫法不同（120 元＝NT$ 120＝$120＝120）、空白或全形半形不同，
   只要「同一張卡片／同一列」看得到全部資訊就算符合；分散在不同卡片、或只看得到一部分，不算。
 - 依語意判定 pass 時，note 的「畫面看到什麼」要寫判斷理由，例：同一張卡片顯示「項目A」與「NT$ 120」（拆欄顯示，語意相符）。
+
+語音／對話記錄（chat_home、有 fields 的 voice_input，Dev B 12/21）：
+- 講到所有必填欄位就直接存：畫面出現「已記下 ✓」、列表多一筆，輸入框不會留著那些字。條件是舊寫法「說完後輸入框填入 X」時，
+  看到「已記下」且 X 出現在記下的內容或列表裡就算符合，不可以因為輸入框是空的判 fail。
+- 只有缺必填欄位時才不存，畫面是「還差「〈欄位〉」…」：條件要的是記下來，而說的句子其實有那個欄位 → fail（dev，抽取漏了）；
+  條件本來就是測缺欄位 → 看有沒有出現「還差」和缺的欄位名稱。
 
 判定範圍（很重要）：
 - 只判定「這一條」驗收條件描述本身要求的事。DesignSpec 裡有、但這條條件沒提到的其他要求（例如別的條件要的計數文字、其他頁面的元件），
@@ -495,8 +519,8 @@ def auto_click(c, steps: list[dict], spec: Optional[dict] = None) -> Optional[li
     so a good-looking but dead button is caught. Target: an asserted button-like selector, else 「X」按鈕 → text="X",
     else the matching control in the DesignSpec page the plan visits."""
     desc = getattr(c, "description", "") or ""
-    if not _CONTROL.search(desc) or any(st.get("action") == "click" for st in steps):
-        return None
+    if not _CONTROL.search(desc) or any(st.get("action") in ("click", SPEAK_ACTION) for st in steps):
+        return None                                   # a speak step already drives the mic's component (coverage.use_speech)
     sel = next((str(st.get("selector")) for st in reversed(steps)
                 if st.get("action") in ("assert_visible", "assert_count") and st.get("selector")
                 and _BUTTONISH.search(str(st.get("selector"))) and not _INPUTISH.search(str(st.get("selector")))), None)
@@ -801,7 +825,8 @@ def deterministic_verdict(c, plan: dict, res: dict, url_checks: list[dict], them
     has_value = any(s.get("action") == "assert_value" for s in plan.get("steps", []) if isinstance(s, dict))
     if plan.get("deterministic") and (asserts or url_checks) and rs and all(s.get("ok") for s in rs) \
             and all(u["ok"] for u in url_checks) and not uncovered_strings(c, plan) \
-            and not plan.get("removed_fills") and not plan.get("preexisting") and not (needs_value and not has_value) \
+            and not plan.get("removed_fills") and not plan.get("preexisting") \
+            and not (needs_value and not has_value and not plan.get("saved_not_filled")) \
             and not plan.get("missing_actions"):
         what = [str(s.get("note") or "") for s in asserts]
         n = len(asserts) + len(url_checks)
@@ -825,7 +850,7 @@ def uncovered_strings(c, plan: dict) -> list[str]:
         if not isinstance(st, dict):
             continue
         val = str(st.get("value") or "")
-        if st.get("action") in ("fill", "select"):
+        if st.get("action") in ("fill", "select", SPEAK_ACTION):     # a spoken line is input too (PM 2026-12-21)
             used.append(val)
         elif st.get("action") == "click":
             used.append(str(st.get("selector") or ""))
@@ -1050,7 +1075,23 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         plans.update({cid: p for cid, p in new.items() if cid in to_plan})
 
         def by_code(cid: str, plan: dict) -> dict:
-            """Clicks the criterion names but the plan skipped: inserted from the spec's controls before running (PM 2026-12-21)."""
+            """Before running (PM 2026-12-21): lines the criterion says go in through the simulated-speech entry (coverage.use_speech);
+            clicks the criterion names but the plan skipped are inserted from the spec's controls."""
+            try:
+                steps, spoken = coverage.use_speech(crits[cid].description, plan.get("steps") or [])
+            except Exception:  # noqa: BLE001 — a helper: the plan as it is still runs
+                steps, spoken = plan.get("steps") or [], []
+            if spoken:
+                log(f"{cid} 條件要用說的（{'、'.join('「' + x + '」' for x in spoken)}），改用模擬語音入口送出，不點麥克風等辨識"
+                    + ("" if is_mock() else "；真模型時每句由 AI 理解後填欄位（/api/poc/fill，每句 1 次 lite，算進這個專案的用量）"))
+                plan = {**plan, "steps": steps, "speech": list(dict.fromkeys((plan.get("speech") or []) + spoken))}
+            try:
+                steps, saved = coverage.saved_not_filled(plan.get("steps") or [], spec)
+            except Exception:  # noqa: BLE001 — a helper: the plan as it is still runs
+                saved = []
+            if saved:
+                log(f"{cid} 說完必填欄位齊了會直接存（「{coverage.SAVED_TEXT}」），不會留在輸入框：{'、'.join('「' + x + '」' for x in saved)} 改看畫面上記下的內容")
+                plan = {**plan, "steps": steps, "saved_not_filled": saved}
             try:
                 steps, added, needless = coverage.insert_missing_clicks(crits[cid].description, plan.get("steps") or [], spec)
             except Exception:  # noqa: BLE001 — a helper: the plan as it is still runs
@@ -1128,10 +1169,14 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
                                    note=f"驗收步驟的選取器無法安全修正（{bad_sel[0]['unusable'][:80]}），不判定；下一輪會重新規劃")
         full_steps = steps
         steps, url_asserts = _split_local(steps)
-        run = tool
+        extra: dict = {}
         if locators.needs_lang_gate(full_steps):       # the AC is about the 國語／台語 gate: do not let the tool preset the language
-            run = lambda *a, **k: tool(*a, **{**k, "default_lang": None})       # noqa: E731
+            extra["default_lang"] = None
             plan = {**plan, "lang_gate": True}
+        if not stub and not is_mock() and any(st.get("action") == SPEAK_ACTION for st in steps):
+            extra["init_script"] = coverage.AI_FILL_INIT   # live: the POC asks the AI (/_fill) what the line means (PM 12/21)
+            plan = {**plan, "ai_fill": True}
+        run = (lambda *a, **k: tool(*a, **{**k, **extra})) if extra else tool       # noqa: E731
         try:
             res = run(build["preview_url"], steps, str(out_dir / cid))
         except Exception as e:
@@ -1227,6 +1272,11 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
             elif owner == "dev" and how in ("vlm", "cache") and plan.get("missing_actions"):
                 # the plan never did everything the criterion asks: that is not evidence against the POC
                 status, note = "unknown", note + f"｜驗收計畫漏了 {'、'.join(plan['missing_actions'])}，不判開發的錯（下一輪重新規劃）"
+        if status == "fail" and not stub and not (missing or dead or (c.maps_to_feature and c.maps_to_feature in degraded)):
+            why = coverage.rules_heard(steps, res, bool(plan.get("ai_fill")))     # a dead control / missing page is not about understanding
+            if why:                                    # PM 12/21: a spoken criterion is judged on what the AI understood
+                status, owner = "unknown", None
+                note += f"｜{why}；規則抓不到自然的說法不算 POC 的錯，語音條件以 AI 開著（live）時的結果為準"
         if status == "fail" and owner == "dev" and not stub:
             sig = failure_signature(steps, res, url_checks)
             acc["fail_sig"][cid] = sig

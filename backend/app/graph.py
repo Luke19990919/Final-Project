@@ -9,6 +9,7 @@ import copy
 import os
 import threading
 import json
+import logging
 import re
 from pathlib import Path
 from typing import Any, Callable, TypedDict
@@ -19,6 +20,8 @@ from shared.schemas import CheckpointDecision
 
 from . import brief_draft, budget, bundle, contracts, db, events, failure, faults, files, lookup, runner, trial_notes, usage, validation
 from .registry import AGENT_NAME, get_agent
+
+log = logging.getLogger(__name__)
 
 MAX_ROUNDS = 3
 
@@ -423,10 +426,16 @@ def _apply_evidence(s: dict, cp: dict, d: dict) -> None:
         s["validation"] = "skipped"
 
 
+def _mvp_origin(c: dict) -> dict | None:
+    """MVP 選項的來源（放在 option.preview；MVP 把關點的 preview 原本是空的）：{source, differentiator_ref}；兩個都沒有就 None。"""
+    o = {k: c[k] for k in ("source", "differentiator_ref") if c.get(k)}
+    return o or None
+
+
 def _build_mvp(s: dict) -> dict:
     return {"question": "請勾選這次 POC 要做的 MVP 功能範圍（可多選）", "multi_select": True,
             "options": [_opt(c["id"], c["title"], c.get("description", ""), c.get("recommended", False),
-                      c.get("recommend_reason")) for c in s.get("mvp_candidates", [])],
+                      c.get("recommend_reason"), _mvp_origin(c)) for c in s.get("mvp_candidates", [])],
             "context": {"artifact": "research_report", "concept_url": f"/api/projects/{s['project_id']}/concept"}}
 
 
@@ -464,10 +473,58 @@ def _feedback_acs(s: dict) -> None:
         _say(s, f"你提的新功能已經寫進需求書的驗收條件（{'、'.join(added)}），之後驗收一定會檢查它。")
 
 
+def _differentiator_acs(s: dict) -> None:
+    """使用者在 select_mvp 勾了 source=differentiator 的選項：程式補 1 條 AC（source=differentiator）進新版 idea_brief，UIUX 設計與驗收都看得到。
+    AC 文字由 agents/pm/feedback_acs.criterion_for_differentiator(diff, pages, nav) 產生（不呼叫模型）；產不出來就在 brief.quality_warnings 記一句，不失敗。沒勾就不補；同一條不重複補。"""
+    brief = s.get("idea_brief")
+    if not brief:
+        return
+    diffs = {d.get("id"): d for d in ((s.get("research_report") or {}).get("differentiators") or []) if isinstance(d, dict)}
+    picked = [(c, diffs.get(c.get("differentiator_ref"))) for c in s.get("selected_mvp", []) if c.get("source") == "differentiator" and c.get("differentiator_ref")]
+    if not picked:
+        return
+    spec = s.get("design_spec") or {}
+    acs, musts, warns = list(brief.get("acceptance_criteria") or []), list(brief.get("must_have") or []), list(brief.get("quality_warnings") or [])
+    added = []
+    for cand, diff in picked:
+        name = str((diff or {}).get("feature") or cand.get("title") or "").strip()
+        key = name[:40]
+        if not name or any(a.get("source") == "differentiator" and a.get("maps_to_feature") == key for a in acs):
+            continue
+        c = None
+        try:
+            from backend.agents.pm.feedback_acs import criterion_for_differentiator
+            c = criterion_for_differentiator(diff or {"feature": name}, spec.get("pages") or [], spec.get("nav"))
+            if not (isinstance(c, dict) and str(c.get("description") or "").strip() and c.get("type") in ("functional", "visual")):
+                c = None
+        except Exception as e:  # noqa: BLE001
+            log.warning("criterion_for_differentiator failed for %s: %s: %s", name, type(e).__name__, e)
+        if not c:
+            w = f"你勾選的 AI 差異化功能「{name}」沒有產生驗收條件，驗收不會檢查它"
+            if w not in warns:
+                warns.append(w)
+            continue
+        if c.get("exact") is False:                     # 沒有具體示範操作：AC 只能看整體結果（criterion_for_differentiator 回 exact=False）
+            w = f"AI 差異化功能「{name}」沒有具體的操作示範，驗收只能看整體結果"
+            if w not in warns:
+                warns.append(w)
+        n = 1 + max([int(re.sub(r"\D", "", a["id"]) or 0) for a in acs] or [0])
+        acs.append({"id": f"AC-{n}", "description": c["description"], "type": c["type"], "maps_to_feature": key, "source": "differentiator"})   # exact 等其他鍵不存
+        if name[:60] not in musts:
+            musts.append(name[:60])
+        added.append(f"AC-{n}")
+    if added or warns != list(brief.get("quality_warnings") or []):
+        s["idea_brief"] = db.save_artifact(s["project_id"], "idea_brief", {**brief, "acceptance_criteria": acs, "must_have": musts, "quality_warnings": warns}, "pm")
+        events.emit(s["project_id"], "artifact", {"type": "idea_brief", "version": s["idea_brief"]["version"]})
+    if added:
+        _say(s, f"你選的 AI 差異化功能已經寫進需求書的驗收條件（{'、'.join(added)}），設計與驗收都會看到。")
+
+
 def _apply_mvp(s: dict, cp: dict, d: dict) -> None:
     ids = set(d["option_ids"])
     s["selected_mvp"] = [c for c in s.get("mvp_candidates", []) if c["id"] in ids]
     _feedback_acs(s)
+    _differentiator_acs(s)
     text = (d.get("text") or "").strip()
     if text:                                           # 勾選時寫的補充：當成一條使用者補充的範圍，UIUX／Dev 讀 selected_mvp 就看得到
         s["selected_mvp"].append({"id": "user-note", "title": "使用者補充：" + text[:24], "description": text, "user_note": True})

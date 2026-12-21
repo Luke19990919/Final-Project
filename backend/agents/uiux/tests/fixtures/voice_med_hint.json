@@ -1,0 +1,1209 @@
+{
+ "source": "backend/data/test8.db prj_2445a4c8ad（12/21 實測：用藥＋語音；idea_brief v2、design_spec v3，唯讀擷取）",
+ "brief": {
+  "project_id": "prj_2445a4c8ad",
+  "version": 2,
+  "created_by": "pm",
+  "created_at": "2026-12-21T14:16:41.932810Z",
+  "title": "安心用藥幫手",
+  "one_liner": "幫家屬與長輩用拍照與語音快速管理用藥，並自動列舉藥物衝突與發送吃藥提醒",
+  "target_users": [
+   "家屬／照顧者代管",
+   "長輩自己操作"
+  ],
+  "pain_points": [
+   "長輩常忘記吃藥或吃錯藥",
+   "手動輸入藥名和繁雜說明很麻煩",
+   "不確定多種藥物和保健食品同時吃會不會有衝突"
+  ],
+  "must_have": [
+   "用拍照辨識藥袋",
+   "和 AI 藥物衝突分析",
+   "用藥提醒",
+   "簡單用藥日誌",
+   "家屬遠端查看",
+   "藥袋拍照自動建檔",
+   "藥物衝突智慧分析",
+   "語音快速記錄用藥",
+   "家屬遠端用藥同步"
+  ],
+  "nice_to_have": [
+   "語音輸入藥名",
+   "藥師線上諮詢"
+  ],
+  "constraints": [
+   "假設：POC 以模擬方式呈現：拍照辨識、藥物衝突分析與遠端同步皆為模擬資料",
+   "以示範資料代替真實健保與醫療資料庫",
+   "POC 以模擬方式呈現：語音輸入：在預覽畫面允許麥克風時會真的語音辨識；拒絕麥克風或沒有麥克風時，按下麥克風會用標示「模擬」的示範內容當成聽到的話；必填的資料都講到就直接記下（顯示「已記下」，幾秒內可以復原），少講的會提示「還差…」",
+   "POC 以模擬方式呈現：拍照／掃描辨識：會開啟相機（或選擇照片）實際拍照，但辨識結果是預設的示範資料",
+   "POC 以模擬方式呈現：AI 分析／生成：不會真的呼叫 AI，按下按鈕後顯示預先寫好的示範結果",
+   "POC 以模擬方式呈現：推播通知：不會真的發送手機通知，以畫面上的提醒列表與彈窗代替"
+  ],
+  "acceptance_criteria": [
+   {
+    "id": "AC-1",
+    "description": "在首頁點擊拍照按鈕後，藥名欄位出現「阿斯匹靈」，並顯示「模擬」標示",
+    "type": "functional",
+    "maps_to_feature": "用拍照辨識藥袋",
+    "source": null
+   },
+   {
+    "id": "AC-2",
+    "description": "在首頁點擊衝突分析按鈕後，畫面出現項目「維他命C」、嚴重程度「輕微」的衝突清單",
+    "type": "functional",
+    "maps_to_feature": "和 AI 藥物衝突分析",
+    "source": null
+   },
+   {
+    "id": "AC-3",
+    "description": "在設定頁把提醒時間改成「0800」並按儲存後，出現「已設定」提醒",
+    "type": "functional",
+    "maps_to_feature": "用藥提醒",
+    "source": null
+   },
+   {
+    "id": "AC-4",
+    "description": "在用藥日誌頁點擊新增按鈕後，清單出現項目「阿斯匹靈」、數量 1 的記錄",
+    "type": "functional",
+    "maps_to_feature": "簡單用藥日誌",
+    "source": null
+   },
+   {
+    "id": "AC-5",
+    "description": "在同一個瀏覽器的日誌頁點擊「已吃藥」按鈕後，切到家屬遠端查看頁，出現「已服用」結果",
+    "type": "functional",
+    "maps_to_feature": "家屬遠端查看",
+    "source": null
+   },
+   {
+    "id": "AC-6",
+    "description": "導覽列顯示 App 名稱，且主要按鈕顏色保持一致",
+    "type": "visual",
+    "maps_to_feature": null,
+    "source": null
+   },
+   {
+    "id": "AC-7",
+    "description": "衝突列表卡片顯示藥名、衝突對象、嚴重程度、說明 4 個欄位",
+    "type": "visual",
+    "maps_to_feature": null,
+    "source": null
+   },
+   {
+    "id": "AC-8",
+    "description": "當日誌清單無資料時，顯示「尚無用藥紀錄」狀態文案",
+    "type": "visual",
+    "maps_to_feature": null,
+    "source": null
+   },
+   {
+    "id": "AC-9",
+    "description": "在「藥袋上傳區」輸入「上傳示範藥袋照片」並按「開始辨識」後，畫面出現「降血壓藥」、「每日一次，每次一粒」",
+    "type": "functional",
+    "maps_to_feature": "藥袋拍照自動建檔",
+    "source": "differentiator"
+   },
+   {
+    "id": "AC-10",
+    "description": "點擊「分析衝突按鈕」後，畫面出現「交互作用風險：低」、「建議間隔兩小時服用」",
+    "type": "functional",
+    "maps_to_feature": "藥物衝突智慧分析",
+    "source": "differentiator"
+   },
+   {
+    "id": "AC-11",
+    "description": "用語音說「剛剛吃完血壓藥一顆」後，畫面出現「已記下」、「血壓藥 1 顆」",
+    "type": "functional",
+    "maps_to_feature": "語音快速記錄用藥",
+    "source": "differentiator"
+   },
+   {
+    "id": "AC-12",
+    "description": "點擊「查看遠端狀態」後，畫面出現「今日已按時服藥」、「家屬已同步接收」",
+    "type": "functional",
+    "maps_to_feature": "家屬遠端用藥同步",
+    "source": "differentiator"
+   }
+  ],
+  "open_questions": [
+   "未來是否需要串接健保署的健康存摺 API？"
+  ],
+  "quality_warnings": [],
+  "ai_items": {
+   "pain_points": [
+    "手動輸入藥名和繁雜說明很麻煩"
+   ],
+   "constraints": [
+    "以示範資料代替真實健保與醫療資料庫",
+    "POC 以模擬方式呈現：AI 分析／生成：不會真的呼叫 AI，按下按鈕後顯示預先寫好的示範結果"
+   ]
+  },
+  "field_sources": {
+   "target_users": "user",
+   "pain_points": "ai_guess",
+   "must_have": "user",
+   "constraints": "ai_guess"
+  },
+  "assumptions": [
+   {
+    "id": "AS-1",
+    "kind": "alternative",
+    "text": "使用者目前用人工紙本日誌或靠記憶提醒長輩吃藥",
+    "source": "ai_guess"
+   },
+   {
+    "id": "AS-2",
+    "kind": "demand",
+    "text": "慢性病長輩與多重用藥家庭真的需要衝突檢測與遠端查看",
+    "source": "ai_guess"
+   },
+   {
+    "id": "AS-3",
+    "kind": "business",
+    "text": "未來可透過藥局通路推廣或訂閱制營利",
+    "source": "ai_guess"
+   },
+   {
+    "id": "AS-4",
+    "kind": "research_method",
+    "text": "找 5 位有照顧長輩需求的家屬試用一週，至少 3 位表示能有效減少漏吃",
+    "source": "ai_guess"
+   },
+   {
+    "id": "AS-5",
+    "kind": "decision_rule",
+    "text": "若試用者認為拍照與衝突排序能解決用藥恐懼，即代表方向正確",
+    "source": "ai_guess"
+   }
+  ]
+ },
+ "spec": {
+  "project_id": "prj_2445a4c8ad",
+  "version": 3,
+  "created_by": "uiux",
+  "created_at": "2026-12-21T14:28:17.040129Z",
+  "app_name": "安心用藥幫手",
+  "nav": [
+   {
+    "label": "首頁",
+    "to": "/"
+   },
+   {
+    "label": "拍照辨識",
+    "to": "/photo"
+   },
+   {
+    "label": "衝突分析",
+    "to": "/conflict"
+   },
+   {
+    "label": "用藥提醒",
+    "to": "/reminder"
+   },
+   {
+    "label": "用藥日誌",
+    "to": "/journal"
+   },
+   {
+    "label": "遠端查看",
+    "to": "/remote"
+   },
+   {
+    "label": "健保API",
+    "to": "/nhic"
+   }
+  ],
+  "data_model": {
+   "journals": {
+    "rows": [
+     {
+      "id": 1,
+      "title": "阿斯匹靈",
+      "amount": 1,
+      "time": "08:00",
+      "status": "已吃藥"
+     },
+     {
+      "id": 2,
+      "title": "降血壓藥",
+      "amount": 1,
+      "time": "09:00",
+      "status": "待服用"
+     },
+     {
+      "id": 3,
+      "title": "維他命C",
+      "amount": 2,
+      "time": "10:00",
+      "status": "已吃藥"
+     },
+     {
+      "id": 4,
+      "title": "胃藥",
+      "amount": 1,
+      "time": "12:00",
+      "status": "待服用"
+     }
+    ]
+   },
+   "reminders": {
+    "rows": [
+     {
+      "id": 1,
+      "title": "降血壓藥",
+      "time": "08:00",
+      "status": "啟用中"
+     },
+     {
+      "id": 2,
+      "title": "維他命C",
+      "time": "12:00",
+      "status": "啟用中"
+     }
+    ]
+   },
+   "conflicts": {
+    "rows": [
+     {
+      "id": 1,
+      "title": "阿斯匹靈",
+      "partner": "維他命C",
+      "severity": "輕微",
+      "description": "同時服用請注意腸胃刺激，建議間隔兩小時服用",
+      "emoji": "💊"
+     },
+     {
+      "id": 2,
+      "title": "降血壓藥",
+      "partner": "葡萄柚",
+      "severity": "嚴重",
+      "description": "會影響藥效代謝，請避免同時食用",
+      "emoji": "⚠️"
+     }
+    ]
+   },
+   "remote_status": {
+    "rows": [
+     {
+      "id": 1,
+      "title": "阿斯匹靈",
+      "status": "已服用",
+      "time": "08:05",
+      "synced": "家屬已同步接收",
+      "emoji": "✅"
+     },
+     {
+      "id": 2,
+      "title": "降血壓藥",
+      "status": "已吃藥",
+      "time": "08:00",
+      "synced": "家屬已同步接收",
+      "emoji": "✅"
+     }
+    ]
+   },
+   "nhic_records": {
+    "rows": [
+     {
+      "id": 1,
+      "title": "健保署就診紀錄",
+      "hospital": "仁愛醫院",
+      "doctor": "王醫師",
+      "date": "2027-05-01",
+      "medicines": "降血壓藥、阿斯匹靈"
+     },
+     {
+      "id": 2,
+      "title": "地區藥局調劑",
+      "hospital": "和信藥局",
+      "doctor": "李藥師",
+      "date": "2027-05-05",
+      "medicines": "維他命C、胃藥"
+     }
+    ]
+   }
+  },
+  "user_flow": "flowchart LR\n  A[首頁] --> B[拍照辨識藥袋]\n  A --> C[和 AI 藥物衝突分析]\n  A --> D[用藥提醒]\n  A --> E[簡單用藥日誌]\n  A --> F[家屬遠端查看]\n  A --> G[健保API就診紀錄]",
+  "pages": [
+   {
+    "name": "首頁",
+    "route": "/",
+    "purpose": "提供長輩與家屬快速進入各項核心用藥功能的導航與即時狀態",
+    "maps_to_feature": "用藥提醒",
+    "components": [
+     {
+      "type": "navbar",
+      "lang_switch": true
+     },
+     {
+      "type": "chat_home",
+      "greeting": "你好！要記下的話，直接講就會記下來。",
+      "greeting_nan": "你好！欲記下的話，直接講就會記起來喔。",
+      "placeholder": "按麥克風，直接講就會記下來",
+      "confirm": {
+       "zh": "已幫你填好：藥名「{title}」、數量「{amount}」、時間「{time}」。",
+       "nan": "已經共你填好矣：藥名「{title}」、數量「{amount}」、時間「{time}」。"
+      },
+      "missing": {
+       "zh": "還差「{label}」，直接講就好。",
+       "nan": "猶欠「{label}」，直接講就好喔。"
+      },
+      "voice": true,
+      "samples": [
+       "我要記下，藥名是降血壓藥",
+       "我要記下，藥名是維他命C"
+      ],
+      "fields": [
+       {
+        "id": "title",
+        "type": "text",
+        "label": "藥名",
+        "required": true,
+        "synonyms": [
+         "藥名",
+         "藥",
+         "藥品",
+         "吃什麼藥",
+         "藥仔"
+        ],
+        "examples": [
+         "降血壓藥",
+         "維他命C",
+         "阿斯匹靈"
+        ],
+        "values": [
+         "降血壓藥",
+         "維他命C",
+         "阿斯匹靈",
+         "健保署就診紀錄",
+         "地區藥局調劑"
+        ],
+        "default": "阿斯匹靈"
+       },
+       {
+        "id": "amount",
+        "type": "number",
+        "label": "數量",
+        "required": true,
+        "synonyms": [
+         "數量",
+         "幾個",
+         "幾份"
+        ],
+        "examples": [
+         "1"
+        ],
+        "unit": "元/塊",
+        "default": "1"
+       },
+       {
+        "id": "time",
+        "type": "time",
+        "label": "時間",
+        "required": true,
+        "synonyms": [
+         "時間",
+         "幾點",
+         "點鐘",
+         "早上",
+         "中午",
+         "下午",
+         "晚上",
+         "睡前",
+         "飯後"
+        ],
+        "examples": [
+         "早上八點",
+         "08:00"
+        ],
+        "default": "08:00"
+       }
+      ],
+      "collection": "journals",
+      "auto_save": true,
+      "full": true,
+      "lead": true
+     },
+     {
+      "type": "list",
+      "collection": "reminders",
+      "title_field": "title",
+      "meta": [
+       {
+        "field": "time",
+        "label": "時間"
+       }
+      ],
+      "variant": "compact",
+      "limit": 3,
+      "section": "最近紀錄"
+     },
+     {
+      "type": "button",
+      "label": "前往拍照辨識",
+      "to": "/photo",
+      "variant": "primary"
+     },
+     {
+      "type": "button",
+      "label": "查看用藥日誌",
+      "to": "/journal",
+      "variant": "secondary"
+     },
+     {
+      "type": "section_title",
+      "text": "快速拍照辨識"
+     },
+     {
+      "type": "photo_capture",
+      "label": "拍照按鈕",
+      "fills": {
+       "title": "阿斯匹靈"
+      },
+      "success_to": "/journal",
+      "success_text": "模擬"
+     },
+     {
+      "type": "text",
+      "text": "每日一次，每次一粒"
+     },
+     {
+      "type": "text",
+      "text": "交互作用風險：低"
+     },
+     {
+      "type": "text",
+      "text": "剛剛吃完血壓藥一顆"
+     },
+     {
+      "type": "text",
+      "text": "已記下"
+     },
+     {
+      "type": "text",
+      "text": "今日已按時服藥"
+     },
+     {
+      "type": "section_title",
+      "text": "快速功能選單"
+     },
+     {
+      "type": "button",
+      "label": "和 AI 藥物衝突分析",
+      "to": "/conflict",
+      "variant": "primary"
+     },
+     {
+      "type": "button",
+      "label": "用藥提醒設定",
+      "to": "/reminder",
+      "variant": "secondary"
+     },
+     {
+      "type": "button",
+      "label": "家屬遠端查看",
+      "to": "/remote",
+      "variant": "secondary"
+     },
+     {
+      "type": "button",
+      "label": "健保就診紀錄",
+      "to": "/nhic",
+      "variant": "secondary"
+     },
+     {
+      "type": "form",
+      "collection": "journals",
+      "submit_label": "確認記下",
+      "success_message": "已成功新增用藥紀錄",
+      "success_to": "/journal",
+      "default_status": "已吃藥",
+      "fields": [
+       {
+        "name": "title",
+        "label": "藥名",
+        "type": "text",
+        "required": true,
+        "placeholder": "例：阿斯匹靈",
+        "default": "阿斯匹靈"
+       },
+       {
+        "name": "amount",
+        "label": "數量",
+        "type": "number",
+        "required": true,
+        "placeholder": "1",
+        "default": "1"
+       },
+       {
+        "name": "time",
+        "label": "時間",
+        "type": "time",
+        "required": true,
+        "placeholder": "",
+        "default": "08:00"
+       }
+      ],
+      "placement": "drawer",
+      "drawer_label": "手動填寫"
+     },
+     {
+      "type": "custom",
+      "name": "驗收條件 AC-10 的缺口",
+      "acceptance_ids": [
+       "AC-10"
+      ],
+      "description": "示範版還做不到：「分析衝突按鈕」（按鈕）"
+     },
+     {
+      "type": "custom",
+      "name": "驗收條件 AC-12 的缺口",
+      "acceptance_ids": [
+       "AC-12"
+      ],
+      "description": "示範版還做不到：「查看遠端狀態」（按鈕）"
+     }
+    ],
+    "states": [
+     "空白：尚無快速紀錄",
+     "載入中：正在讀取用藥資訊...",
+     "錯誤：讀取失敗，請重新整理"
+    ],
+    "copy": {
+     "subtitle": "守護長輩健康，輕鬆管理每一顆藥",
+     "empty": "尚無用藥紀錄",
+     "loading": "載入中...",
+     "error": "發生錯誤，請稍後再試"
+    }
+   },
+   {
+    "name": "拍照辨識藥袋",
+    "route": "/photo",
+    "purpose": "透過拍照或上傳藥袋照片自動辨識藥名與服藥頻率",
+    "maps_to_feature": "用拍照辨識藥袋",
+    "components": [
+     {
+      "type": "navbar",
+      "back": {
+       "label": "返回",
+       "to": "/"
+      },
+      "title": "藥袋拍照自動建檔"
+     },
+     {
+      "type": "section_title",
+      "text": "藥袋上傳區"
+     },
+     {
+      "type": "photo_capture",
+      "label": "開始辨識",
+      "fills": {
+       "title": "降血壓藥"
+      },
+      "success_to": "/journal",
+      "success_text": "辨識完成"
+     },
+     {
+      "type": "form",
+      "collection": "journals",
+      "submit_label": "確認建檔",
+      "success_message": "藥袋建檔成功",
+      "success_to": "/journal",
+      "default_status": "待服用",
+      "fields": [
+       {
+        "name": "title",
+        "label": "藥名",
+        "type": "text",
+        "required": true,
+        "placeholder": "藥名",
+        "default": "阿斯匹靈"
+       },
+       {
+        "name": "amount",
+        "label": "數量",
+        "type": "number",
+        "required": true,
+        "placeholder": "1",
+        "default": "1"
+       },
+       {
+        "name": "time",
+        "label": "時間",
+        "type": "time",
+        "required": true,
+        "placeholder": "08:00",
+        "default": "08:00"
+       }
+      ]
+     }
+    ],
+    "states": [
+     "空白：未拍攝照片",
+     "載入中：正在進行 AI 辨識...",
+     "錯誤：辨識失敗，請重新拍攝"
+    ],
+    "copy": {
+     "subtitle": "拍照上傳藥袋，快速完成建檔",
+     "empty": "尚無上傳照片",
+     "loading": "辨識中...",
+     "error": "辨識失敗，請檢查相機權限"
+    }
+   },
+   {
+    "name": "和 AI 藥物衝突分析",
+    "route": "/conflict",
+    "purpose": "智慧分析多種藥物與保健食品間是否有交互作用風險",
+    "maps_to_feature": "和 AI 藥物衝突分析",
+    "components": [
+     {
+      "type": "navbar",
+      "back": {
+       "label": "返回",
+       "to": "/"
+      },
+      "title": "藥物衝突智慧分析"
+     },
+     {
+      "type": "section_title",
+      "text": "衝突分析結果"
+     },
+     {
+      "type": "ai_result",
+      "label": "輸入要查詢的藥品名稱",
+      "placeholder": "請輸入藥名...",
+      "button_label": "AI 重點分析",
+      "samples": [
+       "維他命C",
+       "阿斯匹靈"
+      ],
+      "replies": [
+       {
+        "keywords": [
+         "維他命C"
+        ],
+        "text": "交互作用風險：低，建議間隔兩小時服用",
+        "text_nan": "交互作用風險：低，建議間隔兩小時服用"
+       }
+      ],
+      "default_reply": "無重大衝突風險",
+      "speak": {
+       "auto": true
+      },
+      "nan_auto": true,
+      "default_reply_nan": "無重大衝突風險"
+     },
+     {
+      "type": "list",
+      "collection": "conflicts",
+      "title_field": "title",
+      "subtitle_field": "partner",
+      "meta": [
+       {
+        "field": "severity",
+        "label": "嚴重程度"
+       },
+       {
+        "field": "description",
+        "label": "說明"
+       }
+      ]
+     }
+    ],
+    "states": [
+     "空白：尚無衝突分析資料",
+     "載入中：正在分析藥物成分...",
+     "錯誤：分析服務暫時無法使用"
+    ],
+    "copy": {
+     "subtitle": "多重用藥安心檢查，避免交互作用",
+     "empty": "目前無衝突風險紀錄",
+     "loading": "分析中...",
+     "error": "分析失敗，請稍後再試"
+    }
+   },
+   {
+    "name": "用藥提醒設定",
+    "route": "/reminder",
+    "purpose": "設定每日服藥時間與提醒通知",
+    "maps_to_feature": "用藥提醒",
+    "components": [
+     {
+      "type": "navbar",
+      "back": {
+       "label": "返回",
+       "to": "/"
+      },
+      "title": "用藥提醒"
+     },
+     {
+      "type": "text",
+      "text": "0800"
+     },
+     {
+      "type": "form",
+      "collection": "reminders",
+      "submit_label": "儲存",
+      "success_message": "已設定",
+      "success_to": "/reminder",
+      "default_status": "啟用中",
+      "fields": [
+       {
+        "name": "title",
+        "label": "藥品名稱",
+        "type": "text",
+        "required": false
+       },
+       {
+        "name": "time",
+        "label": "提醒時間",
+        "type": "time",
+        "required": false
+       }
+      ]
+     },
+     {
+      "type": "list",
+      "collection": "reminders",
+      "title_field": "title",
+      "meta": [
+       {
+        "field": "time",
+        "label": "時間"
+       }
+      ]
+     }
+    ],
+    "states": [
+     "空白：尚無用藥提醒",
+     "載入中：載入提醒中...",
+     "錯誤：無法載入提醒"
+    ],
+    "copy": {
+     "subtitle": "準時提醒長輩吃藥",
+     "empty": "尚無用藥提醒",
+     "loading": "載入中...",
+     "error": "載入錯誤"
+    }
+   },
+   {
+    "name": "簡單用藥日誌",
+    "route": "/journal",
+    "purpose": "記錄每日服藥狀況",
+    "maps_to_feature": "簡單用藥日誌",
+    "components": [
+     {
+      "type": "navbar",
+      "back": {
+       "label": "返回",
+       "to": "/"
+      },
+      "title": "簡單用藥日誌"
+     },
+     {
+      "type": "list",
+      "collection": "journals",
+      "title_field": "title",
+      "meta": [
+       {
+        "field": "amount",
+        "label": "數量"
+       },
+       {
+        "field": "time",
+        "label": "時間"
+       }
+      ],
+      "row_actions": [
+       {
+        "label": "已吃藥",
+        "kind": "set_field",
+        "field": "status",
+        "value": "已服用",
+        "message": "成功"
+       }
+      ]
+     },
+     {
+      "type": "form",
+      "collection": "journals",
+      "submit_label": "新增",
+      "success_message": "成功",
+      "success_to": "/journal",
+      "default_status": "已吃藥",
+      "fields": [
+       {
+        "name": "title",
+        "label": "藥名",
+        "type": "text",
+        "required": false
+       },
+       {
+        "name": "amount",
+        "label": "數量",
+        "type": "number",
+        "required": false
+       },
+       {
+        "name": "time",
+        "label": "時間",
+        "type": "time",
+        "required": false
+       }
+      ]
+     }
+    ],
+    "states": [
+     "空白：尚無用藥紀錄",
+     "載入中：載入日誌中...",
+     "錯誤：無法取得用藥日誌"
+    ],
+    "copy": {
+     "subtitle": "每日服藥輕鬆記",
+     "empty": "尚無用藥紀錄",
+     "loading": "載入中...",
+     "error": "載入失敗"
+    }
+   },
+   {
+    "name": "家屬遠端查看",
+    "route": "/remote",
+    "purpose": "家屬遠端同步查看長輩服藥狀態，即時掌握是否按時吃藥",
+    "maps_to_feature": "家屬遠端查看",
+    "components": [
+     {
+      "type": "navbar",
+      "back": {
+       "label": "返回",
+       "to": "/"
+      },
+      "title": "家屬遠端查看"
+     },
+     {
+      "type": "section_title",
+      "text": "遠端同步狀態"
+     },
+     {
+      "type": "button",
+      "label": "前往日誌確認服藥",
+      "to": "/journal",
+      "variant": "primary"
+     },
+     {
+      "type": "list",
+      "collection": "remote_status",
+      "title_field": "title",
+      "meta": [
+       {
+        "field": "status",
+        "label": "狀態"
+       },
+       {
+        "field": "time",
+        "label": "時間"
+       },
+       {
+        "field": "synced",
+        "label": "同步狀況"
+       }
+      ]
+     }
+    ],
+    "states": [
+     "空白：尚無遠端同步資料",
+     "載入中：正在同步資料...",
+     "錯誤：同步連線失敗"
+    ],
+    "copy": {
+     "subtitle": "遠端守護長輩，隨時掌握服藥情形",
+     "empty": "尚無用藥紀錄",
+     "loading": "同步中...",
+     "error": "同步失敗"
+    }
+   },
+   {
+    "name": "健保API就診紀錄",
+    "route": "/nhic",
+    "purpose": "串接健保API查看就診紀錄與藥局開立之藥物清單",
+    "maps_to_feature": "「可以串健保的API這樣就可以去查看就診紀錄跟藥…」",
+    "components": [
+     {
+      "type": "navbar",
+      "back": {
+       "label": "返回",
+       "to": "/"
+      },
+      "title": "健保就診紀錄查詢"
+     },
+     {
+      "type": "section_title",
+      "text": "健保署與藥局紀錄"
+     },
+     {
+      "type": "list",
+      "collection": "nhic_records",
+      "title_field": "title",
+      "subtitle_field": "hospital",
+      "meta": [
+       {
+        "field": "doctor",
+        "label": "醫師"
+       },
+       {
+        "field": "date",
+        "label": "日期"
+       },
+       {
+        "field": "medicines",
+        "label": "處方藥物"
+       }
+      ]
+     }
+    ],
+    "states": [
+     "空白：尚無健保就診紀錄",
+     "載入中：正在查詢健保資料...",
+     "錯誤：無法連線健保資料庫"
+    ],
+    "copy": {
+     "subtitle": "一鍵查看健保就診與領藥紀錄",
+     "empty": "尚無健保就診紀錄",
+     "loading": "查詢中...",
+     "error": "連線失敗"
+    }
+   }
+  ],
+  "style_options": [
+   {
+    "id": "elder_warm",
+    "name": "暖陽大字",
+    "rationale": "內文 22px、文字對比 12.7:1、按鈕對比 5.0:1。暖色淺底、圓角 16px，看起來親切。建議這套：目標使用者是「長輩自己操作」，淺色底比較接近一般手機畫面，字也比一般網頁的 16px 大。　樣子：圓體標題、膠囊按鈕、淡色無框卡片、留白寬鬆、置中大標題。",
+    "audience": "長輩、視力退化的使用者，白天在室內用手機",
+    "recommended": true,
+    "tokens": {
+     "primary": "#B65314",
+     "primary_fg": "#FFFFFF",
+     "accent": "#FFD9B8",
+     "bg": "#FFF4E6",
+     "surface": "#FFFFFF",
+     "ink": "#3A2A1A",
+     "muted": "#866B52",
+     "line": "#F1DEC6",
+     "danger": "#B42318",
+     "success": "#1F7A4D",
+     "radius": "16px",
+     "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "font_heading": "'Yuanti TC', 'Yuppy TC', 'PingFang TC', 'Noto Sans TC', sans-serif",
+     "font_size": "22px",
+     "font_weight_heading": "800",
+     "shadow": "0 2px 8px rgba(58,42,26,0.08)",
+     "density": "roomy",
+     "button_shape": "pill",
+     "card_style": "flat",
+     "header": "centered"
+    },
+    "metrics": {
+     "contrast": 12.7,
+     "button_contrast": 5.0,
+     "body_px": 22
+    }
+   },
+   {
+    "id": "elder_clinic",
+    "name": "診所清爽",
+    "rationale": "內文 18px、文字對比 13.0:1、按鈕對比 4.9:1。冷色淺底、圓角 8px，像診所或藥局的單子，資訊看起來整齊。　樣子：黑體標題、圓角按鈕、細框卡片、間距適中、主色實心頁首。",
+    "audience": "習慣看處方箋、藥袋的長輩與家屬",
+    "recommended": false,
+    "tokens": {
+     "primary": "#0E7D7F",
+     "primary_fg": "#FFFFFF",
+     "accent": "#CFE9EA",
+     "bg": "#F3F8F9",
+     "surface": "#FFFFFF",
+     "ink": "#12303A",
+     "muted": "#5B757E",
+     "line": "#D3E3E6",
+     "danger": "#B42318",
+     "success": "#1F7A4D",
+     "radius": "8px",
+     "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "font_size": "18px",
+     "font_weight_heading": "700",
+     "shadow": "0 1px 3px rgba(18,48,58,0.08)",
+     "density": "cozy",
+     "button_shape": "rounded",
+     "card_style": "outline",
+     "header": "solid"
+    },
+    "metrics": {
+     "contrast": 13.0,
+     "button_contrast": 4.9,
+     "body_px": 18
+    }
+   },
+   {
+    "id": "elder_night",
+    "name": "夜讀高對比",
+    "rationale": "內文 24px、文字對比 18.9:1、按鈕對比 13.1:1（三套裡字最大、三套裡對比最高）。深色底配白字和黃色按鈕，光線暗或怕刺眼時比較好讀；白天在亮處看會比較暗。　樣子：黑體標題、方角按鈕、粗框卡片、留白寬鬆、細線頁首。",
+    "audience": "視力不好、怕刺眼，或常在晚上、光線暗的地方用手機的人",
+    "recommended": false,
+    "tokens": {
+     "primary": "#FFD23F",
+     "primary_fg": "#101114",
+     "accent": "#FFD23F",
+     "bg": "#101114",
+     "surface": "#22242B",
+     "ink": "#FFFFFF",
+     "muted": "#B8BAC2",
+     "line": "#3A3D47",
+     "danger": "#FF8A80",
+     "success": "#6EE7A0",
+     "radius": "4px",
+     "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "font_size": "24px",
+     "font_weight_heading": "900",
+     "shadow": "none",
+     "density": "roomy",
+     "button_shape": "square",
+     "card_style": "bold",
+     "header": "bar"
+    },
+    "metrics": {
+     "contrast": 18.9,
+     "button_contrast": 13.1,
+     "body_px": 24
+    }
+   }
+  ],
+  "chosen_style": {
+   "id": "elder_night",
+   "name": "夜讀高對比",
+   "rationale": "內文 24px、文字對比 18.9:1、按鈕對比 13.1:1（三套裡字最大、三套裡對比最高）。深色底配白字和黃色按鈕，光線暗或怕刺眼時比較好讀；白天在亮處看會比較暗。　樣子：黑體標題、方角按鈕、粗框卡片、留白寬鬆、細線頁首。",
+   "audience": "視力不好、怕刺眼，或常在晚上、光線暗的地方用手機的人",
+   "recommended": false,
+   "tokens": {
+    "primary": "#FFD23F",
+    "primary_fg": "#101114",
+    "accent": "#FFD23F",
+    "bg": "#101114",
+    "surface": "#22242B",
+    "ink": "#FFFFFF",
+    "muted": "#B8BAC2",
+    "line": "#3A3D47",
+    "danger": "#FF8A80",
+    "success": "#6EE7A0",
+    "radius": "4px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_size": "24px",
+    "font_weight_heading": "900",
+    "shadow": "none",
+    "density": "roomy",
+    "button_shape": "square",
+    "card_style": "bold",
+    "header": "bar"
+   },
+   "metrics": {
+    "contrast": 18.9,
+    "button_contrast": 13.1,
+    "body_px": 24
+   }
+  },
+  "key_screens": [
+   {
+    "route": "/",
+    "name": "首頁",
+    "why": "首頁"
+   },
+   {
+    "route": "/photo",
+    "name": "拍照辨識藥袋",
+    "why": "主要任務「用拍照辨識藥袋」會經過"
+   },
+   {
+    "route": "/conflict",
+    "name": "和 AI 藥物衝突分析",
+    "why": "對應功能「和 AI 藥物衝突分析」"
+   }
+  ],
+  "layout": {
+   "archetype": "chat_first",
+   "nav": "top",
+   "variants": {},
+   "why": "版面用「對話優先」：首頁改成對話首頁，用說的或打字就能填好表單、點子「幫我設計一個用語音輸入的方式就可以把…」，使用者主要用說的或打字跟 AI 對話完成事情，一打開就是對話框。也考慮過「行事曆」（功能「用藥提醒」），但首頁就是跟 AI 對話，所以以對話優先為主。導覽用「上方導覽列」：對話框佔滿畫面，其他 6 頁收在上方導覽列。"
+  },
+  "lookup_plan": [],
+  "changed_pages": [
+   "/reminder",
+   "/journal"
+  ],
+  "warnings": [
+   {
+    "plain": "「和 AI 藥物衝突分析」頁的 AI 回覆有一處沒做好",
+    "detail": "（自我檢查沒過）頁面「和 AI 藥物衝突分析」 ai_result 要有 samples（1～3 段範例文字，按一下就能試）",
+    "kind": "unresolved"
+   },
+   {
+    "plain": "這版做不到的功能，系統在名稱標上「（示範）」：「前往健保API就診紀錄」",
+    "detail": "（本地補救）假頁名／假按鈕標「（示範）」或改成「前往…」：「前往健保API就診紀錄」",
+    "kind": "fixed"
+   },
+   {
+    "plain": "",
+    "detail": "（內部說明）（修訂）頁面「首頁」不在這次要修的範圍，沿用上一版",
+    "kind": "internal"
+   },
+   {
+    "plain": "",
+    "detail": "（內部說明）（修訂）頁面「拍照辨識藥袋」不在這次要修的範圍，沿用上一版",
+    "kind": "internal"
+   },
+   {
+    "plain": "",
+    "detail": "（內部說明）（修訂）頁面「和 AI 藥物衝突分析」不在這次要修的範圍，沿用上一版",
+    "kind": "internal"
+   },
+   {
+    "plain": "",
+    "detail": "（內部說明）（修訂）頁面「家屬遠端查看」不在這次要修的範圍，沿用上一版",
+    "kind": "internal"
+   },
+   {
+    "plain": "",
+    "detail": "（內部說明）（修訂）頁面「健保API就診紀錄」不在這次要修的範圍，沿用上一版",
+    "kind": "internal"
+   },
+   {
+    "plain": "示範資料只有一兩筆，列表和統計看起來比較空",
+    "detail": "（A6）集合 conflicts 只有 2 筆示範資料：請在 data_model.conflicts.rows 補到 3～5 筆貼近題目的資料（列表、統計才看得出意義；要空白狀態就整個留空）",
+    "kind": "invariant"
+   },
+   {
+    "plain": "",
+    "detail": "（A6）集合 nhic_records 只有 2 筆示範資料：請在 data_model.nhic_records.rows 補到 3～5 筆貼近題目的資料（列表、統計才看得出意義；要空白狀態就整個留空）",
+    "kind": "invariant"
+   },
+   {
+    "plain": "",
+    "detail": "（A6）集合 reminders 只有 2 筆示範資料：請在 data_model.reminders.rows 補到 3～5 筆貼近題目的資料（列表、統計才看得出意義；要空白狀態就整個留空）",
+    "kind": "invariant"
+   },
+   {
+    "plain": "",
+    "detail": "（A6）集合 remote_status 只有 2 筆示範資料：請在 data_model.remote_status.rows 補到 3～5 筆貼近題目的資料（列表、統計才看得出意義；要空白狀態就整個留空）",
+    "kind": "invariant"
+   }
+  ],
+  "known_limitations": [],
+  "main_task": {
+   "name": "用拍照辨識藥袋",
+   "steps": 2,
+   "path": [
+    "/",
+    "/photo"
+   ]
+  }
+ }
+}
