@@ -55,3 +55,22 @@ def test_daily_quota_stops_and_keeps_project(monkeypatch, tmp_path):
     out = str(tmp_path / "z.i2p.zip")
     demo_record.record("", out, say=lambda m: None, resume=pid, backoff=0)
     assert (tmp_path / "z.i2p.zip").exists()
+
+
+def test_retry_and_message_flip_status_before_responding(monkeypatch):
+    """競態根因：POST /retry、/messages 回應時狀態必須已是 running，不能留著舊的 failed／waiting 給馬上輪詢的人讀。"""
+    import threading
+    from backend.app import orchestrator as O
+    gate = threading.Event()
+    monkeypatch.setattr(O.Orchestrator, "_drive", lambda self, pid, inp, cfg=None, reopened_from=None: gate.wait(5))
+    seen = {}
+    from backend.app import db
+    monkeypatch.setattr(db, "update_project", lambda pid, **kw: seen.update(kw))
+    o = O.Orchestrator.__new__(O.Orchestrator)
+    from concurrent.futures import ThreadPoolExecutor
+    o.pool = ThreadPoolExecutor(max_workers=1)
+    for call in (lambda: o.retry("p"), lambda: o.resume("p", {})):
+        seen.clear()
+        f = call()
+        assert seen.get("status") == "running" and seen.get("waiting_for") is None   # submit 之前就已寫入
+        gate.set(); f.result(); gate.clear()

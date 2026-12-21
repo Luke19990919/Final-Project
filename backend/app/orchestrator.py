@@ -62,10 +62,18 @@ class Orchestrator:
                  "messages": [{"role": "user", "content": p["idea"]}], "pm": {"answers": {}}, "awaiting_user": False}
         return self.pool.submit(self._drive, pid, {"s": state})
 
+    @staticmethod
+    def _mark_running(pid: str) -> None:
+        """在 HTTP 回應之前就把狀態改成 running：否則 202 回去時 DB 還是舊的 failed／waiting，
+        馬上輪詢的人（前端、demo_record.drive）會讀到過期狀態。"""
+        db.update_project(pid, status="running", waiting_for=None, error=None)
+
     def resume(self, pid: str, value: Any) -> Future:
+        self._mark_running(pid)
         return self.pool.submit(self._drive, pid, Command(resume=value))
 
     def retry(self, pid: str) -> Future:
+        self._mark_running(pid)
         return self.pool.submit(self._drive, pid, None)
 
     def reopen(self, pid: str, lg_checkpoint_id: str, reopened_from: str) -> Future:
