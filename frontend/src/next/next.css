@@ -71,6 +71,7 @@
 .nx-composer textarea::placeholder { color: #7A6A5C; }
 .nx-composer-actions { display: flex; align-items: center; gap: 14px; }
 .nx-mic-hint { font: 600 13px var(--pv-font-sans); color: var(--pv-start-text-secondary); }
+.nx-mic-hint.err { color: var(--pv-error, #b3261e); }
 .nx-go { height: 44px; padding: 0 22px; border-radius: 999px; border: 0; background: var(--pv-action-primary); color: #fff; font: 700 15px var(--pv-font-sans); cursor: pointer; }
 .nx-go:disabled { opacity: .5; cursor: default; }
 .nx-composer .mic-wrap { display: inline-flex; align-items: center; gap: 8px; }

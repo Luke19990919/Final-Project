@@ -22,7 +22,9 @@ export default function StartPage() {
   const [error, setError] = useState(false)
   const [note, setNote] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
-  const { supported: micOk, listening } = useSpeech(() => {})
+  const { supported: micOk } = useSpeech(() => {})
+  // 聆聽狀態要跟真正在聽的那顆麥克風同步（之前另開一個 useSpeech，永遠是 false，提示字就跟「聆聽中…」疊在一起）
+  const [mic, setMic] = useState({ listening: false, error: '' })
   // 右上「繼續」pill：最近一個在等你的專案；沒有就最近一個進行中的；都沒有就不畫
   const cont = projects.find(needsYou) ?? projects.find((p) => !p.delivered && !isFailed(p))
 
@@ -63,10 +65,11 @@ export default function StartPage() {
             <div className="nx-composer-actions">
               <span className="nx-grow" />
               {busy ? <span className="nx-mic-hint">建立中…</span>
-                : listening ? <span className="nx-mic-hint">正在聽…再按一下停止</span>
+                : mic.listening ? <span className="nx-mic-hint" role="status">正在聽…再按一下停止</span>
+                : mic.error ? <span className="nx-mic-hint err" role="status">{mic.error}</span>
                 : idea.trim() ? <span className="nx-mic-hint">按 Enter 送出</span>
                 : micOk && <span className="nx-mic-hint">按一下開始說</span>}
-              <MicButton icon={MIC} disabled={replay || busy} onText={(t) => setIdea((v) => appendText(v, t, MAX))} />
+              <MicButton icon={MIC} quiet disabled={replay || busy} onState={(listening, error) => setMic({ listening, error })} onText={(t) => setIdea((v) => appendText(v, t, MAX))} />
             </div>
           </div>
           {micOk && <div className="nx-mic-cap">語音由瀏覽器（Google）辨識</div>}
