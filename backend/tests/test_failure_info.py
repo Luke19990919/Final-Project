@@ -136,3 +136,21 @@ def test_step_deadline_escaping_agent_shows_as_timeout_and_retryable(monkeypatch
         assert "步驟時限" in s["failure"]["detail"] and "等太久" in s["failure"]["message"]
         t = [x for x in c.get(f"/api/projects/{s['id']}/tasks").json() if x["status"] == "failed"][0]
         assert t["error_kind"] == "timeout"
+
+
+def test_credit_exhausted_shows_as_billing_and_not_retryable(monkeypatch):
+    """Claude 預付額度用完（llm.CreditExhausted, error_kind=billing）→ 失敗頁 kind=billing、不可重試、白話要加值（不是「程式出錯」）。"""
+    from backend.agents.common import llm
+    from backend.app import registry
+    monkeypatch.setenv("IDEA2POC_AGENTS", "fake")
+
+    def boom(state):
+        raise llm.CreditExhausted(llm.CREDIT_MSG)
+    monkeypatch.setitem(registry.FAKES, "pm_clarify", boom)
+    with TestClient(app) as c:
+        s = c.post("/api/projects?wait=true", json={"idea": "x"}).json()
+        f = s["failure"]
+        assert s["status"] == "failed" and f["kind"] == "billing" and f["retryable"] is False
+        assert "加值" in f["message"] and "程式出錯" not in f["message"]
+        t = [x for x in c.get(f"/api/projects/{s['id']}/tasks").json() if x["status"] == "failed"][0]
+        assert t["error_kind"] == "billing"

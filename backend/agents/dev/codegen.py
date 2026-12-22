@@ -497,7 +497,7 @@ PERSONALITY = {
     "density": {
         "cozy": "",
         "comfortable": "",          # UIUX's word for the default
-        "compact": ".poc-card{padding:.625rem !important}main.px-4{padding-top:1rem !important;padding-bottom:1rem !important}.arch-body.space-y-6>*+*{margin-top:.875rem !important}.poc-btn{padding:.3rem .8rem !important}",
+        "compact": ".poc-card{padding:.625rem !important}main.px-4{padding-top:1rem !important}.arch-body.space-y-6>*+*{margin-top:.875rem !important}.poc-btn{padding:.3rem .8rem !important}",
         "roomy": ".poc-card{padding:1.5rem !important}main.px-4{padding-top:2.5rem !important}.arch-body.space-y-6>*+*{margin-top:2.25rem !important}.poc-btn{padding:.7rem 1.4rem !important}",
     },
     "header": {

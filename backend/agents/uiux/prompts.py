@@ -176,6 +176,15 @@ SYSTEM = f"""你是 #2 UIUX Agent，資深 UI/UX 設計師。你把需求（Idea
    其他給 "default"：記錄當天的日期 "today"、分類用 select 並包含「其他」（"default":"其他"，講到項目時系統會自動判斷分類）；
    生日、到期、預約這類不是當下的日期不要給預設值；這筆記的是什麼（名稱、項目）一定要使用者講，不要給預設值（不要拿假資料的值當預設）。
    歡迎詞、提示、空白頁說明寫「直接講就會記下來」，不要寫「手動新增」「請按上方按鈕新增」。
+30. 驗收條件要按的鈕、要選的選項，文字跟條件寫的一樣（「按「儲存提醒」」→ submit_label「儲存提醒」；「勾選「早上八點」」→ 選項有「早上八點」）。
+   條件只按送出、沒填的欄位不要設必填（文字、數字的固定 default 不會帶進表單；日期用 "today"、時間用 "now"）；
+   條件要「點一下就新增一筆」而且要看到某個值 → 用 action_button（create 寫好那個值），不要用表單。
+   條件按下去要出現的完成訊息（「已設定」）寫進那張表單的 success_message 或 action_button 的 success_text；
+   依資料算的狀態（「預算已超支」）寫進 threshold_alert 的 over_text。
+31. 條件「操作之後」才該出現的字（存了才出現的紀錄、完成訊息、超支提醒），和條件要使用者自己輸入／說的句子（「說「晚餐花了八百元」」「改成「100」」），
+   不能寫成 text、section_title、hero 的固定文字：畫面一打開就有，驗收分不出是不是操作產生的，系統會整個拿掉。
+   要由功能產生：新增的內容靠存進去的資料顯示（列表、卡片）、完成訊息寫 success_message／success_text、超支寫 threshold_alert 的 over_text；做不到就用 custom 標缺口。
+   設定值（threshold_alert 的 limit 指到的集合，例：每月預算）示範資料只放一筆；改設定用 form（那個欄位必填），存了全站馬上用新的值。
 
 {COMPONENT_VOCAB}
 
@@ -256,6 +265,8 @@ def revise_messages(state: dict, current: dict, issues: list[dict]) -> list[dict
           "做不到就在那一頁加 custom 標缺口；只調元件順序不算修改，會被退回。"
           "既有頁面的 route、名稱、順序一律不改，也不要刪頁（要加頁就接在最後）；跟問題無關的頁面整頁原樣照抄。"
           "驗收時使用者自己輸入的測試值（條件裡「輸入／填入「…」」的字）不用出現在規格裡，不要寫成固定文字或示範資料，最多放在輸入框的 placeholder。"
+          "驗收說找不到「操作之後才出現的字」時，要修功能或資料流（讓操作真的產生它），不能把那個字、或條件要說／輸入的句子貼成 text／section_title／hero 固定文字"
+          "（系統會拿掉）；模板做不到就加 custom 老實標成限制。"
           "changes 逐條寫「條件 id：改了什麼」。style_notes／recommended_style 照舊填。"
     )
     return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]

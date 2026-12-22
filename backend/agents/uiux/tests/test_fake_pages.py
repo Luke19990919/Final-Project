@@ -59,7 +59,8 @@ def test_med3_last_spec_fake_pages_are_caught():
 
 def test_fixed_specs_with_new_components_pass():
     assert _problems(_fixture("t4_fixed"), _brief("readcards")) == []
-    assert _problems(_fixture("med3_full"), _brief("medphoto")) == []
+    from backend.agents.uiux.tests.test_ac_coverage import _main_field_gap
+    assert _main_field_gap(_problems(_fixture("med3_full"), _brief("medphoto")), "提醒標題") == []
     types = {c.get("type") for p in _fixture("t4_fixed")["pages"] for c in p["components"]}
     assert {"ai_result", "export_download", "copy_button", "tag_editor"} <= types
 

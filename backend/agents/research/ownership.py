@@ -246,19 +246,45 @@ def _run_texts(res: dict, plan_steps: list[dict]) -> tuple[str, str]:
     return before, "\n".join(st.get("visible_text") or "" for st in rs[k:])
 
 
-def _forms(spec: Optional[dict], route: str) -> list[dict]:
-    path = (route or "/").split("?")[0] or "/"
+_AC_PAGE = re.compile(r"首頁|在([\u4e00-\u9fffA-Za-z]{2,10}?)頁")     # same reading as UIUX C10 (uiux/invariants._ac_pages)
+_SET_VALUE = re.compile(r"填入|填寫|輸入|選擇|勾選|填好|寫下|說出|拍|改成|改為|設成|設為|設定為|調成|調整為|調高|調低")
+
+
+def _ac_pages(spec: Optional[dict], description: str, route: str) -> list[dict]:
+    """The pages the criterion is about: the page it names (「首頁…」「在設定頁…」, read as UIUX C10 does); when it names none
+    (or no page matches the name), the page the run was on (route). Empty when neither is found."""
+    pages = [p for p in (spec or {}).get("pages") or [] if isinstance(p, dict)]
     out = []
-    for p in (spec or {}).get("pages") or []:
-        pat = "^" + re.sub(r":\w+", r"[^/]+", (p.get("route") or "/").rstrip("/") or "/") + "/?$"
-        if re.match(pat, path):
-            out += [c for c in p.get("components") or [] if isinstance(c, dict) and c.get("type") == "form"]
+    m = _AC_PAGE.search(description or "")
+    if m:
+        out = ([p for p in pages if p.get("route") == "/"] if m.group(0) == "首頁" else
+               [p for p in pages if m.group(1) in str(p.get("name") or "")
+                or (len(str(p.get("name") or "")) >= 2 and str(p.get("name")) in m.group(1))])
+    if out:
+        return out                                     # the named page wins over a run that went to the wrong page
+    path = (route or "").split("?")[0]
+    if path:
+        for p in pages:
+            pat = "^" + re.sub(r":\w+", r"[^/]+", (p.get("route") or "/").rstrip("/") or "/") + "/?$"
+            if re.match(pat, path) and p not in out:
+                out.append(p)
     return out
+
+
+def _named_in(field: dict, description: str) -> bool:
+    """The criterion names this field (its label without the bracketed part, or its name), so it is filled in, not skipped."""
+    d = re.sub(r"\s", "", description or "")
+    label = re.sub(r"[（(][^）)]*[)）]", "", str(field.get("label") or "")).strip()
+    name = str(field.get("name") or "")
+    return (len(label) >= 2 and label in d) or (len(name) >= 3 and name in d)
 
 
 def one_click_vs_form(description: str, spec: Optional[dict], route: str) -> Optional[str]:
     """「點擊「X」後…」 with nothing to fill, but the spec made X the submit of a form with required fields that have no default:
-    pressing it can only show 「請填寫…」 (prj_145f3f7bde AC-4 「發送緊急求助」 → form with required 「求助主旨」)."""
+    pressing it can only show 「請填寫…」 (prj_145f3f7bde AC-4 「發送緊急求助」 → form with required 「求助主旨」).
+    The form is looked for on the criterion's own page first (the page it names, and the page the run was on); a form on another
+    page with the same submit label counts only when that page has none (PM 12/22, claude1 prj_31867994e3 AC-6/7: the settings
+    page's 「儲存」 form has one optional field, but the home page's 「儲存」 form with required 「項目」「金額」 was blamed)."""
     from .coverage import ac_actions
     acts = ac_actions(description)
     clicks = [a["target"] for a in acts if a["kind"] == "click"]
@@ -266,18 +292,21 @@ def one_click_vs_form(description: str, spec: Optional[dict], route: str) -> Opt
     action_part = re.split(r"後[，,、]?", description or "", maxsplit=1)[0]
     if re.search(r"漏填|未填|沒填|不填|空白|錯誤提示|必填|驗證|防呆", description or ""):
         return None                                   # the criterion tests the validation itself
-    if not clicks or fills or re.search(r"填入|填寫|輸入|選擇|勾選|填好|寫下|說出|拍", action_part):
-        return None                                   # the criterion does involve filling something in (quoted or not)
-    forms = _forms(spec, route) or [c for p in (spec or {}).get("pages") or [] for c in p.get("components") or []
-                                    if isinstance(c, dict) and c.get("type") == "form"]
-    for f in forms + [c for p in (spec or {}).get("pages") or [] for c in p.get("components") or []
-                      if isinstance(c, dict) and c.get("type") == "form" and c not in forms]:
-        if f.get("submit_label") and any(c in str(f["submit_label"]) or str(f["submit_label"]) in c for c in clicks):
-            req = [fd.get("label") or fd.get("name") for fd in f.get("fields") or []
-                   if isinstance(fd, dict) and fd.get("required") and fd.get("default") in (None, "")]
-            if req:
-                return (f"條件是按「{f['submit_label']}」一鍵完成，但規格把它做成表單、{'、'.join('「' + str(r) + '」' for r in req[:3])}必填，"
-                        f"沒填就送不出去：UIUX 要改成一鍵動作元件（action_button），或把欄位改成非必填並給預設值")
+    if not clicks or fills or _SET_VALUE.search(action_part):
+        return None                                   # the criterion does involve filling something in (quoted or not, 「改成「100」」 too)
+
+    def pressed(pages: list[dict]) -> list[dict]:
+        return [c for p in pages for c in p.get("components") or []
+                if isinstance(c, dict) and c.get("type") == "form" and c.get("submit_label")
+                and any(k in str(c["submit_label"]) or str(c["submit_label"]) in k for k in clicks)]
+
+    all_pages = [p for p in (spec or {}).get("pages") or [] if isinstance(p, dict)]
+    for f in pressed(_ac_pages(spec, description, route)) or pressed(all_pages):
+        req = [fd.get("label") or fd.get("name") for fd in f.get("fields") or []
+               if isinstance(fd, dict) and fd.get("required") and fd.get("default") in (None, "") and not _named_in(fd, description)]
+        if req:
+            return (f"條件是按「{f['submit_label']}」一鍵完成，但規格把它做成表單、{'、'.join('「' + str(r) + '」' for r in req[:3])}必填，"
+                    f"沒填就送不出去：UIUX 要改成一鍵動作元件（action_button），或把欄位改成非必填並給預設值")
     return None
 
 

@@ -14,7 +14,8 @@ const WHY: Record<string, { why: string; todo: string }> = {
   unavailable: { why: '雲端模型暫時過載，跟你的內容無關。', todo: '稍後按「重試這一步」；現場可以改看預錄專案。' },
   timeout: { why: '這一步花的時間超過上限，被中止了。', todo: '按「重試這一步」從這裡續跑；再失敗請回報。' },
   validation: { why: 'AI 這次交出來的內容不合格式，被程式擋下來了。', todo: '重試通常會好；連續失敗請按「複製回報資訊」給開發人員。' },
-  quota: { why: '今天的免費額度用完了，今天重試也不會好。', todo: '改看預錄專案，或明天再試。' },
+  quota: { why: '模型今天的使用額度用完了，重試也不會好。', todo: '要等額度重置（時間見訊息），或改看預錄專案。' },
+  billing: { why: 'Claude 帳戶的預付額度用完了，重試也不會好。', todo: '要先到 Anthropic Console 加值；現場可以改看預錄專案。' },
   budget: { why: '已達預算上限，所以停在這裡、不會再呼叫模型。', todo: '調高預算後再重試。' },
   interrupted: { why: '後端重啟，執行被中斷。', todo: '按「重試這一步」，會從中斷的地方續跑。' },
   exception: { why: '程式出了意外，不是你的操作問題。', todo: '先按「重試這一步」；再失敗請按「複製回報資訊」給開發人員。' },
@@ -45,7 +46,7 @@ export default function FailureBanner({ p, replay }: { p: Project; replay: boole
   const f = p.failure
   const kind = f?.kind ?? p.error_kind ?? 'exception'
   const w = WHY[kind] ?? WHY.exception
-  const retryable = f ? f.retryable !== false : kind !== 'quota' && kind !== 'budget'
+  const retryable = f ? f.retryable !== false : kind !== 'quota' && kind !== 'budget' && kind !== 'billing'
   const retry = async () => { setBusy(true); setErr(''); try { await api.retry(p.id) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }
   const copy = async () => { try { await navigator.clipboard.writeText(report(p, f)); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { setErr('這個瀏覽器不能自動複製，請展開「技術細節」手動複製') } }
   const detail = f?.detail ?? p.error

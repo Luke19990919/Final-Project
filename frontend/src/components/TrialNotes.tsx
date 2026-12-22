@@ -1,3 +1,4 @@
+import { CAUSE_BADGE, CAUSE_ORDER, CAUSE_TAG, CAUSE_NOTE, CauseTag, causeOf, type Cause } from './cause'
 import { useState } from 'react'
 import { Check, Undo2 } from 'lucide-react'
 import type { LastFeedback, NoProgress, TrialItem, TrialNotes as Notes, UnmetCriterion } from '../types'
@@ -158,27 +159,48 @@ export function NoProgressBlock({ np, covered = [] }: { np: NoProgress; covered?
   )
 }
 
-/** 驗收結束還沒通過的需求條件：未通過（紅，標歸屬）／無法判定（琥珀，請使用者親自確認） */
+/** 驗收結束還沒通過的需求條件：依原因類別分組（舊資料沒有 cause 就不分組）。POC 問題才用紅色「未通過」 */
 function UnmetBlock({ items }: { items: UnmetCriterion[] }) {
   const [all, setAll] = useState(false)
-  const shown = all ? items : items.slice(0, FOLD)
+  const grouped = items.some((i) => causeOf(i.cause))
+  const eff = (i: UnmetCriterion): Cause | null => causeOf(i.cause) ?? (grouped ? 'poc' : null)
+  const ordered = grouped ? [...CAUSE_ORDER.map((c) => items.filter((i) => eff(i) === c)).flat()] : items
+  const shown = all ? ordered : ordered.slice(0, FOLD)
   const nFail = items.filter((i) => i.status === 'fail').length
   const nUnk = items.length - nFail
+  const cap = grouped
+    ? [...CAUSE_ORDER.map((c) => [c, items.filter((i) => eff(i) === c).length] as const)].filter(([, n]) => n).map(([c, n]) => `${c ? CAUSE_TAG[c] : '其他'} ${n} 項`).join('、')
+    : [nFail && `${nFail} 項未通過`, nUnk && `${nUnk} 項無法判定`].filter(Boolean).join('、')
+  const row = (c: UnmetCriterion) => {
+    const cause = eff(c); const nonPoc = !!cause && cause !== 'poc'
+    return (
+      <li key={c.id} className={`um-${c.status}`} data-status={c.status} data-cause={cause ?? undefined}>
+        <b>{c.id}</b> {c.description}
+        {nonPoc
+          ? <span className="badge b-neutral">{CAUSE_BADGE[cause!]}</span>
+          : c.status === 'fail'
+            ? <span className="badge b-fail">未通過{c.owner ? `・${c.owner === 'uiux' ? '介面問題' : '功能問題'}` : ''}</span>
+            : <span className="badge b-warn">無法判定，請你親自確認</span>}
+        <CauseTag cause={eff(c)} />
+        {c.reason && <div className="tn-detail">{c.reason}</div>}
+      </li>
+    )
+  }
+  const keys: (Cause | '')[] = grouped ? [...CAUSE_ORDER, ''] : ['']
   return (
     <section className="tn-sec tn-unmet" aria-label="還沒通過的驗收條件" data-testid="unmet-criteria">
       <h4><span aria-hidden>⚠ </span>還沒通過的驗收條件（{items.length}）
-        <span className="cap">{[nFail && `${nFail} 項未通過`, nUnk && `${nUnk} 項無法判定`].filter(Boolean).join('、')}</span></h4>
-      <ul className="tn-list">
-        {shown.map((c) => (
-          <li key={c.id} className={`um-${c.status}`} data-status={c.status}>
-            <b>{c.id}</b> {c.description}
-            {c.status === 'fail'
-              ? <span className="badge b-fail">未通過{c.owner ? `・${c.owner === 'uiux' ? '介面問題' : '功能問題'}` : ''}</span>
-              : <span className="badge b-warn">無法判定，請你親自確認</span>}
-            {c.reason && <div className="tn-detail">{c.reason}</div>}
-          </li>
-        ))}
-      </ul>
+        <span className="cap">{cap}</span></h4>
+      {keys.map((k) => {
+        const rows = grouped ? shown.filter((i) => (eff(i) ?? '') === k) : shown
+        if (!rows.length) return null
+        return (
+          <div key={k || 'none'} className="tn-cgroup" data-group={k || 'none'}>
+            {grouped && <h5>{k ? `${CAUSE_TAG[k]}${CAUSE_NOTE[k] ? `（${CAUSE_NOTE[k]}）` : ''}` : '其他'}</h5>}
+            <ul className="tn-list">{rows.map(row)}</ul>
+          </div>
+        )
+      })}
       {items.length > FOLD && <button type="button" className="tn-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? '收合' : `展開全部 ${items.length} 項`}</button>}
     </section>
   )

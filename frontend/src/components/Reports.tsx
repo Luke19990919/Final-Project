@@ -63,6 +63,8 @@ export function ResearchView({ r }: { r: ResearchReport }) {
   )
 }
 
+import { CAUSE_BADGE, CAUSE_ORDER, CAUSE_SUM, CAUSE_NOTE, CauseTag, causeOf } from './cause'
+
 const MARK = { pass: '✓ 通過', fail: '✕ 未通過', unknown: '？無法判定' } as const
 
 /* ---- 功能巡檢（SMOKE-n）：note 格式「<outcome>｜<控制項名稱>｜<說明>」 ---- */
@@ -114,6 +116,12 @@ export function AcceptanceView({ a, brief }: { a: AcceptanceReport; brief?: Idea
   const smoke = a.results.filter(isSmoke)
   const n = { pass: 0, fail: 0, unknown: 0 }
   reqs.forEach((r) => n[r.status]++)
+  // 原因類別（舊報告沒有 cause 就整段照舊）
+  const byCause: Record<string, number> = {}
+  const hasCause = reqs.some((r) => r.status !== 'pass' && causeOf(r.cause))
+  // 新報告裡沒通過卻沒標原因的，當成 POC 的問題（架構師約定）；整份都沒有 cause 的舊報告不分類
+  const eff = (r: Result) => r.status === 'pass' ? null : (causeOf(r.cause) ?? (hasCause ? 'poc' : null))
+  reqs.forEach((r) => { const c = eff(r); if (c) byCause[c] = (byCause[c] ?? 0) + 1 })
   // 整體判定（後端算的）把巡檢也算進去；與需求條件的計數不一致時，說明差在哪
   const sm = smoke.map(parseSmoke)
   const smokeBad = sm.filter((x) => x.outcome !== 'works' && x.outcome !== 'fake_page').length
@@ -128,7 +136,9 @@ export function AcceptanceView({ a, brief }: { a: AcceptanceReport; brief?: Idea
       <h3>驗收報告 · POC v{a.poc_version} · 第 {a.round} 輪</h3>
       <div className={`verdict-box ${a.verdict}`} role="status">
         <span>{MARK[a.verdict]}</span>
-        <span style={{ fontWeight: 400 }}>{n.pass} 通過・{n.fail} 未通過・{n.unknown} 無法判定（共 {reqs.length} 條驗收條件）</span>
+        {hasCause
+          ? <span style={{ fontWeight: 400 }} data-testid="cause-sum">{n.pass} 通過{CAUSE_ORDER.filter((c) => byCause[c]).map((c) => <span key={c}>・<span className={c === 'poc' ? 'cause-sum-poc' : 'cause-sum-other'}>{c === 'poc' ? `${CAUSE_SUM[c]} ${byCause[c]} 項（未通過）` : `${CAUSE_SUM[c]} ${byCause[c]} 項${CAUSE_NOTE[c] && c === 'tool' ? `（${CAUSE_NOTE[c]}）` : ''}`}</span></span>)}（共 {reqs.length} 條驗收條件）</span>
+          : <span style={{ fontWeight: 400 }}>{n.pass} 通過・{n.fail} 未通過・{n.unknown} 無法判定（共 {reqs.length} 條驗收條件）</span>}
       </div>
       {explain && <p className="verdict-why" data-testid="verdict-why">{explain}</p>}
       <table className="t">
@@ -137,7 +147,7 @@ export function AcceptanceView({ a, brief }: { a: AcceptanceReport; brief?: Idea
           {reqs.map((r) => (
             <tr key={r.criterion_id}>
               <td>{r.criterion_id} {desc(r.criterion_id)}</td>
-              <td className="res"><span className={`badge b-${r.status}`}>{MARK[r.status]}</span></td>
+              <td className="res"><span className={`badge ${eff(r) && eff(r) !== 'poc' ? 'b-neutral' : `b-${r.status}`}`}>{eff(r) && eff(r) !== 'poc' ? CAUSE_BADGE[eff(r)!] : MARK[r.status]}</span><CauseTag cause={eff(r)} /></td>
               <td>{r.note}{r.evidence_screenshot && <Shot id={r.criterion_id} src={r.evidence_screenshot} />}{r.owner && <span className="tag">歸屬 {r.owner === 'uiux' ? '介面' : '功能'}</span>}</td>
             </tr>
           ))}

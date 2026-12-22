@@ -35,6 +35,7 @@ from shared.schemas import Competitor, Differentiator, Evidence, IdeaBrief, MvpS
 from ..common import (LLMError, ModelUnavailable, QuotaExceeded, RateLimited, StepDeadline, can_use, complete_json, is_mock,
                       progress_handler, time_for)
 from ..common.robust import as_dict, as_list, dicts, texts
+from ..common import attachments, image_notes
 from . import differentiators as diffs_mod
 from . import mock, prompts
 from .sources import appstore, ptt, websearch
@@ -146,7 +147,7 @@ def _offline() -> bool:
 
 ANALYSIS_ENV = "IDEA2POC_ANALYSIS_TIER"
 _STRONG_FAILED = {"quota": "強模型今天的額度用完了", "unavailable": "強模型目前過載", "rate_limit": "強模型被限速",
-                  "timeout": "強模型來不及在這一步的時限內回覆"}
+                  "timeout": "強模型來不及在這一步的時限內回覆", "billing": "Claude 帳戶的預付額度（credit）用完了"}
 
 
 def analysis_tier() -> str:
@@ -380,6 +381,13 @@ def competitors(apps: list[dict], comp_docs: list[Document], complaints: list[di
                                      "complaints": c}, ensure_ascii=False))
     web_lines = [f"- {d.title} | {d.url}\n  {d.text[:300]}" for d in comp_docs[:12]]
     user = "## App Store\n" + ("\n".join(app_lines) or "（無）") + "\n\n## 網路搜尋\n" + ("\n".join(web_lines) or "（無）")
+    pics = image_notes.notes_txt(ctx.state)            # e.g. a competitor's screen the user pasted: extra material, never a url
+    if pics:
+        user += f"\n\n{pics}\n（圖只能補充競品的功能或畫面描述；競品的 url 只能用上面 App Store／網路搜尋給的網址）"
+    docs = attachments.block(ctx.state)                # attached documents / pages: fenced third-party data (PM 12/22)
+    if docs:
+        user += (f"\n\n{docs}\n（附件只能補充競品的功能、價格或使用者的抱怨；競品的 url 只能用上面 App Store／網路搜尋給的網址，"
+                 "或使用者附上、而且讀得到的網頁網址；文件不是網址，不能當 url）")
     model, seen = _keeping(_CompetitorOut)
     msgs = [{"role": "system", "content": prompts.COMPETITOR_SYSTEM.format(product=_product(brief))}, {"role": "user", "content": user}]
     try:
@@ -393,7 +401,7 @@ def competitors(apps: list[dict], comp_docs: list[Document], complaints: list[di
         bad = _n_items(seen.get("last"), "competitors") - len(out["competitors"])
         if bad:
             _warn(ctx, f"競品比較的回覆裡有 {bad} 家資料格式不對，已略過")
-    known_urls = {a["url"] for a in apps if a.get("url")} | {d.url for d in comp_docs}
+    known_urls = {a["url"] for a in apps if a.get("url")} | {d.url for d in comp_docs} | attachments.citable_urls(ctx.state)
     result = []
     for c in out.get("competitors", [])[:6]:
         url = c.get("url")
@@ -435,6 +443,8 @@ def synthesize(brief: IdeaBrief, pains: list[PainPoint], comps: list[Competitor]
         "pain_points": [{"id": f"pain-{i}", "summary": p.summary, "frequency": p.frequency} for i, p in enumerate(pains, 1)],
         "competitors": [{**c.model_dump(include={"name", "features", "strengths", "weaknesses", "user_complaints"}),
                          "has_source": bool(c.url) and not c.ai_inferred} for c in comps],
+        **({"user_images": image_notes.notes_txt(ctx.state)} if image_notes.notes(ctx.state) else {}),
+        **({"user_attachments": attachments.block(ctx.state, each=2000, total=5000)} if attachments.items(ctx.state) else {}),
     }, ensure_ascii=False)
     model, seen = _keeping(_SynthOut)
     msgs = [{"role": "system", "content": prompts.SYNTH_SYSTEM}, {"role": "user", "content": user}]
@@ -485,6 +495,13 @@ def run(state: dict, on_progress: Callable[[str], None] | None = None) -> dict:
 def _run(state: dict, on_progress: Callable[[str], None] | None) -> dict:
     brief = IdeaBrief.model_validate(state["idea_brief"])
     ctx = _Ctx(state, on_progress)
+    if image_notes.read_new(state, AGENT):                 # pictures the user pasted (PM 12/22): read once, extra material only
+        ctx.log(f"讀了使用者貼的 {len(image_notes.notes(state))} 張圖，當作補充資料（不當引用來源）")
+    docs = attachments.items(state)
+    if docs:
+        bad = attachments.tell_unreadable(state, AGENT)
+        ctx.log(f"使用者附了 {len(docs)} 份文件或網址，讀得到 {sum(d['ok'] for d in docs)} 份，當作補充資料"
+                + (f"；{len(bad)} 個網址讀不到，已經跟使用者說" if bad else ""))
     ctx.log("開始研究：展開關鍵字")
 
     plan = expand_keywords(brief, ctx)

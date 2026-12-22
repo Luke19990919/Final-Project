@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import MicButton from '../components/MicButton'
 import type { QuestionsProps } from '../components/Flow'
+import { dragProps, dropProps } from '../components/ImageAttach'
 import { appendText } from '../useSpeech'
 
 export const SKIP = '__skip__'
@@ -63,7 +64,7 @@ export default function AnswerCard({ qs, active, onSubmit }: QuestionsProps) {
   const skipped = (ans[q.id] ?? []).includes(SKIP)
 
   return (
-    <div className="nx-qcard" role="group" aria-label="等你回答" data-testid="answer-card">
+    <div className="nx-qcard" role="group" aria-label="等你回答" data-testid="answer-card" {...dragProps('msg', busy)}>
       <div className="nx-qhead">
         <i className="nx-dot wait" /><b>等你回答</b>
         <span className="nx-grow" />
@@ -84,6 +85,7 @@ export default function AnswerCard({ qs, active, onSubmit }: QuestionsProps) {
       <div className={`nx-other ${custom ? 'on' : ''}`}>
         <input
           value={other[q.id] ?? ''} placeholder="其他答案…" aria-label="其他答案" disabled={busy}
+          onPaste={dropProps('msg', busy).onPaste}
           onFocus={() => { if (!custom) setOther((x) => ({ ...x, [q.id]: '' })) }}
           onChange={(e) => { if (!multi) setAns((a) => ({ ...a, [q.id]: [] })); setOther((x) => ({ ...x, [q.id]: e.target.value })) }}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && value) { e.preventDefault(); go(false) } }}

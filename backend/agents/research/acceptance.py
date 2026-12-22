@@ -31,6 +31,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -184,6 +185,10 @@ visual 條件的判定依據一律是 DesignSpec，不是「好不好看」：
 - 條件「」裡是要看到的「資訊」，不要求字面一字不差（V5 文案、按鈕名稱、狀態頁文案仍要一字不差）：
   拆成多欄顯示（「項目A」＋「NT$ 120」）、金額寫法不同（120 元＝NT$ 120＝$120＝120）、空白或全形半形不同，
   只要「同一張卡片／同一列」看得到全部資訊就算符合；分散在不同卡片、或只看得到一部分，不算。
+- 狀態、提醒、標籤類的字（「紅燈警示」「已完成」「超過上限」）也看語意：畫面用不同字表達同一件事就算符合。
+  正例：條件要「紅燈警示」，畫面有紅色的「紅燈」標籤，旁邊一行「⚠ 這兩項不能一起用」的警示說明 → pass（紅燈＋警示都在）。
+  反例：同一條件，畫面只有綠色「可以一起用」、或只有清單沒有任何警示 → fail；意思不同、或只做到一半（有紅燈沒有警示說明）都不算。
+  不能因為「語意可接受」放過真的缺陷：條件要的資訊或狀態畫面上根本沒有，就不是語意問題。
 - 依語意判定 pass 時，note 的「畫面看到什麼」要寫判斷理由，例：同一張卡片顯示「項目A」與「NT$ 120」（拆欄顯示，語意相符）。
 
 語音／對話記錄（chat_home、有 fields 的 voice_input，Dev B 12/21）：
@@ -428,6 +433,115 @@ def self_fulfilling_fills(c, steps: list[dict]) -> list[int]:
 def _hash_route(u: str) -> str:
     h = (u or "").split("#", 1)[1] if "#" in (u or "") else ""
     return "/" + h.split("?", 1)[0].strip("/")
+
+
+# ------------------------------------------------------------------ routes written without the # (PM 12/22)
+def hash_router(build: dict) -> bool:
+    """Does the POC route by hash? The template does (poc-runtime/template/src/main.jsx: HashRouter); False only when the build's
+    main.jsx says BrowserRouter and not HashRouter."""
+    try:
+        t = (Path(build.get("source_path") or "") / "src" / "main.jsx").read_text("utf-8", errors="ignore")
+    except OSError:
+        return True
+    return not ("BrowserRouter" in t and "HashRouter" not in t)
+
+
+def hash_routes(steps: list[dict], preview_url: str) -> list[str]:
+    """goto / assert_url written as a path ("/budget", "/x?state=empty", "/", "/#/x", or the preview URL + "/budget") → "#/…"
+    in place: on a HashRouter POC a path is a server 404 (14 of 120 non-passing results in 31 reports, PM 12/22), never a page.
+    By code, not by the model. assert_url "/" stays (every URL has it). Returns ["/budget → #/budget", …]."""
+    base = (preview_url or "").split("#", 1)[0]
+    fixed = []
+    for st in steps:
+        if not isinstance(st, dict) or st.get("action") not in ("goto", "assert_url") or not isinstance(st.get("value"), str):
+            continue
+        v = st["value"].strip()
+        if base and v.startswith(base):
+            rest = v[len(base):]
+            v = "/" + rest.lstrip("/") if rest and not rest.startswith(("#", "?")) else v
+        new = None
+        if v.startswith("/#"):
+            new = v[1:]
+        elif v.startswith("/") and (st["action"] == "goto" or len(v) > 1):
+            new = "#" + v
+        if new and new != st["value"]:
+            fixed.append(f"{st['value']} → {new}")
+            st["value"] = new
+    return fixed
+
+
+def off_preview(tool_steps: list[dict], res: dict, preview_url: str) -> list[str]:
+    """URLs a goto landed on outside the POC (another path on the server, another site): the plan went off the POC, so the
+    screens say nothing about it → tool (PM 12/22)."""
+    base = (preview_url or "").split("#", 1)[0].split("?", 1)[0]
+    if not base:
+        return []
+    off = 0 if (tool_steps and tool_steps[0].get("action") == "goto") else 1
+    rs, out = res.get("steps") or [], []
+    for i, st in enumerate(tool_steps):
+        j = i + off
+        if st.get("action") != "goto" or j >= len(rs):
+            continue
+        got = str(rs[j].get("url") or "").split("#", 1)[0].split("?", 1)[0]
+        if got and re.sub(r"/(index\.html)?$", "", got) != base.rstrip("/") and got not in out:
+            out.append(got)
+    return out
+
+
+# ------------------------------------------------------------------ why a criterion did not pass (PM 12/22; shared/schemas CriterionResult.cause)
+AI_DOWN = {"quota", "rate_limit", "unavailable", "budget", "billing"}   # billing: Claude credit used up
+CAUSES = ("poc", "tool", "ai_unavailable", "template_limit")
+CAUSE_LABEL = {"poc": "POC 的問題", "tool": "驗收工具", "ai_unavailable": "AI 暫時不能用", "template_limit": "模板做不到"}
+
+
+def cause_of_error(e: BaseException) -> str:
+    """The model could not be used (quota, the per-minute limit, overload, the project budget) → ai_unavailable; else tool."""
+    return "ai_unavailable" if getattr(e, "error_kind", "") in AI_DOWN else "tool"
+
+
+def settle_causes(results: list[CriterionResult]) -> list[CriterionResult]:
+    """Only a POC problem may fail the POC (PM 12/22; the architect's graph sends only cause poc to the fix loop):
+      pass → cause None; fail without a cause → poc; fail with another cause → unknown (owner None), the cause kept;
+      unknown without a cause → tool (acceptance could not decide; nothing for dev / uiux to fix)."""
+    out = []
+    for r in results:
+        if r.status == "pass":
+            r = r.model_copy(update={"cause": None})
+        elif r.status == "fail" and r.cause not in (None, "poc"):
+            r = r.model_copy(update={"status": "unknown", "owner": None, "note": (r.note + "｜不是 POC 的問題，不派人修")[:400]})
+        elif r.status == "fail":
+            r = r.model_copy(update={"cause": "poc"})
+        elif r.cause is None:
+            r = r.model_copy(update={"cause": "tool"})
+        out.append(r)
+    return out
+
+
+def _bigrams(t: str) -> set[str]:
+    s = re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(t or ""))).lower()
+    return {s[i:i + 2] for i in range(len(s) - 1)}
+
+
+def unbacked_pass(c, res: dict, plan: Optional[dict] = None) -> list[str]:
+    """Quoted results of the criterion (after 「…後」) of which not one two-character piece is on any screen of the run. The judge
+    may pass by meaning (「紅燈警示」 = a 「紅燈」 label with a warning line), but not with nothing of it shown (PM 12/22):
+    such a pass becomes unknown. Placeholders and values the plan typed itself are skipped; no screen text → nothing to say."""
+    desc = getattr(c, "description", "") or ""
+    m = _AFTER.search(desc)
+    part = desc[m.end():] if m else desc
+    seen = set().union(*(_bigrams(s.get("visible_text") or "") for s in res.get("steps") or [])) if res.get("steps") else set()
+    if not seen:
+        return []
+    typed = " ".join(str(s.get("value") or "") for s in (plan or {}).get("steps") or []
+                     if isinstance(s, dict) and s.get("action") in ("fill", "select", SPEAK_ACTION))
+    out = []
+    for q in _QUOTED.findall(part):
+        if _PLACEHOLDER.search(q) or q in typed:
+            continue
+        b = _bigrams(q)
+        if b and not (b & seen):
+            out.append(q)
+    return out
 
 
 def missing_routes(tool_steps: list[dict], res: dict, spec: Optional[dict]) -> list[str]:
@@ -1001,20 +1115,23 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
     crits = {c.id: c for c in brief.acceptance_criteria}
 
     def finish(results: list[CriterionResult]) -> dict:
+        results = settle_causes(results)
         st = {r.status for r in results}
         verdict = "fail" if "fail" in st else "unknown" if "unknown" in st else "pass"  # same rule as backend/app/contracts.py
+        causes = {k: sum(r.status != "pass" and (r.cause or "poc") == k for r in results) for k in CAUSES}   # contracts recounts the same way
         report = AcceptanceReport(project_id=state.get("project_id", ""), created_by=AGENT, poc_version=poc_version,
-                                  results=results, verdict=verdict, round=round_no)
+                                  results=results, verdict=verdict, round=round_no, cause_counts=causes)
         state["acceptance_report"] = report.model_dump(mode="json")
         n = {k: sum(r.status == k for r in results) for k in ("pass", "fail", "unknown")}
+        why = "、".join(f"{CAUSE_LABEL[k]} {v}" for k, v in causes.items() if v)
         log(f"驗收完成：{ {'pass': '通過', 'fail': '未通過', 'unknown': '無法判定'}[verdict] }"
-            f"（通過 {n['pass']}、未通過 {n['fail']}、無法判定 {n['unknown']}）")
+            f"（通過 {n['pass']}、未通過 {n['fail']}、無法判定 {n['unknown']}）" + (f"；沒通過的原因：{why}" if why else ""))
         return state
 
     if tool is None or not build.get("preview_url"):
         why = "截圖工具無法使用" if tool is None else "POCBuild 沒有預覽網址"
         log(why)
-        return finish([CriterionResult(criterion_id=cid, status="unknown", note=f"無法自動驗收：{why}") for cid in crits])
+        return finish([CriterionResult(criterion_id=cid, status="unknown", cause="tool", note=f"無法自動驗收：{why}") for cid in crits])
 
     stub = _stub_cfg(state)
     if stub:
@@ -1136,8 +1253,12 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         c = crits[cid]
         plan = plans.get(cid)
         if not plan:
-            return CriterionResult(criterion_id=cid, status="unknown", note="未能規劃驗收步驟")
+            return CriterionResult(criterion_id=cid, status="unknown", cause="tool", note="未能規劃驗收步驟")
         steps = [{**s, "note": s.get("note") or cid} for s in plan.get("steps", []) if isinstance(s, dict)]
+        hashed = hash_routes(steps, build["preview_url"]) if hash_router(build) else []
+        if hashed:                                         # PM 12/22: 「/budget」 on a HashRouter POC is a server 404, not the page
+            plan = {**plan, "hash_fixed": hashed}
+            log(f"{cid} 驗收計畫的網址少了 #（POC 用 hash 路由），程式補上：{'、'.join(hashed)}")
         for st in steps:                                   # planner sometimes writes {"testid": "x"} instead of a selector
             if not st.get("selector") and st.get("action") not in ("goto", "wait", "screenshot", "assert_text", "assert_url", "assert_order"):
                 if st.get("testid"):
@@ -1164,7 +1285,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         if bad_sel:                                        # never guess a generic selector: no verdict on a step we cannot aim
             plans[cid] = {**plan, "steps": steps, "selector_fixes": sel_fixes}
             acc.setdefault("judged_by", {})[cid] = "program"
-            return CriterionResult(criterion_id=cid, status="unknown",
+            return CriterionResult(criterion_id=cid, status="unknown", cause="tool",
                                    note=f"驗收步驟的選取器無法安全修正（{bad_sel[0]['unusable'][:80]}），不判定；下一輪會重新規劃")
         full_steps = steps
         steps, url_asserts = _split_local(steps)
@@ -1209,10 +1330,12 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
                                                     for s in res.get("steps", [])]}
         shots = [s["screenshot"] for s in res.get("steps", []) if s.get("screenshot")]
         if not shots:
-            return CriterionResult(criterion_id=cid, status="unknown", note=f"沒有截圖可判讀：{str(res.get('error'))[:120]}")
+            return CriterionResult(criterion_id=cid, status="unknown", cause="tool", note=f"沒有截圖可判讀：{str(res.get('error'))[:120]}")
         url_checks = _eval_local(steps, url_asserts, res)
         dead = [] if stub else dead_clicks(c, steps, res, build["preview_url"], run, out_dir / cid, build)
         missing = [] if stub else missing_routes(steps, res, spec)
+        away = [] if stub else off_preview(steps, res, build["preview_url"])
+        cause: Optional[str] = None
         pre = preexisting_results(c, steps, res)
         if pre:
             plan = {**plan, "preexisting": pre}
@@ -1227,6 +1350,10 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
             v = {"status": "fail", "owner": "dev",
                  "note": f"{_route((res.get('steps') or [{}])[-1].get('url', ''))}｜{'F' if c.type == 'functional' else 'V1'}｜"
                          f"頁面「{page}」應實作「{c.maps_to_feature}」｜#3 build 失敗改用占位頁（功能降級）"}
+        elif away:                                         # the plan left the POC: its screens say nothing about the POC
+            v = {"status": "unknown", "owner": None,
+                 "note": f"{away[0]}｜驗收計畫的網址離開了 POC（{away[0]}），畫面不是 POC 的頁面；驗收工具的錯，不判 POC"}
+            cause = "tool"
         elif missing:
             v = {"status": "fail", "owner": "dev",
                  "note": f"{missing[0]}｜{'F' if c.type == 'functional' else 'V1'}｜進入「{missing[0]}」頁｜"
@@ -1240,6 +1367,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         elif cid in gaps:
             v = {"status": "unknown", "owner": None,
                  "note": f"{_route((res.get('steps') or [{}])[-1].get('url', ''))}｜詞彙表缺口｜{gaps[cid]}｜已知限制，非 dev 錯誤，請人工確認"}
+            cause = "template_limit"
         else:
             v = deterministic_verdict(c, plan, res, url_checks, theme)
         if v is None:
@@ -1253,7 +1381,8 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
                 try:
                     v = judge(c.model_dump(), plan, res, spec, state, theme, url_checks)
                 except Exception as e:
-                    return CriterionResult(criterion_id=cid, status="unknown", evidence_screenshot=shots[-1], note=f"判讀失敗：{e}"[:200])
+                    return CriterionResult(criterion_id=cid, status="unknown", evidence_screenshot=shots[-1], cause=cause_of_error(e),
+                                           note=f"判讀失敗：{e}"[:200])
             if key:
                 acc["judge_cache"][cid] = {"key": key, "verdict": cached["verdict"] if how == "cache" else v}
         acc.setdefault("judged_by", {})[cid] = how
@@ -1262,6 +1391,10 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         if status == "fail" and owner is None:
             owner = "dev" if c.type == "functional" else "uiux"
         note = str(v.get("note", ""))
+        unbacked = unbacked_pass(c, res, plan) if status == "pass" and how in ("vlm", "cache") else []
+        if unbacked:                                       # passing by meaning, but nothing of it is on any screen (PM 12/22)
+            status, cause = "unknown", "tool"
+            note += f"｜判讀說通過，但畫面上完全沒有「{'」「'.join(unbacked)}」或其中的字；語意相同可以，什麼都沒有不行，不判通過"
         if status == "fail" and how in ("vlm", "program", "cache") and not (missing or dead or (c.maps_to_feature and c.maps_to_feature in degraded)):
             d = ownership.decide(c.description, {"steps": steps}, res, {**v, "owner": owner}, spec,
                                  locators._route_at(steps, len(steps)) if steps else "/", plan.get("missing_actions"))
@@ -1270,11 +1403,12 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
                 acc.setdefault("owner_rule", {})[cid] = d[0]
             elif owner == "dev" and how in ("vlm", "cache") and plan.get("missing_actions"):
                 # the plan never did everything the criterion asks: that is not evidence against the POC
-                status, note = "unknown", note + f"｜驗收計畫漏了 {'、'.join(plan['missing_actions'])}，不判開發的錯（下一輪重新規劃）"
+                status, cause = "unknown", "tool"
+                note += f"｜驗收計畫漏了 {'、'.join(plan['missing_actions'])}，不判開發的錯（下一輪重新規劃）"
         if status == "fail" and not stub and not (missing or dead or (c.maps_to_feature and c.maps_to_feature in degraded)):
             why = coverage.rules_heard(steps, res, bool(plan.get("ai_fill")))     # a dead control / missing page is not about understanding
             if why:                                    # PM 12/21: a spoken criterion is judged on what the AI understood
-                status, owner = "unknown", None
+                status, owner, cause = "unknown", None, "ai_unavailable"
                 note += f"｜{why}；規則抓不到自然的說法不算 POC 的錯，語音條件以 AI 開著（live）時的結果為準"
         if status == "fail" and owner == "dev" and not stub:
             sig = failure_signature(steps, res, url_checks)
@@ -1294,7 +1428,7 @@ def _run(state: dict, on_progress: Callable[[str], None] | None, tool: Optional[
         if flip:                                           # shown to people only: the verdict and the routing stay as judged
             acc.setdefault("verdict_flips", []).append(cid)
         evidence = (_pick_shots(res) or shots)[-1]
-        return CriterionResult(criterion_id=cid, status=status, evidence_screenshot=evidence,
+        return CriterionResult(criterion_id=cid, status=status, evidence_screenshot=evidence, cause=None if status == "pass" else cause,
                                owner=owner if status == "fail" else None, note=note[:400 - len(flip)] + flip)
 
     _label = {"pass": "通過", "fail": "未通過", "unknown": "無法判定"}

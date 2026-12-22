@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowRight, ChevronLeft, ChevronRight, Shuffle } from 'lucide-react'
 import type { Checkpoint, PersonaDebate } from '../types'
 import { domainOf } from './pain'
-import { CheckRow, EntryCard, Ico, OpenBtn, ReportModal } from './Report'
+import { CheckRow, EntryCard, Ico, OpenBtn, ReportModal, ShareBtn } from './Report'
 
 export interface DebateSel { focus: string[]; hyps: string[] }
 type Q = PersonaDebate['questions'][number]
@@ -30,15 +30,21 @@ function members(d: PersonaDebate, q: Q) {
 const zone = (v: number) => (v <= -34 ? '反對' : v >= 34 ? '支持' : '中立')
 const sgn = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`)
 
+/** 第 1 題有人被說動就補一句（沒有就不寫） */
+function flipNote(d: PersonaDebate, q: Q) {
+  const m = members(d, q); const f = [...m.pro, ...m.con].find((x) => x.flip != null)
+  return f ? `，${f.p.name}第 ${f.flip} 輪被說動` : ''
+}
+
 /** 第一層：報告入口（SPEC 5.1） */
 export function PersonaEntry({ d, onOpen }: { d: PersonaDebate; onOpen: () => void }) {
   const q = d.questions[0]
   return (
     <div className="nx-page">
-      <div className="nx-titlerow"><div><h2 className="nx-title">Persona AI模擬辯論</h2><div className="nx-sub">{grounded(d) ? '人設依據社群痛點・' : ''}{sub(d)}</div></div></div>
+      <div className="nx-titlerow"><div><h2 className="nx-title">Persona AI模擬辯論</h2><div className="nx-sub">{grounded(d) ? '人設依據社群痛點・' : ''}{sub(d)}</div></div><span className="nx-grow" /><ShareBtn /></div>
       <EntryCard icon={Ico.clip} title="Persona 辯論結果" line={`${d.questions.length} 題・${d.personas.length} 個人設・${maxRound(d)} 輪 ${turnsTotal(d)} 則發言`} onOpen={onOpen}
-        lead={q && <p className="nx-oneline sm">第 1 題「{q.text}」：正方 {q.pro_turns} 則、反方 {q.con_turns} 則模擬發言</p>}
-        foot={<><span className="nx-aitag lg">AI 模擬，不是真人</span><span className="nx-grow" /><OpenBtn onClick={onOpen} /></>} />
+        lead={q && <p className="nx-oneline sm">第 1 題「{q.text}」：正方 {q.pro_turns} 則、反方 {q.con_turns} 則{flipNote(d, q)}</p>}
+        foot={<><span className="nx-aitag lg" title="AI 模擬的辯論，不是真人說的">AI 推測</span><span className="nx-grow" /><OpenBtn onClick={onOpen} /></>} />
       <div className="nx-note">{d.disclaimer}</div>
     </div>
   )
@@ -51,7 +57,7 @@ export function DebatePrompt({ cp, d, sel, onOpen }: { cp: Checkpoint; d: Person
   return (
     <div className="nx-qcard nx-paincard" id="checkpoint-card" data-testid="debate-prompt">
       <div className="nx-qhead"><i className="nx-dot wait" /><b>報告裡有 2 題等你回答</b></div>
-      <div className="nx-qrow"><i>1</i><div><b>產品先服務哪一種人？</b><small>可複選・{focus.map((o) => o.label).join('／') || '—'}</small></div><em className={sel.focus.length ? 'done' : ''}>{sel.focus.length ? `已選 ${sel.focus.length}` : '未回答'}</em></div>
+      <div className="nx-qrow"><i>1</i><div><b>產品先服務哪一種人？</b><small>可複選・{focus.slice(0, 2).map((o) => o.label).join('／') || '—'}{focus.length > 2 ? `…共 ${focus.length} 種` : ''}</small></div><em className={sel.focus.length ? 'done' : ''}>{sel.focus.length ? `已選 ${sel.focus.length}` : '未回答'}</em></div>
       <div className="nx-qrow"><i>2</i><div><b>哪些假設要排進驗證？</b><small>複選・{hyp.length} 個假設</small></div><em className={sel.hyps.length ? 'done' : ''}>{sel.hyps.length ? '已選' : '未回答'}</em></div>
       <p className="nx-empty-text">答完我才能接著排驗證。{d ? `${d.personas.length} 個人設都是模擬的，` : ''}結論還要靠真人確認。</p>
       <div className="nx-qactions"><button type="button" className="nx-dark" onClick={onOpen}>開啟報告回答 <ArrowRight size={16} strokeWidth={2.25} aria-hidden /></button></div>

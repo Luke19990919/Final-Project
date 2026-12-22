@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 from urllib.parse import quote
 from contextlib import asynccontextmanager
 import threading
@@ -16,7 +17,7 @@ from pydantic import BaseModel
 
 from shared.schemas import ARTIFACT_TYPES, SCHEMA_VERSION, Stage
 
-from . import budget, bundle, concept, db, failure, faults, files, poc_fill, trial_notes, usage, validation
+from . import budget, bundle, concept, db, docs, failure, faults, files, images, poc_fill, trial_notes, usage, validation
 from . import deliverable as deliverable_pkg
 from .orchestrator import Orchestrator
 
@@ -49,10 +50,19 @@ app.include_router(poc_fill.router)                           # POST /api/poc/fi
 
 
 # ---------------------------------------------------------------- 請求模型
+class FileIn(BaseModel):
+    name: str
+    text: Optional[str] = None     # .txt／.md／.csv：前端讀出的文字
+    data: Optional[str] = None     # .pdf／.docx：檔案內容的 base64（可帶 data: 前綴）；後端抽出文字
+
+
 class CreateProject(BaseModel):
     idea: str
     title: Optional[str] = None
     options: dict = {}            # 例 {"fake_rejections": 1}（假驗收前幾輪退回；預設 1）
+    images: Optional[list[str]] = None   # 可選：首頁「＋」附的圖片，data URL（jpeg｜png｜webp），最多 3 張、每張解碼後 ≤1.5 MB；成為第一則使用者訊息的附件
+    files: Optional[list[FileIn]] = None   # 可選：附的文件 [{name, text}]（前端讀檔後送文字）；收 .txt／.md／.csv（text，≤200 KB）與 .pdf／.docx（data base64，原檔 ≤5 MB，抽出文字截在 200 KB 內），最多 3 個
+    urls: Optional[list[str]] = None       # 可選：附的網址（http／https，最多 3 個）；後端抓標題與正文純文字（≤2 萬字）；讀不到會記錄原因，不會讓請求失敗
 
 
 SKIP_MARK = "__skip__"                       # answers 的值＝使用者按「略過」
@@ -61,15 +71,47 @@ SKIP_MARK = "__skip__"                       # answers 的值＝使用者按「�
 class PostMessage(BaseModel):
     content: str
     answers: Optional[dict[str, Union[str, list[str]]]] = None   # 可選：{question_id: 字串（單選／自由文字）或 [字串…]（複選：選項文字）}
+    images: Optional[list[str]] = None         # 可選：使用者貼上的截圖，data URL（image/jpeg｜png｜webp），最多 3 張、每張解碼後 ≤1.5 MB；存在專案資料夾，不進 DB／log
+    files: Optional[list[FileIn]] = None       # 同 CreateProject.files
+    urls: Optional[list[str]] = None           # 同 CreateProject.urls
     start_now: bool = False                    # 「就照這樣開始」：#0 不再追問，缺的先假設（標 AI 推測）直接出需求書
 
 
 class PostDecision(BaseModel):
     option_ids: list[str] = []
     text: str = ""
+    images: Optional[list[str]] = None         # 同 PostMessage.images
+    files: Optional[list[FileIn]] = None       # 同 PostMessage.files（含 .pdf／.docx）
+    urls: Optional[list[str]] = None           # 同 PostMessage.urls（含 SSRF 防護）
 
 
 # ---------------------------------------------------------------- 輔助
+def _parse_images(urls: Optional[list[str]]):
+    try:
+        return images.parse_many(urls)
+    except images.ImageError as e:
+        raise HTTPException(e.status, e.msg)
+
+
+async def _parse_docs(files, urls):
+    try:
+        return await asyncio.to_thread(docs.parse_files, files), docs.parse_urls(urls)   # pdf／docx 抽字放背景執行緒
+    except docs.DocError as e:
+        raise HTTPException(e.status, e.msg)
+
+
+async def _attach_docs(pid: str, pfiles, purls) -> dict:
+    """存文件、抓網址（在背景執行緒，總共約 ≤8 秒）→ 放進訊息 meta 的 {files, urls} 參照（沒有的鍵不放）。"""
+    out = {}
+    fs = docs.save_files(pid, pfiles)
+    if fs:
+        out["files"] = fs
+    us = await asyncio.to_thread(docs.fetch_all, pid, purls) if purls else []
+    if us:
+        out["urls"] = us
+    return out
+
+
 def _need(pid: str) -> dict:
     p = db.get_project(pid)
     if not p:
@@ -177,8 +219,12 @@ async def create_project(body: CreateProject, request: Request, wait: bool = Fal
         faults.normalize(opts)
     except ValueError as e:
         raise HTTPException(422, str(e))
-    p = db.create_project(body.idea, body.title or body.idea[:30], opts)
-    db.add_message(p["id"], "user", body.idea)
+    parsed_imgs = _parse_images(body.images)       # 先驗證再建專案：圖不合格不會留下空專案
+    pfiles, purls = await _parse_docs(body.files, body.urls)
+    p = db.create_project(body.idea, body.title or body.idea[:30] or ("圖片點子" if parsed_imgs else ""), opts)
+    imgs = images.save(p["id"], parsed_imgs)
+    extra = await _attach_docs(p["id"], pfiles, purls)
+    db.add_message(p["id"], "user", body.idea, meta=({"images": imgs} if imgs else {}) | extra or None)
     fut = request.app.state.orch.start(p["id"])
     await _maybe_wait(fut, wait)
     return snapshot(p["id"])
@@ -313,12 +359,57 @@ def get_concept(pid: str):
     return c
 
 
+def _poc_export(pid: str, version: Optional[int], fn_name: str, media: str, filename: str) -> Response:
+    """POC 下載（HTML／Figma 用 SVG）：檔案由 Dev B 的 pocrt.export 產生（有快取，第一次可能要 10～40 秒）。"""
+    _need(pid)
+    pb = db.get_artifact(pid, "poc_build")
+    if not pb:
+        raise HTTPException(404, "這個專案還沒有產生 POC，所以沒有東西可以下載")
+    ver = version or pb["version"]
+    if not (bundle.versions_dir() / pid / f"v{ver}").is_dir():
+        raise HTTPException(404, f"找不到第 {ver} 版的 POC 檔案，可能還沒產生或已被清掉")
+    try:
+        import sys
+        from pathlib import Path
+        root = str(Path(__file__).resolve().parents[2] / "poc-runtime")
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from pocrt import VersionStore                        # type: ignore
+        from pocrt import export as pexport                   # type: ignore
+        fn = getattr(pexport, fn_name)
+    except (ImportError, AttributeError):
+        raise HTTPException(503, "這個匯出功能還沒準備好，請稍後再試")
+    try:
+        data = fn(VersionStore(bundle.versions_dir()), pid, ver)
+    except FileNotFoundError:
+        raise HTTPException(404, f"找不到第 {ver} 版的 POC 檔案，可能還沒產生或已被清掉")
+    except RuntimeError as e:                    # pocrt.export 的 RuntimeError 訊息是寫好的白話中文（例：POC 被拆成多個 chunk）
+        msg = str(e)
+        raise HTTPException(500, msg if re.search(r"[\u4e00-\u9fff]", msg) and len(msg) <= 200 else "匯出時發生問題，請稍後再試")   # 只放行中文白話訊息，英文／路徑之類的內部資訊不外露
+    except Exception:  # noqa: BLE001
+        raise HTTPException(500, "匯出時發生問題，請稍後再試")
+    return Response(data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"})
+
+
+@app.get("/api/projects/{pid}/poc.html")
+def poc_html(pid: str, version: Optional[int] = Query(None, ge=1)):
+    """下載 POC 的單一 HTML 檔（?version=N，預設最新版）。沒有 POC → 404（白話）。"""
+    return _poc_export(pid, version, "build_html", "text/html; charset=utf-8", "poc.html")
+
+
+@app.get("/api/projects/{pid}/poc-figma.svg")
+def poc_figma_svg(pid: str, version: Optional[int] = Query(None, ge=1)):
+    """下載給 Figma 匯入用的 SVG（?version=N，預設最新版）。第一次可能要等 10～40 秒（逐頁截圖）。沒有 POC → 404（白話）。"""
+    return _poc_export(pid, version, "build_figma_svg", "image/svg+xml", "poc-figma.svg")
+
+
 @app.get("/api/projects/{pid}/export")
-def export_project(pid: str):
-    """下載專案包（.i2p.zip）：資料庫紀錄＋交接物＋POC 版本＋驗收截圖＋流程快照。不含任何金鑰。"""
+def export_project(pid: str, with_attachments: bool = False):
+    """下載專案包（.i2p.zip）：資料庫紀錄＋交接物＋POC 版本＋驗收截圖＋流程快照。不含任何金鑰。
+    使用者在問答貼上的截圖可能含個資，預設不帶（?with_attachments=true 才帶；不帶時訊息裡只留 {name,mime,bytes,omitted:true}）。"""
     _need(pid)
     try:
-        data = bundle.export_project(pid)
+        data = bundle.export_project(pid, with_attachments=with_attachments)
     except bundle.BundleError as e:
         raise HTTPException(409, str(e))
     return Response(data, media_type="application/zip",
@@ -367,6 +458,8 @@ def get_messages(pid: str):
 async def post_message(pid: str, body: PostMessage, request: Request, wait: bool = False):
     _require_live()
     p = _need(pid)
+    parsed_imgs = _parse_images(body.images)       # 先驗證再 claim：圖不合格不會吃掉這次等待
+    pfiles, purls = await _parse_docs(body.files, body.urls)
     if not db.claim_waiting(pid, "message"):       # 原子：重複送出只有第一次算數
         raise HTTPException(409, f"project is not waiting for a message (status={p['status']}, "
                                  f"waiting_for={p['waiting_for']})")
@@ -388,8 +481,10 @@ async def post_message(pid: str, body: PostMessage, request: Request, wait: bool
     content = body.content
     if skipped and not content.strip():
         content = "；".join(answers.values()) or "（略過）"
-    db.add_message(pid, "user", content, meta=({"skipped": skipped} if skipped else {}) | ({"answers_multi": multi} if multi else {}) or None)
-    fut = request.app.state.orch.resume(pid, {"content": content, "answers": answers, "answers_multi": multi, "skipped": skipped, "start_now": body.start_now})
+    imgs = images.save(pid, parsed_imgs)
+    extra = await _attach_docs(pid, pfiles, purls)
+    db.add_message(pid, "user", content, meta=({"skipped": skipped} if skipped else {}) | ({"answers_multi": multi} if multi else {}) | ({"images": imgs} if imgs else {}) | extra or None)
+    fut = request.app.state.orch.resume(pid, {"content": content, "answers": answers, "answers_multi": multi, "skipped": skipped, "start_now": body.start_now, "images": imgs, **extra})
     await _maybe_wait(fut, wait)
     return snapshot(pid)
 
@@ -407,7 +502,9 @@ async def post_decision(pid: str, cid: str, body: PostDecision, request: Request
     cp = db.get_checkpoint(cid)
     if not cp or cp["project_id"] != pid:
         raise HTTPException(404, "checkpoint not found")
-    mine = body.model_dump()
+    parsed_imgs = _parse_images(body.images)       # 圖片位元組不進 DB：決定只存 option_ids／text，圖存檔後只傳參照
+    pfiles, purls = await _parse_docs(body.files, body.urls)       # 附件不合格 → 整個決定都不送出（先驗證再 claim）
+    mine = {"option_ids": body.option_ids, "text": body.text}
     if cp["status"] == "decided":
         # 冪等：同樣的決定重送 → 200 回目前快照；不同 → 409
         same = cp["user_decision"] == {"option_ids": mine["option_ids"], "text": mine["text"]}
@@ -430,11 +527,13 @@ async def post_decision(pid: str, cid: str, body: PostDecision, request: Request
     if not db.claim_checkpoint(cid, mine):          # 原子 claim：並發重送只有一個贏
         return snapshot(pid)
     db.update_project(pid, status="running", waiting_for=None)
-    if body.text.strip():
-        db.add_message(pid, "user", body.text, meta={"checkpoint_id": cid})
+    imgs = images.save(pid, parsed_imgs)
+    extra = await _attach_docs(pid, pfiles, purls)
+    if body.text.strip() or imgs or extra:
+        db.add_message(pid, "user", body.text, meta={"checkpoint_id": cid, **({"images": imgs} if imgs else {}), **extra})
     from . import events
     events.emit(pid, "checkpoint_decided", db.get_checkpoint(cid))
-    fut = request.app.state.orch.resume(pid, body.model_dump())
+    fut = request.app.state.orch.resume(pid, {**mine, "images": imgs, **extra})
     await _maybe_wait(fut, wait)
     return snapshot(pid)
 
@@ -570,6 +669,16 @@ def full(pid: str):
     arts = {t: db.get_artifact(pid, t) for t in ARTIFACT_TYPES}
     return {**snap, "messages": db.list_messages(pid), "checkpoints": db.list_checkpoints(pid),
             "artifacts": {k: v for k, v in arts.items() if v}}
+
+
+@app.get("/api/projects/{pid}/attachments/{name}")
+def attachment(pid: str, name: str):
+    """問答裡使用者貼上的截圖（messages[].meta.images[].url）。"""
+    _need(pid)
+    f = images.resolve(pid, name)
+    if not f:
+        raise HTTPException(404, "attachment not found（可能是匯入的專案包沒有帶圖片）")
+    return FileResponse(f, headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})
 
 
 @app.get("/api/projects/{pid}/evidence/{rel:path}")

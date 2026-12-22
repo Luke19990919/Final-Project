@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useDecisionImages } from '../components/ImageAttach'
 import { Check, ChevronDown, ChevronRight, FileSpreadsheet, FileText, Plus, StickyNote, X } from 'lucide-react'
 import { api } from '../api'
 import type { Checkpoint, EvidenceFile, EvidenceFinding, EvidenceReport, Project, Testimony } from '../types'
-import { EntryCard, Ico, OpenBtn, ReportModal } from './Report'
+import { EntryCard, Ico, OpenBtn, ReportModal, ShareBtn } from './Report'
 
 /** 取真人證據報告；沒有或後端不支援就 null。mutate 後呼叫 reload */
 export function useEvidence(p: Project | null): { ev: EvidenceReport | null; reload: () => void } {
@@ -95,7 +96,7 @@ export function EvidenceEntry({ p, ev, reload, onOpen, cp }: { p: Project; ev: E
   void skip
   return (
     <div className="nx-page">
-      <div className="nx-titlerow"><div><h2 className="nx-title">研究報告</h2><div className="nx-sub">{c.files} 個已上傳檔案・{c.respondents} 位受訪者已核可</div></div></div>
+      <div className="nx-titlerow"><div><h2 className="nx-title">研究報告</h2><div className="nx-sub">{ev.empty ? 0 : 1} 份報告・{c.files} 個已上傳檔案</div></div><span className="nx-grow" /><ShareBtn /></div>
       {ev.empty ? (
         <div className="nx-card nx-rentry">
           <div className="nx-rentry-top"><span className="nx-bookic big">{Ico.file}</span><div><h3>還沒有真人資料</h3></div></div>
@@ -121,8 +122,9 @@ export function EvidenceCard({ cp, ev, onOpen, onAnswer, replay, modal }: { cp: 
   const empty = !ev || ev.empty
   const send = (ids: string[]) => { setBusy(true); onAnswer(ids, '') }
   const canAdopt = cp.options.some((o) => o.id === 'adopt') && (ev?.counts.verified ?? 0) > 0
+  const imgProps = useDecisionImages(busy || replay)
   return (
-    <div className="nx-qcard nx-paincard" id="checkpoint-card" data-testid="evidence-card">
+    <div className="nx-qcard nx-paincard" id="checkpoint-card" data-testid="evidence-card" {...imgProps}>
       <div className="nx-qhead"><i className="nx-dot wait" /><b>等你決定</b></div>
       <h4>{empty ? '要略過真人驗證嗎？' : '要用此研究結論開始設計產品嗎？'}</h4>
       {!empty && <p className="nx-empty-text">{ev!.counts.pending > 0 ? `還有 ${ev!.counts.pending} 則證言待複核。要先採納這個結論往下走嗎？` : '證言都複核過了，可以往下走。'}</p>}

@@ -49,6 +49,9 @@ TEXTBOOK_FLOW_SHA256_KNOWNLIM = "07336f2c0a6dc2c4272fbddb5fb2f9f49960c86f8f01891
 # WARNINGS：PM 12/21，自我檢查沒過照樣交出、剩下的問題寫進 spec.warnings（架構師加的欄位）；教科書沒有任何警告＝空清單；
 #           拿掉這個鍵，就要等於上面的 TEXTBOOK_FLOW_SHA256_KNOWNLIM。
 TEXTBOOK_FLOW_SHA256_WARNINGS = "8b81894cc716b1bee6fe0b9245555d80346fda82f13d6086dcc9eaea91139ef6"
+# C10：PM 12/22 驗收條件做得到。AC-1 只填書名、科系、書況就按「刊登」→ 刊登表單的「使用課程」「參考價（元）」改成選填（不然會卡在「請填寫」）；
+#      不跑 C10，就要等於上面的 TEXTBOOK_FLOW_SHA256_WARNINGS。
+TEXTBOOK_FLOW_SHA256_C10 = "4cfacfc356d9512fbcb82283ff82bae7cf2b82a691b3ebe35d911400d7397fbe"
 _ROUND = "'Yuanti TC', 'Yuppy TC', 'PingFang TC', 'Noto Sans TC', sans-serif"
 _SERIF = "'Noto Serif TC', 'Songti TC', serif"
 PENDEV_1220_OLD = {
@@ -188,7 +191,28 @@ def _old_names(text: str) -> str:
     return text
 
 
-def test_textbook_flow_is_unchanged(mock):
+def _textbook_flow(skip=()):
+    from backend.agents.uiux import invariants
+    rules = invariants.RULES
+    invariants.RULES = [r for r in rules if r[0] not in skip]
+    try:
+        st = copy.deepcopy(TEXTBOOK)
+        st["task"] = "design"
+        agent.run(st)
+        d1, m1 = _norm(st["design_spec"]), st["messages"][-1]["content"]
+        st.update(task="finalize", chosen_style=next(o for o in st["design_spec"]["style_options"] if agent.is_recommended(o))["id"])
+        agent.run(st)
+        m2 = st["messages"][-1]["content"]
+        return hashlib.sha256(json.dumps({"design": d1, "final": _norm(st["design_spec"]), "msgs": [m1, m2]}, ensure_ascii=False,
+                                         sort_keys=True).encode()).hexdigest()
+    finally:
+        invariants.RULES = rules
+
+
+def test_textbook_flow_is_unchanged(mock, monkeypatch):
+    from backend.agents.uiux import invariants
+    assert _textbook_flow() == TEXTBOOK_FLOW_SHA256_C10
+    monkeypatch.setattr(invariants, "RULES", [r for r in invariants.RULES if r[0] != "C10"])   # 以下逐層拆回去（C10 之前的版本）
     st = copy.deepcopy(TEXTBOOK)
     st["task"] = "design"
     agent.run(st)

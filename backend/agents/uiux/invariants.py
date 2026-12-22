@@ -10,6 +10,14 @@
              歡迎詞、提示不寫「手動新增」，確認句不叫人按送出、也不說已存（還缺欄位時才出現），缺欄位句叫人直接講（PM 12/21）；
              這筆記的是什麼（名稱、項目）不給字面預設值；歡迎詞示範一句完整的話
           C9 語音入口的每個欄位都有 hint（一句白話：意思＋例子，給 POC 的 AI 填欄位用；見 field_hint.py）
+          C10 驗收條件做得到（PM 12/22）：條件要點的鈕、要選的選項、提到的元件（麥克風、搜尋框、拍照）規格裡有；按送出不卡在條件
+             沒填的必填欄位（日期給 today、時間給 now、其他改選填；記的是什麼的主欄位不放寬 → 請模型改）；要出現的完成訊息
+             寫進按的那個元件，依資料算的狀態（超支、超過上限）寫進 threshold_alert.over_text。跟驗收的「程式判定歸屬」用同一套解析
+          C11 操作的結果不貼成固定字（PM 12/23）：條件操作後才該出現的字、條件要使用者輸入／說的句子，不寫在 text／section_title／hero
+             （畫面一打開就有，驗收分不出是不是操作產生的）→ 拿掉；要由功能產生，做不到就 custom 標模板限制；
+             固定回覆（ai_result）、固定成功訊息不宣稱依資料才算得出來的狀態（超支、剩幾顆、記了幾筆）→ 拿掉那句
+          C12 設定值存得進去、全站讀得到（PM 12/23）：threshold_alert 上限指到的集合種子只留一筆；存它的表單有那個欄位、必填、有存好提示；
+             條件要自己輸入再按、卻只有寫死數值的一鍵鈕 → 改成表單
   D 文案  D1 副標  D2 測試值不上畫面  D3 不誇大能力  D4 查資料的欄位不寫死  D5 kpi／chart 標「示範資料」  D6 風格名稱來自 style_options
           D7 AI 產生的數值（估價、推薦分數、預測…）標「AI 模擬」  D8 畫面上的數字要有名稱（卡片副標／標籤只有數字 → 放 meta 加名稱）
   E 風格  E1 chosen_style／tokens  E2 對比與字級  E3 三提案個性不同
@@ -613,6 +621,470 @@ def c9(spec, ctx, fix):
     return out
 
 
+# ---------------------------------------------------------------- C10 驗收條件做得到（PM 12/22：31 份驗收報告裡 15% 的不通過是規格有缺）
+# 驗收端的「程式判定歸屬」（research/ownership.py）在試用後才抓到；這裡用同一套解析（coverage.ac_actions、ownership.text_in_spec）
+# 在出規格時就擋：條件要點的、要選的、要出現的狀態、提到的元件，規格都要做得到；按送出時不能卡在條件沒填的必填欄位。
+_AC_PAGE = re.compile(r"首頁|在([\u4e00-\u9fffA-Za-z]{2,10}?)頁")
+_VALIDATES = re.compile(r"漏填|未填|沒填|不填|空白|錯誤提示|必填|驗證|防呆")       # 條件測的就是必填檢查本身
+_SPOKEN = re.compile(r"語音|說出|說「|講「|講出|唸出|口述|麥克風")
+_OVER = re.compile(r"超支|超過|超出|上限|下限|不足|低於|高於|未達|達標|剩下|還剩")   # 依資料算的狀態：threshold_alert
+_DONE = re.compile(r"^已[\u4e00-\u9fff]{1,8}$|成功|完成")                          # 按下去之後的完成訊息
+_ELEMENTS = (("搜尋框", re.compile(r"搜尋框|搜尋欄"), lambda c: c.get("type") == "search"),
+             ("拍照按鈕", re.compile(r"拍照按鈕|拍攝按鈕|相機按鈕"), lambda c: c.get("type") == "photo_capture"))
+_PRESS_KEY = {"form": ("submit_label", "送出"), "action_button": ("label", ""), "button": ("label", "")}
+
+
+def _norm(t):
+    return re.sub(r"[\s，。、,.：:！!？?「」]", "", str(t or "")).lower()
+
+
+def _same(a, b):
+    a, b = _norm(a), _norm(b)
+    return bool(a and b) and (a == b or (len(a) >= 2 and a in b) or (len(b) >= 2 and b in a))
+
+
+def _ac_pages(spec, ac):
+    """條件提到的頁（「首頁…」「在設定頁…」）；對不到就是全部的頁（不限定，避免漏抓）。"""
+    pages = [p for p in spec.get("pages") or [] if isinstance(p, dict)]
+    m = _AC_PAGE.search(ac)
+    if not m:
+        return pages
+    hit = ([p for p in pages if p.get("route") == "/"] if m.group(0) == "首頁" else
+           [p for p in pages if m.group(1) in str(p.get("name") or "") or (len(str(p.get("name") or "")) >= 2 and str(p.get("name")) in m.group(1))])
+    return hit or pages
+
+
+def _press_label(c):
+    k, default = _PRESS_KEY.get(c.get("type"), ("", ""))
+    return str(c.get(k) or default) if k else ""
+
+
+def _core(label):
+    return re.sub(r"[（(][^）)]*[)）]", "", str(label or "")).strip()
+
+
+_BARE_PRESS = re.compile(r"(?:按下|按(?![鈕鍵住])|點擊|點選|點一下)\s*([^\W\d_鈕鍵][\u4e00-\u9fff]{0,5}?)(?:按鈕|鈕|鍵)?(?=後|，|,|並|再)")
+_CAMERA = re.compile(r"拍照|拍攝|相機")
+_APPLIED = ("today", "now")                       # Dev B 12/22：只有 today／now 會套進表單欄位，文字、數字的固定 default 不套
+VOICE_SAVED = "已記下"                             # 模板語音存好後自己顯示「已記下 ✓」（chat.jsx、ui.jsx 的 chat_home／voice_input 存檔）：講完就會出現，不用寫進規格
+
+
+def _clicks(ac, acts):
+    """條件按的鈕：ac_actions 認得的（含引號），加上沒有引號的「按儲存後」「點擊新增按鈕後」。"""
+    out = [a["target"] for a in acts if a["kind"] == "click"]
+    return out + [m for m in _BARE_PRESS.findall(ac) if m not in out and not _SPOKEN.search(m)]
+
+
+def _mentioned(f, ac, quotes):
+    """條件有講到這個欄位：標籤（去掉括號）幾乎整段出現在條件裡（「預算上限」→「預算上限金額」，至少 3 個字、最多少 2 個字），
+    或欄位名出現，或條件選的值是它的選項。"""
+    n = _norm(ac)
+    core = _norm(_core(f.get("label")))
+    need = len(core) if len(core) <= 2 else max(3, len(core) - 2)
+    hit = bool(core) and any(core[i:i + need] in n for i in range(len(core) - need + 1))
+    name = _norm(_fname(f))
+    return hit or (len(name) >= 3 and name in n) \
+        or any(str(o) in quotes for o in f.get("options") or [] if isinstance(o, (str, int)))
+
+
+def _subject(form):
+    """這張表單「記的是什麼」的主欄位（名稱、標題、項目這類；voice_entry.subject 的定義）。PM 12/22：不管是不是語音表單都不能放寬，
+    不然按送出會存一筆空白紀錄。"""
+    from . import voice_entry as ve
+    return ve.subject([f for f in form.get("fields") or [] if isinstance(f, dict)])
+
+
+def _pressed(spec, ac, acts, types=("form", "action_button")):
+    """條件按的那個元件：先找條件提到的頁，找不到再找全部的頁（按鈕常常先導到別頁的表單）。"""
+    clicks = _clicks(ac, acts)
+
+    def find(pages):
+        return [(pg, c) for pg in pages for c in pg.get("components") or []
+                if isinstance(c, dict) and c.get("type") in types and any(_same(t, _press_label(c)) for t in clicks)]
+    return find(_ac_pages(spec, ac)) or find([p for p in spec.get("pages") or [] if isinstance(p, dict)])
+
+
+def _unfilled_required(spec, ac, acts, quotes, fix, ctx, aid):
+    """按了某張表單的送出鈕，條件卻沒填的必填欄位（固定的文字、數字預設值模板不套，也算沒填）：
+    日期給 today、時間給 now，其他改選填；條件要看到的值就是那個預設值、或是主欄位（記的是什麼）→ 補不了，回報請模型改。"""
+    out = []
+    if _VALIDATES.search(ac) or _SPOKEN.search(ac):
+        return out                                   # 測必填檢查本身／用說的（POC 的 AI 會填）
+    settings = set(_limit_refs(spec))                # 設定值欄位歸 C12：必填（空白存進去上限就變 0）
+    for pg, c in _pressed(spec, ac, acts, ("form",)):
+        subject = _subject(c)
+        for f in c.get("fields") or []:
+            if not isinstance(f, dict) or not f.get("required") or f.get("default") in _APPLIED or (c.get("collection"), _fname(f)) in settings \
+                    or isinstance(f.get("derive"), dict) or _mentioned(f, ac, quotes):
+                continue
+            what, kind, dflt = f"「{f.get('label') or _fname(f)}」", f.get("type"), f.get("default")
+            wanted = dflt not in (None, "") and kind not in ("date", "time") and str(dflt) in quotes
+            if f is subject or wanted:
+                out.append((False, f"驗收條件 {aid} 只按「{_press_label(c)}」就要{'看到「' + str(dflt) + '」' if wanted else '成功'}，"
+                                   f"但頁面「{pg.get('name')}」表單的 {what} 必填、條件沒填（固定的預設值不會帶進表單），按了只會顯示「請填寫…」："
+                                   "條件要的是一鍵完成，改用 action_button（create 寫好要新增的值），或讓條件那頁有已經填好的內容"))
+                continue
+            if fix:
+                if kind in ("date", "time"):
+                    f["default"] = "today" if kind == "date" else "now"
+                else:
+                    f["required"] = False
+                ctx["fixed"].append(("C10", pg.get("route"), f"{aid} 只按「{_press_label(c)}」：{what}"
+                                     + ("沒填就用今天／現在" if kind in ("date", "time") else "改成選填")))
+            else:
+                out.append((True, f"驗收條件 {aid} 只按「{_press_label(c)}」，頁面「{pg.get('name')}」表單的 {what} 必填、條件沒填，會卡在「請填寫」"))
+    return out
+
+
+def _status_gaps(spec, ac, acts, quotes, fix, ctx, aid):
+    """條件要出現的狀態字（「已設定」「預算已超支」）規格裡要有：完成訊息寫進按下去的元件，依資料算的寫進 threshold_alert.over_text。"""
+    from backend.agents.research import coverage as cov
+    from backend.agents.research import ownership as own
+    out = []
+    targets = {_norm(a["target"]) for a in acts}
+    live = live_spec(spec)                           # C11：寫死的說明字不算做得到
+    for q in quotes:
+        if _norm(q) in targets or own.text_in_spec(q, live):
+            continue
+        if _OVER.search(q):
+            others = {_norm(x) for x in ctx.get("over_quotes") or () if _norm(x) != _norm(q)}
+            free = lambda c: not any(x and x in _norm(c.get("over_text")) for x in others)   # 別條條件靠它的超過文字，不能蓋掉
+            alerts = [(pg, c) for pg in _ac_pages(spec, ac) for c in pg.get("components") or []
+                      if isinstance(c, dict) and c.get("type") == "threshold_alert"] \
+                or [(pg, c) for pg, c in _comps(spec) if c.get("type") == "threshold_alert"]
+            if alerts and not any(free(c) for _, c in alerts):
+                out.append((False, f"驗收條件 {aid} 要出現「{q}」（依資料算出來的狀態），但門檻提醒的超過文字已經是別條條件要的字："
+                                   f"再加一個 threshold_alert（用 where 只算那一類），over_text 寫「{q}（超過 {{over}}）」"))
+                continue
+            alerts = [(pg, c) for pg, c in alerts if free(c)]
+            if not alerts:
+                out.append((False, f"驗收條件 {aid} 要出現「{q}」（依資料算出來的狀態），規格沒有 threshold_alert：加一個 threshold_alert，"
+                                   f"over_text 寫「{q}（超過 {{over}}）」"))
+            elif fix:
+                pg, c = alerts[0]
+                c["over_text"] = q + ("" if "{" in q else "（超過 {over}）")
+                ctx["fixed"].append(("C10", pg.get("route"), f"{aid} 要的「{q}」寫進門檻提醒超過時的文字"))
+            else:
+                out.append((True, f"驗收條件 {aid} 要出現「{q}」，threshold_alert 超過時的文字沒有"))
+        elif _DONE.search(q):
+            if _norm(q) == VOICE_SAVED and (_SPOKEN.search(ac) or cov.speech_lines(ac)) and own.mic_in_spec(spec):
+                continue                                 # 用說的：模板存好就顯示「已記下 ✓」
+            hit = _pressed(spec, ac, acts)
+            if not hit:
+                out.append((False, f"驗收條件 {aid} 要出現「{q}」，但規格裡找不到條件按的那個鈕：表單的 submit_label 或 action_button 的 label 要跟條件寫的一樣"))
+            elif fix:
+                for pg, c in hit:
+                    key = "success_message" if c.get("type") == "form" else "success_text"
+                    c[key] = q
+                    ctx["fixed"].append(("C10", pg.get("route"), f"{aid} 按「{_press_label(c)}」後的訊息改成「{q}」"))
+            else:
+                out.append((True, f"驗收條件 {aid} 按下去要出現「{q}」，成功訊息沒有寫"))
+    return out
+
+
+def _spec_lines(spec, own, cov):
+    """規格裡看得到的字（驗收端的 spec_text_blob）＋資料列裡的清單值（標籤）＋共用元件自己畫的按鈕字（重新講一次、匯出…）。"""
+    lines = own.spec_text_blob(spec).split("\n")
+    lines += [_norm(x) for col in (spec.get("data_model") or {}) for r in _rows(spec, col)
+              for v in r.values() if isinstance(v, list) for x in v if isinstance(x, str)]
+    types = {c.get("type") for _, c in _comps(spec)}
+    lines += [_norm(default) for ctype, _, default in getattr(cov, "_COMP_TESTIDS", {}).values() if ctype in types and default]
+    return [x for x in lines if x]
+
+
+def c10(spec, ctx, fix):
+    """驗收條件做得到（PM 12/22）：要點的鈕、要選的選項、提到的元件（麥克風、搜尋框、拍照）規格裡都有；按送出不卡在條件沒填的
+    必填欄位；要出現的完成訊息、依資料算的狀態都寫在規格裡。補得了的補（fixed），補不了的回報，請模型重寫（REWRITE）。"""
+    from backend.agents.research import coverage as cov
+    from backend.agents.research import ownership as own
+    out = []
+    ctx["over_quotes"] = [q for ac in ctx["acs"] for q in ac_operation(ac)[1] if _OVER.search(q)]
+    for i, ac in enumerate(ctx["acs"]):
+        aid = f"第 {i + 1} 條"
+        acts = cov.ac_actions(ac)
+        speech = {_norm(x) for x in cov.speech_lines(ac)}
+        typed = {_norm(a["target"]) for a in acts if a["kind"] == "fill"} | speech
+        cut = max((ac.rfind(f"「{a['target']}」") for a in acts), default=-1)
+        after = ac[cut:] if cut >= 0 else ac
+        quotes = [q for q in re.findall(r"「([^「」]{1,40})」", after)
+                  if not own.is_typed(q, typed) and (_OVER.search(q) or _DONE.search(q))]
+        probs = []
+        if re.search(r"麥克風", ac) and not own.mic_in_spec(spec):
+            probs.append((False, f"驗收條件 {aid} 要按麥克風，規格沒有語音入口：加 chat_home 或 voice_input"))
+        for name, pat, has in _ELEMENTS:
+            if pat.search(ac) and not any(has(c) for _, c in _comps(spec)):
+                probs.append((False, f"驗收條件 {aid} 提到{name}，規格沒有這個元件"))
+        lines = _spec_lines(spec, own, cov)
+        quoted = {a["target"] for a in acts}
+        for a in acts + [{"kind": "click", "target": t} for t in _clicks(ac, acts) if t not in quoted]:
+            t = a["target"]
+            if a["kind"] not in ("click", "select") or own.text_in_spec(t, spec) or any(_same(t, x) for x in lines) \
+                    or (a["kind"] == "click" and (_SPOKEN.search(t) or (_CAMERA.search(t) and any(c.get("type") == "photo_capture" for _, c in _comps(spec))))):
+                continue
+            hard = f"「{t}」" in ac                  # 條件用引號寫明的鈕／選項才請模型重寫；沒引號的說法（「點擊切換月份後」）只記下來
+            probs.append((not hard, f"驗收條件 {aid} 要{'點' if a['kind'] == 'click' else '選'}「{t}」，規格裡沒有這個"
+                                    + ("按鈕（按鈕文字要跟條件寫的一樣）" if a["kind"] == "click" else "選項（加進欄位的 options）")))
+        probs += _unfilled_required(spec, ac, acts, set(re.findall(r"「([^「」]+)」", ac)), fix, ctx, aid)
+        probs += _status_gaps(spec, ac, acts, quotes, fix, ctx, aid)
+        out += [m for fixable, m in probs if not (ctx.get("rewrite") and fixable)]
+    return list(dict.fromkeys(out))
+
+
+# ---------------------------------------------------------------- C11 操作的結果不貼成固定字（PM 12/23：依驗收修正把「晚餐吃大餐花了八百元」
+# 「已超過餐飲預算」做成首頁的 text 元件、「已超過預算」寫在設定頁說明裡＝作弊：畫面一打開就有，驗收分不出是不是操作產生的）
+# 條件裡「操作之後」才該出現的字（新增的紀錄、完成訊息、超支提醒），和條件要使用者自己輸入／說的句子，都不能寫在固定字元件裡；
+# 要由功能產生（存了才出現在列表、success_message、threshold_alert），做不到就 custom 標成模板限制。
+_STATIC = {"text": ("text", "title"), "section_title": ("text", "title"), "hero": ("title", "subtitle")}
+_QUOTED_PRESS = re.compile(r"(?:按下|按|點擊|點選|點一下|點)\s*「([^「」]{1,20})」")
+_CHANGE_Q = re.compile(r"(?:改|變更|更改|修改|調整|調|設定|設|換)[^「」，。；]{0,6}?(?:成|為|到)\s*「([^「」]{1,40})」")
+_SHOWN_BEFORE = re.compile(r"(?:文字|字樣|按鈕|狀態|標籤|標示|顯示|畫面)(?:變|改|更|切|調|設)")   # 「按鈕文字變更為「已收藏」」是畫面變了，不是輸入
+_PLACE_BEFORE = re.compile(r"(?:在|到|切到|切換到|進入|回到|打開|點進)\s*$")
+_PLACE_AFTER = re.compile(r"^(?:區塊|區|列表|清單|裡|中|內|頁|分頁|欄|上方|下方|按鈕|鈕|鍵|分類下|標題|小標)")   # 位置、按鈕、標題（「出現「收支分佈圖」標題」是固定的標題）
+
+
+def _pasted(q, text, short=4):
+    """固定字裡有這個字：純數字要整個數字對上（「150」不算在「1500」裡）；至少 short 個字的包含就算；
+    更短的（「已記下」「餐飲」）要整句就是它、或在句子裡用引號寫出來（「…會顯示「已記下」」），一般小標「餐飲類別明細」不算。"""
+    n, t = _norm(q), _norm(text)
+    if not n:
+        return False
+    if n.isdigit():
+        return len(n) >= 2 and bool(re.search(rf"(?<!\d){n}(?!\d)", t))
+    return n == t or (len(n) >= short and n in t) or f"「{q}」" in str(text)
+
+
+def _presses(ac, acts):
+    """條件按的鈕，含 ac_actions 沒認的「點「使用說明」」。"""
+    return list(dict.fromkeys(_clicks(ac, acts) + _QUOTED_PRESS.findall(ac)))
+
+
+def ac_operation(ac):
+    """→ (inputs, results)：條件要使用者自己輸入／說／改成的值，和操作之後才該出現的字（條件最後一個操作後面的引號，
+    去掉位置（「在「本月」分頁」）、按鈕、輸入值）。條件沒有操作（純畫面條件）→ 兩個都空。"""
+    from backend.agents.research import coverage as cov
+    from backend.agents.research import ownership as own
+    acts = cov.ac_actions(ac)
+    changed = [m.group(1) for m in _CHANGE_Q.finditer(ac) if not _SHOWN_BEFORE.search(ac[max(0, m.start() - 4):m.start() + 2])]
+    inputs = [a["target"] for a in acts if a["kind"] == "fill"] + cov.speech_lines(ac) + changed
+    presses = _presses(ac, acts)
+    targets = [a["target"] for a in acts] + inputs + presses
+    if not targets and not _clicks(ac, acts):
+        return [], []
+    cut = max((ac.rfind(f"「{t}」") + len(t) + 2 for t in targets if f"「{t}」" in ac), default=-1)
+    if cut < 0:
+        m = None
+        for m in _BARE_PRESS.finditer(ac):
+            pass
+        cut = m.end() if m else 0
+    typed = {_norm(x) for x in inputs}
+    clicks = {_norm(t) for t in _clicks(ac, acts) + presses}
+    results = []
+    for m in re.finditer(r"「([^「」]{1,40})」", ac):
+        q = m.group(1)
+        if m.start() < cut or _norm(q) in clicks or own.is_typed(q, typed) \
+                or _PLACE_BEFORE.search(ac[max(0, m.start() - 4):m.start()]) or _PLACE_AFTER.search(ac[m.end():m.end() + 4]):
+            continue
+        results.append(q)
+    return list(dict.fromkeys(inputs)), list(dict.fromkeys(results))
+
+
+def _destinations(spec, ac):
+    """條件點的鈕若是換頁鈕：它連到的頁（那頁的說明文字是點了之後才看到的，不算貼字）。"""
+    from backend.agents.research import coverage as cov
+    clicks = _presses(ac, cov.ac_actions(ac))
+    out = set()
+    for n in spec.get("nav") or []:
+        if isinstance(n, dict) and any(_same(t, n.get("label")) for t in clicks):
+            out.add(n.get("to"))
+    for _, c in _comps(spec):
+        for b in [c] + [c.get(k) for k in ("cta", "secondary_cta") if isinstance(c.get(k), dict)]:
+            if b.get("to") and any(_same(t, b.get("label")) for t in clicks):
+                out.add(b.get("to"))
+    return {x for x in out if isinstance(x, str)}
+
+
+def static_texts(spec):
+    """畫面一打開就印著的字：(頁, 元件, 鍵, 字)。"""
+    for pg, c in _comps(spec):
+        for k in _STATIC.get(c.get("type"), ()):
+            if isinstance(c.get(k), str) and c[k].strip():
+                yield pg, c, k, c[k]
+
+
+# 固定回覆／固定成功訊息不能宣稱「依資料才算得出來」的狀態（PM 12/23 (c)：voice5 的 ai_result 只要聽到關鍵字就回「已超過餐飲預算」，不看資料）。
+# 建議（「不要超過 3 杯」）、照抄輸入的確認句（「已記下午餐 120 元」）不算。
+_CLAIM = re.compile(
+    r"(?:已|已經)[^，。！？；,!?;]{0,6}?(?:超支|超過|超出|不足|低於|高於|未達|達標|用完|見底)"
+    r"|超支"
+    r"|(?:剩下|剩餘|還剩|只剩)\s*[\d一二兩三四五六七八九十]"
+    r"|(?:共|總共|合計|累計|總計|已記錄|已記下|已有|目前有)\s*\d+\s*(?:筆|顆|粒|次|項|件|份|則|天)"
+    r"|(?:本月|本週|今天|今日|這個月|這週|上個月|今年)[^，。！？；,!?;]{0,8}?(?:支出|花費|花了|收入|消費|總額|合計|總計|共)\s*[:：]?\s*\d"
+    r"|(?:總計|總額|花費|支出)(?:正常|充足|足夠|還夠|安全)")
+_CLAUSE = re.compile(r"[^，。！？；,!?;]+[，。！？；,!?;]*")
+_CLAIM_FALLBACK = {"ai_result": ("示範回覆：正式版會依你的紀錄計算。", "示範回覆：正式版會照你的紀錄算。"),
+                   "form": ("已儲存", "已儲存"), "action_button": ("已完成", "已完成"), "voice_input": ("已記下", "已記下")}
+
+
+def strip_claims(text):
+    """拿掉宣稱依資料算出狀態的那一句（以逗號、句號切）；整段都是 → 空字串。"""
+    keep = [x for x in _CLAUSE.findall(str(text or "")) if not _CLAIM.search(x)]
+    return re.sub(r"[，,、；;\s]+$", "", re.sub(r"^[，,、；;\s]+", "", "".join(keep))).strip()
+
+
+def _claim_slots(c):
+    """(放字的 dict, 鍵, 是不是台語版)：ai_result 的固定回覆、表單／動作鈕／語音的成功訊息。"""
+    t = c.get("type")
+    if t == "ai_result":
+        holders = [c] + [r for r in c.get("replies") or [] if isinstance(r, dict)]
+        for h in holders:
+            for k in (("default_reply", "default_reply_nan") if h is c else ("text", "text_nan")):
+                if isinstance(h.get(k), str):
+                    yield h, k, k.endswith("_nan")
+    for k in {"form": ("success_message",), "action_button": ("success_text",), "voice_input": ("success_text",)}.get(t, ()):
+        if isinstance(c.get(k), str):
+            yield c, k, False
+
+
+def live_spec(spec):
+    """拿掉固定字元件（text／section_title／hero 的字）的副本：看「操作後才出現的字」做不做得到時用。"""
+    out = copy.deepcopy(spec)
+    for pg in out.get("pages") or []:
+        if not isinstance(pg, dict):
+            continue
+        pg["components"] = [c for c in pg.get("components") or [] if not (isinstance(c, dict) and c.get("type") in ("text", "section_title"))]
+        for c in pg["components"]:
+            if isinstance(c, dict) and c.get("type") == "hero":
+                for k in _STATIC["hero"]:
+                    c.pop(k, None)
+            if isinstance(c, dict):
+                for h, k, _ in list(_claim_slots(c)):
+                    h[k] = strip_claims(h[k])           # 固定回覆宣稱的狀態也不算做得到
+    return out
+
+
+def c11(spec, ctx, fix):
+    """操作的結果不貼成固定字（PM 12/23）：條件操作後才該出現的字、條件要使用者輸入／說的句子，出現在 text／section_title／hero 的固定字
+    → 拿掉那個元件（hero 只拿掉那句）。純畫面條件（沒有操作）要的字、條件換頁後那一頁的說明不算。"""
+    acs = ctx["acs"]
+    ops = [ac_operation(ac) for ac in acs]
+    plain = {_norm(q) for ac, (i, r) in zip(acs, ops) if not i and not r for q in re.findall(r"「([^「」]{1,40})」", ac)}
+    hits = []                                                   # (pg, c, k, 說明)
+    for n, (ac, (inputs, results)) in enumerate(zip(acs, ops)):
+        dest = _destinations(spec, ac)
+        for pg, c, k, t in static_texts(spec):
+            if pg.get("route") in dest:
+                continue
+            bad = [(q, "使用者自己輸入／說的") for q in inputs if _pasted(q, t)] \
+                + [(q, "操作之後才該出現的") for q in results if _norm(q) not in plain and _pasted(q, t)]
+            hits += [(pg, c, k, n + 1, q, what) for q, what in bad]
+    hits.sort(key=lambda h: -len(_norm(h[4])))               # 同一句對到好幾個：說明用最長的那個（「已超過餐飲預算」不是「餐飲」）
+    out, gone = [], set()
+    for pg, c, k, n, q, what in hits:
+        if (id(c), k) in gone:
+            continue
+        gone.add((id(c), k))
+        if fix and (c.get("type") != "hero" or k == "subtitle"):
+            if c.get("type") == "hero":
+                c.pop(k, None)
+            else:
+                pg["components"] = [x for x in pg.get("components") or [] if x is not c]
+            ctx["fixed"].append(("C11", pg.get("route"), f"拿掉頁面「{pg.get('name')}」寫死的「{q}」（第 {n} 條驗收要{what}字，要由操作產生）"))
+            continue
+        out.append(f"頁面「{pg.get('name')}」{c.get('type')} 的固定文字寫了驗收條件 第 {n} 條{what}「{q}」：畫面一打開就有，驗收分不出是不是操作產生的。"
+                   "這個字要由功能產生（存了一筆才出現在列表、完成訊息寫在 success_message、超支用 threshold_alert），做不到就用 custom 標成模板限制")
+    out += _canned_claims(spec, ctx, fix)
+    return out
+
+
+def _canned_claims(spec, ctx, fix):
+    """固定回覆（ai_result 的 replies／default_reply）、固定成功訊息宣稱依資料才算得出來的狀態（超支、剩幾顆、已記錄幾筆、本月花了多少）
+    → 只拿掉那一句；整段都是 → 確認句（成功訊息）或「示範回覆」（AI 回覆，老實標成模板限制）。"""
+    out = []
+    for pg, c in _comps(spec):
+        for h, k, nan in list(_claim_slots(c)):
+            hit = [x.strip("，。！？；,!?; ") for x in _CLAUSE.findall(h[k]) if _CLAIM.search(x)]
+            if not hit:
+                continue
+            if fix:
+                h[k] = strip_claims(h[k]) or _CLAIM_FALLBACK[c.get("type")][1 if nan else 0]
+                ctx["fixed"].append(("C11", pg.get("route"), f"頁面「{pg.get('name')}」{c.get('type')} 的固定回覆不再說「{hit[0]}」（要看資料才知道，固定的字會騙人）"))
+            else:
+                out.append(f"頁面「{pg.get('name')}」{c.get('type')}.{k} 是固定的字，卻說「{hit[0]}」：這要看資料才知道（超支、剩幾個、記了幾筆）。"
+                           "固定回覆只寫確認句；依資料的狀態用 threshold_alert、數字用 kpi／chart")
+    return out
+
+
+# ---------------------------------------------------------------- C12 設定值存得進去、全站讀得到（PM 12/23：設定頁改預算按儲存沒生效）
+# threshold_alert 的 limit {collection, field} 指到的集合就是「設定值」：模板讀這個集合目前的值（Dev B 12/23 store.latest：
+# 執行期存過就讀最後存的、沒有就讀種子的最後一筆），所以種子只留一筆；寫進去的表單要有那個欄位、而且必填（空白存進去上限就變 0）。
+def _limit_refs(spec):
+    seen = []
+    for _, c in _comps(spec):
+        lim = c.get("limit")
+        if c.get("type") == "threshold_alert" and isinstance(lim, dict) and isinstance(lim.get("collection"), str) and isinstance(lim.get("field"), str):
+            if (lim["collection"], lim["field"]) not in seen:
+                seen.append((lim["collection"], lim["field"]))
+    return seen
+
+
+def c12(spec, ctx, fix):
+    """設定值（門檻上限）：種子一筆、存的表單有那個欄位而且必填、有存好的提示；條件要自己輸入再按、卻只有寫死數值的一鍵鈕 → 改成表單。"""
+    from backend.agents.research import coverage as cov
+    out = []
+    dm = spec.get("data_model") if isinstance(spec.get("data_model"), dict) else {}
+    for col, field in _limit_refs(spec):
+        shown = any(c.get("collection") == col and c.get("type") in ("list", "card_grid", "detail", "chart", "kpi") for _, c in _comps(spec))
+        rows = _rows(spec, col)
+        if len(rows) > 1 and not shown and isinstance(dm.get(col), dict):
+            if fix:
+                dm[col]["rows"] = [rows[-1]]
+                ctx["fixed"].append(("C12", "", f"設定值「{col}」的示範資料只留一筆（原本 {len(rows)} 筆，留畫面現在讀的那筆）"))
+            else:
+                out.append(f"設定值「{col}」有 {len(rows)} 筆示範資料：設定只有一個目前值，留一筆")
+        label = number_label(spec, col, field)
+        label = "上限" if label == "數值" else label
+        forms = [(pg, c) for pg, c in _comps(spec) if c.get("type") == "form" and c.get("collection") == col]
+        for pg, c in forms:
+            fs = [f for f in c.get("fields") or [] if isinstance(f, dict)]
+            f = next((x for x in fs if _fname(x) == field), None)
+            what = []
+            if f is None:
+                what.append(f"沒有「{label}」欄位，存了也改不到上限")
+                if fix:
+                    c["fields"] = fs + [{"name": field, "label": label, "type": "number", "required": True}]
+            elif not f.get("required"):
+                what.append(f"「{f.get('label') or label}」不是必填，空白存進去上限就變成 0")
+                if fix:
+                    f["required"] = True
+            if not c.get("success_message"):
+                what.append("存好沒有提示")
+                if fix:
+                    c["success_message"] = "已儲存"
+            if what and fix:
+                ctx["fixed"].append(("C12", pg.get("route"), f"設定「{label}」的表單：" + "；".join(what)))
+            elif what:
+                out.append(f"頁面「{pg.get('name')}」設定「{label}」的表單" + "；".join(what))
+        if forms:
+            continue
+        for pg, c in list(_comps(spec)):
+            cr = c.get("create") if isinstance(c.get("create"), dict) else {}
+            if c.get("type") != "action_button" or cr.get("collection") != col or field not in (cr.get("values") or {}):
+                continue
+            if not any(ac_operation(ac)[0] and any(_same(t, c.get("label")) for t in _clicks(ac, cov.ac_actions(ac))) for ac in ctx["acs"]):
+                continue                                 # 沒有條件要自己輸入再按它：一鍵預設值（「設為 100 元」）照留
+            if fix:
+                comps = pg.get("components") or []
+                comps[comps.index(c)] = {"type": "form", "collection": col, "submit_label": c.get("label") or "儲存",
+                                         "success_message": c.get("success_text") or "已儲存",
+                                         **({"success_to": c["success_to"]} if c.get("success_to") else {}),
+                                         "fields": [{"name": field, "label": label, "type": "number", "required": True,
+                                                     **({"placeholder": f"例如 {rows[-1][field]}"} if rows and rows[-1].get(field) not in (None, "") else {})}]}
+                ctx["fixed"].append(("C12", pg.get("route"), f"「{c.get('label')}」原本只會存固定的 {cr['values'][field]}：改成可以自己輸入「{label}」的表單"))
+            else:
+                out.append(f"頁面「{pg.get('name')}」的「{c.get('label')}」只會存固定的 {cr['values'][field]}，使用者改不了「{label}」：改成表單")
+    return out
+
+
 def d1(spec, ctx, fix):
     out = []
     for pg in spec.get("pages") or []:
@@ -762,7 +1234,8 @@ def _is_num(v) -> bool:
 _NUMBER_ZH = {"amount": "金額", "price": "價格", "total": "總額", "subtotal": "小計", "cost": "費用", "fee": "費用", "budget": "預算",
               "qty": "數量", "quantity": "數量", "count": "數量", "score": "分數", "rating": "評分", "age": "年齡", "weight": "重量",
               "height": "身高", "calories": "熱量", "kcal": "熱量", "protein": "蛋白質", "distance": "距離", "duration": "時間長度",
-              "minutes": "分鐘數", "steps": "步數", "stock": "庫存", "capacity": "名額", "seats": "座位數", "temperature": "溫度"}
+              "minutes": "分鐘數", "steps": "步數", "stock": "庫存", "capacity": "名額", "seats": "座位數", "temperature": "溫度",
+              "limit": "上限", "threshold": "門檻", "goal": "目標", "target": "目標"}
 
 
 def number_label(spec, col, field) -> str:
@@ -931,10 +1404,10 @@ def g1(spec, ctx, fix):
 
 
 # 補不了、要請模型重寫的類別（design_problems 非最後一次時丟回去；最後一次就留在 warnings）
-REWRITE = ("A6", "C1", "C2", "C3", "D3")          # A6 只在列表只有 1 筆時請模型重寫（PM 12/21），2 筆只記 warnings
+REWRITE = ("A6", "C1", "C2", "C3", "C10", "D3")   # A6 只在列表只有 1 筆時請模型重寫（PM 12/21），2 筆只記 warnings；C10 只回補不了的
 
 RULES = [("A1", a1), ("A2", a2), ("A3", a3), ("A4", a4), ("A5", a5), ("A6", a6), ("B1", b1), ("B2", b2),
-         ("C1", c1), ("C2", c2), ("C3", c3), ("C4", c4), ("C5", c5), ("C6", c6), ("C8", c8), ("C9", c9), ("C7", c7),
+         ("C1", c1), ("C2", c2), ("C3", c3), ("C4", c4), ("C5", c5), ("C6", c6), ("C8", c8), ("C9", c9), ("C10", c10), ("C11", c11), ("C12", c12), ("C7", c7),
          ("D1", d1), ("D2", d2), ("D3", d3), ("D4", d4), ("D5", d5), ("D6", d6), ("D7", d7), ("D8", d8),
          ("E1", e1), ("E2", e2), ("E3", e3), ("F1", f1), ("F2", f2), ("G1", g1)]
 CODES = ["A0"] + [c for c, _ in RULES]     # A0＝結構型別（run 一開始整形，見 shape.py）

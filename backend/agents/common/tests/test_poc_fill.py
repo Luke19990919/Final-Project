@@ -61,7 +61,10 @@ def model(monkeypatch):
     def use(replies: dict):
         def fake(**kw):
             calls.append(kw)
-            said = json.loads(kw["messages"][-1]["content"])["text"]
+            body = kw["messages"][-1]["content"]
+            if isinstance(body, list):                                  # text + image: the text part holds the sentence
+                body = next(x["text"] for x in body if x.get("type") == "text")
+            said = json.loads(body)["text"]
             r = replies[said]
             if callable(r) and not isinstance(r, Exception):
                 r = r(kw)
@@ -408,3 +411,80 @@ def test_the_prompt_names_no_particular_idea():
     texts = {n: v for n, v in vars(P).items() if isinstance(v, str) and n.isupper() and len(v) > 20}
     texts.update({f"LANG_RULE.{k}": v for k, v in P.LANG_RULE.items()})
     assert texts and {n: re.findall(bad, v) for n, v in texts.items() if re.search(bad, v)} == {}
+
+
+# ------------------------------------------------------------------ a pasted screenshot / photo (PM 12/22)
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + bytes(range(256)) * 4          # header + filler: a stand-in image
+IMG = ("image/png", PNG)
+RECEIPT = "全家便利商店 2026/12/20 14:32 拿鐵 NT$ 65 合計 65"
+
+
+def _image_part(call):
+    return next(x for x in call["messages"][-1]["content"] if x.get("type") == "image_url")["image_url"]["url"]
+
+
+def test_a_clear_receipt_fills_from_what_the_image_shows(model):
+    calls = model({"": {"seen": RECEIPT, "records": [{"title": "拿鐵", "amount": 65, "type": "支出", "date": "2026-12-20"}],
+                        "heard": "看到：拿鐵 65 元（12/20）"}})
+    out = P.fill_fields("", LEDGER, TODAY, "zh-TW", image=IMG)
+    assert out["values"] == {"title": "拿鐵", "amount": 65, "type": "支出", "date": "2026-12-20"}
+    assert out["heard"].startswith("看到：")
+    c = calls[-1]
+    assert _image_part(c).startswith("data:image/png;base64,") and "seen" in c["messages"][0]["content"]
+    rec = [json.loads(x) for x in model.log.read_text().splitlines()][-1]
+    assert (rec["agent"], rec["tag"], rec["tier"]) == ("poc_fill_img", "poc_fill", "vision")
+    assert "base64" not in model.log.read_text()                                  # the image never reaches the usage log
+
+
+def test_words_and_image_together(model):
+    model({"記一下這張": {"seen": RECEIPT, "records": [{"title": "拿鐵", "amount": 65}], "heard": "聽到／看到：拿鐵 65 元"}})
+    out = P.fill_fields("記一下這張", LEDGER, TODAY, "zh-TW", image="data:image/png;base64," + "QUJD" * 10)   # a data URL works too
+    assert out["values"] == {"title": "拿鐵", "amount": 65}
+
+
+@pytest.mark.parametrize("seen,want", [("", P.IMG_UNCLEAR), ("海邊 夕陽 好美", P.IMG_NOTHING)])
+def test_a_blurry_or_unrelated_image_fills_nothing(model, seen, want):
+    model({"": {"seen": seen, "records": [], "heard": "圖上看不清楚"}})
+    out = P.fill_fields("", LEDGER, TODAY, "zh-TW", image=IMG)
+    assert out == {"values": {}, "records": [], "heard": want}
+
+
+def test_a_value_the_image_does_not_show_is_dropped(model):
+    model({"": {"seen": "拿鐵 NT$ 65", "records": [{"title": "美式", "amount": 120, "date": "2026-12-20"}, {"title": "拿鐵", "amount": 65}],
+                "heard": "看到：美式 120、拿鐵 65"}})
+    out = P.fill_fields("", LEDGER, TODAY, "zh-TW", image=IMG)
+    assert out["values"] == {"title": "拿鐵", "amount": 65} and out["records"] == []          # 美式／120／that date: on neither
+    assert "美式" not in out["heard"] and "120" not in out["heard"]
+
+
+def test_a_blurry_image_never_gets_a_guessed_name_or_amount(model):
+    model({"": {"seen": "", "records": [{"title": "阿斯匹靈", "amount": 100}], "heard": "看到：阿斯匹靈 100"}})
+    out = P.fill_fields("", MED_FIELDS, TODAY, "zh-TW", image=IMG)
+    assert out == {"values": {}, "records": [], "heard": P.IMG_UNCLEAR}
+
+
+def test_without_an_image_the_call_is_as_before(model):
+    calls = model({"早餐80": {"records": [{"title": "早餐", "amount": 80}], "heard": "聽到：早餐 80"}})
+    P.fill_fields("早餐80", LEDGER, TODAY, "zh-TW", image=None)
+    assert isinstance(calls[-1]["messages"][-1]["content"], str) and "seen" not in calls[-1]["messages"][0]["content"]
+    rec = [json.loads(x) for x in model.log.read_text().splitlines()][-1]
+    assert (rec["agent"], rec["tier"]) == ("poc_fill", "default")
+
+
+def test_an_error_that_echoes_the_image_is_masked(model):
+    url = P._data_url(IMG)
+    model({"": Exception("400 bad request: " + url)})
+    with pytest.raises(llm.LLMError) as e:
+        P.fill_fields("", LEDGER, TODAY, "zh-TW", image=IMG)
+    assert "base64" not in str(e.value) and "〔圖片〕" in str(e.value) and e.value.__cause__ is None
+    assert url[30:90] not in model.log.read_text()
+
+
+def test_route_reads_an_image(model, client):
+    import base64
+    c, _ = client
+    model({"": {"seen": RECEIPT, "records": [{"title": "拿鐵", "amount": 65}], "heard": "看到：拿鐵 65"}})
+    r = c.post("/api/poc/fill", json={"text": "", "fields": LEDGER, "today": TODAY, "project_id": "prj_x",
+                                      "image": "data:image/png;base64," + base64.b64encode(PNG).decode()}).json()
+    assert r["source"] == "ai" and r["values"] == {"title": "拿鐵", "amount": 65}, r
+

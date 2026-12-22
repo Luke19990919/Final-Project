@@ -32,7 +32,7 @@ from typing import Any
 
 from shared.schemas import ChatQuestion, IdeaBrief
 
-from ..common import LLMError, can_use, complete_json, notify
+from ..common import LLMError, attachments, can_use, complete_json, image_notes, notify
 from ..common.llm import StepDeadline, time_for
 from ..common.robust import guard
 from . import coerce, mock, placement, prompts, simulated, sources
@@ -102,7 +102,9 @@ def _transcript(state: dict) -> str:
         for k, v in (h.get("answers") or {}).items():  # free text (e.g. free_text from the orchestrator)
             if k not in qids and str(v).strip() and not sources.is_skip(v):
                 lines.append(f"使用者補充：{v}")
-    return "\n".join(lines)
+    pics = image_notes.notes_txt(state)          # pasted screenshots / photos: what could be read on them (PM 12/22)
+    docs = attachments.block(state)              # attached documents / web pages: fenced third-party data (PM 12/22)
+    return "\n".join(lines) + "".join(f"\n\n{x}" for x in (pics, docs) if x)
 
 
 def _user_text(state: dict) -> str:
@@ -112,6 +114,8 @@ def _user_text(state: dict) -> str:
     for h in pm.get("history") or []:
         parts += [str(v) for v in (h.get("answers") or {}).values() if not sources.is_skip(v)]
     parts += [str(pm.get("feedback") or ""), str(state.get("user_feedback") or "")]
+    parts.append(image_notes.notes_plain(state))           # what the user's own pictures show counts as what they gave us
+    parts.append(attachments.plain(state))                 # so does the text of what they attached
     return "\n".join(p for p in parts if p)
 
 
@@ -325,6 +329,8 @@ def _finish(state: dict, brief: IdeaBrief) -> dict:
 def run(state: dict) -> dict:
     pm = _pm(state)
     pm["step_errors"] = []                                 # this turn's skipped steps (→ quality_warnings when the brief is made)
+    image_notes.read_new(state, AGENT)                     # pictures pasted in the Q&A → their text (never raises; PM 12/22)
+    attachments.tell_unreadable(state, AGENT)              # a url that could not be read: say so once, never guess (PM 12/22)
 
     # A: revise an existing brief based on "confirm brief" checkpoint feedback
     #    (the orchestrator puts feedback in pm.answers.feedback / user_feedback; pm.feedback is also accepted)

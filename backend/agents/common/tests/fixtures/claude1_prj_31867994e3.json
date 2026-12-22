@@ -1,0 +1,975 @@
+{
+ "_source": "PM batch b1222 claude1 (failed) prj_31867994e3, design_spec v4, acceptance_report v3 round 3 (12/22); AC-6/AC-7 were blamed on UIUX for the home page's 「儲存」 form",
+ "design_spec": {
+  "project_id": "prj_31867994e3",
+  "version": 4,
+  "created_by": "uiux",
+  "created_at": "2026-12-22T12:55:59.759679Z",
+  "app_name": "說記帳",
+  "nav": [
+   {
+    "label": "記帳",
+    "to": "/"
+   },
+   {
+    "label": "統計",
+    "to": "/stats"
+   },
+   {
+    "label": "紀錄",
+    "to": "/records"
+   },
+   {
+    "label": "預算",
+    "to": "/settings"
+   }
+  ],
+  "data_model": {
+   "records": {
+    "rows": [
+     {
+      "id": 1,
+      "title": "雞腿便當",
+      "amount": 95,
+      "category": "餐飲",
+      "date": "2027-01-28",
+      "month": "上個月"
+     },
+     {
+      "id": 2,
+      "title": "公車",
+      "amount": 15,
+      "category": "交通",
+      "date": "2027-01-25",
+      "month": "上個月"
+     },
+     {
+      "id": 3,
+      "title": "原文課本",
+      "amount": 650,
+      "category": "學習",
+      "date": "2027-01-20",
+      "month": "上個月"
+     },
+     {
+      "id": 4,
+      "title": "電影票",
+      "amount": 280,
+      "category": "娛樂",
+      "date": "2027-01-16",
+      "month": "上個月"
+     }
+    ]
+   },
+   "budgets": {
+    "rows": [
+     {
+      "id": 1,
+      "amount": 8000
+     },
+     {
+      "id": 2,
+      "amount": 8000
+     }
+    ]
+   },
+   "fixed_bills": {
+    "rows": [
+     {
+      "id": 1,
+      "title": "房租分攤",
+      "amount": 500,
+      "category": "生活",
+      "month": "本月"
+     },
+     {
+      "id": 2,
+      "title": "手機月租",
+      "amount": 399,
+      "category": "生活",
+      "month": "本月"
+     }
+    ]
+   }
+  },
+  "user_flow": "flowchart LR\n  A[首頁記帳] --> B[花費統計]\n  A --> C[消費紀錄]\n  A --> D[預算設定]\n  B --> A\n  C --> A\n  D --> A",
+  "pages": [
+   {
+    "name": "首頁記帳",
+    "route": "/",
+    "purpose": "語音或手動記帳，看本月總額與最近紀錄",
+    "maps_to_feature": "說一句話就記好帳",
+    "components": [
+     {
+      "type": "navbar",
+      "lang_switch": true
+     },
+     {
+      "type": "chat_home",
+      "greeting": "你好！要儲存的話，直接講就會記下來。例如：「雞腿便當95元」",
+      "greeting_nan": "你好！欲儲存的話，直接講就會記起來喔。親像：「雞腿便當95元」",
+      "placeholder": "例如：雞腿便當95元，直接講就會記下來",
+      "confirm": {
+       "zh": "已幫你填好：項目「{title}」、金額「{amount}」、類別「{category}」、日期「{date}」。",
+       "nan": "已經共你填好矣：項目「{title}」、金額「{amount}」、類別「{category}」、日期「{date}」。"
+      },
+      "missing": {
+       "zh": "還差「{label}」，直接講就好。",
+       "nan": "猶欠「{label}」，直接講就好喔。"
+      },
+      "voice": true,
+      "samples": [
+       "雞腿便當95元",
+       "公車15元",
+       "原文課本650元"
+      ],
+      "fields": [
+       {
+        "id": "title",
+        "type": "text",
+        "label": "項目",
+        "required": true,
+        "synonyms": [
+         "項目"
+        ],
+        "examples": [
+         "雞腿便當",
+         "公車",
+         "原文課本"
+        ],
+        "hint": "這筆紀錄的項目，例如「雞腿便當」「公車」",
+        "takes_rest": true
+       },
+       {
+        "id": "amount",
+        "type": "number",
+        "label": "金額",
+        "required": true,
+        "synonyms": [
+         "金額",
+         "多少錢",
+         "價格",
+         "元",
+         "塊"
+        ],
+        "examples": [
+         "95",
+         "15",
+         "650"
+        ],
+        "unit": "元/塊",
+        "hint": "金額是多少錢，只填數字，例如 95"
+       },
+       {
+        "id": "category",
+        "type": "select",
+        "label": "類別",
+        "required": false,
+        "synonyms": [
+         "類別",
+         "分類",
+         "種類"
+        ],
+        "options": [
+         "餐飲",
+         "交通",
+         "娛樂",
+         "學習",
+         "生活",
+         "其他"
+        ],
+        "examples": [
+         "餐飲",
+         "交通"
+        ],
+        "item_keywords": {
+         "餐飲": [
+          "早餐",
+          "午餐",
+          "晚餐",
+          "宵夜",
+          "早午餐",
+          "便當",
+          "飲料",
+          "咖啡",
+          "奶茶",
+          "手搖",
+          "點心",
+          "零食",
+          "聚餐",
+          "外送",
+          "火鍋",
+          "麵",
+          "飯"
+         ],
+         "交通": [
+          "捷運",
+          "公車",
+          "高鐵",
+          "台鐵",
+          "火車",
+          "計程車",
+          "小黃",
+          "客運",
+          "加油",
+          "油錢",
+          "停車",
+          "機票",
+          "悠遊卡",
+          "Uber"
+         ],
+         "娛樂": [
+          "電影",
+          "遊戲",
+          "唱歌",
+          "KTV",
+          "演唱會",
+          "旅遊",
+          "門票"
+         ],
+         "學習": [
+          "學費",
+          "課本",
+          "補習",
+          "課程"
+         ]
+        },
+        "default": "其他",
+        "hint": "類別，從「餐飲」「交通」「娛樂」「學習」「生活」「其他」選一個，要一字不差，例如講到「早餐」就選「餐飲」、講到「捷運」就選「交通」；沒講就留空，會用「其他」"
+       },
+       {
+        "id": "date",
+        "type": "date",
+        "label": "日期",
+        "required": false,
+        "synonyms": [
+         "日期",
+         "哪天",
+         "今天",
+         "明天",
+         "後天",
+         "星期",
+         "禮拜",
+         "號"
+        ],
+        "examples": [
+         "2027-01-28",
+         "2027-01-25",
+         "2027-01-20"
+        ],
+        "default": "today",
+        "hint": "日期是哪一天，填成 2027-01-28 這種格式，例如講「明天」就填明天的日期；沒講就留空，會記成今天"
+       }
+      ],
+      "collection": "records",
+      "auto_save": true,
+      "sample_text": "午餐花了120元",
+      "full": true,
+      "lead": true
+     },
+     {
+      "type": "ai_result",
+      "mode": "chat",
+      "label": "跟 AI 聊天",
+      "placeholder": "按住麥克風說話，或直接打字",
+      "button_label": "送出給 AI",
+      "samples": [
+       "你好"
+      ],
+      "replies": [
+       {
+        "keywords": [
+         "你好"
+        ],
+        "text": "你好！今天過得怎麼樣？",
+        "text_nan": "你好！今仔日過了按怎？"
+       }
+      ],
+      "default_reply": "我在這裡陪你，想聊什麼都可以。",
+      "voice": {
+       "label": "按住說話",
+       "sample_text": "你好",
+       "lang": "zh-TW",
+       "auto_send": true
+      },
+      "default_reply_nan": "我佇遮陪你，想欲講啥物攏會使。",
+      "added_by": "system"
+     },
+     {
+      "type": "list",
+      "collection": "records",
+      "section": "最近紀錄",
+      "title_field": "title",
+      "subtitle_field": "category",
+      "meta": [
+       {
+        "field": "amount",
+        "label": "金額（元）"
+       },
+       {
+        "field": "date",
+        "label": "日期"
+       }
+      ],
+      "variant": "compact",
+      "limit": 3
+     },
+     {
+      "type": "text",
+      "text": "直接講就會記下來。說「晚餐花了」會提示還差金額。"
+     },
+     {
+      "type": "text",
+      "text": "多筆範例：「早餐45、搭捷運30，還有飲料60」，共 135 元，分為餐飲、交通。"
+     },
+     {
+      "type": "text",
+      "text": "也能手動記，例如項目「咖啡」、金額 60。"
+     },
+     {
+      "type": "form",
+      "collection": "records",
+      "submit_label": "儲存",
+      "success_message": "已記下",
+      "default_status": "已記下",
+      "fields": [
+       {
+        "name": "title",
+        "label": "項目",
+        "type": "text",
+        "required": true,
+        "placeholder": "買了什麼"
+       },
+       {
+        "name": "amount",
+        "label": "金額",
+        "type": "number",
+        "required": true,
+        "placeholder": "多少元"
+       },
+       {
+        "name": "category",
+        "label": "類別",
+        "type": "select",
+        "options": [
+         "餐飲",
+         "交通",
+         "娛樂",
+         "學習",
+         "生活",
+         "其他"
+        ],
+        "default": "其他",
+        "keywords": {
+         "餐飲": [
+          "早餐",
+          "午餐",
+          "晚餐",
+          "飲料",
+          "咖啡"
+         ],
+         "交通": [
+          "捷運",
+          "公車"
+         ]
+        }
+       },
+       {
+        "name": "date",
+        "label": "日期",
+        "type": "date",
+        "default": "today"
+       },
+       {
+        "name": "month",
+        "label": "月份",
+        "type": "text",
+        "default": "本月",
+        "derive": {
+         "from": "category",
+         "map": {},
+         "default": "本月",
+         "editable": false
+        }
+       }
+      ]
+     },
+     {
+      "type": "threshold_alert",
+      "label": "本月總額",
+      "collection": "records",
+      "sum": "amount",
+      "where": {
+       "month": "本月"
+      },
+      "limit": {
+       "collection": "budgets",
+       "field": "amount"
+      },
+      "over_text": "已超過預算",
+      "under_text": "預算還剩 {left} 元"
+     },
+     {
+      "type": "button",
+      "label": "看統計",
+      "to": "/stats",
+      "variant": "primary"
+     },
+     {
+      "type": "button",
+      "label": "查紀錄",
+      "to": "/records",
+      "variant": "secondary"
+     },
+     {
+      "type": "button",
+      "label": "設預算",
+      "to": "/settings",
+      "variant": "secondary"
+     }
+    ],
+    "states": [
+     "空白：引導用語音記第一筆",
+     "載入中：整理紀錄",
+     "錯誤：缺項目或金額時提示還差什麼"
+    ],
+    "copy": {
+     "subtitle": "直接講就會記下來",
+     "empty": "還沒有紀錄，按麥克風直接講，記下第一筆",
+     "loading": "正在幫你記帳…",
+     "error": "還差金額或項目，請再說一次"
+    }
+   },
+   {
+    "name": "花費統計",
+    "route": "/stats",
+    "purpose": "依月份與類別看花費",
+    "maps_to_feature": "看懂每月錢花到哪",
+    "components": [
+     {
+      "type": "navbar"
+     },
+     {
+      "type": "threshold_alert",
+      "label": "本月總額",
+      "collection": "records",
+      "sum": "amount",
+      "where": {
+       "month": "本月"
+      },
+      "limit": {
+       "collection": "budgets",
+       "field": "amount"
+      },
+      "over_text": "已超過預算",
+      "under_text": "預算還剩 {left} 元"
+     },
+     {
+      "type": "threshold_alert",
+      "label": "上個月總額",
+      "collection": "records",
+      "sum": "amount",
+      "where": {
+       "month": "上個月"
+      },
+      "limit": 999999,
+      "over_text": "金額很高",
+      "under_text": "上個月合計"
+     },
+     {
+      "type": "filter",
+      "field": "month",
+      "label": "月份"
+     },
+     {
+      "type": "filter",
+      "field": "category",
+      "label": "類別"
+     },
+     {
+      "type": "list",
+      "collection": "records",
+      "title_field": "title",
+      "subtitle_field": "category",
+      "meta": [
+       {
+        "field": "amount",
+        "label": "金額（元）"
+       },
+       {
+        "field": "date",
+        "label": "日期"
+       }
+      ]
+     },
+     {
+      "type": "button",
+      "label": "回去記帳",
+      "to": "/",
+      "variant": "primary"
+     }
+    ],
+    "states": [
+     "空白：此月份無紀錄",
+     "載入中：計算花費",
+     "錯誤：統計讀取失敗"
+    ],
+    "copy": {
+     "subtitle": "錢花去哪，一眼看懂",
+     "empty": "這個月份還沒有花費",
+     "loading": "正在加總…",
+     "error": "統計讀不到，請再試一次"
+    }
+   },
+   {
+    "name": "消費紀錄",
+    "route": "/records",
+    "purpose": "搜尋與篩選紀錄",
+    "maps_to_feature": "快速找回任何一筆消費",
+    "components": [
+     {
+      "type": "navbar"
+     },
+     {
+      "type": "search",
+      "placeholder": "搜尋項目，例如便當"
+     },
+     {
+      "type": "filter",
+      "field": "category",
+      "label": "類別"
+     },
+     {
+      "type": "card_grid",
+      "collection": "records",
+      "title_field": "title",
+      "badge_field": "category",
+      "meta": [
+       {
+        "field": "amount",
+        "label": "金額（元）"
+       },
+       {
+        "field": "date",
+        "label": "日期"
+       }
+      ]
+     },
+     {
+      "type": "button",
+      "label": "回去記帳",
+      "to": "/",
+      "variant": "primary"
+     }
+    ],
+    "states": [
+     "空白：找不到紀錄",
+     "載入中：讀取紀錄",
+     "錯誤：紀錄讀取失敗"
+    ],
+    "copy": {
+     "subtitle": "哪筆花費，一搜就有",
+     "empty": "找不到紀錄，換個字試試",
+     "loading": "正在翻帳本…",
+     "error": "紀錄讀不到，請再試一次"
+    }
+   },
+   {
+    "name": "預算設定",
+    "route": "/settings",
+    "purpose": "修改每月預算並顯示超支提醒",
+    "maps_to_feature": "設定月預算，超支馬上提醒",
+    "components": [
+     {
+      "type": "navbar"
+     },
+     {
+      "type": "text",
+      "text": "可輸入 100 或 1000 測試超支提醒，超過預算時會顯示「已超過預算」。"
+     },
+     {
+      "type": "form",
+      "collection": "budgets",
+      "submit_label": "儲存",
+      "success_message": "預算已儲存",
+      "default_status": "使用中",
+      "fields": [
+       {
+        "name": "amount",
+        "label": "每月預算",
+        "type": "number",
+        "required": false,
+        "placeholder": "例如 8000"
+       }
+      ]
+     },
+     {
+      "type": "threshold_alert",
+      "label": "本月固定支出（房租、手機）",
+      "collection": "fixed_bills",
+      "sum": "amount",
+      "where": {
+       "month": "本月"
+      },
+      "limit": {
+       "collection": "budgets",
+       "field": "amount"
+      },
+      "over_text": "已超過預算",
+      "under_text": "預算還剩 {left} 元"
+     },
+     {
+      "type": "threshold_alert",
+      "label": "本月已花",
+      "collection": "records",
+      "sum": "amount",
+      "where": {
+       "month": "本月"
+      },
+      "limit": {
+       "collection": "budgets",
+       "field": "amount"
+      },
+      "over_text": "已超過預算",
+      "under_text": "還剩 {left} 元可以花"
+     },
+     {
+      "type": "button",
+      "label": "回去記帳",
+      "to": "/",
+      "variant": "primary"
+     }
+    ],
+    "states": [
+     "空白：尚未設定預算",
+     "載入中：讀取預算",
+     "錯誤：預算不是數字時提示"
+    ],
+    "copy": {
+     "subtitle": "抓好預算，月底不緊張",
+     "empty": "還沒設定預算",
+     "loading": "正在讀取預算…",
+     "error": "請輸入預算金額（數字）"
+    }
+   }
+  ],
+  "style_options": [
+   {
+    "id": "clean",
+    "name": "清爽專業",
+    "rationale": "資訊清楚、看數字有效率，適合想認真控管生活費的大學生，但個性較冷靜。　樣子：黑體標題、方角按鈕、細框卡片、資訊密集、透明頁首。",
+    "audience": "重視效率與信任的使用者：上班族、研究生、B2B／工具型、預約、金融、資訊查詢類產品",
+    "recommended": false,
+    "tokens": {
+     "primary": "#0E7D7F",
+     "primary_fg": "#FFFFFF",
+     "accent": "#CFE9EA",
+     "bg": "#F3F8F9",
+     "surface": "#FFFFFF",
+     "ink": "#12303A",
+     "muted": "#5B757E",
+     "line": "#D3E3E6",
+     "danger": "#B42318",
+     "success": "#1F7A4D",
+     "radius": "6px",
+     "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "font_size": "15px",
+     "font_heading": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "shadow": "none",
+     "density": "compact",
+     "font_weight_heading": "600",
+     "button_shape": "square",
+     "card_style": "outline",
+     "header": "minimal"
+    },
+    "metrics": {
+     "contrast": 13.0,
+     "button_contrast": 4.9,
+     "body_px": 15
+    }
+   },
+   {
+    "id": "young",
+    "name": "夜色活力",
+    "rationale": "深色底亮黃按鈕、口語活潑，貼近常在晚上用手機補記花費的大學生。　樣子：圓體標題、膠囊按鈕、浮起的卡片、間距適中、主色實心頁首。",
+    "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者，常在晚上滑手機",
+    "recommended": true,
+    "tokens": {
+     "primary": "#FFD23F",
+     "primary_fg": "#101114",
+     "accent": "#FFD23F",
+     "bg": "#101114",
+     "surface": "#22242B",
+     "ink": "#FFFFFF",
+     "muted": "#B8BAC2",
+     "line": "#3A3D47",
+     "danger": "#FF8A80",
+     "success": "#6EE7A0",
+     "radius": "20px",
+     "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "font_size": "16px",
+     "font_heading": "'Yuanti TC', 'Yuppy TC', 'PingFang TC', 'Noto Sans TC', sans-serif",
+     "shadow": "0 4px 14px rgba(0,0,0,0.45)",
+     "density": "cozy",
+     "font_weight_heading": "800",
+     "button_shape": "pill",
+     "card_style": "raised",
+     "header": "solid"
+    },
+    "metrics": {
+     "contrast": 18.9,
+     "button_contrast": 13.1,
+     "body_px": 16
+    }
+   },
+   {
+    "id": "warm",
+    "name": "暖陽生活",
+    "rationale": "親切有生活感，適合喜歡溫和提醒的學生，但記帳工具感較弱。　樣子：明體標題、圓角按鈕、淡色無框卡片、留白寬鬆、置中大標題。",
+    "audience": "重視人情味與在地連結的使用者：社區、二手／手作、餐飲、親子、寵物、家庭生活類",
+    "recommended": false,
+    "tokens": {
+     "primary": "#B65314",
+     "primary_fg": "#FFFFFF",
+     "accent": "#FFD9B8",
+     "bg": "#FFF4E6",
+     "surface": "#FFFFFF",
+     "ink": "#3A2A1A",
+     "muted": "#866B52",
+     "line": "#F1DEC6",
+     "danger": "#B42318",
+     "success": "#1F7A4D",
+     "radius": "14px",
+     "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+     "font_size": "16px",
+     "font_heading": "'Noto Serif TC', 'Songti TC', serif",
+     "shadow": "0 2px 8px rgba(58,42,26,0.08)",
+     "density": "roomy",
+     "font_weight_heading": "700",
+     "button_shape": "rounded",
+     "card_style": "flat",
+     "header": "centered"
+    },
+    "metrics": {
+     "contrast": 12.7,
+     "button_contrast": 5.0,
+     "body_px": 16
+    }
+   }
+  ],
+  "chosen_style": {
+   "id": "young",
+   "name": "夜色活力",
+   "rationale": "深色底亮黃按鈕、口語活潑，貼近常在晚上用手機補記花費的大學生。　樣子：圓體標題、膠囊按鈕、浮起的卡片、間距適中、主色實心頁首。",
+   "audience": "18–24 歲學生與年輕族群、社群／交換／媒合／揪團類服務，常用 IG、Dcard 的使用者，常在晚上滑手機",
+   "recommended": true,
+   "tokens": {
+    "primary": "#FFD23F",
+    "primary_fg": "#101114",
+    "accent": "#FFD23F",
+    "bg": "#101114",
+    "surface": "#22242B",
+    "ink": "#FFFFFF",
+    "muted": "#B8BAC2",
+    "line": "#3A3D47",
+    "danger": "#FF8A80",
+    "success": "#6EE7A0",
+    "radius": "20px",
+    "font": "'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif",
+    "font_size": "16px",
+    "font_heading": "'Yuanti TC', 'Yuppy TC', 'PingFang TC', 'Noto Sans TC', sans-serif",
+    "shadow": "0 4px 14px rgba(0,0,0,0.45)",
+    "density": "cozy",
+    "font_weight_heading": "800",
+    "button_shape": "pill",
+    "card_style": "raised",
+    "header": "solid"
+   },
+   "metrics": {
+    "contrast": 18.9,
+    "button_contrast": 13.1,
+    "body_px": 16
+   }
+  },
+  "key_screens": [
+   {
+    "route": "/",
+    "name": "首頁記帳",
+    "why": "首頁"
+   },
+   {
+    "route": "/stats",
+    "name": "花費統計",
+    "why": "對應功能「看懂每月錢花到哪」"
+   },
+   {
+    "route": "/records",
+    "name": "消費紀錄",
+    "why": "對應功能「快速找回任何一筆消費」"
+   }
+  ],
+  "layout": {
+   "archetype": "chat_first",
+   "nav": "top",
+   "variants": {},
+   "why": "版面用「對話優先」：首頁改成對話首頁，用說的或打字就能填好表單、點子「語音記帳」，使用者主要用說的或打字跟 AI 對話完成事情，一打開就是對話框。也考慮過「儀表板」（功能「設定月預算，超支馬上提醒」），但首頁就是跟 AI 對話，所以以對話優先為主。導覽用「上方導覽列」：對話框佔滿畫面，其他 3 頁收在上方導覽列。"
+  },
+  "lookup_plan": [],
+  "changed_pages": [
+   "/settings"
+  ],
+  "warnings": [
+   {
+    "plain": "驗收時要使用者自己輸入的內容，被先寫在畫面上了",
+    "detail": "（自我檢查沒過）驗收條件 AC-3 要使用者自己輸入的「咖啡」被寫進頁面「消費紀錄」的固定文字：驗收分不出是輸入的還是本來就印著，說明文字不要放驗收的測試值（例：改成「請在下方輸入」）",
+    "kind": "unresolved"
+   },
+   {
+    "plain": "",
+    "detail": "（自我檢查沒過）驗收條件 AC-8 要使用者自己輸入的「午餐」被寫進頁面「首頁記帳」的固定文字：驗收分不出是輸入的還是本來就印著，說明文字不要放驗收的測試值（例：改成「請在下方輸入」）",
+    "kind": "unresolved"
+   },
+   {
+    "plain": "驗收要的文字「咖啡」是系統補的（在「消費紀錄」頁）",
+    "detail": "（本地補救）AC-8：頁面「消費紀錄」加文字「咖啡」",
+    "kind": "fixed"
+   },
+   {
+    "plain": "",
+    "detail": "（內部說明）（修訂）頁面「首頁記帳」不在這次要修的範圍，沿用上一版",
+    "kind": "internal"
+   },
+   {
+    "plain": "",
+    "detail": "（內部說明）（修訂）頁面「花費統計」不在這次要修的範圍，沿用上一版",
+    "kind": "internal"
+   },
+   {
+    "plain": "",
+    "detail": "（內部說明）（修訂）頁面「消費紀錄」不在這次要修的範圍，沿用上一版",
+    "kind": "internal"
+   },
+   {
+    "plain": "有些會隨操作改變的狀態被寫死了",
+    "detail": "（C3）頁面「預算設定」text.text 寫死了計算出來的狀態「超支」",
+    "kind": "invariant"
+   },
+   {
+    "plain": "驗收用的測試文字出現在畫面上",
+    "detail": "（D2）頁面「首頁記帳」text 寫進了驗收的測試值 ['午餐']",
+    "kind": "invariant"
+   },
+   {
+    "plain": "",
+    "detail": "（D2）頁面「消費紀錄」text 寫進了驗收的測試值 ['咖啡']",
+    "kind": "invariant"
+   }
+  ],
+  "known_limitations": [],
+  "main_task": {
+   "name": "說一句話就記好帳",
+   "steps": 1,
+   "path": [
+    "/"
+   ]
+  }
+ },
+ "acceptance_criteria": [
+  {
+   "id": "AC-1",
+   "description": "在首頁用語音說「午餐花了120元」後，出現「已記下」，且列表出現項目「午餐」、金額 120 的紀錄",
+   "type": "functional",
+   "maps_to_feature": "用說的記帳（說一句話就記下一筆）",
+   "source": null
+  },
+  {
+   "id": "AC-2",
+   "description": "在首頁用語音說「晚餐花了」後，出現「還差」和「金額」，列表不新增紀錄",
+   "type": "functional",
+   "maps_to_feature": "用說的記帳（說一句話就記下一筆）",
+   "source": null
+  },
+  {
+   "id": "AC-3",
+   "description": "在首頁手動輸入項目「咖啡」、金額 60 並按「儲存」後，列表出現項目「咖啡」、金額 60 的紀錄",
+   "type": "functional",
+   "maps_to_feature": "用說的記帳（說一句話就記下一筆）",
+   "source": null
+  },
+  {
+   "id": "AC-4",
+   "description": "在首頁用語音記下「午餐花了120元」後，切到統計頁，顯示本月總額 120",
+   "type": "functional",
+   "maps_to_feature": "查看每月花費統計",
+   "source": null
+  },
+  {
+   "id": "AC-5",
+   "description": "在統計頁切換到「上個月」後，本月記下的「午餐」不出現在統計金額中",
+   "type": "functional",
+   "maps_to_feature": "查看每月花費統計",
+   "source": null
+  },
+  {
+   "id": "AC-6",
+   "description": "在設定頁把每月預算改成「100」並按「儲存」後，出現「已超過預算」提醒",
+   "type": "functional",
+   "maps_to_feature": "設定每月預算並在超支時提醒",
+   "source": null
+  },
+  {
+   "id": "AC-7",
+   "description": "在設定頁把每月預算改成「1000」並按「儲存」後，不出現「已超過預算」提醒",
+   "type": "functional",
+   "maps_to_feature": "設定每月預算並在超支時提醒",
+   "source": null
+  },
+  {
+   "id": "AC-8",
+   "description": "在紀錄頁搜尋框輸入「午餐」後，列表只剩項目「午餐」的紀錄，且不出現「咖啡」",
+   "type": "functional",
+   "maps_to_feature": "查看與搜尋消費紀錄",
+   "source": null
+  },
+  {
+   "id": "AC-9",
+   "description": "首頁同時顯示語音記帳入口、本月總額與最近 3 筆紀錄",
+   "type": "visual",
+   "maps_to_feature": "用說的記帳（說一句話就記下一筆）",
+   "source": null
+  },
+  {
+   "id": "AC-10",
+   "description": "每筆紀錄卡片顯示項目、金額、日期 3 個欄位",
+   "type": "visual",
+   "maps_to_feature": "查看與搜尋消費紀錄",
+   "source": null
+  },
+  {
+   "id": "AC-11",
+   "description": "沒有任何紀錄時，首頁顯示空白提示並引導用語音記第一筆",
+   "type": "visual",
+   "maps_to_feature": null,
+   "source": null
+  },
+  {
+   "id": "AC-12",
+   "description": "用語音說「早餐45、搭捷運30，還有飲料60」後，畫面出現「餐飲」、「交通」、「135」",
+   "type": "functional",
+   "maps_to_feature": "一句話記下多筆並分好類",
+   "source": "differentiator"
+  }
+ ],
+ "reported": {
+  "AC-6": {
+   "status": "fail",
+   "owner": "uiux",
+   "note": "/settings｜F｜儲存 100 後 threshold_alert 顯示「已超過預算」｜儲存後上限仍是 8,000，顯示「預算還剩 7,101 元」，沒有超支提醒；「已超過預算」只出現在頁首說明文字｜條件是按「儲存」一鍵完成，但規格把它做成表單、「項目」、「金額」必填，沒填就送不出去：UIUX 要改成一鍵動作元件（action_button），或把欄位改成非必填並給預設值（程式判定歸屬）｜與設計規格不符：輸入框儲存後 DOM value 為空，預算數值未被套用"
+  },
+  "AC-7": {
+   "status": "fail",
+   "owner": "uiux",
+   "note": "/settings｜F｜預算改 1000 並儲存後，本月固定支出應顯示「預算還剩 101 元」（899 對 1000）｜儲存後顯示「預算已儲存」，但提醒仍是「預算還剩 7,101 元」（上限仍是 8,000），新預算沒有生效，「沒有超支提醒」只是因為上限沒改而未觸發｜條件是按「儲存」一鍵完成，但規格把它做成表單、「項目」、「金額」必填，沒填就送不出去：UIUX 要改成一鍵動作元件（action_button），或把欄位改成非必填並給預設值（程式判定歸屬）"
+  }
+ }
+}

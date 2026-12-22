@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { api } from '../api'
-import type { Checkpoint, Concept, ConceptItem, ConceptSource, Project } from '../types'
+import type { Checkpoint, Concept, ConceptItem, ConceptSource, PersonaDebate, Project } from '../types'
+import { Ico, ShareBtn } from './Report'
 import VoiceNote from './VoiceNote'
 
 /** 取概念書（唯讀、即時組）。需求書還沒產生或後端不支援時是 null；p 一變（SSE 更新）就重抓 */
@@ -35,6 +36,14 @@ const REASON: Record<string, React.ReactNode> = {
 const evidenced = (c: Concept) => c.five_w1h.filter((x) => x.text && (x.source === 'research' || x.source === 'human_verified')).length
 const filled = (c: Concept) => c.sections.filter((s) => s.status !== 'not_generated').length
 
+/** 說明條：每條只取冒號前的主題；前 3 條都是「…是 AI 先假設的」就合成一句 */
+function unverifiedLine(un: Concept['unverified']) {
+  const heads = un.slice(0, 3).map((u) => u.text.split(/[：:]/)[0].trim()).filter(Boolean)
+  const topics = heads.map((h) => h.match(/^(.+?)是 AI 先假設的/)?.[1])
+  if (topics.length && topics.every(Boolean)) return `${topics.join('、')}是 AI 先假設的`
+  return heads.map((h) => (h.length > 22 ? `${h.slice(0, 22)}…` : h)).join('、')
+}
+
 /** 第一層：概念書入口卡（SPEC 8.2） */
 export function ConceptEntry({ p, c, onOpen }: { p: Project; c: Concept; onOpen: () => void }) {
   const cp = mvpCp(p)
@@ -59,7 +68,7 @@ export function ConceptEntry({ p, c, onOpen }: { p: Project; c: Concept; onOpen:
           <button type="button" className="nx-bigbtn" onClick={onOpen}>開啟概念書</button>
         </div>
       </div>
-      {un.length > 0 && <div className="nx-note">{un.slice(0, 3).map((u) => u.text).join('、')}。這 {un.length} 處還沒驗證，概念書裡都有標出來。</div>}
+      {un.length > 0 && <div className="nx-note">{unverifiedLine(un)}。這 {un.length} 處還沒驗證，概念書裡都有標出來。</div>}
     </div>
   )
 }
@@ -87,7 +96,7 @@ const Item = ({ it }: { it: ConceptItem }) => (
   <div className="nx-ci"><b>{it.label}</b>{it.text && <span>{it.text}</span>}<Src s={it.source} n={it.evidence_count} /></div>
 )
 
-function SectionBody({ s, c, p }: { s: Concept['sections'][number]; c: Concept; p: Project }) {
+function SectionBody({ s, c, p, debate, onSeeAll }: { s: Concept['sections'][number]; c: Concept; p: Project; debate?: PersonaDebate | null; onSeeAll?: () => void }) {
   const its = s.items
   if (s.status === 'not_generated') return <p className="nx-empty-text">這一段這次沒有產生</p>
   if (s.id === 'one_liner') {
@@ -133,7 +142,7 @@ function SectionBody({ s, c, p }: { s: Concept['sections'][number]; c: Concept; 
         {cols.map(([g, small, title]) => {
           const xs = its.filter((i) => i.group === g)
           return (
-            <div key={g} className="nx-rcol"><small className={g === 'must' ? 'now' : ''}>{small}</small><b>{title}</b>
+            <div key={g} className="nx-rcol"><div className="nx-rmark" aria-hidden><i className={g === 'must' ? 'now' : ''} /><u /></div><small className={g === 'must' ? 'now' : ''}>{small}</small><b>{title}</b>
               {xs.length ? xs.map((it, k) => <span key={k} className="nx-rit">{it.label}</span>) : <span className="nx-none">（沒有）</span>}</div>
           )
         })}
@@ -149,7 +158,27 @@ function SectionBody({ s, c, p }: { s: Concept['sections'][number]; c: Concept; 
     return <div className="nx-2col">{col('做什麼', doing, <Check size={14} aria-hidden />)}{col('明確不做', dont, <X size={14} aria-hidden />)}{ac.length > 0 && col('驗收條件', ac, '•')}</div>
   }
   if (s.id === 'audience') {
-    return <div className="nx-aud">{its.map((it, k) => <div key={k} className="nx-audc"><small className="nx-k2">{k === 0 ? '核心族群' : '次要族群'}</small><p className={k === 0 ? 'nx-stmt' : ''}>{/^(核心|次要)族群$/.test(it.label) ? '' : <b>{it.label} </b>}{it.text}</p><Src s={it.source} /></div>)}</div>
+    const people = debate?.personas ?? []
+    // 有人物卡時，AI 模擬人物不再當次要族群重複列一次
+    const rows = its.filter((it, k) => k === 0 || !(people.length && it.source === 'ai_simulated'))
+    return (
+      <div className="nx-aud-row">
+        <div className="nx-aud">{rows.map((it, k) => <div key={k} className="nx-audc"><small className="nx-k2">{k === 0 ? '核心族群' : '次要族群'}</small><p className={k === 0 ? 'nx-stmt' : ''}>{/^(核心|次要)族群$/.test(it.label) ? '' : <b>{it.label} </b>}{it.text}</p><Src s={it.source} /></div>)}</div>
+        {people.length > 0 && (
+          <div className="nx-pcards">
+            <div className="nx-pcards-row">
+              {people.slice(0, 2).map((x) => (
+                <div key={x.id} className="nx-pcard">
+                  <div className="nx-pcard-h"><span className="nx-avatar sm pro" aria-hidden>{x.name.slice(0, 1)}</span><div><b>{x.name}</b><small>{[x.age != null ? `${x.age} 歲` : '', x.role].filter(Boolean).join('・')}</small></div><span className="nx-aitag">AI 模擬</span></div>
+                  {x.background && <><small className="nx-k2">背景</small><p>{x.background}</p></>}
+                </div>
+              ))}
+            </div>
+            {people.length > 2 && onSeeAll && <button type="button" className="nx-linkbtn" onClick={onSeeAll}>看全部 {people.length} 位</button>}
+          </div>
+        )}
+      </div>
+    )
   }
   return <>{its.map((it, k) => <Item key={k} it={it} />)}</>
 }
@@ -192,14 +221,16 @@ export function MvpDecision({ cp, onAnswer, replay, fromBrief, onJumpDiff }: { c
 }
 
 /** 第二層：完整概念書彈窗（SPEC 8.3）。右欄由外面傳進來（跟主畫面同一個對話欄元件） */
-export function ConceptModal({ p, c, onClose, side }: { p: Project; c: Concept; onClose: () => void; side: React.ReactNode }) {
+export function ConceptModal({ p, c, onClose, side, debate, onSeeAll }: { p: Project; c: Concept; onClose: () => void; side: React.ReactNode; debate?: PersonaDebate | null; onSeeAll?: () => void }) {
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [onClose])
   const un = c.unverified
   return (
     <div className="nx-modal-bg" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="nx-modal" role="dialog" aria-modal="true" aria-label="產品概念書">
-        <header className="nx-modal-head">
+        <header className="nx-modal-head cm">
+          <span className="nx-bookic">{Ico.book}</span>
           <div><h2>產品概念書</h2><div className="nx-sub">7 段骨架・{un.length} 處還沒驗證・v{c.version}</div></div>
+          <span className="nx-grow" /><ShareBtn />
           <button type="button" className="nx-icon-btn" aria-label="關閉" onClick={onClose}><X size={18} aria-hidden /></button>
         </header>
         <div className="nx-modal-body">
@@ -207,7 +238,7 @@ export function ConceptModal({ p, c, onClose, side }: { p: Project; c: Concept; 
             {c.sections.map((s, i) => (
               <Sec key={s.id} n={i + 1} title={s.title}
                 right={s.status === 'unverified' ? <span className="nx-warn">還沒驗證</span> : s.id === 'one_liner' ? <span className="nx-hint">5W1H 檢核・6 項裡 {evidenced(c)} 項有證據</span> : s.id === 'audience' && s.items.some((x) => x.source === 'ai_simulated') ? <span className="nx-hint">人物卡是 AI 模擬，不是真人</span> : s.id === 'value' && p.artifacts.research_report ? <span className="nx-hint">對照 {p.artifacts.research_report.competitors.length} 個競品</span> : s.id === 'roadmap' ? <span className="nx-hint">依研究建議的優先順序</span> : null}>
-                <SectionBody s={s} c={c} p={p} />
+                <SectionBody s={s} c={c} p={p} debate={debate} onSeeAll={onSeeAll} />
               </Sec>
             ))}
             <Sec title="還沒驗證的地方">

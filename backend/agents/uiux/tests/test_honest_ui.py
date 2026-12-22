@@ -137,7 +137,7 @@ def test_list_on_empty_collection_may_use_form_fields():
               {"copy": {"empty": "尚無用藥紀錄，請點擊下方語音按鈕新增", "loading": "讀取中", "error": "讀取失敗"}}),
              ("語音輸入頁", "/voice", [vi, FORM], {})]
     ps = design_problems(_design(pages, {"records": []}), None, None, MED_ACS)
-    assert [x for x in ps if not x.startswith(("驗收條件 AC", "驗收條件 第"))] == []   # 只驗空集合規則；這份小設計本來就沒涵蓋全部 AC
+    assert [x for x in ps if not x.startswith(("驗收條件 AC", "驗收條件 第", "（C10）驗收條件"))] == []   # 只驗空集合規則；這份小設計本來就沒涵蓋全部 AC
 
 
 def test_saved_good_specs_are_not_flagged():

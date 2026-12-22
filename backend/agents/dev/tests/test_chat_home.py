@@ -157,8 +157,10 @@ class ChatHome(unittest.TestCase):
             {"action": "goto", "value": "#/"},
             {"action": "fill", "selector": "[data-testid=chat-input]", "value": "隨便聊聊"},
             {"action": "click", "selector": "[data-testid=chat-send]"},
-            {"action": "assert_text", "selector": "[data-testid=ai-reply]", "value": "好啊，想聊什麼？"},
-            {"action": "assert_count", "selector": "[data-testid=chat-msg-ai]", "value": "0"}], Path(self.tmp.name) / "ho", step_timeout_ms=9000)
+            {"action": "wait", "value": "600"},
+            {"action": "assert_text", "selector": "[data-testid=chat-msg-ai]", "value": "好啊，想聊什麼？"},            # the answer is INSIDE the conversation: the page has one input box only
+            {"action": "assert_count", "selector": "[data-testid=ai-reply]", "value": "0"},
+            {"action": "assert_count", "selector": "[name=ai_input]", "value": "0"}], Path(self.tmp.name) / "ho", step_timeout_ms=9000)
         self.assertEqual([(s["action"], s["error"]) for s in r["steps"] if not s["ok"]], [])
 
     def test_unrecognised_sentence_is_honest(self):

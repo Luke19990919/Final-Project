@@ -1,10 +1,11 @@
 """Template stress matrix (no model calls): synthetic specs x archetype x nav x style x viewport, extreme content, a browser-side defect detector.
 Run:  PYTHONPATH=. uv run --project backend python backend/agents/dev/tests/stress_matrix.py [--quick] [--out DIR] [--data extreme|empty|many]
 Specs here use neutral words only (no product idea): the point is that the shared template layer holds for ANY idea."""
-import argparse, collections, json, re, subprocess, sys, tempfile, time
+import argparse, collections, json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
+os.environ["IDEA2POC_API"] = "http://127.0.0.1:9"      # never the real backend (see conftest.py)
 sys.path.insert(0, str(ROOT / "poc-runtime"))
 from backend.agents.dev import agent, codegen
 from pocrt import VersionStore, PreviewServer
@@ -101,11 +102,15 @@ def run(out, combos, vps, data, tag=None, specs_dir=None):
             if b["status"] != "success":
                 rows.append({"combo": (arch, nav, style), "vp": None, "route": "-", "defects": [{"type": "build_failed", "detail": str(b.get("error"))[:140], "where": ""}], "shot": None}); continue
             payload = {"url": f"http://127.0.0.1:{srv.port}/preview/{pid}/v1/", "routes": [(p.get("route") or "/").replace(":id", "1") for p in spec["pages"]] if specs_dir else ["/", "/list", "/new", "/ai", "/item/1"], "viewports": vps, "out_dir": str(out / "shots"), "brand": spec.get("app_name") or "", "tag": f"{arch}_{nav}_{style}_{data}"}
-            p = subprocess.run(["node", str(ROOT / "poc-runtime/screenshot/stress.mjs")], input=json.dumps(payload), capture_output=True, text=True, cwd=ROOT / "poc-runtime/screenshot", timeout=240)
-            if p.returncode:
-                rows.append({"combo": (arch, nav, style), "vp": None, "route": "-", "defects": [{"type": "detector_failed", "detail": p.stderr[-200:], "where": ""}], "shot": None}); continue
-            for r in json.loads(p.stdout)["results"]:
-                rows.append({"combo": (arch, nav, style), "vp": r["viewport"][0], "route": r["route"], "defects": r["defects"], "shot": r["shot"]})
+            failed = False
+            for extra in ({}, {"real": True, "viewports": [[390, 700]], "tag": payload["tag"] + "_real"}):      # 2nd pass: a person's browser (no automation switch), short screen
+                p = subprocess.run(["node", str(ROOT / "poc-runtime/screenshot/stress.mjs")], input=json.dumps({**payload, **extra}), capture_output=True, text=True, cwd=ROOT / "poc-runtime/screenshot", timeout=240)
+                if p.returncode:
+                    rows.append({"combo": (arch, nav, style), "vp": None, "route": "-", "defects": [{"type": "detector_failed", "detail": p.stderr[-200:], "where": ""}], "shot": None}); failed = True; break
+                for r in json.loads(p.stdout)["results"]:
+                    rows.append({"combo": (arch, nav, style), "vp": r["viewport"][0], "route": r["route"] + (" (真人瀏覽器)" if extra else ""), "defects": r["defects"], "shot": r["shot"]})
+            if failed:
+                continue
             print(f"  {arch}/{nav}/{style}: {sum(len(r['defects']) for r in rows if r['combo'] == (arch, nav, style))} defects ({time.time() - t0:.0f}s)", flush=True)
     finally:
         srv.stop()
@@ -235,8 +240,17 @@ def voice_steps(spec, base, ai=False):
                 isinstance(x, dict) and x.get("type") in ("card_grid", "list") and x.get("collection") == col and not x.get("limit") for x in q.get("components") or [])]
             steps.append({"action": "goto", "value": f"#{route}"}); steps.append({"action": "wait", "value": "300"})
             if ai:                                           # 「AI 填欄位（假 API）」: same pages, the sentence only carries a marker; the fake /_fill answers a value for every field
-                parts, primary = [f"AI句{k}"], f"AI值{k}"
-            steps.append({"action": "speak", "value": "，".join(parts)}); at = base + len(steps) - 1
+                parts, primary = [f"AI句{k}" if ai is True else f"AI圖{k}"], f"AI值{k}"
+            if ai in IMAGE_WAYS:                             # 「貼圖／拖曳／選圖」: a picture is added the way a person would, then sent with the marker sentence; the fake only answers when it really got a JPEG
+                if c["type"] != "chat_home":
+                    steps = steps[:-2]; continue
+                if ai == "paste": steps.append({"action": "paste_image", "selector": "[data-testid=chat-input]", "value": "1600x1200"})
+                elif ai == "drop": steps.append({"action": "drop_image", "selector": "[data-testid=chat-box]", "value": "1600x1200"})
+                else: steps += [{"action": "click", "selector": "[data-testid=chat-plus]"}, {"action": "upload", "selector": "[data-testid=chat-image-input]", "value": str(ROOT / "poc-runtime/fixtures/pill.png")}]
+                steps += [{"action": "assert_visible", "selector": "[data-testid=chat-image-thumb]"}, {"action": "fill", "selector": "[data-testid=chat-input]", "value": parts[0]}, {"action": "click", "selector": "[data-testid=chat-send]"}]
+                at = base + len(steps) - 1
+            else:
+                steps.append({"action": "speak", "value": "，".join(parts)}); at = base + len(steps) - 1
             steps.append({"action": "wait", "value": "1200" if ai else "800"})
             steps.append({"action": "assert_text", "value": "已記下 ✓"}); ok_at = base + len(steps) - 1
             shown = []
@@ -247,15 +261,21 @@ def voice_steps(spec, base, ai=False):
     return steps, checks
 
 
-def ai_fill_steps(spec):
-    """「AI 填欄位（假 API）」: the same voice pages, but the page asks /_fill (fake backend) and saves what the fake returned."""
-    return voice_steps(spec, 0, ai=True)
+IMAGE_WAYS = ("paste", "drop", "pick")
+
+
+def ai_fill_steps(spec, ai=True):
+    """「AI 填欄位（假 API）」: the same voice pages, but the page asks /_fill (fake backend) and saves what the fake returned.
+    ai = "paste" | "drop" | "pick": the sentence arrives together with a picture added by that route."""
+    return voice_steps(spec, 0, ai=ai)
 
 
 def fake_fill(body):
     """A stand-in for POST /api/poc/fill: a plausible value for every field; text fields carry the marker found in the sentence (AI句k → AI值k)."""
-    m = re.search(r"AI句(\d+)", body.get("text") or "")
+    m = re.search(r"AI[句圖](\d+)", body.get("text") or "")
     k = m.group(1) if m else "0"
+    if "AI圖" in (body.get("text") or "") and not str(body.get("image") or "").startswith("data:image/jpeg;base64,"):
+        return {"values": {}, "records": [], "missing": [], "heard": "", "source": "off", "reason": "沒有收到圖"}               # the page said it sent a picture but none arrived
     vals = {}
     for f in body.get("fields") or []:
         t = f.get("type") or "text"
@@ -313,12 +333,19 @@ def run_functional(out, combos, data, specs_dir=None):
                 rows.append({"combo": (arch, nav, style), "vp": None, "route": "-", "defects": [{"type": "build_failed", "detail": str(b.get("error"))[:140], "where": ""}], "shot": None}); continue
             steps, checks = functional_steps(spec)
             a_steps, a_checks = ai_fill_steps(spec)
-            if not checks and not a_checks:
+            im_runs = [(w, *ai_fill_steps(spec, w)) for w in IMAGE_WAYS]
+            if not checks and not a_checks and not any(c for _, _, c in im_runs):
                 rows.append({"combo": (arch, nav, style), "vp": 1280, "route": "(no form)", "defects": [], "shot": None}); continue
             if a_checks:
                 ra = run_steps(f"http://127.0.0.1:{srv.port}/preview/{pid}/v1/", a_steps, out / "shots" / (pid + "_ai"), viewport=(1280, 800), step_timeout_ms=4000, init_script="window.__I2P_FILL__ = true;")
                 for d, c in evaluate_functional(a_checks, ra["steps"]):
                     rows.append({"combo": (arch, nav, style), "vp": 1280, "route": c["form"], "defects": d, "shot": None})
+            for w, i_steps, i_checks in im_runs:
+                if not i_checks:
+                    continue
+                ri = run_steps(f"http://127.0.0.1:{srv.port}/preview/{pid}/v1/", i_steps, out / "shots" / (pid + "_img_" + w), viewport=(1280, 800), step_timeout_ms=4000, init_script="window.__I2P_FILL__ = true;")
+                for d, c in evaluate_functional(i_checks, ri["steps"]):
+                    rows.append({"combo": (arch, nav, style), "vp": 1280, "route": c["form"].replace("AI填欄位（假API）", f"貼圖入口:{w}"), "defects": d, "shot": None})
             if not checks:
                 continue
             r = run_steps(f"http://127.0.0.1:{srv.port}/preview/{pid}/v1/", steps, out / "shots" / pid, viewport=(1280, 800), step_timeout_ms=4000)
@@ -355,7 +382,7 @@ if __name__ == "__main__":
         combos = [(x, "top", "clean") for x in ARCHS] + [("catalog", n, "young" if "young" in STYLES or a.specs else "violet_dark") for n in NAVS]
     if a.combo:
         combos = [tuple(a.combo.split("/"))]
-    rows = run_functional(a.out, combos, a.data, specs_dir=a.specs) if a.functional else run(a.out, combos, [[390, 844], [1280, 800]], a.data, specs_dir=a.specs)
+    rows = run_functional(a.out, combos, a.data, specs_dir=a.specs) if a.functional else run(a.out, combos, [[390, 844], [1280, 800], [1900, 720]], a.data, specs_dir=a.specs)
     print(table(rows))
     n_combo, n_views, n_def = len({r["combo"] for r in rows}), sum(1 for r in rows if r["vp"] is not None), sum(len(r["defects"]) for r in rows)
     print(f"總計：{n_combo} 個組合、{n_views} 個檢視、{n_def} 筆缺陷")        # always printed, also for 0 (build/detector failures count as defects)

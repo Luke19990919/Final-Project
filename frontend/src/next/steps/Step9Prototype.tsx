@@ -49,7 +49,8 @@ export default function Step9Prototype({ p, replay }: { p: Project; replay: bool
   const [route, setRoute] = useState('')
   const [nonce, setNonce] = useState(0)
   const [copied, setCopied] = useState(false)
-  const [dl, setDl] = useState<{ busy: boolean; err: string }>({ busy: false, err: '' })
+  const [dl, setDl] = useState<{ busy: boolean; err: string; what?: string }>({ busy: false, err: '' })
+  const [more, setMore] = useState(false)
   const stale = !!build && !!p.artifact_refs?.find((r) => r.type === 'poc_build' && r.version === build.version)?.stale
 
   const go = (r: string) => { setRoute(r); setNonce((n) => n + 1) }
@@ -74,6 +75,11 @@ export default function Step9Prototype({ p, replay }: { p: Project; replay: bool
   async function copy() {
     try { await navigator.clipboard.writeText(build.preview_url); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { /* 沒有剪貼簿權限就不顯示已複製 */ }
   }
+  // 下載 HTML（單一檔案，雙擊就能開）／給 Figma 用的 SVG（第一次要逐頁截圖，約 10～40 秒）
+  async function fetchFile(what: 'html' | 'figma') {
+    setDl({ busy: true, err: '', what })
+    try { await api.ext?.download(p.id, what === 'html' ? '/poc.html' : '/poc-figma.svg', what === 'html' ? 'poc.html' : 'poc-figma.svg'); setDl({ busy: false, err: '' }) } catch (e) { setDl({ busy: false, err: (e as Error).message }) }
+  }
   async function download() {
     setDl({ busy: true, err: '' })
     try { await api.downloadDeliverable(p.id); setDl({ busy: false, err: '' }) } catch (e) { setDl({ busy: false, err: (e as Error).message }) }
@@ -86,9 +92,14 @@ export default function Step9Prototype({ p, replay }: { p: Project; replay: bool
       {!build ? <p className="s9-cap">原型還在開發中，完成後會出現在這裡。</p> : (<>
         <div className="s9-file s9-card">
           <div className="s9-ico" aria-hidden><LayoutGrid size={20} /></div>
-          <div className="s9-ftxt"><b>{spec?.app_name ?? '原型'}・原型 v{build.version}</b><span>ZIP 壓縮檔・原型、原始碼和報告・解壓後照 README 打開</span>{dl.err && <span className="s9-err" role="alert">下載失敗：{dl.err}</span>}</div>
+          <div className="s9-ftxt"><b>{spec?.app_name ?? '原型'}・原型 v{build.version}</b><span>{api.ext ? '單一 HTML 檔，雙擊就能開；或下載給 Figma 匯入用的檔案' : 'ZIP 壓縮檔・原型、原始碼和報告・解壓後照 README 打開'}</span>{dl.err && <span className="s9-err" role="alert">下載失敗：{dl.err}</span>}</div>
           <button className="s9-btn" title="這個連結只有這台電腦打得開" onClick={copy}>{copied ? '已複製' : '複製連結'}</button>
-          <button className="s9-btn" data-testid="download-zip" disabled={dl.busy} onClick={download}>{dl.busy ? '準備中…' : '下載 ZIP'}</button>
+          {api.ext ? (<>
+            <button className="s9-btn" data-testid="download-html" disabled={dl.busy} onClick={() => fetchFile('html')}>{dl.busy && dl.what === 'html' ? '準備中…' : '下載 HTML'}</button>
+            <button className="s9-btn" data-testid="download-figma" disabled={dl.busy} title="第一次要逐頁截圖，約 10～40 秒" onClick={() => fetchFile('figma')}>{dl.busy && dl.what === 'figma' ? '準備中，約 10～40 秒…' : '下載給 Figma 用的檔案'}</button>
+            <span className="s9-more"><button className="s9-btn" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore((v) => !v)}>更多</button>
+              {more && <span className="s9-menu" role="menu"><button role="menuitem" data-testid="download-zip" disabled={dl.busy} onClick={() => { setMore(false); download() }}>完整成果 ZIP（原型、原始碼和報告）</button></span>}</span>
+          </>) : <button className="s9-btn" data-testid="download-zip" disabled={dl.busy} onClick={download}>{dl.busy ? '準備中…' : '下載 ZIP'}</button>}
         </div>
         <div className="s9-grid">
           <nav className="s9-list s9-card" aria-label="畫面">

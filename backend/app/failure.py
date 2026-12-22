@@ -12,12 +12,13 @@ from . import db
 
 STAGE_LABEL = {"clarify": "釐清需求", "research": "研究", "design": "設計", "develop": "開發", "verify": "驗收"}
 # 不重試也沒用的種類：額度用完、預算超過；其餘（限速、過載、逾時、驗證沒過、程式例外）都可以重試這一步
-NOT_RETRYABLE = ("budget", "quota")
+NOT_RETRYABLE = ("budget", "quota", "billing")
 PLAIN = {
     "rate_limit": "模型服務暫時限速，等一下再試",
     "unavailable": "模型服務暫時過載，等一下再試",
     "timeout": "這一步等太久沒有回應",
     "validation": "AI 這一步的輸出格式或內容沒有通過檢查",
+    "billing": "Claude 帳戶的預付額度用完了，要先到 Anthropic Console 加值，重試才有用",
     "quota": "今天的模型額度用完了，重試也沒用，要等隔天（或改看預錄的 Demo）",
     "budget": "這個專案的預算用完了",
     "interrupted": "後端重啟，執行被中斷",

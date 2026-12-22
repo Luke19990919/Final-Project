@@ -264,6 +264,13 @@ def validate(key: str, task: str | None, s: dict, outputs: list[str], prev_round
         for r in a["results"]:
             if r["status"] == "fail" and not r["owner"]:
                 problems.append(f"{r['criterion_id']} fail 必須標 owner（uiux|dev）")
+        counts = {"poc": 0, "tool": 0, "ai_unavailable": 0, "template_limit": 0}   # 程式算，不信模型填的
+        for r in a["results"]:
+            if r["status"] == "pass":
+                r["cause"] = None
+            else:
+                counts[r.get("cause") or "poc"] += 1
+        a["cause_counts"] = counts
         pv = (s.get("poc_build") or {}).get("version")
         if pv is not None and a["poc_version"] != pv:
             problems.append(f"acceptance_report.poc_version={a['poc_version']} 與目前 POC 版本 {pv} 不符")

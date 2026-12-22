@@ -5,6 +5,7 @@
 import { extract, fid, iso, pad } from './extract.js'
 
 export const AI_TIMEOUT_MS = 8000
+export const AI_IMAGE_TIMEOUT_MS = 20000                 // reading a picture takes the model longer than reading a sentence
 export const MAX_RECORDS = 6
 export const AI_BUSY_TEXT = 'AI 理解中…'
 
@@ -22,6 +23,8 @@ export function fillUrl() {
   if (set === false || g?.navigator?.webdriver) return null
   return '/_fill'
 }
+/** 直接雙擊開的離線版（單檔 HTML）：沒有後端，AI 填欄位和語音合成都用不了，畫面要老實說。 */
+export const isOfflineFile = () => typeof window !== 'undefined' && window.location?.protocol === 'file:'
 /** 預覽網址是 /preview/<project_id>/vN/，用量要記在這個專案上。 */
 const projectId = () => { try { return /\/preview\/([A-Za-z0-9_.-]+)\//.exec(window.location.pathname)?.[1] } catch { return undefined } }
 const pagePath = () => { try { return (window.location.hash || '').replace(/^#/, '').split('?')[0] || undefined } catch { return undefined } }
@@ -93,7 +96,8 @@ function shape(values, fields, now, extra) {
 }
 
 /** 呼叫後端。成功回 {source:'ai', …}；任何失敗（沒網址、連不上、逾時、非 200、格式不對、後端回 off）回 {source:'off', reason}。永遠不丟例外。 */
-export async function aiFill(text, fields, { lang = 'zh', now = new Date(), url, timeoutMs = AI_TIMEOUT_MS, fetchImpl } = {}) {
+export async function aiFill(text, fields, { lang = 'zh', now = new Date(), url, image, timeoutMs, fetchImpl } = {}) {
+  timeoutMs = timeoutMs ?? (image ? AI_IMAGE_TIMEOUT_MS : AI_TIMEOUT_MS)
   const target = url === undefined ? fillUrl() : url
   if (!target) return { source: 'off', reason: 'no-url' }
   const doFetch = fetchImpl || (typeof fetch === 'function' ? fetch : null)
@@ -105,9 +109,9 @@ export async function aiFill(text, fields, { lang = 'zh', now = new Date(), url,
     const call = (async () => {
       const r = await doFetch(target, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl?.signal,
-        body: JSON.stringify({ text: String(text || ''), fields: describeFields(fields), today: iso(now), lang: lang === 'nan' ? 'nan' : 'zh-TW', project_id: projectId(), page: pagePath() }),
+        body: JSON.stringify({ text: String(text || ''), fields: describeFields(fields), today: iso(now), lang: lang === 'nan' ? 'nan' : 'zh-TW', project_id: projectId(), page: pagePath(), ...(image ? { image } : {}) }),
       })
-      if (!r.ok) return { source: 'off', reason: `http-${r.status}` }
+      if (!r.ok) { let detail = ''; try { const j = await r.json(); detail = typeof j?.detail === 'string' ? j.detail : '' } catch { /* not JSON */ } return { source: 'off', reason: `http-${r.status}`, ...(detail ? { detail } : {}) } }
       return await r.json()
     })()
     const res = await Promise.race([call, timeout])
@@ -125,7 +129,7 @@ export async function aiFill(text, fields, { lang = 'zh', now = new Date(), url,
 /** 把 AI 的回應整理成 extract() 形狀。records 只收「必填欄位齊全」的，最多 MAX_RECORDS 筆。 */
 export function fromAi(raw, fields, { now = new Date() } = {}) {
   const requiredIds = fields.filter((f) => f.required).map(fid)
-  const heard = typeof raw.heard === 'string' ? raw.heard.trim() : ''
+  const heard = typeof raw.heard === 'string' ? raw.heard.trim().replace(/^(我)?(聽到|聽著)\s*[:：]\s*/, '').replace(/^[「『](.*)[」』]$/, '$1') : ''      // the screen adds 「我聽到：」 itself
   const list = Array.isArray(raw.records) ? raw.records.map((r) => cleanValues(r, fields)).filter((r) => Object.keys(r).length) : []
   const whole = list.filter((r) => requiredIds.every((id) => id in r || withDerived(r, fields, now).values[id] !== undefined)).slice(0, MAX_RECORDS)
   const one = cleanValues(raw.values, fields)
@@ -137,15 +141,57 @@ export function fromAi(raw, fields, { now = new Date() } = {}) {
   return shape(single, fields, now, { source: 'ai', heard })
 }
 
-/** 主入口：先 AI，不行就規則。回傳 extract() 形狀 ＋ source / heard / records。 */
+/** AI 回來了但還有必填欄位沒填到（例如只給了金額、漏了項目）：只用規則補「AI 沒給的必填欄位」，AI 給的值一律不動
+ *  （規則曾把「11月」當成金額，所以規則只能補洞、不能蓋過 AI）。多筆結果不補。 */
+export function fillGaps(res, text, fields, now) {
+  if (res.records || !res.required_missing.length || !String(text || '').trim()) return res
+  if (!res.filled.some((x) => !x.derived && !x.defaulted)) return res          // the AI understood nothing (chit-chat, nonsense): the rules must not turn the whole sentence into an 「項目」
+  const rules = extract(text, fields, { now })
+  const add = {}
+  for (const f of res.required_missing) {
+    const id = fid(f), hit = rules.filled.find((x) => x.id === id && !x.defaulted && !x.derived)
+    if (hit && rules.values[id] !== undefined && rules.values[id] !== '') add[id] = rules.values[id]
+  }
+  if (!Object.keys(add).length) return res
+  const base = {}
+  for (const x of res.filled) if (!x.derived && !x.defaulted) base[x.id] = res.values[x.id]
+  return { ...shape({ ...base, ...add }, fields, now, { source: 'ai', heard: res.heard }), supplemented: Object.keys(add) }
+}
+
+/** 為什麼這次沒能請 AI（給使用者看的白話；後端或代理已經寫成中文的原因照用）。 */
+export function offWhy(reason, detail) {
+  if (detail) return detail
+  const r = String(reason || '')
+  if (/[\u4e00-\u9fff]/.test(r)) return r
+  if (r === 'no-url') return isOfflineFile() ? '離線版不能用 AI 理解句子' : '這個頁面沒有連到 AI（自動測試模式）'
+  if (r === 'timeout') return 'AI 回應太慢'
+  if (r === 'network') return '連不上 AI'
+  if (r === 'http-413') return '圖片太大'
+  if (r === 'http-422') return '圖片格式不支援'
+  if (r === 'http-429') return '今天的 AI 用量用完了'
+  if (/^http-/.test(r)) return `AI 服務回 ${r.slice(5)}`
+  return 'AI 暫時不能用'
+}
+
+/** 主入口：先 AI，不行就規則。回傳 extract() 形狀 ＋ source / heard / records。
+ *  opts.image（data URL）一起送：AI 看圖。AI 用不了時規則只讀得到文字，結果帶 imageUnavailable / imageWhy，呼叫端要明講「這次沒辦法看圖」。 */
 export async function understand(text, fields, opts = {}) {
   const now = opts.now || new Date()
-  if (!String(text || '').trim()) { try { window.__i2pLastFill = { source: 'rules', reason: 'empty' } } catch { /* no window */ } return { ...extract('', fields, { now }), source: 'rules', heard: '', reason: 'empty' } }     // 空白句不花一次呼叫
-  const r = await aiFill(text, fields, { ...opts, now })
-  const mark = (source, reason) => { try { window.__i2pLastFill = { source, reason: reason || '' } } catch { /* no window */ } }       // for the acceptance runner: who understood this sentence
-  if (r.source === 'ai') { mark('ai'); return fromAi(r.raw, fields, { now }) }
+  const image = opts.image || undefined
+  if (!String(text || '').trim() && !image) { try { window.__i2pLastFill = { source: 'rules', reason: 'empty' } } catch { /* no window */ } return { ...extract('', fields, { now }), source: 'rules', heard: '', reason: 'empty' } }     // 空白句不花一次呼叫
+  const r = await aiFill(text, fields, { ...opts, now, image })
+  const mark = (source, reason) => { try { window.__i2pLastFill = { source, reason: reason || '', image: !!image } } catch { /* no window */ } }       // for the acceptance runner: who understood this sentence
+  if (r.source === 'ai') { mark('ai'); return { ...fillGaps(fromAi(r.raw, fields, { now }), text, fields, now), ...(image ? { imageSeen: true } : {}) } }
   mark('rules', r.reason)
-  return { ...extract(text, fields, { now }), source: 'rules', heard: '', reason: r.reason }
+  return { ...extract(text, fields, { now }), source: 'rules', heard: '', reason: r.reason, ...(image ? { imageUnavailable: true, imageWhy: offWhy(r.reason, r.detail) } : {}) }
+}
+
+/** 圖給 AI 看了，但沒有看出可以填的內容：直接說看不懂，再問最重要的必填欄位（不開空白表單）。 */
+export function askImage(res, { nan = false } = {}) {
+  const need = (res.required_missing && res.required_missing[0]) || (res.missing && res.missing[0])
+  const lab = need ? ((nan && need.label_nan) || need.label || fid(need)) : ''
+  const said = res.heard ? `我看了這張圖，但看不出可以填的內容（我讀到：「${res.heard}」）。` : '我看了這張圖，但看不出可以填的內容。'
+  return lab ? `${said}請問${lab}是什麼？` : `${said}可以換一張更清楚的圖，或用文字告訴我。`
 }
 
 /** 什麼都沒抓到時：說出聽到了什麼，再問最重要的必填欄位（不開空白表單）。 */

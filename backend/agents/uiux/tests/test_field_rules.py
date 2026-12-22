@@ -93,8 +93,9 @@ def test_emoji_and_flow_follow_category():
 
 # ---------------------------------------------------------------- 1＋3. 首頁對話：自然範例句、確認句念出預設值
 def test_chat_home_samples_sound_like_people():
+    from backend.agents.uiux.tests.test_ac_coverage import _main_field_gap
     d, ps = _run()
-    assert ps == []
+    assert _main_field_gap(ps, "預算標題") == []
     home = _comp(d, "/", "chat_home")[0]
     assert home["samples"] == ["午餐花了120元", "薪水35000元", "高鐵票花了1450元"]
     assert not any(w in s for s in home["samples"] for w in ("我要", "是", "Emoji", "類別"))

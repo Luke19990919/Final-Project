@@ -263,6 +263,9 @@ class CriterionResult(Base):
     evidence_screenshot: Optional[str] = None
     owner: Optional[Literal["uiux", "dev"]] = None   # status=fail 時必填
     note: str = ""
+    cause: Optional[Literal["poc", "tool", "ai_unavailable", "template_limit"]] = None
+    # 沒通過（fail／unknown）的原因類別（AI 工程師的驗收產生）：poc＝POC 本身有問題｜tool＝驗收工具自己的錯（例：計畫網址不對、404）｜
+    # ai_unavailable＝AI 暫時不能用（限速／額度）｜template_limit＝基礎模板做不到。通過項為 null；舊資料沒有這欄＝null，一律當 poc 看
 
 
 class AcceptanceReport(ArtifactBase):
@@ -270,6 +273,7 @@ class AcceptanceReport(ArtifactBase):
     results: list[CriterionResult] = []
     verdict: Literal["pass", "fail", "unknown"]
     round: int = 1                            # 第幾輪驗收（1 起算）
+    cause_counts: dict[str, int] = {}         # 程式算：沒通過項各原因類別的數量，四個鍵一定都有 {poc,tool,ai_unavailable,template_limit}；cause 為 null 的沒通過項算 poc；舊資料沒有這欄＝{}
 
 
 # ---------------------------------------------------------------- TrialNotes  (試用把關：試用前告訴使用者的三份清單)
@@ -368,6 +372,9 @@ class CheckpointOption(Base):
 class CheckpointDecision(Base):
     option_ids: list[str] = []         # 單選就只有一個
     text: str = ""                     # 自由文字回饋（可選）
+    images: list[dict] = []            # 使用者貼上的截圖（API 已存檔後的參照 [{name, mime, bytes, url}]；不含圖片位元組）
+    files: list[dict] = []             # 附的文件參照 [{id, name, bytes, chars, url, truncated?}]；全文用 backend.app.docs.load_text 讀
+    urls: list[dict] = []              # 附的網址參照 [{url, ok, title, chars, truncated, reason, id?, attach_url?}]
 
 
 class Checkpoint(Base):

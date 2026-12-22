@@ -34,3 +34,8 @@
 .s9-stale { margin: 0; padding: 10px 14px; border-radius: 12px; background: #fff3cd; font-size: 14px; }
 
 .s9-seg button, .s9-redo, .s9-tag { display: inline-flex; align-items: center; gap: 4px; } .s9-pager button { display: grid; place-items: center; }
+.s9-file { flex-wrap: wrap; }
+.s9-more { position: relative; display: inline-block; }
+.s9-menu { position: absolute; right: 0; top: 46px; z-index: 5; min-width: 260px; background: #fff; border: 1px solid #e6e0d8; border-radius: 12px; box-shadow: 0 10px 30px rgba(120,70,20,.15); padding: 6px; display: flex; flex-direction: column; }
+.s9-menu button { text-align: left; border: 0; background: none; font: inherit; font-size: 13px; padding: 9px 12px; border-radius: 8px; cursor: pointer; }
+.s9-menu button:hover:not(:disabled) { background: #fbf3ea; }

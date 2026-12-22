@@ -324,9 +324,10 @@ export const mockApi: Api = {
     return snap(s)
   },
 
-  async sendMessage(id, text, _answers, _opts) {
+  async sendMessage(id, text, _answers, opts) {
     const s = store.get(id)!
     say(s, 'user', text)
+    if (opts?.images?.length) s.project.messages[s.project.messages.length - 1].images = opts.images.map((u, i) => ({ name: `img-${i + 1}`, url: u }))
     emit(s)
     if (s.project.stages[0].status !== 'running') return
     s.round++

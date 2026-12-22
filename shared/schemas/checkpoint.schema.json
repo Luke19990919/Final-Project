@@ -15,6 +15,33 @@
           "default": "",
           "title": "Text",
           "type": "string"
+        },
+        "images": {
+          "default": [],
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Images",
+          "type": "array"
+        },
+        "files": {
+          "default": [],
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "urls": {
+          "default": [],
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Urls",
+          "type": "array"
         }
       },
       "title": "CheckpointDecision",

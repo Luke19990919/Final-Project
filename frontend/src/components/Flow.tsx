@@ -1,3 +1,6 @@
+import { CornerDownLeft } from 'lucide-react'
+import { ImageBar, dropProps } from './ImageAttach'
+import { AttachMenu, DocChips } from './DocAttach'
 import { useEffect, useRef, useState } from 'react'
 import { Check, Minus, Undo2 } from 'lucide-react'
 import type { ArtifactKind, Checkpoint, Message, Project, Question } from '../types'
@@ -34,11 +37,17 @@ interface Props {
   CardView?: (cp: Checkpoint) => React.ReactNode
   /** 新介面：交接物卡標題旁的小標（例如研究報告「有 N 處不完整」）；回傳 null＝不顯示 */
   artifactBadge?: (kind: ArtifactKind) => React.ReactNode
+  /** 新介面：輸入框可以貼上／拖進／選圖（圖放在 ImageAttach 的圖片架，由上層送出時一起帶） */
+  imageInput?: boolean
+  /** 新介面：輸入框底下一排的右側（代理名稱與狀態） */
+  agentLine?: React.ReactNode
+  /** 新介面：點已決定的項目，回到那一步的頁面 */
+  onDecidedClick?: (cp: Checkpoint) => void
 }
 
 export interface QuestionsProps { qs: Question[]; active: boolean; onSubmit: (text: string, answers?: Record<string, string | string[]>) => void }
 
-export default function Flow({ p, replay, onSend, onAnswer, onOpen, QuestionsView, whoLabel, seed, CardView, artifactBadge }: Props) {
+export default function Flow({ p, replay, onSend, onAnswer, onOpen, QuestionsView, whoLabel, seed, CardView, artifactBadge, imageInput, agentLine, onDecidedClick }: Props) {
   const QView = QuestionsView ?? Questions
   const [text, setText] = useState('')
   const [reopening, setReopening] = useState<Checkpoint>()
@@ -95,7 +104,7 @@ export default function Flow({ p, replay, onSend, onAnswer, onOpen, QuestionsVie
         return (
           <div key={m.id} className={`decided ${cp.superseded ? 'superseded' : ''}`}>
             <span className="ok">{choice(cp) ? <Check size={14} aria-hidden /> : <Minus size={14} aria-hidden />}</span>
-            <span className="sum">
+            <span className={`sum ${onDecidedClick && !cp.superseded ? 'jump' : ''}`} {...(onDecidedClick && !cp.superseded ? { role: 'button', tabIndex: 0, title: '回到這一步看', onClick: () => onDecidedClick(cp), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onDecidedClick(cp) } } } : {})}>
               {kindPrefix(cp.kind)}<b>{choice(cp) || '（尚未決定）'}</b>{cp.user_decision?.text ? `（${cp.user_decision.text}）` : ''}
               {cp.superseded && <span className="badge b-stale" style={{ marginLeft: 8 }}>已作廢</span>}
             </span>
@@ -119,7 +128,8 @@ export default function Flow({ p, replay, onSend, onAnswer, onOpen, QuestionsVie
       return null
     }
     if (m.role === 'system') return <div key={m.id} className="sysline">{m.text}</div>
-    if (m.role === 'user') return <div key={m.id} className="msg user"><span className="avatar av-user">你</span><div className="bubble">{m.text}</div></div>
+    if (m.role === 'user' && !m.text?.trim() && !m.images?.length && !m.files?.length && !m.urls?.length) return null
+    if (m.role === 'user') return <div key={m.id} className="msg user"><span className="avatar av-user">你</span><div className="bubble">{m.text}<MsgImages m={m} /><MsgDocs m={m} /></div></div>
     const [label, cls] = AV[m.role === 'agent' ? m.agent! : 'pm']
     // 沒有任何看得到的內容（文字被題目蓋掉、題目已答過、不是交接物）就整則不畫，連名稱標籤也不要
     const hasQ = (m.questions?.length ?? 0) > 0 || (m.options?.length ?? 0) > 0
@@ -174,6 +184,32 @@ export default function Flow({ p, replay, onSend, onAnswer, onOpen, QuestionsVie
           <div ref={end} />
         </div>
       </div>
+      {imageInput ? (() => {
+        const scope = pending ? 'decision' : 'msg'
+        const attachOk = !replay && (!!pending || canReply)
+        return (
+          <div className="composer-bar nx-cbar">
+            <ImageBar scope={scope} disabled={replay} />
+            <DocChips scope={scope} disabled={replay} />
+            <form className="composer nx-comp2" onSubmit={(e) => { e.preventDefault(); sendText(text) }} onDragOver={dropProps(scope, !attachOk).onDragOver} onDrop={dropProps(scope, !attachOk).onDrop}>
+              <textarea
+                ref={input} rows={1} style={{ minHeight: 24 }} value={text} disabled={!canReply} aria-label="說說要改什麼"
+                placeholder={replay ? REPLAY_TEXT : pending ? '請先在上方做決定' : '說說要改什麼…'}
+                onChange={(e) => setText(e.target.value)}
+                onPaste={dropProps(scope, !attachOk).onPaste}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendText(text) } }}
+              />
+              <button type="submit" className="nx-send" aria-label="送出" disabled={!canReply || !text.trim()}><CornerDownLeft size={18} aria-hidden /></button>
+            </form>
+            <div className="nx-cfoot">
+              <AttachMenu scope={scope} disabled={!attachOk} />
+              <MicButton disabled={!canReply} onText={(t) => setText((v) => appendText(v, t))} />
+              <span className="nx-grow" />
+              {agentLine}
+            </div>
+          </div>
+        )
+      })() : (
       <div className="composer-bar">
         <form className="composer" onSubmit={(e) => { e.preventDefault(); sendText(text) }}>
           <textarea
@@ -186,8 +222,35 @@ export default function Flow({ p, replay, onSend, onAnswer, onOpen, QuestionsVie
           <button className="btn btn-primary btn-sm" disabled={!canReply || !text.trim()}>送出</button>
         </form>
       </div>
+      )}
       {reopening && <ReopenDialog p={p} cp={reopening} current={choice(reopening)} onClose={() => setReopening(undefined)} />}
     </div>
+  )
+}
+
+/** 使用者訊息附的圖：看得到縮圖和張數；匯入的包沒帶圖就說明 */
+/** 使用者附的文件與網址：列出名稱；網址讀不到就照實寫原因 */
+function MsgDocs({ m }: { m: Message }) {
+  const fs = m.files ?? []; const us = m.urls ?? []
+  if (!fs.length && !us.length) return null
+  return (
+    <ul className="msg-docs" data-testid="msg-docs">
+      {fs.map((f, i) => <li key={`f${i}`}>📄 {f.name}{f.omitted ? '（內容未包含在專案包）' : ''}</li>)}
+      {us.map((u, i) => <li key={`u${i}`}>🔗 <a href={u.url} target="_blank" rel="noopener noreferrer">{u.title || u.url}</a>{!u.ok && <span className="err">　沒讀到：{u.reason || '讀不到這個網址'}</span>}{u.ok && u.truncated && <span>　（只讀了前 2 萬字）</span>}</li>)}
+    </ul>
+  )
+}
+
+function MsgImages({ m }: { m: Message }) {
+  const imgs = m.images ?? []
+  if (!imgs.length) return null
+  return (
+    <>
+      <span className="msg-imgcap" data-testid="msg-imgcap">附了 {imgs.length} 張圖</span>
+      <span className="msg-imgs" data-testid="msg-imgs">
+        {imgs.map((x, i) => x.url ? <a key={i} href={x.url} target="_blank" rel="noopener noreferrer" title="點開看大圖"><img src={x.url} alt={`附圖 ${i + 1}`} /></a> : <span key={i} className="omit">圖片未包含在專案包</span>)}
+      </span>
+    </>
   )
 }
 

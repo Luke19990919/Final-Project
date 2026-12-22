@@ -597,3 +597,74 @@
 .nx-diff.flash { box-shadow: 0 0 0 3px var(--pv-brand-primary); transition: box-shadow .3s; }
 .nx-diff-ev { font-size: 12px !important; color: var(--pv-text-muted); } .nx-diff-ev a { color: var(--pv-text-brand); }
 .nx-frombrief a { color: var(--pv-text-brand); text-decoration: underline; }
+
+/* 貼截圖 */
+.nx-imgbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.nx-thumb { position: relative; width: 56px; height: 56px; border-radius: 10px; overflow: hidden; border: 1px solid var(--pv-border-card); background: #fff; flex: none; }
+.nx-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.nx-thumb button { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; border-radius: 50%; border: 0; background: rgba(0,0,0,.65); color: #fff; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.nx-thumb.busy { background: repeating-linear-gradient(45deg,#EEE,#EEE 6px,#F6F6F6 6px,#F6F6F6 12px); }
+.nx-imgadd { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border-radius: 999px; border: 1px dashed var(--pv-brand-primary); background: transparent; color: var(--pv-text-brand); font: 600 12px var(--pv-font-sans); cursor: pointer; }
+.nx-imgadd:disabled { opacity: .5; cursor: default; }
+.nx-imgcount { color: var(--pv-text-muted); font: 500 12px var(--pv-font-sans); }
+.nx-imgerr { flex-basis: 100%; color: #B3261E; font: 600 12px/1.5 var(--pv-font-sans); }
+.msg-imgs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .msg-imgs a, .msg-imgs span.omit { display: block; } .msg-imgs img { width: 96px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid rgba(0,0,0,.12); display: block; } .msg-imgs .omit { font-size: 12px; opacity: .8; padding: 4px 8px; border: 1px dashed rgba(0,0,0,.3); border-radius: 8px; }
+.msg-imgcap { display: block; font-size: 12px; opacity: .75; margin-top: 4px; }
+
+/* 研究中心步驟列（3～7 步，一次顯示一步） */
+.nx-rsteps{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px;padding:0}
+.nx-rsteps button{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line,#e6e0d8);background:#fff;border-radius:999px;padding:6px 14px 6px 8px;font:inherit;font-size:13px;color:#5b5249;cursor:pointer}
+.nx-rsteps i{font-style:normal;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#f1ece5;font-size:12px;font-weight:700}
+.nx-rsteps li.on button{border-color:#e8651a;color:#1c1410;font-weight:700}
+.nx-rsteps li.on i{background:#e8651a;color:#fff}
+
+/* 首頁輸入框左下角「＋」 */
+.nx-plus-wrap{position:relative}
+.nx-plus{width:44px;height:44px;border-radius:50%;border:1px solid var(--line,#e6e0d8);background:#fff;display:grid;place-items:center;color:#1c1410;cursor:pointer}
+.nx-plus:disabled{opacity:.5;cursor:default}
+.nx-plus-menu{position:absolute;left:0;bottom:52px;z-index:5;min-width:340px;background:#fff;border:1px solid var(--line,#e6e0d8);border-radius:14px;box-shadow:0 10px 30px rgba(120,70,20,.15);padding:6px;display:flex;flex-direction:column}
+.nx-plus-menu button{text-align:left;border:0;background:none;font:inherit;font-size:14px;padding:9px 12px;border-radius:9px;cursor:pointer;color:#1c1410}
+.nx-plus-menu button:hover:not(:disabled){background:#fbf3ea}
+.nx-plus-menu button:disabled{color:#9a8f84;cursor:default}
+.nx-plus-menu small{display:block;font-size:12px}
+.nx-modal-main > * { flex-shrink: 0; }
+
+/* 右欄輸入區（照稿）：輸入框＋↵；下面一排「＋」、麥克風、代理名稱與狀態 */
+.nx-cbar { display: flex; flex-direction: column; gap: 6px; }
+.nx-cbar .nx-comp2 { display: flex; align-items: center; gap: 8px; }
+.nx-cbar .nx-comp2 textarea { flex: 1; }
+.nx-send { border: 0; background: none; color: #5b5249; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; }
+.nx-send:disabled { color: #b9b0a6; cursor: default; }
+.nx-send:not(:disabled) { color: #fff; background: var(--pv-action-primary); }
+.nx-cfoot { display: flex; align-items: center; gap: 8px; padding: 0 4px; min-height: 32px; }
+.nx-cfoot .nx-agentstat { padding: 0; }
+.nx-plusbtn { width: 30px; height: 30px; border: 0; background: none; border-radius: 50%; display: grid; place-items: center; color: #5b5249; cursor: pointer; }
+.nx-plusbtn:hover:not(:disabled) { background: #f1ece5; }
+.nx-plusbtn:disabled { opacity: .4; cursor: default; }
+.nx-cfoot .mic.btn { border: 0; background: none; padding: 4px 6px; box-shadow: none; }
+.decided .sum.jump { cursor: pointer; }
+.decided .sum.jump:hover b { text-decoration: underline; }
+
+.nx-share { border: 0; background: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: #3b322b; cursor: pointer; flex: none; }
+.nx-share:hover { background: #f1ece5; }
+.nx-pen { border: 0; background: none; color: #8a7f74; cursor: pointer; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none; }
+.nx-pen:hover { background: #f1ece5; color: #1c1410; }
+.nx-cbar .nx-comp2 { max-width: none; width: 100%; }
+.nx-page.nx-comp { margin-top: 36px; }
+
+/* 概念書第 2 段：族群欄＋人物卡（7b） */
+.nx-aud-row { display: flex; gap: 12px; align-items: flex-start; } @media (max-width: 900px) { .nx-aud-row { flex-direction: column; } }
+.nx-aud-row > .nx-aud { flex: 1; min-width: 0; }
+.nx-pcards { flex: 1.4; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.nx-pcards-row { display: flex; gap: 12px; } .nx-pcards-row .nx-pcard { flex: 1; min-width: 0; }
+.nx-pcard { background: #fff; border: 1px solid var(--pv-border-card); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.nx-pcard-h { display: flex; align-items: center; gap: 10px; } .nx-pcard-h > div { flex: 1; min-width: 0; display: flex; flex-direction: column; } .nx-pcard-h b { font: 800 14px var(--pv-font-sans); } .nx-pcard-h small { font: 500 12px var(--pv-font-sans); color: var(--pv-text-muted); }
+.nx-pcard p { margin: 0; font: 500 13px/1.5 var(--pv-font-sans); }
+.nx-linkbtn { align-self: flex-start; border: 0; background: none; padding: 0; font: 700 13px var(--pv-font-sans); color: var(--pv-text-brand); cursor: pointer; }
+.nx-modal-head .nx-bookic { margin-right: 12px; }
+.nx-modal-head.cm { align-items: center; gap: 4px; }
+.nx-rmark { display: flex; align-items: center; gap: 8px; } .nx-rmark i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--pv-idle-ring, #cfc8c0); box-sizing: border-box; flex: none; } .nx-rmark i.now { background: var(--pv-brand-primary); border-color: var(--pv-brand-primary); } .nx-rmark u { flex: 1; height: 2px; background: var(--pv-connector, #e6e0d8); } .nx-rmark i.now + u { background: #E28F4066; }
+.msg-docs { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 13px; } .msg-docs .err { color: var(--pv-error, #b3261e); }
+.nx-chips2 { display: flex; flex-wrap: wrap; gap: 6px; } .nx-chip2 { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line, #e6e0d8); border-radius: 999px; padding: 4px 6px 4px 10px; font-size: 12px; background: #fff; max-width: 260px; } .nx-chip2 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nx-chip2 button { border: 0; background: none; cursor: pointer; color: #8a7f74; padding: 0 2px; }
+.nx-urlrow { display: flex; gap: 6px; padding: 6px 8px; } .nx-urlrow input { flex: 1; min-width: 0; border: 1px solid var(--line, #e6e0d8); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; } .nx-urlrow button { border-radius: 8px !important; padding: 6px 10px !important; }
+.nx-cfoot .nx-plus-wrap{display:inline-flex}.nx-cfoot .nx-plus-menu{bottom:38px;min-width:320px}.nx-cbar .nx-chips2{padding:0 4px 6px}

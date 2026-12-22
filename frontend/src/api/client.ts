@@ -17,13 +17,13 @@ export interface ExtApi {
 
 export interface Api {
   ext?: ExtApi
-  createProject(idea: string): Promise<Project>
+  createProject(idea: string, images?: string[], extra?: { files?: { name: string; text?: string; data?: string }[]; urls?: string[] }): Promise<Project>
   listProjects(): Promise<Project[]>
   getProject(id: string): Promise<Project>
   /** 第 7 步概念書；需求書還沒產生或後端不支援時回 null */
   getConcept?(id: string): Promise<Concept | null>
-  sendMessage(id: string, text: string, answers?: Record<string, string | string[]>, opts?: { startNow?: boolean }): Promise<void>
-  answerCheckpoint(id: string, checkpointId: string, optionIds: string[], text?: string): Promise<void>
+  sendMessage(id: string, text: string, answers?: Record<string, string | string[]>, opts?: { startNow?: boolean; images?: string[]; files?: { name: string; text?: string; data?: string }[]; urls?: string[] }): Promise<void>
+  answerCheckpoint(id: string, checkpointId: string, optionIds: string[], text?: string, images?: string[], extra?: { files?: { name: string; text?: string; data?: string }[]; urls?: string[] }): Promise<void>
   /** 修改已決定的把關點：先取影響預覽（會重跑什麼、花多少、哪些交接物過期），使用者確認後才 reopen */
   reopenPreview(id: string, checkpointId: string): Promise<ReopenPreview>
   reopen(id: string, checkpointId: string, reason?: string): Promise<void>

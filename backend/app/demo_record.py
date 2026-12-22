@@ -61,8 +61,12 @@ def drive(c: TestClient, pid: str, say=print, deadline: float = DEADLINE) -> dic
                 ids = rec or [o["id"] for o in opts]
             elif cp["kind"] == "select_style":
                 ids = rec[:1] or [opts[0]["id"]]
-            else:
+            elif cp["kind"] == "evidence" and any(o["id"] == "skip" for o in opts):
+                ids = ["skip"]      # real-person evidence needs uploads reviewed one by one: an unattended run skips it
+            elif any(o["id"] == "accept" for o in opts):
                 ids = ["accept"]
+            else:   # validation steps (debate_decide / expert_decide / evidence …): the recommended ones, else the first real option
+                ids = rec or [next((o["id"] for o in opts if o["id"] != "skip"), opts[0]["id"])]
             say(f"  把關 {cp['kind']} → {ids}")
             r = c.post(f"/api/projects/{pid}/checkpoints/{cp['id']}/decision", json={"option_ids": ids})
         if r.status_code >= 300:

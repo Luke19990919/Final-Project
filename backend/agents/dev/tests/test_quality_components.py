@@ -137,7 +137,7 @@ class Components(unittest.TestCase):
     def test_ai_speak_in_unsupported_browser_explains(self):
         r = run_steps(self.url, [{"action": "goto", "value": "#/companion"},
                                  {"action": "click", "selector": "role=button[name=發送給 AI]"},
-                                 {"action": "assert_text", "value": "這個瀏覽器不支援語音朗讀，請直接閱讀文字回覆"},
+                                 {"action": "assert_text", "value": "這個瀏覽器不支援語音朗讀"}, {"action": "assert_text", "value": "這次沒用聯發科語音"}, {"action": "assert_text", "value": "請直接閱讀文字回覆"},
                                  {"action": "assert_text", "value": "聽到您身體好一點了"}],
                       Path(self.tmp.name) / "nosp", step_timeout_ms=4000, init_script="Object.defineProperty(window, 'speechSynthesis', {value: undefined})")
         self.assertEqual([s["error"] for s in r["steps"] if not s["ok"]], [])

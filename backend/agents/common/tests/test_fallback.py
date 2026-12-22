@@ -217,7 +217,7 @@ def test_recently_overloaded_model_is_tried_after_the_others(real):
 
 
 def test_strong_tier_has_no_backups(real, monkeypatch):
-    monkeypatch.setenv("LLM_MAX_RETRIES", "1")
+    monkeypatch.setenv("LLM_UNAVAILABLE_RETRIES", "1")   # strong: short retries only (PM 12/22), then the caller's own lite fallback
     calls, _ = real({S: [_e503()] * 2})
     with pytest.raises(llm.ModelUnavailable):
         llm.complete([{"role": "user", "content": "hi"}], tier="strong", state={"project_id": "f11"})
@@ -255,7 +255,7 @@ def test_default_chain_and_env_override(monkeypatch):
     assert lite not in chain and not any("3.8-flash" in m or "2.5-flash" in m or "latest" in m for m in chain)
     assert not any("gemma" in m for m in llm.fallback_chain("vision", lite))
     assert llm.fallback_chain("strong", "gemini/gemini-3.8-flash") == []
-    assert llm.fallback_chain("default", "anthropic/claude-sonnet-5-5") == []
+    assert llm.fallback_chain("default", "anthropic/claude-haiku-5-5") == ["anthropic/claude-sonnet-5-6"]   # Claude: Haiku → Sonnet
     monkeypatch.setenv("LLM_FALLBACK_DEFAULT", f"{lite}, gemini/x ,gemini/x")
     assert llm.fallback_chain("default", lite) == ["gemini/x"]
 
@@ -278,3 +278,13 @@ def test_mock_mode_is_unaffected(monkeypatch):
     st = {"project_id": "f13"}
     assert llm.complete([{"role": "user", "content": "hi"}], state=st, mock_response="m") == "m"
     assert st["llm_usage"][-1]["fallback_from"] == "" and st["llm_usage"][-1]["fallback_tried"] == []
+
+
+def test_overloaded_strong_tier_gives_up_quickly_so_the_caller_can_use_lite(real, monkeypatch):
+    """PM 12/22 real run: Flash 503s got the long backoff (198 s + 298 s) and the research step ran out of time before its lite
+    fallback. Now the strong tier gets the short retries only (≤ LLM_UNAVAILABLE_MAX_WAIT) and then ModelUnavailable."""
+    calls, sleeps = real({S: [_e503(), _e503(), _e503(), _e503(), _e503(), _e503()]})
+    with pytest.raises(llm.ModelUnavailable):
+        llm.complete([{"role": "user", "content": "hi"}], tier="strong")
+    assert _models(calls) == [S] * 3          # first try + 2 short retries, not 1 + 5 long ones
+    assert sum(sleeps) <= 15

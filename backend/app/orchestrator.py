@@ -58,8 +58,14 @@ class Orchestrator:
 
     def start(self, pid: str) -> Future:
         p = db.get_project(pid)
+        first = {"role": "user", "content": p["idea"]}
+        msgs = db.list_messages(pid)
+        meta0 = (msgs[0].get("meta") or {}) if msgs else {}
+        for k in ("images", "files", "urls"):           # 建專案時附的圖／文件／網址：只放參照，內容在專案資料夾（backend.app.images.load／docs.load_text）
+            if meta0.get(k):
+                first[k] = meta0[k]
         state = {"project_id": pid, "idea": p["idea"], "stage": "", "round": 0, "options": p["options"] or {},
-                 "messages": [{"role": "user", "content": p["idea"]}], "pm": {"answers": {}}, "awaiting_user": False}
+                 "messages": [first], "pm": {"answers": {}}, "awaiting_user": False}
         return self.pool.submit(self._drive, pid, {"s": state})
 
     @staticmethod

@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { ArrowRight, CornerDownLeft, Sparkles } from 'lucide-react'
+import { ArrowRight, CornerDownLeft, Pencil, Sparkles } from 'lucide-react'
 import { api } from '../api'
 import type { Checkpoint, GapQuestionnaire, MatrixCell, Project } from '../types'
-import { Ico } from './Report'
+import { useDecisionImages } from '../components/ImageAttach'
+import { Ico, ShareBtn } from './Report'
 import { painClusters } from './pain'
 
 const KIND_ORDER = { info_gap: 0, ai_only: 1, evidence_sufficient: 2 } as const
@@ -15,28 +16,30 @@ function Cell({ v }: { v: MatrixCell }) {
 }
 
 /** 第 5 步中間區：競品矩陣、產品機會點、專家問卷（SPEC 6.1） */
-export default function GapStep({ p, g, onPain }: { p: Project; g: GapQuestionnaire; onPain?: (i: number) => void }) {
+export default function GapStep({ p, g, onPain, onEdit }: { p: Project; g: GapQuestionnaire; onPain?: (i: number) => void; onEdit?: (label: string) => void }) {
   const [k, setK] = useState(0)
   const m = g.matrix
   const meta = m.competitor_meta ?? m.competitors.map((name) => ({ name, url: null as string | null, ai_inferred: false }))
   const rr = p.artifacts.research_report
   const complaints = m.competitors.map((n) => rr?.competitors.find((c) => c.name === n)?.user_complaints[0])
   const hasCompl = complaints.some(Boolean)
-  const gaps = [...g.gaps].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
+  // 照題號排（Q1、Q2、Q3…），沒有題目的（證據充足）放最後
+  const qIdx = (id: string) => { const i = g.questions.findIndex((y) => y.gap_id === id); return i < 0 ? 1e6 : i }
+  const gaps = [...g.gaps].sort((a, b) => qIdx(a.id) - qIdx(b.id) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
   const n = g.questions.length
   const qk = n ? Math.min(k, n - 1) : 0
   const cur = g.questions[qk]
   const OURS = { yes: <span className="nx-cell">{Ico.check}</span>, to_verify: <b className="nx-ours brand">待驗證</b>, later: <b className="nx-ours">後續</b> } as const
   return (
     <div className="nx-page">
-      <div className="nx-titlerow"><div><h2 className="nx-title">競品與產品機會點</h2><div className="nx-sub">{m.competitors.length} 個競品・{n} 件事要問真人</div></div></div>
+      <div className="nx-titlerow"><div><h2 className="nx-title">競品與產品機會點</h2><div className="nx-sub">{m.competitors.length} 個競品・{n} 件事要問真人</div></div><span className="nx-grow" /><ShareBtn /></div>
       <div className="nx-card nx-matrix">
         <div className="nx-mx-scroll">
           <table>
-            <thead><tr><th>功能</th>{meta.map((c) => <th key={c.name}>{c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer">{c.name}</a> : c.name}{c.ai_inferred && <small>AI 推測</small>}</th>)}{m.ours && <th className="ours">本案概念</th>}</tr></thead>
+            <thead><tr><th>功能</th>{meta.map((c) => <th key={c.name}>{c.url ? <a href={c.url} target="_blank" rel="noopener noreferrer">{c.name}</a> : c.name}{c.ai_inferred && <small>AI 推測</small>}</th>)}<th className="ours">本案概念</th></tr></thead>
             <tbody>
-              {m.features.map((f, i) => <tr key={f}><td>{f}</td>{m.cells[i]?.map((v, j) => <td key={j}><Cell v={v} /></td>)}{m.ours && <td className="ours">{m.ours[i] ? OURS[m.ours[i] as keyof typeof OURS] : <span className="nx-cell mut">{Ico.minus}</span>}</td>}</tr>)}
-              {hasCompl && <tr><td>最常見抱怨</td>{complaints.map((c, j) => <td key={j} className={c ? 'cmpl' : 'cmpl none'}>{c ?? '沒有資料'}</td>)}{m.ours && <td className="ours"><span className="nx-cell mut">{Ico.minus}</span></td>}</tr>}
+              {m.features.map((f, i) => <tr key={f}><td>{f}</td>{m.cells[i]?.map((v, j) => <td key={j}><Cell v={v} /></td>)}<td className="ours">{m.ours?.[i] ? OURS[m.ours[i] as keyof typeof OURS] : <span className="nx-cell mut">{Ico.minus}</span>}</td></tr>)}
+              {hasCompl && <tr><td>最常見抱怨</td>{complaints.map((c, j) => <td key={j} className={c ? 'cmpl' : 'cmpl none'}>{c ?? '沒有資料'}</td>)}<td className="ours"><span className="nx-cell mut">{Ico.minus}</span></td></tr>}
             </tbody>
           </table>
         </div>
@@ -60,7 +63,7 @@ export default function GapStep({ p, g, onPain }: { p: Project; g: GapQuestionna
                 <div key={x.id} className={`nx-gaprow ${x.kind}`} title={x.kind === 'evidence_sufficient' ? x.reason : undefined}>
                   <div className="nx-gap-l"><b>{x.question}</b><em>{x.kind === 'info_gap' ? '資訊缺口，建議詢問' : x.kind === 'ai_only' ? '只有 AI 模擬' : '證據充足'}</em></div>
                   <span className="nx-arr"><ArrowRight size={14} aria-hidden /></span>
-                  {q ? <><i className="nx-qn">Q{qn}</i><span className="nx-gap-q">{q.text}</span></> : <span className="nx-gap-q mut">{x.kind === 'evidence_sufficient' ? '不問專家，公開資料已經答得出來' : ''}</span>}
+                  {q ? <><i className="nx-qn">Q{qn}</i><span className="nx-gap-q">{q.text}</span>{onEdit && <button type="button" className="nx-pen" aria-label={`改 Q${qn} 的題目`} title="改這題：在右邊對話框說要怎麼改" onClick={() => onEdit(`專家問卷 Q${qn}`)}><Pencil size={15} aria-hidden /></button>}</> : <span className="nx-gap-q mut">{x.kind === 'evidence_sufficient' ? '不問專家，公開資料已經答得出來' : ''}</span>}
                 </div>
               )
             })}
@@ -91,8 +94,9 @@ export function ExpertCard({ p, cp, count, onAnswer, replay }: { p: Project; cp:
     setBusy(true); setErr('')
     try { if (file) await api.ext?.download(p.id, file.path, file.name); onAnswer(ids, '') } catch (e) { setErr((e as Error).message); setBusy(false) }
   }
+  const imgProps = useDecisionImages(busy || replay)
   return (
-    <div className="nx-qcard nx-paincard" data-testid="expert-card">
+    <div className="nx-qcard nx-paincard" data-testid="expert-card" {...imgProps}>
       <div className="nx-qhead"><i className="nx-dot wait" /><b>等你決定</b></div>
       <h4>{cp.question || `這 ${count} 題要怎麼問真人？`}</h4>
       <p className="nx-empty-text">系統不會寄出。下載題目自己問專家，收回答案後在下一步貼回或上傳。</p>

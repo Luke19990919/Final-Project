@@ -351,3 +351,10 @@ table.t.rerun { margin: 0; }
 .cp-revision { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--color-brand); background: var(--color-brand-50, #FFF7ED); border-radius: 6px; font: var(--text-body-sm); overflow-wrap: anywhere; white-space: pre-wrap; }
 .cp-revision b { margin-right: 4px; }
 @media (max-width: 480px) { .cp-textrow { flex-wrap: wrap; } .cp-textrow .cp-text { flex: 1 1 100%; } }
+.b-neutral { background: #EEEAE4; color: var(--color-text-secondary); }
+.tn-unmet .b-neutral { background: #fff; border: 1px solid var(--color-border-strong, #bbb); }
+.cause-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; margin-left: 6px; border-radius: var(--radius-full); border: 1px dashed var(--color-border-strong, #bbb); font: 600 11px/1 var(--font-sans); color: var(--color-text-secondary); white-space: nowrap; }
+.cause-tag.c-poc { border-color: var(--color-error-text); color: var(--color-error-text); }
+.cause-sum-poc { color: var(--color-error-text); font-weight: 700; } .cause-sum-other { color: var(--color-text-secondary); }
+.verdict-box:has([data-testid=cause-sum]) .cause-sum-poc { color: var(--color-error-text); }
+.tn-cgroup h5 { margin: 10px 0 4px; font: 700 12px var(--font-sans); color: var(--color-text-secondary); }

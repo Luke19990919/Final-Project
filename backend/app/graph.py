@@ -118,7 +118,7 @@ def agent_node(key: str, stage: str, outputs: list[str], task: str | None = None
                 kind = "timeout"
             elif isinstance(e, contracts.ContractError):
                 kind = "validation"
-            elif getattr(e, "error_kind", None) in ("quota", "rate_limit", "unavailable", "timeout"):     # llm.py 的 QuotaExceeded／RateLimited／服務端過載(503)／StepDeadline（步驟時限快到）
+            elif getattr(e, "error_kind", None) in ("quota", "billing", "rate_limit", "unavailable", "timeout"):     # llm.py 的 QuotaExceeded／CreditExhausted(billing)／RateLimited／服務端過載(503)／StepDeadline（步驟時限快到）
                 kind = e.error_kind
             elif re.search(r"RateLimit|429|RESOURCE_EXHAUSTED|quota|Too Many Requests", f"{type(e).__name__} {e}", re.I):
                 kind = "quota" if re.search(r"per.?day|daily", str(e), re.I) else "rate_limit"
@@ -179,10 +179,15 @@ def _after_verify(s: dict) -> None:
     _save_audit(s)
     ar = s["acceptance_report"]
     s["round"] = ar.get("round", s.get("round", 0) + 1)
-    fails = [r for r in ar["results"] if r["status"] == "fail"]
+    fails = [r for r in ar["results"] if r["status"] == "fail" and _fixable(r)]    # 只有 POC 本身的問題才派人修；工具錯／AI 暫時不能用／模板做不到，修正派工也沒用
     s["feedback_for"] = {"issues": fails, "keep_passing": _keep_passing(s)}
     db.update_project(s["project_id"], round=s["round"])
     _decide_after_verify(s, ar, fails)
+
+
+def _fixable(r: dict) -> bool:
+    """驗收項的 cause 是 poc（或舊資料沒有 cause）才算「POC 的問題」，才進修正迴圈／「沒有進展」判斷。"""
+    return (r.get("cause") or "poc") == "poc"
 
 
 def _decide_after_verify(s: dict, ar: dict, fails: list[dict]) -> None:
@@ -199,7 +204,7 @@ def _decide_after_verify(s: dict, ar: dict, fails: list[dict]) -> None:
     hist.append({"round": s["round"], "ids": ids, "stalled": stalled})
     s.pop("_verify_next", None)
     s.pop("no_progress", None)
-    if not fails or ar["verdict"] != "fail":
+    if not fails or ar["verdict"] != "fail":      # fails 只含 poc 類：只剩非 poc 類沒過的項目，沒有東西可自動修，直接交給使用者
         s["_verify_next"] = "gate_trial"
         return
     owners = {r.get("owner") for r in fails}
@@ -228,7 +233,11 @@ def wait_message(gs: GraphState) -> dict:
     s = copy.deepcopy(gs["s"])
     pid = s["project_id"]
     val = interrupt({"type": "message"})
-    s.setdefault("messages", []).append({"role": "user", "content": val["content"]})
+    um = {"role": "user", "content": val["content"]}
+    for k in ("images", "files", "urls"):              # 只放參照；讀圖用 backend.app.images.load(project_id, name)，讀文件／網頁文字用 backend.app.docs.load_text(project_id, id)
+        if val.get(k):
+            um[k] = val[k]
+    s.setdefault("messages", []).append(um)
     qs = s.get("pm", {}).get("pending_questions") or []
     skipped = val.get("skipped") or []
     given = val.get("answers")
@@ -257,8 +266,9 @@ def gate_node(kind: str, stage: str, build: Callable[[dict], dict], apply: Calla
         decision = CheckpointDecision(**interrupt({"type": "checkpoint", "checkpoint_id": cp["id"],
                                                    "kind": kind})).model_dump()
         db.mark_checkpoint_applied(cp["id"])      # API 已原子地 claim 決定；這裡只標記「已套用」
-        if decision["text"]:
-            s.setdefault("messages", []).append({"role": "user", "content": decision["text"]})
+        refs = {k: decision[k] for k in ("images", "files", "urls") if decision.get(k)}      # 附件只放參照，掛在這次決定產生的使用者訊息上
+        if decision["text"] or refs:
+            s.setdefault("messages", []).append({"role": "user", "content": decision["text"], **refs})
         apply(s, cp, decision)
         return {"s": s}
     return node

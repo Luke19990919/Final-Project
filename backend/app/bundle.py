@@ -28,7 +28,7 @@ from typing import Optional
 
 from shared.schemas import SCHEMA_VERSION
 
-from . import db, files
+from . import db, files, images
 
 FORMAT = "idea2poc-bundle"
 FORMAT_VERSION = 1
@@ -126,7 +126,7 @@ def scan_secrets(members: dict[str, bytes]) -> list[str]:
     return hits
 
 
-def export_project(pid: str, out: Optional[str] = None, with_graph: bool = True) -> bytes:
+def export_project(pid: str, out: Optional[str] = None, with_graph: bool = True, with_attachments: bool = False) -> bytes:
     safe_id(pid)
     p = db.get_project(pid)
     if not p:
@@ -136,8 +136,17 @@ def export_project(pid: str, out: Optional[str] = None, with_graph: bool = True)
     members: dict[str, bytes] = {}
     members["db/project.json"] = json.dumps(p, ensure_ascii=False, default=str).encode()
     counts = {}
+    adir = images.attach_dir() / pid
     for t in TABLES:
         rows = _table(pid, t)
+        if t == "messages" and not with_attachments:      # 使用者貼的截圖可能有個資：預設不帶，訊息只留檔名等描述並標 omitted
+            for r in rows:
+                m = json.loads(r["meta"]) if isinstance(r.get("meta"), str) else (r.get("meta") or {})
+                if m.get("images") or m.get("files") or m.get("urls"):
+                    for key in ("images", "files", "urls"):     # 圖片、文件、網頁文字：只留描述，標 omitted，不留可取檔的網址／id
+                        if m.get(key):
+                            m[key] = [{k: v for k, v in i.items() if k not in ("url", "attach_url", "id") or (key == "urls" and k == "url")} | {"omitted": True} for i in m[key]]
+                    r["meta"] = json.dumps(m, ensure_ascii=False)
         counts[t] = len(rows)
         members[f"db/{t}.jsonl"] = _jsonl(rows)
     pdir = versions_dir() / pid
@@ -151,6 +160,11 @@ def export_project(pid: str, out: Optional[str] = None, with_graph: bool = True)
     if edir.is_dir():
         for f in _walk(edir):
             members[f"evidence/{f.relative_to(edir).as_posix()}"] = f.read_bytes()
+    n_att = 0
+    if with_attachments and adir.is_dir():
+        for f in _walk(adir):
+            members[f"attachments/{f.relative_to(adir).as_posix()}"] = f.read_bytes()
+            n_att += 1
     if with_graph:
         g = _graph_rows(pid)
         for t, rows in g.items():
@@ -165,6 +179,7 @@ def export_project(pid: str, out: Optional[str] = None, with_graph: bool = True)
                 "exported_at": datetime.now(timezone.utc).isoformat(), "project_id": pid, "title": p["title"],
                 "status": p["status"], "stage": p["stage"], "round": p["round"], "counts": counts,
                 "poc_versions": poc_versions, "with_graph": with_graph,
+                "attachments": "included" if with_attachments else "excluded", "attachment_count": n_att,   # 問答截圖：預設不帶（可能有個資）
                 # 預錄方式：live＝真 LLM；mock＝LLM_MOCK 佔位檔（Demo 前必須全部是 live，demo_check 會檢查）
                 "recorded_with": "mock" if os.environ.get("LLM_MOCK", "").lower() in ("1", "true", "yes") else "live",
                 "llm_cost_usd": round(sum(r["cost_usd"] or 0 for r in _table(pid, "llm_usage")), 6),
@@ -256,7 +271,7 @@ def delete_project(pid: str) -> None:
         for t in ("messages", "artifacts", "tasks", "checkpoints", "llm_usage", "events"):
             c.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))
         c.execute("DELETE FROM projects WHERE id=?", (pid,))
-    for d in (versions_dir() / pid, files.base_dir() / pid):
+    for d in (versions_dir() / pid, files.base_dir() / pid, images.attach_dir() / pid):
         shutil.rmtree(d, ignore_errors=True)
     if Path(langgraph_db()).exists():
         c = sqlite3.connect(langgraph_db(), timeout=30)
@@ -336,6 +351,8 @@ def import_bundle(data: bytes, force: bool = False, new_id: bool = False) -> dic
             _put(versions_dir() / pid, name[4:], blob)
         elif name.startswith("evidence/"):
             _put(files.base_dir() / pid, name[9:], blob)
+        elif name.startswith("attachments/") and images.ANY_NAME_RE.match(name[12:]):
+            _put(images.attach_dir() / pid, name[12:], blob)
     # LangGraph 快照（--new-id 時快照內嵌舊 id，不匯入 → 只能展示、不能續跑／撤回）
     graph_ok = False
     if man.get("with_graph") and not new_id:
@@ -361,6 +378,7 @@ def _main(argv: list[str]) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     e = sub.add_parser("export"); e.add_argument("project_id"); e.add_argument("-o", "--out", required=True)
     e.add_argument("--no-graph", action="store_true")
+    e.add_argument("--with-attachments", action="store_true", help="連同使用者在問答貼上的截圖一起打包（可能含個資，預設不帶）")
     i = sub.add_parser("import"); i.add_argument("files", nargs="+"); i.add_argument("--force", action="store_true")
     i.add_argument("--new-id", action="store_true")
     sub.add_parser("list")
@@ -368,7 +386,7 @@ def _main(argv: list[str]) -> int:
     db.init_db()
     try:
         if a.cmd == "export":
-            data = export_project(a.project_id, a.out, with_graph=not a.no_graph)
+            data = export_project(a.project_id, a.out, with_graph=not a.no_graph, with_attachments=a.with_attachments)
             print(f"exported {a.project_id} -> {a.out} ({len(data) / 1024:.0f} KB)")
         elif a.cmd == "import":
             for f in a.files:

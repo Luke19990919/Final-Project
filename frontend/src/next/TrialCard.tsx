@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import type { Checkpoint, NoProgress, TrialNotes as TrialNotesT } from '../types'
 import TrialNotes, { NoProgressBlock } from '../components/TrialNotes'
+import { CauseTag } from '../components/cause'
 import VoiceNote from './VoiceNote'
 
 /** 第 9 步右欄決定卡（SPEC 10.2）：確認整理交付／修改（文字）；三輪驗收沒過時多「退回設計／退回開發」 */
@@ -24,7 +25,7 @@ export default function TrialCard({ cp, projectId, onAnswer, disabled }: { cp: C
       {unmet.length > 0 && (
         <div>
           <button type="button" className="nx-unmet-tag" aria-expanded={openUnmet} onClick={() => setOpenUnmet((v) => !v)}>還有 {unmet.length} 條驗收條件沒過 {openUnmet ? <ChevronUp size={13} aria-hidden /> : <ChevronDown size={13} aria-hidden />}</button>
-          {openUnmet && <ul className="nx-unmet-list">{unmet.map((u) => <li key={u.id}><X size={13} aria-hidden />{u.description}</li>)}</ul>}
+          {openUnmet && <ul className="nx-unmet-list">{unmet.map((u) => <li key={u.id}><X size={13} aria-hidden />{u.description}<CauseTag cause={u.cause} /></li>)}</ul>}
         </div>
       )}
       {ctx.no_progress && <NoProgressBlock np={ctx.no_progress} covered={unmet.map((u) => u.id)} />}

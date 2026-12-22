@@ -269,7 +269,8 @@ _RENDERED_COPY = ("empty", "loading", "error", "subtitle")   # Page 只顯示這
 _DISPLAY_KEYS = {"label", "text", "title", "subtitle", "placeholder", "submit_label", "success_message", "message", "confirm",
                  "sample_text", "success_text", "retry_label", "retry_text", "status_text", "result_text", "hint", "caption",
                  "back_label", "capture_label", "retry_status", "shutter_label", "retake_label", "file_label",
-                 "button_label", "save_label", "add_label", "default_reply", "fail_text"}
+                 "button_label", "save_label", "add_label", "default_reply", "fail_text",
+                 "over_text", "under_text"}                       # threshold_alert 依資料顯示的狀態字（PM 12/23：超支提醒由它產生）
 
 
 def _strings(x, keys=_DISPLAY_KEYS) -> list[str]:
@@ -494,14 +495,25 @@ def _leaf_strings(x) -> list[str]:
 def _ac_coverage_missing(d: "LLMDesign", ac_ids: list[str], ac_texts: list[str]) -> list[dict]:
     """每條 AC 用「」寫明的按鈕文字、畫面文字、帶入值，在設計裡找不到的 → 結構化清單
     {aid, ac, q, kind（pick／component／tag／button／fill／text／voice_text）, label（給人看的種類）, page（該放的頁）, where（目前只寫在哪）}。"""
+    from backend.agents.research import coverage as cov
+    from . import invariants as inv
     gap_ids = {a for pg in d.pages for c in pg.components if c.get("type") == "custom" for a in c.get("acceptance_ids") or []}
     visible, clickable, fills, hidden = _visible_texts(d), _clickable_labels(d), _fill_values(d), _hidden_texts(d)
+    live = _visible_texts(_without_static(d))           # PM 12/23：操作後才出現的字，寫死的說明字（text／小標／hero）不算做到（C11）
+    mic = any(_is_mic(c) for pg in d.pages for c in pg.components)
+    if mic:
+        live.append(inv.VOICE_SAVED)                      # 語音存好模板自己顯示「已記下 ✓」
+    live += [t for pg in d.pages for c in pg.components if c.get("type") == "chat_home"     # 講完／打完才出現的確認句、缺欄位句
+             for t in _leaf_strings([c.get("confirm") or {}, c.get("missing") or {}])]
     derived = _derive_patterns(d)
     out: list[dict] = []
     for i, ac in enumerate(ac_texts):
         aid = ac_ids[i] if i < len(ac_ids) else f"第 {i + 1} 條"
         if aid in gap_ids:
             continue
+        inputs, results = (set(x) for x in inv.ac_operation(ac))
+        spoken_num = {q for q in results if re.fullmatch(r"\d+(?:\.\d+)?", q.strip())} if mic and cov.speech_lines(ac) else set()
+        results -= spoken_num                    # 用說的：數字由 AI 從那句話抽出來（「四十五元」→ 45），規格裡本來就不會有、也不能先寫
         typed = {q for m in _TYPED_Q.finditer(ac) for q in re.findall(_Q, m.group(1))}
         tagged = {q for m in _TAG_ADD_Q.finditer(ac) for q in re.findall(_Q, m.group(1))}
         filled = {q for m in _FILL_Q.finditer(ac) for q in re.findall(_Q, m.group(1))}
@@ -546,8 +558,8 @@ def _ac_coverage_missing(d: "LLMDesign", ac_ids: list[str], ac_texts: list[str])
                 out.append({"aid": aid, "ac": ac, "q": q, "kind": "tag", "page": page, "where": "",
                             "label": f"「{q}」（標籤：要讓使用者自己新增，用 tag_editor{'，放在' + here if here else ''}）"})
                 continue
-            if _PLACEHOLDER_Q.search(q) or (q in typed and q not in filled) or (q in tagged and tag_ok):
-                continue
+            if _PLACEHOLDER_Q.search(q) or ((q in typed or q in inputs) and q not in filled) or (q in tagged and tag_ok) or q in spoken_num:
+                continue                                 # 使用者自己輸入／說的句子不用先出現在畫面上（PM 12/23：系統曾把它補成 text）
             if q in picks:
                 continue                                 # 上面已檢查（篩選值由資料產生，不是按鈕 label）
             if q in buttons:
@@ -557,20 +569,37 @@ def _ac_coverage_missing(d: "LLMDesign", ac_ids: list[str], ac_texts: list[str])
             elif q in filled:
                 ok, kind, label = any(q in v for v in fills), "fill", "帶入值"
             else:
+                pool = live if q in results else visible
                 tokens = [t for t in re.split(r"[\s／/]+", q) if t]
-                ok = any(q in v for v in visible) or any(pt.fullmatch(q) for pt in derived) \
-                    or (len(tokens) > 1 and all(any(t in v for v in visible) or t in typed for t in tokens))
-                kind, label = "text", "畫面文字"
+                ok = any(q in v for v in pool) or any(pt.fullmatch(q) for pt in derived) \
+                    or (len(tokens) > 1 and all(any(t in v for v in pool) or t in typed for t in tokens))
+                kind, label = ("result", "操作之後才出現的字，要由功能產生，不能寫死在說明字裡") if q in results else ("text", "畫面文字")
                 pos = ac.find(f"「{q}」")
                 if _AFTER_Q.search(ac[max(0, pos - 8):max(0, pos)]):
                     kind, label = "after_text", "畫面文字，按了之後才出現"
-                if ok and voice_ctx and voice_txt and not any(q in v for v in voice_txt) and q not in typed:
+                if ok and voice_ctx and voice_txt and not any(q in v for v in voice_txt) and q not in typed and not inv._OVER.search(q):
                     ok, kind, label = False, "voice_text", "畫面文字，按麥克風／重試後才出現的字要寫在 voice_input 的 success_text／retry_status"
             if not ok:
                 where = next((w for txt, w in hidden if q in txt), "")
                 out.append({"aid": aid, "ac": ac, "q": q, "kind": kind, "page": page, "where": where,
                             "label": f"「{q}」（{label}{'；目前只寫在' + where if where else ''}）"})
     return out
+
+
+def _without_static(d: "LLMDesign"):
+    """同一份設計、拿掉畫面一打開就印著的固定字（text、section_title、hero 的標題／副標）：看「操作後才出現的字」做不做得到時用。"""
+    from . import invariants as inv
+
+    def keep(c):
+        if c.get("type") in ("text", "section_title"):
+            return None
+        c = copy.deepcopy({k: v for k, v in c.items() if k not in ("title", "subtitle")} if c.get("type") == "hero" else c)
+        for h, k, _ in list(inv._claim_slots(c)):
+            h[k] = inv.strip_claims(h[k])                 # 固定回覆宣稱的狀態（「已超過上限」）也不算做得到
+        return c
+    pages = [SimpleNamespace(name=pg.name, route=pg.route, copy=pg.copy,
+                             components=[x for x in (keep(c) for c in pg.components) if x is not None]) for pg in d.pages]
+    return SimpleNamespace(nav=d.nav, app_name=getattr(d, "app_name", ""), pages=pages, data_model=d.data_model)
 
 
 def _host_page(d: "LLMDesign", m: dict):
@@ -615,6 +644,10 @@ def _instruction(d: "LLMDesign", m: dict) -> str:
         return f"把「{q}」做成{where}的按鈕：{{\"type\":\"button\",\"label\":\"{q}\",\"to\":\"<按了要去的 route>\"}}（label 一字不差）"
     if k == "text":
         return f"在{where}放 {{\"type\":\"text\",\"text\":\"…{q}…\"}}，讓「{q}」一字不差出現在畫面上（purpose、states、placeholder 都不會顯示）"
+    if k == "result":
+        return (f"「{q}」是操作之後才該出現的字，不能寫死在 text／section_title／hero 的說明字裡（畫面一打開就有，驗收分不出是不是操作產生的）："
+                f"新增的內容由存進去的資料顯示（列表／卡片的欄位、select 的選項），完成訊息寫在按的那個元件的 success_message／success_text，"
+                f"依資料算的狀態（超支、超過上限）寫在 threshold_alert 的 over_text；都做不到就加 custom 標成缺口（acceptance_ids 填 {m['aid']}）")
     if k == "after_text":
         return f"按了之後才出現的「{q}」：寫在那個動作的 message（成功提示）或 set_field 的 value「{q}」，畫面上才會顯示"
     if k == "voice_text":
@@ -2978,8 +3011,35 @@ def _remap_features(pages: list[dict], feats: list[str]) -> None:
         dup["maps_to_feature"] = f
 
 
-def _call(messages: list[dict], state: dict, before: dict | None = None) -> LLMDesign:
+DESIGN_ENV = "IDEA2POC_DESIGN_TIER"
+# 強模型用不了的原因 → 畫面上的一句話（PM 12/22：「強模型今天用完，設計改用輕量模型」）
+_STRONG_FAILED = {"quota": "強模型今天用完", "unavailable": "強模型目前過載", "rate_limit": "強模型被限速",
+                  "timeout": "強模型來不及在這一步的時限內回覆"}
+
+
+def design_tier() -> str:
+    """IDEA2POC_DESIGN_TIER：strong → 每個點子第一次產生 DesignSpec 用強模型（Flash）；其他（預設 cheap）→ 一律 lite。
+    跟競品分析的 IDEA2POC_ANALYSIS_TIER 同一套做法（research.agent.analysis_tier）。"""
+    return "strong" if (os.getenv(DESIGN_ENV) or "cheap").strip().lower() == "strong" else "cheap"
+
+
+def _first_tier(state: dict) -> tuple[str, str]:
+    """第一次產生 DesignSpec 要用哪一級：(tier, 退回 lite 的原因)。開關沒開 → ("default", "")；
+    強模型今天沒額度（保留額度不算）或這一步的時間不夠 → ("default", 原因)。修正輪（revise）不會走到這裡。"""
+    from backend.agents.common import llm
+    if design_tier() != "strong":
+        return "default", ""
+    if not llm.can_use("strong"):
+        return "default", _STRONG_FAILED["quota"]
+    if not llm.time_for("strong", state):
+        return "default", "這一步剩下的時間不夠用強模型"
+    return "strong", ""
+
+
+def _call(messages: list[dict], state: dict, before: dict | None = None, tier: str = "default") -> LLMDesign:
     """預設（PM 12/18 決定）：只用 lite（default tier），最多 2 次語意重寫＝共 3 次呼叫，不升級 strong；
+    tier="strong"（PM 12/22，IDEA2POC_DESIGN_TIER=strong 的第一次設計）：強模型只重寫 1 次（強模型額度少）；
+    強模型額度用完、過載、限速、步驟時間不夠 → 同一份請求改用 lite 重來，原因記在 state["design_model_note"]（設計訊息會說）。
     JSON 語法小錯先在本地修補，不佔重寫次數；截斷照共用規則多給 1 次（不算重寫）。
     UIUX_LLM_RETRIES 覆寫重寫次數；UIUX_ALLOW_ESCALATE=1（舊名 UIUX_ESCALATE=1）才改走共用 complete_json 的升級規則。
     全部失敗 → 丟 LLMError（附 problems），由流程標成失敗、使用者按重試，不會卡住。"""
@@ -3000,6 +3060,11 @@ def _call(messages: list[dict], state: dict, before: dict | None = None) -> LLMD
                                                    "_lookup_about": guard.safe("_scope", _scope, state, default="")})
     capped = os.getenv("UIUX_LLM_RETRIES")
     retries = int(capped) if capped else 2
+    if tier == "strong":
+        try:
+            return _complete_lite(llm, messages, model, min(retries, 1), state, tier="strong")
+        except (llm.QuotaExceeded, llm.ModelUnavailable, llm.RateLimited, llm.StepDeadline) as e:
+            state["design_model_note"] = f"{_STRONG_FAILED.get(e.error_kind, '強模型這次沒有回覆')}，設計改用輕量模型"
     if "1" in (os.getenv("UIUX_ALLOW_ESCALATE"), os.getenv("UIUX_ESCALATE")):
         return llm.complete_json(messages, model, retries=retries, escalate=True, tier="default", agent=AGENT, state=state,
                                  max_tokens=8000, mock_response=_mock(state))
@@ -3009,7 +3074,7 @@ def _call(messages: list[dict], state: dict, before: dict | None = None) -> LLMD
 _REWRITE = "Your output could not be parsed or failed validation: {err}\nReturn only a corrected JSON object, with no other text."
 
 
-def _complete_lite(llm, messages: list[dict], model: type, retries: int, state: dict) -> LLMDesign:
+def _complete_lite(llm, messages: list[dict], model: type, retries: int, state: dict, tier: str = "default") -> LLMDesign:
     mock = _mock(state)
     if mock is not None and not isinstance(mock, str):
         mock = json.dumps(mock, ensure_ascii=False)
@@ -3017,7 +3082,7 @@ def _complete_lite(llm, messages: list[dict], model: type, retries: int, state: 
     msgs, max_tokens, truncation_used, attempt, last, last_data = list(messages), 8000, False, 0, None, None
     while attempt <= retries:
         meta: dict = {}
-        text = llm.complete(msgs, mock_response=mock, json_mode=True, meta=meta, tier="default", agent=AGENT, state=state,
+        text = llm.complete(msgs, mock_response=mock, json_mode=True, meta=meta, tier=tier, agent=AGENT, state=state,
                             max_tokens=max_tokens)
         cut = meta.get("finish_reason") in ("length", "max_tokens")
         try:
@@ -3170,7 +3235,13 @@ def _say(state: dict, text: str) -> None:
 
 # ---------------------------------------------------------------- tasks
 def _design(state: dict) -> dict:
-    d = _call(prompts.design_messages(state), state)
+    tier, why = _first_tier(state) if not state.get("design_spec") else ("default", "")   # 只有第一次產生 DesignSpec 用強模型
+    state.pop("design_model_note", None)
+    if why:
+        state["design_model_note"] = f"{why}，設計改用輕量模型"
+    d = _call(prompts.design_messages(state), state, tier=tier)
+    if state.get("design_model_note"):
+        guard.internal(f"（模型）{state['design_model_note']}")
     spec = _build_spec(d, state=state)
     rec = next((s.get("name") for s in spec["style_options"] if guard.safe("is_recommended", is_recommended, s, default=False)),
                spec["style_options"][0].get("name") if spec["style_options"] else "")
@@ -3178,7 +3249,8 @@ def _design(state: dict) -> dict:
     summary = guard.safe("_drop_style_talk", _drop_style_talk, d.summary, default=str(d.summary or ""))   # PM 12/20：風格名稱只能來自當下的 style_options；推薦句由下面程式產生，模型摘要裡談風格的句子一律拿掉
     lay = (spec.get("layout") or {}).get("why")
     lay = f"\n{lay}" if lay else ""
-    msg = (summary or f"我設計了 {len(d.pages)} 個頁面。") + sys_notes + lay + f"\n請從 3 套風格中選一套（我建議「{rec}」）。"
+    note = f"\n{state['design_model_note']}。" if state.get("design_model_note") else ""
+    msg = (summary or f"我設計了 {len(d.pages)} 個頁面。") + note + sys_notes + lay + f"\n請從 3 套風格中選一套（我建議「{rec}」）。"
     _publish(state, spec, msg)
     _say(state, msg)
     return state

@@ -3,6 +3,7 @@ from .llm import (  # noqa: F401
     BudgetExceeded,
     LLMError,
     QuotaExceeded,
+    CreditExhausted,
     RateLimited,
     ModelUnavailable,
     StepDeadline,

@@ -87,7 +87,8 @@ def lite_left(real: bool) -> int | None:
         return None
     try:
         from backend.agents.common import quota
-        return quota.remaining(LITE_MODEL, include_reserve=False)
+        from backend.agents.common import llm
+        return quota.remaining(llm.model_for("default"), include_reserve=False)
     except Exception:  # noqa: BLE001
         return None
 

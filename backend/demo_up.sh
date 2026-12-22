@@ -19,6 +19,12 @@ default_env() {
 }
 default_env LLM_MAX_CONCURRENCY 2
 default_env IDEA2POC_TIMEOUT_SCALE 2
+# pen.dev 的 9 步流程要有第 4～6 步（Persona 辯論／專家問卷／真人證據）和痛點挑選：預設都開；外部（環境變數或 .env）有設就照外部，設 0 可關
+default_env IDEA2POC_VALIDATION 1
+default_env IDEA2POC_PAIN_GATE 1
+# 競品分析與設計步驟預設用強模型（使用者選定）；外部有設就照外部（設 cheap 可關）。不要寫進 .env：llm.py 會讀 .env，連測試的呼叫次數都會受影響
+default_env IDEA2POC_ANALYSIS_TIER strong
+default_env IDEA2POC_DESIGN_TIER strong
 if [ "${MODE:-replay}" = "live" ]; then default_env LLM_USE_RESERVE 1; fi
 # Demo 專用資料庫（不和開發用的 backend/data/app.db 混在一起）
 export IDEA2POC_DB="${IDEA2POC_DB:-$ROOT/backend/data/demo.db}"
@@ -36,6 +42,10 @@ if [ -n "$REJECT_ONCE" ]; then
   export ACCEPTANCE_STUB="{\"default\":\"pass\",\"fail\":{\"$AC_ID\":{\"owner\":\"$AC_OWNER\",\"rounds\":[1]}}}"
   echo "!! 展示用設定：驗收第 1 輪 $AC_ID 會被判不通過（owner=${AC_OWNER}）"
 fi
+# 設計步驟、競品分析用較強的模型（上面 default_env 預設 strong；設 cheap 就改回平常模型）。額度不夠時會自動退回平常模型並在報告加一句警告
+#   IDEA2POC_ANALYSIS_TIER=strong   競品分析／差異化　　IDEA2POC_DESIGN_TIER=strong   設計步驟（UIUX）
+echo "== 流程：驗證步驟(4~6)=${IDEA2POC_VALIDATION} 痛點挑選=${IDEA2POC_PAIN_GATE} =="
+echo "== 較強模型：分析=${IDEA2POC_ANALYSIS_TIER:-cheap} 設計=${IDEA2POC_DESIGN_TIER:-cheap} =="
 echo "== Demo 模式：$MODE ==  （LLM_USE_RESERVE=${LLM_USE_RESERVE:-未設} LLM_MAX_CONCURRENCY=${LLM_MAX_CONCURRENCY:-見.env} TIMEOUT_SCALE=${IDEA2POC_TIMEOUT_SCALE:-見.env}）"
 # 1) 預覽伺服器
 if port_open "$PREVIEW_PORT"; then echo "[1/4] 預覽伺服器已在 :${PREVIEW_PORT}（沿用）"

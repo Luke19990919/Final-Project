@@ -528,16 +528,6 @@
   "budgets": {
    "rows": [
     {
-     "id": 1,
-     "title": "一月預算",
-     "amount": 20000
-    },
-    {
-     "id": 2,
-     "title": "二月預算",
-     "amount": 18000
-    },
-    {
      "id": 3,
      "title": "三月預算",
      "amount": 999999999

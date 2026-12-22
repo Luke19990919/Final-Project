@@ -6,7 +6,7 @@ from pathlib import Path
 from .paths import TEMPLATE, VERSIONS_DIR
 
 _SAFE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
-_SKIP = {"node_modules", "dist", "package-lock.json"}
+_SKIP = {"node_modules", "dist", "package-lock.json", "export"}
 
 
 def safe_id(s: str) -> str:

@@ -297,7 +297,7 @@ class AiInThePage(unittest.TestCase):
         slow = lambda b: ai({"title": "慢午餐", "amount": 90, "type": "支出", "category": "餐飲"})
         r = self.go(slow, [{"action": "goto", "value": "#/"}, {"action": "speak", "value": "慢午餐90"},                       # no wait step: speak itself returns after the AI answered and the record was saved
                            {"action": "assert_text", "selector": "[data-testid=chat-msg-ai]", "value": "已記下 ✓"}], "wait", delay=1.0)
-        self.assertEqual(r["steps"][1]["fill"], {"source": "ai", "reason": ""})
+        self.assertEqual(r["steps"][1]["fill"], {"source": "ai", "reason": "", "image": False})
         r = self.go(lambda b: (500, {}), [{"action": "goto", "value": "#/"}, {"action": "speak", "value": "午餐100"}], "who", delay=0.0)
         self.assertEqual(r["steps"][1]["fill"]["source"], "rules"); self.assertIn("500", r["steps"][1]["fill"]["reason"])
         r = self.go(lambda b: ai({}), [{"action": "goto", "value": "#/"}, {"action": "speak", "value": "午餐100"}], "off", on=False)

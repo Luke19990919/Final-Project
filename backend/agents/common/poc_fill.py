@@ -4,7 +4,7 @@ The user said 「幫我登記心臟病要一天要吃四次三餐飯後跟睡前
 「我沒有從這句話抓到可以填的欄位」. The POC now sends the sentence to the backend (the architect's POST /api/poc/fill,
 backend/app/poc_fill.py), which calls this module; rules stay as the fallback on the POC side.
 
-    fill_fields(text, fields, today, lang, page=None) -> {"values": {id: value}, "records": [{id: value}, …], "heard": str}
+    fill_fields(text, fields, today, lang, page=None, image=None) -> {"values": {id: value}, "records": [{id: value}, …], "heard": str}
 
   fields: [{id, label, type, options?, unit?, required?, hint?}]; type text|textarea|number|money|date|time|select|… .
   values: the one record (the first, when several were said); records: every record when the sentence holds 2–6, else [].
@@ -14,11 +14,20 @@ backend/app/poc_fill.py), which calls this module; rules stay as the fallback on
   The architect's route does the rest: mock → off, the daily cap (IDEA2POC_POC_FILL_CAP), lite left < 100 → off, 8 s overall,
   unknown ids / empty values dropped, missing from required. Any exception here → source "off" and the POC uses its rules.
 
-One lite call (tier default), complete(once=True): no waiting for the per-minute limit, 7 s in all. The only second try:
-an overload (503) back within OVERLOAD_RETRY_S (3 s) → one more on the backup lite model with what is left of the 7 s
-(PM 12/22: 2 of 10 real calls were a 503 in 0.8 s). A timeout, the day's quota, the per-minute limit, a reply cut short
-or not JSON, a second overload: never tried again (the route answers off, the POC uses its rules).
+One lite call (tier default), complete(once=True): no waiting for the per-minute limit, 7 s in all. The only second try, on
+the backup lite model with what is left of the 7 s: an overload (503) back within OVERLOAD_RETRY_S (3 s) (PM 12/22: 2 of 10
+real calls were a 503 in 0.8 s), or the main model's day quota used up (the backup has its own; PM 478790f). A timeout, the
+per-minute limit, a reply cut short or not JSON, a second failure: never tried again (the route answers off, the POC uses
+its rules).
+Claude (user 12/22: Haiku 5.5): the same call with effort "low" (see _effort); the backup after a quick 529 is Sonnet 5.6.
 Usage: agent/tag "poc_fill" (the route sets the project context, so the batch's per-idea lite cap counts it).
+
+A pasted screenshot or photo (PM 12/22; the architect's route passes image=(mime, bytes) only when there is one; text may be
+empty): the same call on tier vision (lite, same quota, same 7 s and once rules), agent "poc_fill_img". The model also copies
+out `seen`, the text it can really read on the image, word for word; every value must then be in the user's words or in `seen`
+(the same checks as below, on text + seen), so a value that is on neither is dropped. Unreadable or unrelated image → nothing
+filled, heard 「圖上看不清楚…」. Names, doses, amounts and dates are never guessed from a blurry image. The image bytes are
+sent to the model only: never logged, never in the usage records or llm_raw (llm.py masks a data URL in error text).
 
 Honesty (the model is told, and code checks every value; a value that fails is dropped, never repaired):
   text / textarea  the words the user said (normalised substring of the sentence), never the field's own label
@@ -34,21 +43,26 @@ Pure standard library apart from the LLM wrapper; no idea-specific word in the p
 """
 from __future__ import annotations
 
+import base64
 import json
 import re
 import unicodedata
 from datetime import date, timedelta
 from typing import Any, Callable, Optional
 
-from .llm import LLMError, complete, extract_json
+from .llm import LLMError, complete, extract_json, model_for
 
 AGENT = TAG = "poc_fill"
+AGENT_IMG = "poc_fill_img"       # the architect's usage name for a call with an image
 CALL_TIMEOUT_S = 7.0             # the route gives up at 8 s
 OVERLOAD_RETRY_S = 3.0           # a 503 back sooner than this gets one more try (backup lite), inside the same 7 s
 MAX_RECORDS = 6
 MAX_LIST = 6
 MAX_TEXT = 200
 NOTHING = "沒有聽到可以填的資料"
+IMG_UNCLEAR = "圖上看不清楚，沒有填任何欄位"
+IMG_NOTHING = "圖上沒有找到可以填的資料"
+MAX_SEEN = 1500
 
 SYSTEM = """你幫一個 App 的使用者，把他說（或打）的一句話填進畫面上的欄位。只輸出 JSON。
 
@@ -74,6 +88,16 @@ SYSTEM = """你幫一個 App 的使用者，把他說（或打）的一句話填
 10. 聽不懂、或這句話跟這些欄位無關：records 給 []，heard 寫「沒有聽到可以填的資料」。
 
 輸出：{"records": [{"〈欄位 id〉": 值, ...}], "heard": "聽到：…"}"""
+
+IMAGE_RULE = """
+
+這次使用者還附了一張圖（截圖或照片）：
+11. 先把圖上「看得清楚」的字照抄到 seen（原字、原數字，不翻譯、不整理、不補字；看不清楚的字就不要抄，不要猜）。
+12. 欄位值只能來自使用者說的話或 seen 裡的字。名稱、數量、劑量、金額、日期、時間絕不能猜：糊掉、被切掉、看不清楚就不要填。
+13. 圖看不清楚，或圖跟這些欄位無關：records 給 []，heard 寫「圖上看不清楚」或「圖上沒有可以填的資料」。
+14. heard 用「看到：…」（有說話也有圖時用「聽到／看到：…」），只寫真的填進去的內容。
+
+輸出：{"seen": "圖上看得清楚的字", "records": [{"〈欄位 id〉": 值, ...}], "heard": "看到：…"}"""
 
 LANG_RULE = {"nan": "使用者講台語：heard 用台語口語的漢字寫（例「聽著：…」）。", "zh-TW": ""}
 _WEEKDAY = "一二三四五六日"
@@ -511,31 +535,59 @@ def _field_list(fields: list[dict]) -> list[dict]:
     return out
 
 
-def prompt(text: str, fields: list[dict], today: date, lang: str, page: Optional[str]) -> list[dict]:
+def prompt(text: str, fields: list[dict], today: date, lang: str, page: Optional[str], image_url: Optional[str] = None) -> list[dict]:
     system = (SYSTEM.replace("{today}", today.isoformat()).replace("{weekday}", _WEEKDAY[today.weekday()])
               .replace("{lang_rule}", LANG_RULE.get(lang, "")))
     user = {"text": text, "fields": fields}
     if page:
         user["page"] = page
-    return [{"role": "system", "content": system}, {"role": "user", "content": json.dumps(user, ensure_ascii=False)}]
+    body = json.dumps(user, ensure_ascii=False)
+    if not image_url:
+        return [{"role": "system", "content": system}, {"role": "user", "content": body}]
+    return [{"role": "system", "content": system + IMAGE_RULE},
+            {"role": "user", "content": [{"type": "text", "text": body}, {"type": "image_url", "image_url": {"url": image_url}}]}]
 
 
-def fill_fields(text: str, fields: list[dict], today: str, lang: str, page: Optional[str] = None) -> dict:
+def _data_url(image: Any) -> Optional[str]:
+    """(mime, bytes) from the architect's route, or a data URL already → a data URL; anything else → None (no image)."""
+    if isinstance(image, str) and image.startswith("data:image/"):
+        return image
+    if isinstance(image, (tuple, list)) and len(image) == 2 and isinstance(image[1], (bytes, bytearray)) and image[1]:
+        mime = str(image[0] or "image/png")
+        return f"data:{mime};base64," + base64.b64encode(bytes(image[1])).decode()
+    return None
+
+
+def _effort(tier: str) -> Optional[str]:
+    """Claude: low effort (Haiku 5.5 thinks by default; 12/22 real calls took 1.4–5.3 s, mostly hidden thinking). Gemini: as before."""
+    try:
+        return "low" if model_for(tier).startswith("anthropic/") else None
+    except LLMError:
+        return None
+
+
+def fill_fields(text: str, fields: list[dict], today: str, lang: str, page: Optional[str] = None, image: Any = None) -> dict:
     """See the module docstring. Raises LLMError (or any error of the call) when the model cannot be used: the route answers
-    source "off" and the POC falls back to its rules. A sentence with nothing usable is not an error: empty values, NOTHING."""
+    source "off" and the POC falls back to its rules. A sentence with nothing usable is not an error: empty values, NOTHING.
+    image: (mime, bytes) or a data URL; None = no image (the call is exactly as before)."""
     fl = _field_list(fields)
     text = str(text or "").strip()
-    if not text or not fl:
+    url = _data_url(image)
+    if not (text or url) or not fl:
         return {"values": {}, "records": [], "heard": NOTHING}
     day = _today(today)
-    reply = complete(prompt(text, fl, day, lang, page), tier="default", agent=AGENT, tag=TAG, max_tokens=1200,
-                     timeout=CALL_TIMEOUT_S, json_mode=True, once=True, overload_retry_s=OVERLOAD_RETRY_S,
-                     mock_response=MOCK(text, fl))
+    tier = "vision" if url else "default"
+    reply = complete(prompt(text, fl, day, lang, page, url), tier=tier, agent=AGENT_IMG if url else AGENT,
+                     tag=TAG, max_tokens=1800 if url else 1200, timeout=CALL_TIMEOUT_S, json_mode=True, once=True,
+                     overload_retry_s=OVERLOAD_RETRY_S, mock_response=MOCK(text, fl), effort=_effort(tier))
     raw = extract_json(reply)
     if isinstance(raw, list):
         raw = {"records": raw}
     if not isinstance(raw, dict):
         raise LLMError("poc_fill: the reply is not a JSON object")
+    seen = re.sub(r"\s+", " ", str(raw.get("seen") or "")).strip()[:MAX_SEEN] if url else ""
+    said_text = text
+    text = f"{text}\n{seen}".strip() if seen else text      # what the values may come from: the words, and what the image shows
     recs = raw.get("records")
     if not isinstance(recs, list):
         recs = [raw["values"]] if isinstance(raw.get("values"), dict) else []
@@ -552,5 +604,9 @@ def fill_fields(text: str, fields: list[dict], today: str, lang: str, page: Opti
             if one not in records:
                 records.append(one)
     records = records[:MAX_RECORDS]
-    return {"values": dict(records[0]) if records else {}, "records": records if len(records) > 1 else [],
-            "heard": clean_heard(raw.get("heard"), records, dropped, fl, text)}
+    heard = clean_heard(raw.get("heard"), records, dropped, fl, text)
+    if url and not records:
+        heard = IMG_NOTHING if seen else IMG_UNCLEAR      # nothing legible → say so; legible but nothing for these fields
+    elif url and heard.startswith("聽到：") and not said_text:
+        heard = "看到：" + heard[len("聽到："):]
+    return {"values": dict(records[0]) if records else {}, "records": records if len(records) > 1 else [], "heard": heard}

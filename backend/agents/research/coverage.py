@@ -1,7 +1,8 @@
 """Does an acceptance plan perform every action the criterion asks for? (PM rule, 2026-12-19, prj_a7a41c5c15 AC-4:
 "點擊新增標籤按鈕並輸入「科技」後…且在搜尋框輸入「科技」時…" but the plan only typed into the search box once.)
 
-  ac_actions(description) → [{"kind": "click"|"fill"|"select", "target": str}] in order (one entry per occurrence)
+  ac_actions(description) → [{"kind": "click"|"fill"|"select", "target": str}] in order (one entry per occurrence); a value set
+                           with 「改成／設為…「X」」 is a fill with "set": True (a select or a click on X performs it too)
   missing_actions(description, steps, spec) → the actions no plan step performs (human-readable, for the re-plan prompt / note)
   insert_missing_clicks(description, steps, spec) → before running (PM 2026-12-21, club project AC-1 left unknown in the last
         round): a click the criterion names but the plan skipped is inserted by code when the spec page has that control;
@@ -33,6 +34,10 @@ _NOUN = r"(?:按鈕|按鍵|鈕|卡片|連結|圖示|選項|分頁|標籤頁)"
 _CLICK_Q = re.compile(_CLICK_VERB + r"[^「」，。；、並後]{0,8}?「([^「」]{1,30})」")
 _CLICK_BARE = re.compile(_CLICK_VERB + r"\s*([^「」，。；、\s並和後的]{1,10}?)" + _NOUN)
 _FILL_Q = re.compile(_FILL_VERB + r"[^「」，。；]{0,8}?「([^「」]{1,40})」")
+# 「把每月預算改成「100」並按「儲存」」: setting a value is typing it too (PM 12/22, claude1 prj_31867994e3 AC-6/7). Only in the
+# action part (before the first 「後」; with no 「後」, only 「把／將 X 改成「Y」」): 「按「完成」後，狀態改成「已完成」」 is a result.
+_SET_VERB = r"(?:改成|改為|改到|設成|設為|設定為|設定成|調成|調為|調整為|調整成|調到|調高到|調低到)"
+_SET_Q = re.compile(_SET_VERB + r"[^「」，。；]{0,4}?「([^「」]{1,40})」")
 _SELECT_Q = re.compile(_SELECT_VERB + r"[^「」，。；]{0,6}?「([^「」]{1,30})」")
 _VOICEISH = re.compile(r"麥克風|語音|錄音")      # also matches the ai_result voice button (ai-voice-btn) via "voice" in the selector
 _VOICE_SEL = re.compile(r"voice|(?<![a-z])mic", re.I)      # voice-btn, ai-voice-btn, chat-mic (chat_home's 麥克風)
@@ -68,7 +73,7 @@ def ac_actions(description: str) -> list[dict]:
     claimed: set[tuple[int, int]] = set()
     quotes = [(m.start(), m.end()) for m in re.finditer(r"「[^「」]*」", d)]
 
-    def add(m: re.Match, kind: str, target: str) -> None:
+    def add(m: re.Match, kind: str, target: str, **extra) -> None:
         if any(a <= m.start() < b for a, b in taken) or any(a < m.start() < b for a, b in quotes):
             return                                    # already matched, or inside quoted UI copy (「…請點擊下方按鈕…」)
         if kind == "fill" and (_PASSIVE.search(d[max(0, m.start() - 2):m.start()]) or re.search(r"被|自動", m.group(0).split("「")[0])):
@@ -79,7 +84,7 @@ def ac_actions(description: str) -> list[dict]:
         if q:
             claimed.add(q)
         taken.append((m.start(), m.end()))
-        found.append((m.start(), {"kind": kind, "target": target.strip()}))
+        found.append((m.start(), {"kind": kind, "target": target.strip(), **extra}))
 
     for m in _CLICK_Q.finditer(d):
         gap = m.group(0)[:m.group(0).index("「")]
@@ -90,6 +95,11 @@ def ac_actions(description: str) -> list[dict]:
         add(m, "click", m.group(1))
     for m in _FILL_Q.finditer(d):
         add(m, "fill", m.group(1))
+    after = re.search(r"後", d)
+    for m in _SET_Q.finditer(d):
+        clause = re.split(r"[，。；,]", d[:m.start()])[-1]
+        if (m.start() < after.start()) if after else bool(re.search(r"[把將]", clause)):   # no 「後」: only 「把 X 改成「Y」」
+            add(m, "fill", m.group(1), set=True)
     for m in _SELECT_Q.finditer(d):
         add(m, "select", m.group(1))
     return [a for _, a in sorted(found, key=lambda x: x[0])]
@@ -156,6 +166,9 @@ def _hits(description: str, steps: list[dict], spec: Optional[dict]) -> list[tup
             a = st.get("action")
             if act["kind"] == "fill" and a in ("fill", SPEAK) and _n(act["target"]) and _n(act["target"]) in _n(st.get("value")):
                 hit = i
+            elif act.get("set") and ((a == "select" and _n(act["target"]) and _n(act["target"]) in _n(st.get("value")))
+                                     or (a == "click" and _click_matches(act["target"], st, spec, _route_at(steps, i)))):
+                hit = i                                # 「把字體調成「大」」: typed, picked from a list or pressed are all fine
             elif act["kind"] == "select" and ((a == "select" and _n(act["target"]) in _n(st.get("value")))
                                               or (a == "click" and _click_matches(act["target"], st, spec, _route_at(steps, i)))):
                 hit = i

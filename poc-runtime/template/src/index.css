@@ -34,8 +34,11 @@ main img, main svg, main video, main canvas { max-width: 100%; }
 .poc-lead { margin-inline: -0.5rem; }
 .poc-lead .poc-card { background: transparent !important; border-color: transparent !important; box-shadow: none !important; padding-inline: 0; }
 
+/* the end of every page keeps room for the toast (「已記下 ✓」 floats just above the bottom edge or the bars): it never lands on the last content */
+main[data-page] { padding-bottom: 4.5rem !important; }       /* a style's density never takes this room away */
+
 /* chat_first: the fixed input dock covers the bottom of the page — keep the content and the drawer button clear of it */
-body:has([data-testid=tabbar]) main { padding-bottom: 6rem !important; }   /* the fixed tab bar must never sit on the last control, whatever density the style asks for */
-body:has([data-testid=drawer-fab]) main { padding-bottom: 6rem !important; }
-body:has([data-testid=chat-dock]) main { padding-bottom: var(--dock-h, 12rem) !important; }
+body:has([data-testid=tabbar]) main { padding-bottom: 8rem !important; }   /* the fixed tab bar must never sit on the last control, whatever density the style asks for */
+body:has([data-testid=drawer-fab]) main { padding-bottom: 9rem !important; }   /* the floating 「＋ 新增」 button is ~8rem tall from the bottom edge: the last content must scroll clear of it */
+body:has([data-testid=chat-dock]) main { padding-bottom: calc(var(--dock-h, 12rem) + 3.5rem) !important; }   /* + room for the toast that floats just above the dock */
 body:has([data-testid=chat-dock]) [data-testid=drawer-fab] { display: none; }

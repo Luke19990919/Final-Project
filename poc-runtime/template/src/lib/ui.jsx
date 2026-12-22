@@ -1,5 +1,6 @@
 import { numbersIn } from './lookupnum.js'
 import React, { createContext, useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { splitForTts } from './ttsplit.js'
 import { Link, NavLink, matchPath, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useStore } from './store.jsx'
 import { FRAME, useLayout, useVariant } from './layout.jsx'
@@ -719,12 +720,12 @@ export function Cart({ collection = 'cart', pickup, checkout = {}, emptyText }) 
 
 /** Threshold alert: the sum of a collection (filtered by `where`) against a limit (number, or the last row of another collection). Recomputed live. */
 export function ThresholdAlert({ label = '合計', collection, sum, where, limit, overText = '已超過 {over}', underText = '還剩 {left}', toneOver = 'danger', toneUnder = 'success', title }) {
-  const { list } = useStore()
+  const { list, latest } = useStore()
   const rows = list(collection).filter((r) => Object.entries(where || {}).every(([k, x]) => String(r[k]) === String(x)))
   const total = rows.reduce((s, r) => s + (Number(String(r[sum] ?? 0).replace(/,/g, '')) || 0), 0)
   let lim = 0
   if (typeof limit === 'number') lim = limit
-  else if (limit && limit.collection) { const all = list(limit.collection); lim = Number(String(all[all.length - 1]?.[limit.field] ?? 0).replace(/,/g, '')) || 0 }
+  else if (limit && limit.collection) { lim = Number(String(latest(limit.collection)?.[limit.field] ?? 0).replace(/,/g, '')) || 0 }
   const over = total > lim
   const f = (n) => Number(n).toLocaleString('en-US')
   const text = String(over ? overText : underText).replace(/\{(\w+)\}/g, (_, k) => ({ total: f(total), limit: f(lim), over: f(Math.max(0, total - lim)), left: f(Math.max(0, lim - total)) })[k] ?? '')
@@ -1399,28 +1400,37 @@ const pickUrl = (m, lang, text) => (m ? ((m.zh || m.nan) && typeof (m.zh || m.na
  *  (warm local engines, cached on disk). a JSON fallback reply / network error / the offline ZIP (no such endpoint) -> null, and the caller falls back to the
  *  browser voice with an honest notice. Only successes are remembered, so a later retry can still work once the engine is up. */
 const dynAudio = new Map()
+/** One piece -> {url} or {reason}: the reason is plain words for the status line. */
 function dynamicUrl(text, lang) {
-  if (typeof window === 'undefined' || !/^https?:$/.test(window.location.protocol) || !text || text.length > 300) return Promise.resolve(null)
+  if (typeof window === 'undefined' || !/^https?:$/.test(window.location.protocol)) return Promise.resolve({ reason: '這個頁面是離線版，沒有語音服務' })
+  if (!text) return Promise.resolve({ reason: '沒有文字' })
   const k = `${lang}\u0000${text}`
-  if (dynAudio.has(k)) return Promise.resolve(dynAudio.get(k))
+  if (dynAudio.has(k)) return Promise.resolve({ url: dynAudio.get(k) })
   const ac = typeof AbortController !== 'undefined' ? new AbortController() : null
-  const t = setTimeout(() => ac && ac.abort(), 45000)
+  let timedOut = false
+  const t = setTimeout(() => { timedOut = true; ac && ac.abort() }, 45000)
   ;(window.__ttsDynamic = window.__ttsDynamic || []).push({ text, lang })
   return fetch('/_tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang }), signal: ac ? ac.signal : undefined })
-    .then(async (r) => { if (!r.ok || !/^audio\//.test(r.headers.get('Content-Type') || '')) return null; const url = URL.createObjectURL(await r.blob()); dynAudio.set(k, url); return url })
-    .catch(() => null)
+    .then(async (r) => {
+      if (/^audio\//.test(r.headers.get('Content-Type') || '') && r.ok) { const url = URL.createObjectURL(await r.blob()); dynAudio.set(k, url); return { url } }
+      let why = ''
+      try { why = (await r.json()).why || '' } catch (_) { /* not JSON */ }
+      return { reason: r.ok ? `語音服務沒有產出音檔${why ? `（${String(why).slice(0, 60)}）` : ''}` : `語音服務回錯誤 ${r.status}` }
+    })
+    .catch(() => ({ reason: timedOut ? '語音服務逾時（超過 45 秒）' : '連不到語音服務' }))
     .finally(() => clearTimeout(t))
 }
-function ttsUrl(text, lang = 'zh') {
+/** Whole-text lookups first (pre-recorded file), then the pieces. -> [Promise<{url}|{reason}>] (one per piece) */
+function ttsPlan(text, lang = 'zh') {
   const m = typeof window !== 'undefined' ? window.__ttsManifest : null
-  if (pickUrl(m, lang, text)) return Promise.resolve(pickUrl(m, lang, text))
+  if (pickUrl(m, lang, text)) return Promise.resolve([Promise.resolve({ url: pickUrl(m, lang, text) })])
   const meta = typeof document !== 'undefined' ? document.querySelector('meta[name="tts-manifest"]') : null   // only probe when the build declared one (no 404 noise)
   let stat = Promise.resolve(null)
   if (meta) {
     if (!ttsFile) ttsFile = fetch(meta.content).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
     stat = ttsFile.then((j) => pickUrl(j, lang, text))
   }
-  return stat.then((u) => u || dynamicUrl(text, lang))
+  return stat.then((u) => (u ? [Promise.resolve({ url: u })] : splitForTts(text).map((seg) => dynamicUrl(seg, lang))))
 }
 
 /** Read text aloud. Order: bundled audio file for exactly this text -> speechSynthesis with an explicit Chinese voice ->
@@ -1442,40 +1452,56 @@ export function useSpeaker(lang = 'zh-TW') {
     halt()
     const my = seq.current
     setStatus('🔊 正在朗讀…')
-    let url = null, isNan = false
-    if (nan) { try { url = await ttsUrl(nan, 'nan') } catch (_) { /* ignore */ } isNan = !!url; setNanFallback(!url) } else setNanFallback(null)
+    let plan = null, isNan = false
+    if (nan) { try { const pl = await ttsPlan(nan, 'nan'); const first = await pl[0]; if (first?.url) { plan = pl; isNan = true } } catch (_) { /* ignore */ } setNanFallback(!plan) } else setNanFallback(null)
     if (my !== seq.current) return
     ;(window.__spoken = window.__spoken || []).push(isNan ? nan : text)
     try { document.documentElement.setAttribute('data-spoke-count', String(window.__spoken.length)) } catch (_) { /* ignore */ }      // lasting trace: the on-screen status is transient (and differs where there is no audio output)
-    if (!url) { try { url = await ttsUrl(text, 'zh') } catch (_) { /* ignore */ } }
+    let why = ''                                                                 // why the MediaTek voice was not used (shown when the browser voice takes over)
+    if (!plan) { try { plan = await ttsPlan(text, 'zh') } catch (_) { why = '語音服務發生錯誤' } }
     if (my !== seq.current) return
-    if (url) {                                                                   // pre-synthesised audio
-      try {
-        const a = new Audio(url); audio.current = a
-        setStatus(isNan ? '🔊 正在朗讀…（台語語音）' : '🔊 正在朗讀…（聯發科語音）')
-        a.onended = () => { if (my === seq.current) setStatus('朗讀完成') }
-        a.onerror = () => { if (my === seq.current) setStatus('音檔播放失敗，請直接閱讀文字回覆') }
-        await a.play()
-        return
-      } catch (_) { if (my !== seq.current) return /* fall through to speechSynthesis */ }
-    }
-    if (!supported) { setStatus('這個瀏覽器不支援語音朗讀，請直接閱讀文字回覆'); return }
+    if (plan) {
+      const pieces = isNan ? null : splitForTts(text)
+      try { document.documentElement.setAttribute('data-tts-pieces', String(plan.length)) } catch (_) { /* ignore */ }      // trace for automation: how many /_tts requests this reply needed
+      let restFrom = plan.length
+      for (let i = 0; i < plan.length; i++) {
+        const r = await plan[i]
+        if (my !== seq.current) return
+        if (!r?.url) { why = r?.reason || '語音服務沒有回應'; restFrom = i; break }
+        try {
+          const a = new Audio(r.url); audio.current = a
+          setStatus(isNan ? '🔊 正在朗讀…（台語語音）' : `🔊 正在朗讀…（聯發科語音${plan.length > 1 ? ` ${i + 1}/${plan.length}` : ''}）`)
+          const last = i === plan.length - 1
+          const done = new Promise((res) => {
+            a.onended = () => { if (last && my === seq.current) setStatus('朗讀完成'); res(true) }
+            a.onerror = () => { if (isAutomated() && a.error?.code === 3) a.onended(); else setTimeout(() => res(false), 300) }      // automated browsers have no audio device (render error): the spoken trace is the record, the run goes on                    // a render error (no audio device, broken file): give a late `ended` 300 ms, then say why and let the browser voice take over
+          })
+          await a.play()
+          if (!(await done)) { if (my !== seq.current) return; why = a.error?.code === 3 || a.error?.code === 4 ? '這台裝置播不出音檔' : '音檔播放失敗'; restFrom = i; break }
+          if (my !== seq.current) return
+        } catch (_) { if (my !== seq.current) return; why = '瀏覽器擋住了自動播放（先點一下頁面再試）'; restFrom = i; break }
+      }
+      if (restFrom >= plan.length) return
+      if (pieces && pieces.length === plan.length) text = pieces.slice(restFrom).join('')      // the browser voice only reads what the MediaTek voice did not
+    } else if (!why) why = '沒有可用的語音檔'
+    const because = why ? `（這次沒用聯發科語音：${why}）` : ''
+    if (!supported) { setStatus(`這個瀏覽器不支援語音朗讀${because}，請直接閱讀文字回覆`); return }
     try {
       let voice = null
       if (!isAutomated()) {                                                      // automation has no real voices: keep going so the trace works
         voice = pickVoice(await loadVoices(), lang)
         if (my !== seq.current) return
-        if (!voice) { setStatus('這台裝置沒有中文語音，無法朗讀，請直接閱讀文字回覆'); return }
+        if (!voice) { setStatus(`這台裝置沒有中文語音，無法朗讀${because}，請直接閱讀文字回覆`); return }
       } else { voice = pickVoice(window.speechSynthesis.getVoices() || [], lang) }
       const u = new window.SpeechSynthesisUtterance(text)
       if (voice) u.voice = voice
       u.lang = voice?.lang || lang
       u.rate = 0.9
       let started = false
-      u.onstart = () => { started = true; setStatus('🔊 正在朗讀…（瀏覽器語音）') }
-      u.onend = () => { clearTimeout(timer.current); setStatus('朗讀完成') }
+      u.onstart = () => { started = true; setStatus(`🔊 正在朗讀…（瀏覽器語音${because}）`) }
+      u.onend = () => { clearTimeout(timer.current); setStatus(`朗讀完成${because}`) }
       u.onerror = (e) => { clearTimeout(timer.current); if (e.error !== 'canceled' && e.error !== 'interrupted') setStatus(`朗讀失敗（${e.error || '未知原因'}），請直接閱讀文字回覆`) }
-      timer.current = setTimeout(() => { if (!started) setStatus('這個環境沒有聲音輸出，已顯示文字回覆（朗讀內容已記錄）') }, 2500)
+      timer.current = setTimeout(() => { if (!started) setStatus(`這個環境沒有聲音輸出，已顯示文字回覆（朗讀內容已記錄）${because}`) }, 2500)
       window.speechSynthesis.speak(u)
     } catch (_) { setStatus('朗讀失敗，請直接閱讀文字回覆') }
   }
@@ -1490,9 +1516,11 @@ export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel
   const { add, notify } = useStore()
   const L = useLang()
   const isChat = chat || mode === 'chat'
+  const [docked, setDocked] = useState(false)                                     // a chat_home on the same page owns the input: this card draws no input and no mic of its own, the reply appears in the conversation
+  useLayoutEffect(() => { if (isChat) setDocked(!!document.querySelector('[data-component=chat_home]')) }, [isChat])
   const v0 = voice ? (voice === true ? {} : voice) : null
   const micOn = useMicSlot(2, !!v0)
-  const v = micOn ? v0 : null                                                     // a mic with priority on this page (chat_home / voice_input) takes the voice
+  const v = micOn && !docked ? v0 : null                                                     // a mic with priority on this page (chat_home / voice_input) takes the voice
   const sp = speak ? (speak === true ? {} : speak) : null
   const [text, setText] = useState(initial)
   const [log, setLog] = useState([])                  // [{role:'me'|'ai', text}] (chat) — single mode keeps only the latest pair
@@ -1505,6 +1533,10 @@ export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel
     let input = (typeof override === 'string' ? override : text).trim(), demo = false
     if (!input) { input = samples[0] || ''; demo = true; if (input) setText(input) }
     const picked = pick(input), reply = picked.show
+    if (docked) {                                                                  // answer inside the conversation of the chat_home on this page
+      window.dispatchEvent(new CustomEvent('poc:chat-reply', { detail: { text: reply, say: picked.say, sayNan: picked.sayNan, input, save: saveTo ? () => { add(saveTo, { [saveFields.input]: input, [saveFields.output]: reply }); notify('已儲存') } : null, saveLabel } }))
+      return
+    }
     setDemoUsed(demo); setSaved(false)
     const pair = [...(input ? [{ role: 'me', text: input }] : []), { role: 'ai', text: reply, say: picked.say, sayNan: picked.sayNan }]
     setLog((l) => (isChat ? [...l, ...pair] : pair))
@@ -1522,6 +1554,7 @@ export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel
   const lastAi = [...log].reverse().find((m) => m.role === 'ai')
   const lastMe = [...log].reverse().find((m) => m.role === 'me')
   const save = () => { add(saveTo, { [saveFields.input]: lastMe?.text ?? '', [saveFields.output]: lastAi.text }); setSaved(true); notify('已儲存') }
+  if (docked) return <span hidden data-testid="ai-result" data-component="ai_result" data-docked="true" />
   return (
     <div className="bg-surface border border-line rounded-card p-4 space-y-3" data-testid="ai-result" data-component="ai_result">
       <label className="block">
@@ -1552,7 +1585,7 @@ export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel
               {log.map((m, i) => (
                 <li key={i} data-testid={m.role === 'ai' ? 'ai-reply' : 'ai-me'} className={m.role === 'ai' ? '' : 'text-right'}>
                   <span className="block text-xs text-muted">{m.role === 'ai' ? 'AI（模擬）' : '你'}</span>
-                  <span className="inline-block whitespace-pre-wrap rounded-card px-3 py-2 border border-line bg-surface">{m.text}</span>
+                  <span className={`inline-block whitespace-pre-wrap rounded-card px-3 py-2 border ${m.role === 'ai' ? 'border-line bg-surface' : 'border-primary bg-primary text-primary-fg'}`}>{m.text}</span>
                 </li>
               ))}
             </ul>

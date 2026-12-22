@@ -1374,7 +1374,7 @@ def test_reused_plan_with_vanished_values_is_replanned_and_planner_is_told(monke
     monkeypatch.setattr(acceptance, "judge", lambda *a, **k: {"status": "pass", "owner": None, "note": "ok"})
     tool = lambda url, steps, out_dir, viewport=(1280, 800): {"ok": True, "console_errors": [], "steps": [
         {"index": i, "action": s["action"], "ok": True, "screenshot": f"{out_dir}/s{i}.png", "url": "http://x/#/history",
-         "visible_text": "Machine Learning"} for i, s in enumerate(steps)]}
+         "visible_text": "刊登成功 Machine Learning"} for i, s in enumerate(steps)]}     # the judge's pass needs the AC's 「刊登成功」 on screen
     st = {**_acc_state(), "design_spec": _T6_SPEC}
     st = acceptance.run(st, None, tool)
     assert st["acceptance"]["plan_anchors"]["AC-1"] == ["Machine Learning"]

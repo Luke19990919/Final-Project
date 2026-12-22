@@ -70,6 +70,16 @@ MODE=live ./backend/demo_up.sh
 
 金鑰只存在你自己的電腦，`.env` 不會被上傳到 GitHub。請不要把金鑰貼給別人。
 
+「競品分析」和「設計」兩步預設用比較強的模型（回答比較好，但會用掉較多額度）。想改回平常的模型：
+
+```bash
+IDEA2POC_ANALYSIS_TIER=cheap IDEA2POC_DESIGN_TIER=cheap MODE=live ./backend/demo_up.sh
+```
+
+啟動腳本預設會開「Persona 辯論／專家問卷／真人證據」（第 4～6 步）和「痛點挑選」；想關掉，啟動時加 `IDEA2POC_VALIDATION=0` 或 `IDEA2POC_PAIN_GATE=0`。
+
+強的模型額度不夠或失敗時，那一步會自動改回平常的模型，報告裡會多一句提醒。
+
 </details>
 
 <details>
@@ -164,6 +174,7 @@ bash poc-runtime/scripts/install_tts.sh
 - **[LangGraph](https://langchain-ai.github.io/langgraph/)**：串起整個流程。流程裡有分支、退回、暫停等你確認，LangGraph 內建這些能力，重開程式也能從中斷的地方接著跑。
 - **SQLite**：存專案和流程狀態。不用另外架資料庫，資料留在你自己的電腦。
 - **[Pydantic](https://docs.pydantic.dev/)**：定義 Agent 之間交接的資料格式（[`shared/schemas/`](shared/schemas/)），格式不對會直接擋下來。
+- **[pypdf](https://pypi.org/project/pypdf/)、[python-docx](https://python-docx.readthedocs.io/)**：使用者附 PDF、Word 檔時抽出文字給 Agent 讀（只讀有文字層的 PDF 和 .docx；掃描檔不會偷編內容，會白話告知讀不到）。
 - **[LiteLLM](https://docs.litellm.ai/)**：呼叫模型的共用層。換模型只要改設定，不用改程式。
 - **[Google Gemini](https://ai.google.dev/)**：預設用 `gemini-3.5-flash-lite`，需要時才升級 `gemini-3.8-flash`。免費額度夠用，而且看得懂截圖，可以拿來驗收。
 - **網路搜尋**：有金鑰時用 [Tavily](https://tavily.com/) 或 Brave，沒有就用免金鑰的 [ddgs](https://pypi.org/project/ddgs/)。

@@ -37,8 +37,11 @@ Environment variables (see .env.example):
 Error types (all subclass LLMError; error_kind lets the orchestrator classify them):
   BudgetExceeded  error_kind="budget"      project budget used up
   QuotaExceeded   error_kind="quota"       provider daily quota used up (e.g. Gemini free tier per-day); not retried
+  CreditExhausted error_kind="billing"     (a QuotaExceeded) Claude account credit used up (400 "credit balance is too low");
+                                            no backup, no retry, plain message CREDIT_MSG
   RateLimited     error_kind="rate_limit"  still rate limited after all retries
-  ModelUnavailable error_kind="unavailable" provider overloaded (503 / UNAVAILABLE): the tier's model and every backup failed
+  ModelUnavailable error_kind="unavailable" provider overloaded (Gemini 503 / UNAVAILABLE, Claude 529 overloaded_error): the
+                                            tier's model and every backup failed
                                             (each tried briefly; the message lists what happened to each model)
   StepDeadline    error_kind="timeout"     the step's time limit is (almost) up: no further call / retry / escalation was started
   LLMError        error_kind="llm"         anything else
@@ -73,6 +76,11 @@ import litellm
 _ORIGINAL_COMPLETION = litellm.completion   # tests that replace it with a fake are allowed; the original function is blocked under pytest
 litellm.suppress_debug_info = True
 litellm.drop_params = True  # new models reject some sampling params; drop them instead of failing
+# LiteLLM counts a model it does not know as free, so the per-project budget (IDEA2POC_BUDGET_USD) would stop working.
+# Claude Sonnet 5.6 has Claude Sonnet 5.5's prices ($2 / $10 per MTok); register it from 5.5 until LiteLLM lists it (PM 12/22).
+for _new, _old in (("claude-sonnet-5-6", "claude-sonnet-5-5"),):
+    if _new not in litellm.model_cost and _old in litellm.model_cost:
+        litellm.register_model({_new: dict(litellm.model_cost[_old])})
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -80,7 +88,7 @@ _HERE = Path(__file__).resolve().parent
 
 # Default model per provider and tier. None = not confirmed yet (set it via LLM_MODEL_* env vars).
 PROVIDER_DEFAULTS: dict[str, dict[str, Optional[str]]] = {
-    "anthropic": {"cheap": "anthropic/claude-haiku-5-5", "default": "anthropic/claude-sonnet-5-5"},
+    "anthropic": {"cheap": "anthropic/claude-haiku-5-5", "default": "anthropic/claude-haiku-5-5"},   # user 12/22: Haiku 5.5 for everyday steps
     "gemini": {"cheap": None, "default": None},
 }
 _KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}
@@ -100,6 +108,15 @@ FALLBACK_DEFAULTS: dict[str, dict[str, list[str]]] = {
         "vision": ["gemini/gemini-3.1-flash-lite", "gemini/gemini-3.1-flash-lite-preview"],
         "strong": [],
     },
+    # Claude (user 12/22: Haiku 5.5 everyday, Sonnet 5.6 for analysis / design): one account, no daily quota, so the only backup
+    # is the other model. Haiku overloaded (529) → Sonnet 5.6 (same images, pricier, rarely needed). Sonnet itself has no backup:
+    # analysis_tier / design_tier fall back to Haiku themselves after the short retries.
+    "anthropic": {
+        "cheap": ["anthropic/claude-sonnet-5-6"],
+        "default": ["anthropic/claude-sonnet-5-6"],
+        "vision": ["anthropic/claude-sonnet-5-6"],
+        "strong": [],
+    },
 }
 
 
@@ -117,6 +134,16 @@ class QuotaExceeded(LLMError):
 
 class RateLimited(LLMError):
     error_kind = "rate_limit"
+
+
+class CreditExhausted(QuotaExceeded):
+    """Claude: the account's prepaid credit is used up (Anthropic answers 400 invalid_request_error "Your credit balance is too
+    low"). Anthropic has no daily quota; every model on the account fails the same way, so no backup is tried and a retry only
+    helps after someone adds credit. A QuotaExceeded, so callers that stop on a used-up quota stop on it too."""
+    error_kind = "billing"
+
+
+CREDIT_MSG = "Claude 帳戶的預付額度（credit）用完了，所有模型都不能用；重試也沒用，要先到 Anthropic Console 的 Plans & Billing 加值"
 
 
 class ModelUnavailable(LLMError):
@@ -222,6 +249,15 @@ _spent_lock = threading.Lock()
 def _mark_spent(model: str) -> None:
     with _spent_lock:
         _spent[model] = quota.day_key()
+
+
+def _reset_local() -> str:
+    """The next quota reset in Taiwan time for messages ("16:00"; 15:00 during US daylight saving time)."""
+    try:
+        from zoneinfo import ZoneInfo
+        return quota.reset_at().astimezone(ZoneInfo("Asia/Taipei")).strftime("%H:%M")
+    except Exception:  # noqa: BLE001
+        return "明天"
 
 
 def spent_today(model: str) -> bool:
@@ -352,15 +388,19 @@ def quota_status() -> dict:
 
 _RETRY_DELAY = re.compile(r"(?:retryDelay\"?\s*[:=]\s*\"?|retry in |try again in )(\d+(?:\.\d+)?)\s*s", re.I)
 _DAILY = re.compile(r"PerDay|per[ _-]day|daily", re.I)
+_CREDIT = re.compile(r"credit balance|purchase credits|plans\s*(?:&|and)\s*billing", re.I)
 
 
 def _classify(e: Exception) -> str:
     msg = str(e)
     if isinstance(e, getattr(litellm, "RateLimitError", ())) or "429" in msg or "RESOURCE_EXHAUSTED" in msg:
-        return "quota" if _DAILY.search(msg) else "rate"
+        return "quota" if _DAILY.search(msg) else "rate"   # Claude 429s are per minute (requests / tokens) → "rate"
+    if _CREDIT.search(msg):
+        return "billing"       # Claude credit used up: a 400, after the 429 check (Gemini's quota 429 also says "billing details")
     if (isinstance(e, getattr(litellm, "ServiceUnavailableError", ())) or "503" in msg or "UNAVAILABLE" in msg
+            or 529 in (getattr(e, "status_code", None), getattr(e, "provider_status_code", None))
             or "high demand" in msg.lower() or "overloaded" in msg.lower()):
-        return "unavailable"   # overloaded: retried like 429
+        return "unavailable"   # overloaded (Gemini 503, Claude 529 overloaded_error): retried like 429
     transient = tuple(t for t in (getattr(litellm, n, None) for n in
                                   ("APIConnectionError", "InternalServerError", "ServiceUnavailableError", "Timeout")) if t)
     if transient and isinstance(e, transient):
@@ -416,6 +456,14 @@ _KEYLIKE = re.compile(r"AIza[0-9A-Za-z_\-]{20,}|tvly-[0-9A-Za-z_\-]{8,}|sk-(?:an
 _HEADERLIKE = re.compile(r"(?im)^\s*(?:authorization|x-goog-api-key|x-api-key|api[_-]?key|cookie|set-cookie)\s*[:=].*$")
 
 
+_DATA_URL = re.compile(r"data:[\w.+-]+/[\w.+-]+;base64,[A-Za-z0-9+/=\s]{16,}|[A-Za-z0-9+/]{400,}={0,2}")
+
+
+def scrub_images(text: str) -> str:
+    """A pasted image (data URL, or a long base64 run) never goes into an error, a log or llm_raw (PM 12/22)."""
+    return _DATA_URL.sub("〔圖片〕", str(text or ""))
+
+
 def redact(text: str) -> str:
     """The model's reply as it may be stored: key-like strings, header lines and the values of this process's *_KEY / *_TOKEN
     environment variables masked, capped at RAW_MAX characters. Never logs or returns the values it masks."""
@@ -424,7 +472,7 @@ def redact(text: str) -> str:
         if value and len(value) >= 12 and re.search(r"(?:KEY|TOKEN|SECRET)$", name, re.I) and value in t:
             t = t.replace(value, "〔已遮蔽〕")
     t = _HEADERLIKE.sub("〔已遮蔽的標頭〕", t)
-    return _KEYLIKE.sub("〔已遮蔽〕", t)
+    return scrub_images(_KEYLIKE.sub("〔已遮蔽〕", t))
 
 
 def _record(rec: dict, state: Optional[dict]) -> None:
@@ -600,6 +648,7 @@ def complete(
     tag: str = "",
     once: bool = False,
     overload_retry_s: float = 0.0,
+    effort: Optional[str] = None,
 ) -> str:
     """Call the model and return its text. Every call (including its internal retries) writes one usage record.
     meta: pass a dict to get back {"finish_reason": ...} (complete_json uses it to detect truncation).
@@ -608,15 +657,19 @@ def complete(
           limit (RateLimited instead), no second try with more tokens. For a person waiting on a screen (poc_fill, 8 s).
     overload_retry_s (with once): when that attempt is an overload (503 / UNAVAILABLE) that came back within this many seconds of
           the start, one more attempt on the tier's first backup model (the same model when there is none), given only what is left
-          of `timeout`, so the whole call still ends within `timeout`. Nothing else is tried again: a timeout, the day's quota, the
-          per-minute limit, a reply cut short or not JSON, a second overload. (PM 12/22: 2 of 10 real poc_fill calls were a 503 in
-          0.8 s.) No progress notices and no cooldown mark in once mode."""
+          of `timeout`, so the whole call still ends within `timeout`. The day's quota used up moves on to that backup too (it has
+          its own quota; PM 478790f). Nothing else is tried again: a timeout, the per-minute limit, a reply cut short or not JSON,
+          a second failure. (PM 12/22: 2 of 10 real poc_fill calls were a 503 in 0.8 s.) No progress notices and no cooldown mark
+          in once mode.
+    effort: reasoning effort for this call only (low|medium|high), instead of LLM_REASONING_<TIER> / LLM_REASONING_EFFORT.
+          On Claude 5 models LiteLLM sends adaptive thinking with output_config.effort; "low" cuts the hidden thinking that made
+          Haiku 5.5 take 4–5 s on poc_fill (12/22 real calls). Never "none": Sonnet 5.6 answers 400 to thinking "disabled"."""
     project_id = (state or {}).get("project_id", "") if state is not None else ""
     _guard_tests()
     _check_budget(state)
     model = model_for(tier)
     kwargs: dict[str, Any] = {"model": model, "messages": messages, "max_tokens": max_tokens, "timeout": timeout}
-    effort = os.getenv(f"LLM_REASONING_{tier.upper()}") or os.getenv("LLM_REASONING_EFFORT")
+    effort = effort or os.getenv(f"LLM_REASONING_{tier.upper()}") or os.getenv("LLM_REASONING_EFFORT")
     if effort and not is_mock():
         kwargs["reasoning_effort"] = effort   # low|medium|high (LiteLLM maps it to Gemini thinking); unsupported models drop it
     if is_mock():
@@ -689,6 +742,10 @@ def complete(
                             resp = litellm.completion(num_retries=0, **kwargs)
                 except Exception as e:
                     kind = _classify(e)
+                    if kind == "billing":               # same account for every model: no backup, no retry
+                        if not once:
+                            _notify(project_id, agent, CREDIT_MSG)
+                        raise CreditExhausted(f"{CREDIT_MSG}｜{_short(cur)}：{str(e)[:300]}") from e
                     if once:                            # PM 12/22: only a quick overload gets the one more try; nothing else does
                         spent = time.perf_counter() - t0
                         if kind == "unavailable" and i + 1 < len(order) and spent < min(overload_retry_s, timeout - 1):
@@ -713,9 +770,12 @@ def complete(
                             tried.append(f"{_short(cur)}：今日額度用完（429）")
                             out_of_quota += 1
                             break
-                        _notify(project_id, agent, "模型今日免費額度已用完（備援模型也是），請 16:00 額度重置後再按重試")
+                        _notify(project_id, agent, f"模型今日免費額度已用完（備援模型也是），請在 {_reset_local()} 額度重置後再按重試")
                         raise QuotaExceeded(f"daily quota exhausted (per day / PerDay)｜每日額度用完：{'；'.join(tried + [str(e)[:300]])}") from e
-                    if kind == "unavailable" and len(order) > 1:      # overloaded and there is somewhere else to go: short retries only
+                    # Overloaded and there is somewhere else to go: short retries only. The strong tier counts too: its callers
+                    # (IDEA2POC_ANALYSIS_TIER / IDEA2POC_DESIGN_TIER) fall back to lite themselves; long retries on an overloaded
+                    # Flash used up a whole step's time limit (PM 12/22 real run: 198 s + 298 s of 503s, then the step timed out).
+                    if kind == "unavailable" and (len(order) > 1 or tier == "strong"):
                         wait = (_retry_after(e) or 2.0 * 2 ** attempt) + random.uniform(0, 0.5)
                         if attempt < short_n and waited + wait <= short_cap and _can_wait(wait, state):   # a wait past the cap: switch now
                             attempt += 1
@@ -769,15 +829,20 @@ def complete(
                     continue
                 return _unwrap_gemma(text) if json_mode and "gemma" in cur else text
         if out_of_quota and out_of_quota >= len(tried):      # every model was given up for the day's quota, none for overload
-            _notify(project_id, agent, "模型今日免費額度已用完（備援模型也是），請 16:00 額度重置後再按重試")
+            _notify(project_id, agent, f"模型今日免費額度已用完（備援模型也是），請在 {_reset_local()} 額度重置後再按重試")
             raise QuotaExceeded("daily quota exhausted (per day / PerDay)｜每日額度用完（含備援）：" + "；".join(tried))
         _notify(project_id, agent, "雲端模型全部過載，請稍後重試或改看預錄")
         raise ModelUnavailable(f"{_short(model)} 和所有備援模型都過載或不能用（503 UNAVAILABLE）：" + "；".join(tried))
     except LLMError as e:
-        rec["ok"], rec["error"], rec["error_kind"] = False, str(e)[:500], e.error_kind
+        msg = str(e)
+        rec["ok"], rec["error"], rec["error_kind"] = False, scrub_images(msg)[:500], e.error_kind
+        if scrub_images(msg) != msg:                    # an error that echoed a pasted image: re-raised without it, nor its cause
+            raise type(e)(scrub_images(msg)) from None
         raise
     except Exception as e:
-        rec["ok"], rec["error"], rec["error_kind"] = False, f"{type(e).__name__}: {e}"[:500], "llm"
+        rec["ok"], rec["error"], rec["error_kind"] = False, scrub_images(f"{type(e).__name__}: {e}")[:500], "llm"
+        if scrub_images(str(e)) != str(e):
+            raise LLMError(rec["error"]) from None
         raise LLMError(rec["error"]) from e
     finally:
         rec["latency_ms"] = int((time.perf_counter() - t0) * 1000)

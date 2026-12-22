@@ -67,7 +67,7 @@ def test_med3_last_spec_is_caught():
 
 def test_med3_fixed_spec_covers_ac1_to_ac8_with_real_components():
     sp = _fixture("med3_full")
-    assert _problems(sp, _brief("medphoto")) == []
+    assert _main_field_gap(_problems(sp, _brief("medphoto")), "提醒標題") == []
     assert not [c for p in sp["pages"] for c in p["components"] if c.get("type") == "custom"]   # 沒有缺口
     types = {c.get("type") for p in sp["pages"] for c in p["components"]}
     assert {"voice_input", "photo_capture"} <= types
@@ -318,3 +318,11 @@ def test_search_input_is_not_an_added_value():
     """PM mock 的 AC-2：搜尋框輸入「微積分」後只顯示書名含「微積分」的書——是搜尋，不是新增（slow e2e 回歸）。"""
     brief = _ac("AC-2", "在卡片庫搜尋框輸入「金融」後，列表只顯示標題包含「金融」的卡片")
     assert not _hits(_problems(_cards(r2={"tag": "金融"}), brief), "操作後才出現")
+
+
+def _main_field_gap(ps, label):
+    """PM 12/22：主欄位（記的是什麼）必填、條件只按送出 → C10 不放寬、請模型改（固定的文字預設值模板不套，真的會卡在「請填寫」）。
+    這份舊 fixture 正好有這個缺口：其他問題要是空的，C10 只回報這一條。"""
+    c10 = [p for p in ps if p.startswith("（C10）")]
+    assert len(c10) == 1 and f"「{label}」 必填" in c10[0] and "action_button" in c10[0], c10
+    return [p for p in ps if p not in c10]

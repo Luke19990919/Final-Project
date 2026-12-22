@@ -16,15 +16,14 @@ import sqlite3
 import time
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from . import db, usage
+from . import db, images, usage
 
 log = logging.getLogger(__name__)
 router = APIRouter()
 
-LITE_MODEL = "gemini/gemini-3.5-flash-lite"
 TIMEOUT_S = 8.0                    # 一次呼叫的上限；逾時就回 off，不重試
 DEFAULT_CAP = 150                  # 每天最多幾次（IDEA2POC_POC_FILL_CAP 可改；0＝全部拒絕）
 MIN_LITE_LEFT = 100                # lite 今天剩不到這麼多次就拒絕（把額度留給主流程）
@@ -48,6 +47,7 @@ class FillRequest(BaseModel):
     lang: Literal["zh-TW", "nan"] = "zh-TW"
     project_id: Optional[str] = None
     page: Optional[str] = None               # 目前頁面 route，給 AI 判斷情境
+    image: Optional[str] = None              # 可選：使用者貼上的截圖／照片（data URL：image/jpeg｜png｜webp，解碼後 ≤1.5 MB，超過 413）。不落地、不寫 DB／log
 
 
 class FillResponse(BaseModel):
@@ -99,8 +99,9 @@ def _lite_left() -> Optional[int]:
     """lite 和它的第一個備援今天合計還剩幾次（備援是另一份額度；PM 12/22 主 lite 用完會自動改用備援）。"""
     try:
         from backend.agents.common import llm, quota
+        main = llm.model_for("default")             # 實際用的模型（換供應商時跟著換），不寫死
         left = []
-        for m in [LITE_MODEL] + llm.fallback_chain("default", LITE_MODEL)[:1]:
+        for m in [main] + llm.fallback_chain("default", main)[:1]:
             n = 0 if llm.spent_today(m) else quota.remaining(m, include_reserve=False)
             if n is None:
                 return None
@@ -126,30 +127,44 @@ def _clean(raw: Any, req: FillRequest) -> FillResponse:
     return FillResponse(values=values, records=recs, missing=missing, heard=str(raw.get("heard") or "")[:200], source="ai")
 
 
-def _call_ai(req: FillRequest) -> dict:
+def _ai_reads_images() -> bool:
+    """AI 端的 fill_fields 收不收 image 參數（AI 工程師還沒接上時回 False）。"""
+    import inspect
+    try:
+        from backend.agents.common.poc_fill import fill_fields
+        ps = inspect.signature(fill_fields).parameters
+        return "image" in ps or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in ps.values())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _call_ai(req: FillRequest, image: Optional[tuple[str, bytes]] = None) -> dict:
     from backend.agents.common.poc_fill import fill_fields          # AI 工程師；沒有這個模組就當作沒開
-    return fill_fields(req.text, [f.model_dump(exclude_none=True) for f in req.fields], req.today, req.lang, page=req.page)
+    extra = {"image": image} if image else {}                       # 有圖才多傳 image=(mime, bytes)；沒圖時呼叫方式和以前完全一樣
+    return fill_fields(req.text, [f.model_dump(exclude_none=True) for f in req.fields], req.today, req.lang, page=req.page, **extra)
 
 
-def fill(req: FillRequest) -> FillResponse:
+def fill(req: FillRequest, image: Optional[tuple[str, bytes]] = None) -> FillResponse:
     text = (req.text or "").strip()[:MAX_TEXT]
-    if not text:
+    if not text and not image:
         return _off("沒有聽到內容")
     if not req.fields:
         return _off("這個畫面沒有可以填的欄位")
     if os.environ.get("LLM_MOCK") == "1":
         return _off("測試環境（LLM_MOCK）沒有呼叫 AI", heard=text[:200])
+    if image and not _ai_reads_images():           # 還沒接上讀圖：不佔額度、不會 500
+        return _off("這次沒辦法看圖（AI 讀圖還沒接上）", heard=text[:200])
     left = _lite_left()
     if left is not None and left < MIN_LITE_LEFT:
         return _off("今天的 AI 額度快用完了，先用內建規則（不影響其他功能）")
     if not _take_slot(_cap()):
         return _off("今天的 AI 輔助填寫次數已用完，先用內建規則")
-    req = req.model_copy(update={"text": text, "fields": req.fields[:MAX_FIELDS]})
+    req = req.model_copy(update={"text": text, "fields": req.fields[:MAX_FIELDS], "image": None})   # 圖片位元組不留在 req 裡
     if req.project_id:
-        usage.set_context(req.project_id, "poc_fill", None)      # 計入該專案的 lite 呼叫（批次工具的每點子上限會算到）
+        usage.set_context(req.project_id, "poc_fill_img" if image else "poc_fill", None)      # 用量只記「有圖」（agent 名稱），不記圖片內容      # 計入該專案的 lite 呼叫（批次工具的每點子上限會算到）
     ex = cf.ThreadPoolExecutor(max_workers=1)
     try:
-        fut = ex.submit(contextvars.copy_context().run, _call_ai, req)    # 帶著上面的用量 context 進執行緒
+        fut = ex.submit(contextvars.copy_context().run, _call_ai, req, image)    # 帶著上面的用量 context 進執行緒
         try:
             raw = fut.result(timeout=TIMEOUT_S)
         except cf.TimeoutError:
@@ -166,4 +181,10 @@ def fill(req: FillRequest) -> FillResponse:
 
 @router.post("/api/poc/fill", response_model=FillResponse)
 def poc_fill_route(req: FillRequest) -> FillResponse:
-    return fill(req)
+    img = None
+    if req.image:
+        try:
+            img = images.parse_data_url(req.image)
+        except images.ImageError as e:
+            raise HTTPException(e.status, e.msg)
+    return fill(req, img)

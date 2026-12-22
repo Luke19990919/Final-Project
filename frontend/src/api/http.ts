@@ -37,7 +37,7 @@ interface Snapshot {
 }
 interface ApiMessage {
   id: string; role: 'user' | 'assistant'; agent?: string | null; content: string
-  meta?: { questions?: { id: string; text: string; options?: (string | { label: string; desc?: string })[]; allow_free_text?: boolean; field?: string; multi?: boolean }[]; reopen?: boolean; checkpoint_id?: string; draft?: Draft; skipped?: string[] } | null
+  meta?: { questions?: { id: string; text: string; options?: (string | { label: string; desc?: string })[]; allow_free_text?: boolean; field?: string; multi?: boolean }[]; reopen?: boolean; checkpoint_id?: string; draft?: Draft; skipped?: string[]; images?: { name: string; url?: string; omitted?: boolean }[]; files?: { name: string; bytes?: number; url?: string; omitted?: boolean }[]; urls?: { url: string; ok: boolean; title?: string; reason?: string; truncated?: boolean }[] } | null
   created_at: string
 }
 interface ApiUsage {
@@ -119,6 +119,9 @@ async function compose(id: string, progress: Project['progress'] = null): Promis
       at: m.created_at,
       m: {
         id: m.id, role: m.role === 'user' ? 'user' : 'pm', text: m.content, questions: qs?.length ? qs : undefined, draft: m.meta?.draft, created_at: m.created_at,
+        files: m.meta?.files?.length ? m.meta.files.map((x) => ({ name: x.name, bytes: x.bytes, omitted: x.omitted })) : undefined,
+        urls: m.meta?.urls?.length ? m.meta.urls.map((x) => ({ url: x.url, ok: x.ok, title: x.title, reason: x.reason, truncated: x.truncated })) : undefined,
+        images: m.meta?.images?.length ? m.meta.images.map((x) => ({ name: x.name, omitted: x.omitted, url: x.url ? (/^https?:|^data:/.test(x.url) ? x.url : BASE.replace(/\/api\/?$/, '') + x.url) : undefined })) : undefined,
       },
     })
   }
@@ -170,15 +173,18 @@ const ext: ExtApi = {
   },
   async download(id, path, fallback) {
     const r = await fetch(`${BASE}/projects/${id}${path}`)
-    if (!r.ok) throw new Error(`${r.status} 下載失敗`)
+    if (!r.ok) {
+      const j = await r.json().catch(() => null) as { detail?: unknown } | null
+      throw new Error(typeof j?.detail === 'string' && j.detail ? j.detail : `${r.status} 下載失敗`)
+    }
     saveBlob(await r.blob(), filenameFrom(r.headers.get('content-disposition'), fallback))
   },
 }
 
 export const httpApi: Api = {
   ext,
-  async createProject(idea) {
-    const s = await req<Snapshot>('/projects', { method: 'POST', body: JSON.stringify({ idea }) })
+  async createProject(idea, images, extra) {
+    const s = await req<Snapshot>('/projects', { method: 'POST', body: JSON.stringify({ idea, ...(images?.length ? { images } : {}), ...(extra?.files?.length ? { files: extra.files } : {}), ...(extra?.urls?.length ? { urls: extra.urls } : {}) }) })
     return compose(s.id)
   },
   getProject: (id) => compose(id),
@@ -213,10 +219,10 @@ export const httpApi: Api = {
     await req(`/projects/${id}/retry`, { method: 'POST' })
   },
   async sendMessage(id, text, answers, opts) {
-    await req(`/projects/${id}/messages`, { method: 'POST', body: JSON.stringify({ content: text, ...(answers ? { answers } : {}), ...(opts?.startNow ? { start_now: true } : {}) }) })
+    await req(`/projects/${id}/messages`, { method: 'POST', body: JSON.stringify({ content: text, ...(answers ? { answers } : {}), ...(opts?.startNow ? { start_now: true } : {}), ...(opts?.images?.length ? { images: opts.images } : {}), ...(opts?.files?.length ? { files: opts.files } : {}), ...(opts?.urls?.length ? { urls: opts.urls } : {}) }) })
   },
-  async answerCheckpoint(id, cpId, optionIds, text) {
-    await req(`/projects/${id}/checkpoints/${cpId}/decision`, { method: 'POST', body: JSON.stringify({ option_ids: optionIds, ...(text ? { text } : {}) }) })
+  async answerCheckpoint(id, cpId, optionIds, text, images, extra) {
+    await req(`/projects/${id}/checkpoints/${cpId}/decision`, { method: 'POST', body: JSON.stringify({ option_ids: optionIds, ...(text ? { text } : {}), ...(images?.length ? { images } : {}), ...(extra?.files?.length ? { files: extra.files } : {}), ...(extra?.urls?.length ? { urls: extra.urls } : {}) }) })
   },
 
   subscribe(id, onUpdate, onConnection) {

@@ -48,6 +48,24 @@
           "default": "",
           "title": "Note",
           "type": "string"
+        },
+        "cause": {
+          "anyOf": [
+            {
+              "enum": [
+                "poc",
+                "tool",
+                "ai_unavailable",
+                "template_limit"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cause"
         }
       },
       "required": [
@@ -105,6 +123,14 @@
       "default": 1,
       "title": "Round",
       "type": "integer"
+    },
+    "cause_counts": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "default": {},
+      "title": "Cause Counts",
+      "type": "object"
     }
   },
   "required": [

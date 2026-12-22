@@ -12,7 +12,7 @@ const base = input.url.replace(/#.*$/, '')
 const browser = await chromium.launch()
 const results = []
 
-const DETECT = (brand) => {
+const DETECT = async (brand) => {
   const out = []
   const add = (type, detail, where) => out.push({ type, detail: String(detail).slice(0, 160), where: String(where || '').slice(0, 120) })
   const vw = window.innerWidth
@@ -86,6 +86,32 @@ const DETECT = (brand) => {
       cv++; add('covered', `「${(e.textContent || e.getAttribute('aria-label') || e.name || '').trim().slice(0, 20)}」被 ${top ? tag(top) : '?'} 蓋住`, tag(e))
     }
   }
+  // 4b the end of the page must clear every fixed bar at the bottom (chat dock, tab bar): the last content is never hidden behind it
+  window.scrollTo(0, document.documentElement.scrollHeight)
+  const bars = [...document.querySelectorAll('body *')].filter((e) => getComputedStyle(e).position === 'fixed' && vis(e) && !hiddenByAttr(e) && e.getBoundingClientRect().bottom > window.innerHeight * 0.5 && e.getBoundingClientRect().height < window.innerHeight * 0.6 && !e.matches('[data-testid=drawer-scrim]') && !e.closest('[role=dialog]'))
+  if (bars.length) {
+    const barTop = Math.min(...bars.map((e) => e.getBoundingClientRect().top))
+    const body = [...document.querySelectorAll('main *')].filter((e) => vis(e) && !hiddenByAttr(e) && getComputedStyle(e).position !== 'fixed' && !bars.some((b) => b.contains(e)) && (own(e) || ['BUTTON', 'A', 'INPUT', 'TEXTAREA', 'SELECT', 'IMG'].includes(e.tagName)))
+    const low = body.length ? body.reduce((m, e) => (e.getBoundingClientRect().bottom > m.getBoundingClientRect().bottom ? e : m)) : null
+    if (low && low.getBoundingClientRect().bottom > barTop + 1) add('covered', `頁面最底下的「${(low.textContent || low.getAttribute('aria-label') || '').trim().slice(0, 18)}」被固定在底部的列蓋住（差 ${Math.round(low.getBoundingClientRect().bottom - barTop)}px）`, tag(low))
+  }
+  // 4c a toast (「已記下 ✓」…) must never sit on text: at the top of the page it may not touch the text of any fixed/sticky bar (navbar, chat dock, tab bar, ...),
+  //    at the end of the page it may not touch ANY text (the page end is the empty room reserved under the last content)
+  if (typeof window.__i2pNotify === 'function') {
+    const rectsOf = (e) => { const r = document.createRange(); r.selectNodeContents(e); return [...r.getClientRects()].filter((x) => x.width > 1 && x.height > 1) }
+    const chrome = (e) => { for (let x = e; x && x !== document.body; x = x.parentElement) { const p = getComputedStyle(x).position; if (p === 'fixed' || p === 'sticky') return true } return false }
+    for (const where of ['top', 'end']) {
+      window.scrollTo(0, where === 'top' ? 0 : document.documentElement.scrollHeight)
+      window.__i2pNotify('已記下 ✓')
+      await new Promise((res) => setTimeout(res, 120))
+      const t = document.querySelector('[data-testid=toast]')
+      if (!t) { add('covered', '提示框沒有出現', 'toast'); break }
+      const tr = t.getBoundingClientRect()
+      if (tr.left < -1 || tr.right > vw + 1 || tr.top < -1 || tr.bottom > window.innerHeight + 1) add('covered', `提示框超出畫面（${where}）`, tag(t))
+      const hit = leaves.find((e) => !t.contains(e) && !e.closest('[data-testid=toast]') && (where === 'end' || chrome(e)) && rectsOf(e).some((x) => x.left < tr.right - 1 && x.right > tr.left + 1 && x.top < tr.bottom - 1 && x.bottom > tr.top + 1))
+      if (hit) add('covered', `提示框蓋住文字「${hit.textContent.trim().slice(0, 20)}」（${where === 'top' ? '頁首' : '頁尾'}）`, tag(hit))
+    }
+  }
   window.scrollTo(0, 0)
   // 5 duplicate app name in the header
   if (brand) {
@@ -138,6 +164,7 @@ const DETECT = (brand) => {
 
 for (const [w, h] of input.viewports) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h } })
+  if (input.real) await ctx.addInitScript(`Object.defineProperty(navigator, 'webdriver', { get: () => false })`)      // what a person's browser reports: no automation shortcuts (drawer folded away, ...)
   await ctx.addInitScript(`try { localStorage.setItem('poc.lang', '${input.lang || 'zh'}') } catch (e) {}`)
   for (const route of input.routes) {
     const page = await ctx.newPage()

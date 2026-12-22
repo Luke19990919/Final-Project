@@ -1,0 +1,3136 @@
+{
+ "prj_e5b6691fd9_v4": {
+  "source": "backend/data/test8.db prj_e5b6691fd9 design_spec v4",
+  "spec": {
+   "app_name": "聲速記帳",
+   "nav": [
+    {
+     "label": "首頁",
+     "to": "/"
+    },
+    {
+     "label": "分類",
+     "to": "/auto-category"
+    },
+    {
+     "label": "統計",
+     "to": "/stats"
+    },
+    {
+     "label": "預算",
+     "to": "/budget"
+    },
+    {
+     "label": "幣別",
+     "to": "/currency"
+    }
+   ],
+   "data_model": {
+    "records": {
+     "rows": [
+      {
+       "id": 1,
+       "title": "午餐 120 元",
+       "amount": 120,
+       "type": "支出",
+       "category": "餐飲",
+       "emoji": "🍔",
+       "date": "2027-06-01"
+      },
+      {
+       "id": 2,
+       "title": "薪水 35000 元",
+       "amount": 35000,
+       "type": "收入",
+       "category": "薪資",
+       "emoji": "💰",
+       "date": "2027-06-01"
+      },
+      {
+       "id": 3,
+       "title": "高鐵票 1450 元",
+       "amount": 1450,
+       "type": "支出",
+       "category": "交通",
+       "emoji": "🚆",
+       "date": "2027-06-02"
+      },
+      {
+       "id": 4,
+       "title": "咖啡 85 元",
+       "amount": 85,
+       "type": "支出",
+       "category": "餐飲",
+       "emoji": "☕",
+       "date": "2027-06-03"
+      }
+     ]
+    },
+    "budgets": {
+     "rows": [
+      {
+       "id": 1,
+       "title": "每月預算上限 5000",
+       "amount": 5000,
+       "status": "預算已超支"
+      }
+     ]
+    },
+    "currencies": {
+     "rows": [
+      {
+       "id": 1,
+       "title": "新台幣 NT$",
+       "code": "TWD",
+       "status": "使用中"
+      },
+      {
+       "id": 2,
+       "title": "美元 USD",
+       "code": "USD",
+       "status": "未啟用"
+      },
+      {
+       "id": 3,
+       "title": "日圓 JPY",
+       "code": "JPY",
+       "status": "未啟用"
+      }
+     ]
+    }
+   },
+   "user_flow": "flowchart LR\n  A[首頁] --> B[自動辨識分類預覽]\n  A --> C[統計頁]\n  A --> D[預算設定頁]\n  A --> E[幣別設定頁]\n  B --> A\n  C --> A\n  D --> A\n  E --> A",
+   "pages": [
+    {
+     "name": "首頁",
+     "route": "/",
+     "purpose": "提供語音快速記帳與最近收支列表瀏覽",
+     "maps_to_feature": "用說的模擬記錄收支",
+     "components": [
+      {
+       "type": "navbar",
+       "lang_switch": true
+      },
+      {
+       "type": "chat_home",
+       "greeting": "你好！要確認新增的話，直接用說的或打字告訴我就好。",
+       "greeting_nan": "你好！欲確認新增的話，直接講予我聽就好喔。",
+       "placeholder": "輸入想說的話，或按麥克風說話",
+       "confirm": {
+        "zh": "已幫你填好：項目與金額「{title}」、金額「{amount}」、收支類型「{type}」、類別「{category}」，請確認後按「確認新增」。",
+        "nan": "已經共你填好矣：項目與金額「{title}」、金額「{amount}」、收支類型「{type}」、類別「{category}」，請你確認了後揤「確認新增」喔。"
+       },
+       "missing": {
+        "zh": "還需要知道{label}，請再說一次。",
+        "nan": "閣愛知影{label}，請你閣講一擺喔。"
+       },
+       "voice": true,
+       "samples": [
+        "我要確認新增，項目與金額是午餐 120 元，金額120元，收支類型是支出，類別是餐飲，Emoji是🍔",
+        "我要確認新增，項目與金額是薪水 35000 元，金額35000元，收支類型是收入，類別是薪資，Emoji是💰"
+       ],
+       "fields": [
+        {
+         "id": "title",
+         "type": "text",
+         "label": "項目與金額",
+         "required": true,
+         "synonyms": [
+          "項目與金額",
+          "多少錢",
+          "價格",
+          "金額",
+          "元",
+          "塊"
+         ],
+         "examples": [
+          "午餐 120 元",
+          "薪水 35000 元",
+          "高鐵票 1450 元"
+         ],
+         "values": [
+          "午餐 120 元",
+          "薪水 35000 元",
+          "高鐵票 1450 元",
+          "咖啡 85 元"
+         ]
+        },
+        {
+         "id": "amount",
+         "type": "number",
+         "label": "金額",
+         "required": true,
+         "synonyms": [
+          "金額",
+          "多少錢",
+          "價格",
+          "元",
+          "塊"
+         ],
+         "examples": [
+          "120",
+          "35000",
+          "1450"
+         ],
+         "unit": "元"
+        },
+        {
+         "id": "type",
+         "type": "select",
+         "label": "收支類型",
+         "required": true,
+         "synonyms": [
+          "收支類型"
+         ],
+         "options": [
+          "支出",
+          "收入"
+         ],
+         "examples": [
+          "支出",
+          "收入"
+         ]
+        },
+        {
+         "id": "category",
+         "type": "select",
+         "label": "類別",
+         "required": true,
+         "synonyms": [
+          "類別",
+          "分類",
+          "種類"
+         ],
+         "options": [
+          "餐飲",
+          "交通",
+          "薪資"
+         ],
+         "examples": [
+          "餐飲",
+          "交通"
+         ]
+        },
+        {
+         "id": "emoji",
+         "type": "text",
+         "label": "Emoji",
+         "required": true,
+         "synonyms": [
+          "Emoji"
+         ],
+         "examples": [
+          "🍔"
+         ],
+         "values": [
+          "🍔"
+         ]
+        },
+        {
+         "id": "date",
+         "type": "date",
+         "label": "日期",
+         "required": false,
+         "synonyms": [
+          "日期",
+          "哪天",
+          "今天",
+          "明天",
+          "後天",
+          "星期",
+          "禮拜",
+          "號"
+         ],
+         "examples": [
+          "2027-06-01",
+          "2027-06-02",
+          "2027-06-03"
+         ]
+        }
+       ],
+       "collection": "records"
+      },
+      {
+       "type": "ai_result",
+       "label": "語音快速記帳",
+       "placeholder": "點擊麥克風或輸入消費內容...",
+       "button_label": "確認新增",
+       "samples": [
+        "午餐 120 元"
+       ],
+       "replies": [
+        {
+         "keywords": [
+          "午餐",
+          "120"
+         ],
+         "text": "已記錄：午餐 120 元，自動分類為餐飲 🍔",
+         "text_nan": "已經記錄矣：午餐 120 元，自動分類做餐飲 🍔"
+        }
+       ],
+       "default_reply": "已幫您新增記錄：午餐 120 元，分類餐飲 🍔",
+       "default_reply_nan": "已經共你新增記錄矣：午餐 120 元，分類餐飲 🍔",
+       "save_to": "records",
+       "save_label": "存入記錄",
+       "save_fields": {
+        "input": "title",
+        "output": "title"
+       },
+       "mode": "chat",
+       "voice": {
+        "label": "按住說話記錄",
+        "sample_text": "午餐 120 元",
+        "auto_send": true
+       },
+       "speak": true
+      },
+      {
+       "type": "section_title",
+       "text": "語音快速記帳"
+      },
+      {
+       "type": "voice_input",
+       "target": "title",
+       "sample_text": "午餐 120 元",
+       "label": "按住說話記錄",
+       "lang": "zh-TW"
+      },
+      {
+       "type": "form",
+       "collection": "records",
+       "submit_label": "確認新增",
+       "success_message": "記錄成功",
+       "success_to": "/",
+       "default_status": "正常",
+       "fields": [
+        {
+         "name": "title",
+         "label": "項目與金額",
+         "type": "text",
+         "required": true,
+         "placeholder": "午餐 120 元"
+        },
+        {
+         "name": "amount",
+         "label": "金額",
+         "type": "number",
+         "required": true,
+         "placeholder": "120"
+        },
+        {
+         "name": "type",
+         "label": "收支類型",
+         "type": "select",
+         "required": true,
+         "options": [
+          "支出",
+          "收入"
+         ]
+        },
+        {
+         "name": "category",
+         "label": "類別",
+         "type": "select",
+         "required": true,
+         "options": [
+          "餐飲",
+          "交通",
+          "薪資"
+         ]
+        },
+        {
+         "name": "emoji",
+         "label": "Emoji",
+         "type": "text",
+         "required": true,
+         "placeholder": "🍔"
+        },
+        {
+         "name": "date",
+         "label": "日期",
+         "type": "date",
+         "required": false,
+         "placeholder": "2027-06-01"
+        }
+       ]
+      },
+      {
+       "type": "search",
+       "placeholder": "搜尋收支記錄..."
+      },
+      {
+       "type": "card_grid",
+       "collection": "records",
+       "section": "近期收支記錄",
+       "title_field": "title",
+       "subtitle_field": "category",
+       "badge_field": "type",
+       "meta": [
+        {
+         "field": "amount",
+         "label": "金額",
+         "prefix": "NT$ "
+        }
+       ]
+      },
+      {
+       "type": "button",
+       "label": "前往自動辨識分類預覽",
+       "to": "/auto-category",
+       "variant": "secondary"
+      },
+      {
+       "type": "button",
+       "label": "前往統計頁",
+       "to": "/stats",
+       "variant": "secondary"
+      },
+      {
+       "type": "button",
+       "label": "前往預算設定",
+       "to": "/budget",
+       "variant": "secondary"
+      },
+      {
+       "type": "button",
+       "label": "前往幣別設定",
+       "to": "/currency",
+       "variant": "secondary"
+      }
+     ],
+     "states": [
+      "空白：目前尚無任何收支記錄，請點擊上方語音輸入按鈕開始記錄您的第一筆收支",
+      "載入中：正在載入收支資料...",
+      "錯誤：無法載入記錄，請檢查網路連線"
+     ],
+     "copy": {
+      "empty": "目前尚無任何收支記錄，請點擊上方語音輸入按鈕開始記錄您的第一筆收支",
+      "loading": "載入中...",
+      "error": "發生錯誤，請稍後再試"
+     }
+    },
+    {
+     "name": "自動辨識分類預覽",
+     "route": "/auto-category",
+     "purpose": "展示自動辨識消費類別與對應 Emoji",
+     "maps_to_feature": "自動辨識收支類別與Emoji",
+     "components": [
+      {
+       "type": "navbar",
+       "back": true,
+       "title": "自動辨識分類"
+      },
+      {
+       "type": "text",
+       "text": "系統將根據您的語音內容自動對應適合的消費類別與 Emoji。"
+      },
+      {
+       "type": "form",
+       "collection": "records",
+       "submit_label": "確認辨識新增",
+       "success_message": "辨識並新增成功",
+       "success_to": "/auto-category",
+       "default_status": "正常",
+       "fields": [
+        {
+         "name": "title",
+         "label": "項目",
+         "type": "text",
+         "required": true,
+         "placeholder": "午餐 120 元"
+        },
+        {
+         "name": "amount",
+         "label": "金額",
+         "type": "number",
+         "required": true,
+         "placeholder": "120"
+        },
+        {
+         "name": "category",
+         "label": "類別",
+         "type": "select",
+         "required": true,
+         "options": [
+          "餐飲",
+          "交通",
+          "薪資"
+         ]
+        },
+        {
+         "name": "emoji",
+         "label": "Emoji",
+         "type": "text",
+         "required": true,
+         "placeholder": "🍔"
+        },
+        {
+         "name": "date",
+         "label": "日期",
+         "type": "date",
+         "required": false,
+         "placeholder": "2027-06-01"
+        }
+       ]
+      },
+      {
+       "type": "photo_capture",
+       "label": "拍照辨識收據",
+       "fills": {
+        "title": "午餐 120 元",
+        "amount": 120,
+        "category": "餐飲",
+        "emoji": "🍔",
+        "date": "2027-06-01"
+       }
+      },
+      {
+       "type": "card_grid",
+       "collection": "records",
+       "section": "辨識結果預覽",
+       "title_field": "title",
+       "subtitle_field": "category",
+       "badge_field": "emoji",
+       "meta": [
+        {
+         "field": "amount",
+         "label": "金額",
+         "prefix": "NT$ "
+        }
+       ]
+      },
+      {
+       "type": "button",
+       "label": "返回首頁",
+       "to": "/",
+       "variant": "primary"
+      }
+     ],
+     "states": [
+      "空白：尚無辨識記錄",
+      "載入中：辨識中...",
+      "錯誤：辨識失敗"
+     ],
+     "copy": {
+      "empty": "尚無辨識記錄",
+      "loading": "辨識中...",
+      "error": "辨識失敗"
+     }
+    },
+    {
+     "name": "統計頁",
+     "route": "/stats",
+     "purpose": "顯示每日／每月收支統計圖表與總金額",
+     "maps_to_feature": "每日與每月收支統計圖表",
+     "components": [
+      {
+       "type": "navbar",
+       "back": true,
+       "title": "收支統計"
+      },
+      {
+       "type": "section_title",
+       "text": "每日／每月收支統計圖表"
+      },
+      {
+       "type": "text",
+       "text": "本月總收入：NT$ 35,000 | 本月總支出：NT$ 1,655"
+      },
+      {
+       "type": "list",
+       "collection": "records",
+       "section": "收支明細列表",
+       "title_field": "title",
+       "subtitle_field": "date",
+       "meta": [
+        {
+         "field": "amount",
+         "label": "金額",
+         "prefix": "NT$ "
+        }
+       ]
+      },
+      {
+       "type": "button",
+       "label": "返回首頁",
+       "to": "/",
+       "variant": "primary"
+      }
+     ],
+     "states": [
+      "空白：目前尚無統計資料",
+      "載入中：正在計算統計...",
+      "錯誤：無法載入統計"
+     ],
+     "copy": {
+      "empty": "目前尚無統計資料",
+      "loading": "正在計算統計...",
+      "error": "無法載入統計"
+     }
+    },
+    {
+     "name": "預算設定頁",
+     "route": "/budget",
+     "purpose": "設定預算金額並提供超支提醒狀態",
+     "maps_to_feature": "簡單的預算超支提醒畫面",
+     "components": [
+      {
+       "type": "navbar",
+       "back": true,
+       "title": "預算與超支提醒"
+      },
+      {
+       "type": "form",
+       "collection": "budgets",
+       "submit_label": "儲存",
+       "success_message": "預算儲存成功，預算已超支",
+       "success_to": "/budget",
+       "default_status": "預算已超支",
+       "fields": [
+        {
+         "name": "title",
+         "label": "預算標題",
+         "type": "text",
+         "required": true,
+         "placeholder": "每月預算上限 5000"
+        },
+        {
+         "name": "amount",
+         "label": "預算金額",
+         "type": "number",
+         "required": true,
+         "placeholder": "5000"
+        },
+        {
+         "name": "status",
+         "label": "提醒狀態",
+         "type": "text",
+         "required": true,
+         "placeholder": "預算已超支"
+        }
+       ]
+      },
+      {
+       "type": "list",
+       "collection": "budgets",
+       "section": "目前預算狀態",
+       "title_field": "title",
+       "meta": [
+        {
+         "field": "amount",
+         "label": "金額",
+         "prefix": "NT$ "
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": "提醒狀態：預算已超支"
+      },
+      {
+       "type": "button",
+       "label": "返回首頁",
+       "to": "/",
+       "variant": "primary"
+      }
+     ],
+     "states": [
+      "空白：尚無設定預算",
+      "載入中：載入預算中...",
+      "錯誤：無法載入預算"
+     ],
+     "copy": {
+      "empty": "尚無設定預算",
+      "loading": "載入預算中...",
+      "error": "無法載入預算"
+     }
+    },
+    {
+     "name": "幣別設定頁",
+     "route": "/currency",
+     "purpose": "增加與選擇不同國家的貨幣",
+     "maps_to_feature": "「可以增加不同國家的貨幣」",
+     "components": [
+      {
+       "type": "navbar",
+       "back": true,
+       "title": "多國貨幣設定"
+      },
+      {
+       "type": "form",
+       "collection": "currencies",
+       "submit_label": "新增幣別",
+       "success_message": "幣別新增成功",
+       "success_to": "/currency",
+       "default_status": "使用中",
+       "fields": [
+        {
+         "name": "title",
+         "label": "幣別名稱",
+         "type": "text",
+         "required": true,
+         "placeholder": "歐元 EUR"
+        },
+        {
+         "name": "code",
+         "label": "代碼",
+         "type": "text",
+         "required": true,
+         "placeholder": "EUR"
+        },
+        {
+         "name": "status",
+         "label": "狀態",
+         "type": "text",
+         "required": true,
+         "placeholder": "未啟用"
+        }
+       ]
+      },
+      {
+       "type": "card_grid",
+       "collection": "currencies",
+       "section": "可用幣別列表",
+       "title_field": "title",
+       "subtitle_field": "code",
+       "badge_field": "status"
+      },
+      {
+       "type": "button",
+       "label": "返回首頁",
+       "to": "/",
+       "variant": "primary"
+      }
+     ],
+     "states": [
+      "空白：尚無設定幣別",
+      "載入中：載入幣別中...",
+      "錯誤：無法載入幣別"
+     ],
+     "copy": {
+      "empty": "尚無設定幣別",
+      "loading": "載入幣別中...",
+      "error": "無法載入幣別"
+     }
+    }
+   ],
+   "key_screens": [
+    {
+     "route": "/",
+     "name": "首頁",
+     "why": "首頁"
+    },
+    {
+     "route": "/auto-category",
+     "name": "自動辨識分類預覽",
+     "why": "對應功能「自動辨識收支類別與Emoji」"
+    },
+    {
+     "route": "/stats",
+     "name": "統計頁",
+     "why": "對應功能「每日與每月收支統計圖表」"
+    }
+   ],
+   "layout": {
+    "archetype": "chat_first",
+    "nav": "top",
+    "variants": {},
+    "why": "版面用「對話優先」：首頁改成對話首頁，用說的或打字就能填好表單、功能「用說的模擬記錄收支」，使用者主要用說的或打字跟 AI 對話完成事情，一打開就是對話框。也考慮過「儀表板」（功能「每日與每月收支統計圖表」），但這個點子主要是跟 AI 對話，所以以對話優先為主。導覽用「上方導覽列」：對話框佔滿畫面，其他 4 頁收在上方導覽列。"
+   },
+   "main_task": {
+    "name": "用說的模擬記錄收支",
+    "steps": 1,
+    "path": [
+     "/"
+    ]
+   }
+  },
+  "acs": {
+   "AC-4": "在預算設定區域輸入預算金額「5000」並按「儲存」後，當累計花費超過上限時出現「預算已超支」提醒狀態"
+  }
+ },
+ "prj_2445a4c8ad_v2": {
+  "source": "backend/data/test8.db prj_2445a4c8ad design_spec v2",
+  "spec": {
+   "app_name": "安心用藥幫手",
+   "nav": [
+    {
+     "label": "首頁",
+     "to": "/"
+    },
+    {
+     "label": "拍照辨識",
+     "to": "/photo"
+    },
+    {
+     "label": "衝突分析",
+     "to": "/conflict"
+    },
+    {
+     "label": "用藥提醒",
+     "to": "/reminder"
+    },
+    {
+     "label": "用藥日誌",
+     "to": "/journal"
+    },
+    {
+     "label": "遠端查看",
+     "to": "/remote"
+    },
+    {
+     "label": "健保API",
+     "to": "/nhic"
+    }
+   ],
+   "data_model": {
+    "journals": {
+     "rows": []
+    },
+    "reminders": {
+     "rows": [
+      {
+       "id": 1,
+       "title": "降血壓藥",
+       "time": "08:00",
+       "status": "啟用中"
+      },
+      {
+       "id": 2,
+       "title": "維他命C",
+       "time": "12:00",
+       "status": "啟用中"
+      }
+     ]
+    },
+    "conflicts": {
+     "rows": [
+      {
+       "id": 1,
+       "title": "阿斯匹靈",
+       "partner": "維他命C",
+       "severity": "輕微",
+       "description": "同時服用請注意腸胃刺激，建議間隔兩小時服用",
+       "emoji": "💊"
+      },
+      {
+       "id": 2,
+       "title": "降血壓藥",
+       "partner": "葡萄柚",
+       "severity": "嚴重",
+       "description": "會影響藥效代謝，請避免同時食用",
+       "emoji": "⚠️"
+      }
+     ]
+    },
+    "remote_status": {
+     "rows": [
+      {
+       "id": 1,
+       "title": "阿斯匹靈",
+       "status": "已服用",
+       "time": "08:05",
+       "synced": "家屬已同步接收",
+       "emoji": "✅"
+      },
+      {
+       "id": 2,
+       "title": "降血壓藥",
+       "status": "已吃藥",
+       "time": "08:00",
+       "synced": "家屬已同步接收",
+       "emoji": "✅"
+      }
+     ]
+    },
+    "nhic_records": {
+     "rows": [
+      {
+       "id": 1,
+       "title": "健保署就診紀錄",
+       "hospital": "仁愛醫院",
+       "doctor": "王醫師",
+       "date": "2027-05-01",
+       "medicines": "降血壓藥、阿斯匹靈"
+      },
+      {
+       "id": 2,
+       "title": "地區藥局調劑",
+       "hospital": "和信藥局",
+       "doctor": "李藥師",
+       "date": "2027-05-05",
+       "medicines": "維他命C、胃藥"
+      }
+     ]
+    }
+   },
+   "user_flow": "flowchart LR\n  A[首頁] --> B[用拍照辨識藥袋]\n  A --> C[和 AI 藥物衝突分析]\n  A --> D[用藥提醒]\n  A --> E[簡單用藥日誌]\n  A --> F[家屬遠端查看]\n  A --> G[「可以串健保的API這樣就可以去查看就診紀錄跟藥…」]",
+   "pages": [
+    {
+     "name": "首頁",
+     "route": "/",
+     "purpose": "提供長輩與家屬快速進入各項核心用藥功能的導航與即時狀態",
+     "maps_to_feature": "用藥提醒",
+     "components": [
+      {
+       "type": "navbar",
+       "lang_switch": true
+      },
+      {
+       "type": "chat_home",
+       "greeting": "你好！要記下的話，直接講就會記下來。",
+       "greeting_nan": "你好！欲記下的話，直接講就會記起來喔。",
+       "placeholder": "按麥克風，直接講就會記下來",
+       "confirm": {
+        "zh": "已幫你填好：藥名「{title}」、數量「{amount}」、時間「{time}」。",
+        "nan": "已經共你填好矣：藥名「{title}」、數量「{amount}」、時間「{time}」。"
+       },
+       "missing": {
+        "zh": "還差「{label}」，直接講就好。",
+        "nan": "猶欠「{label}」，直接講就好喔。"
+       },
+       "voice": true,
+       "samples": [
+        "我要記下，藥名是降血壓藥",
+        "我要記下，藥名是維他命C"
+       ],
+       "fields": [
+        {
+         "id": "title",
+         "type": "text",
+         "label": "藥名",
+         "required": true,
+         "synonyms": [
+          "藥名",
+          "藥",
+          "藥品",
+          "吃什麼藥",
+          "藥仔"
+         ],
+         "examples": [
+          "降血壓藥",
+          "維他命C",
+          "阿斯匹靈"
+         ],
+         "values": [
+          "降血壓藥",
+          "維他命C",
+          "阿斯匹靈",
+          "健保署就診紀錄",
+          "地區藥局調劑"
+         ],
+         "default": "阿斯匹靈"
+        },
+        {
+         "id": "amount",
+         "type": "number",
+         "label": "數量",
+         "required": true,
+         "synonyms": [
+          "數量",
+          "幾個",
+          "幾份"
+         ],
+         "examples": [
+          "1"
+         ],
+         "unit": "元/塊",
+         "default": "1"
+        },
+        {
+         "id": "time",
+         "type": "time",
+         "label": "時間",
+         "required": true,
+         "synonyms": [
+          "時間",
+          "幾點",
+          "點鐘",
+          "早上",
+          "中午",
+          "下午",
+          "晚上",
+          "睡前",
+          "飯後"
+         ],
+         "examples": [
+          "早上八點",
+          "08:00"
+         ],
+         "default": "08:00"
+        }
+       ],
+       "collection": "journals",
+       "auto_save": true,
+       "full": true,
+       "lead": true
+      },
+      {
+       "type": "list",
+       "collection": "reminders",
+       "title_field": "title",
+       "meta": [
+        {
+         "field": "time",
+         "label": "時間"
+        }
+       ],
+       "variant": "compact",
+       "limit": 3,
+       "section": "最近紀錄"
+      },
+      {
+       "type": "button",
+       "label": "前往拍照辨識",
+       "to": "/photo",
+       "variant": "primary"
+      },
+      {
+       "type": "button",
+       "label": "查看用藥日誌",
+       "to": "/journal",
+       "variant": "secondary"
+      },
+      {
+       "type": "section_title",
+       "text": "快速拍照辨識"
+      },
+      {
+       "type": "photo_capture",
+       "label": "拍照按鈕",
+       "fills": {
+        "title": "阿斯匹靈"
+       },
+       "success_to": "/journal",
+       "success_text": "模擬"
+      },
+      {
+       "type": "text",
+       "text": "每日一次，每次一粒"
+      },
+      {
+       "type": "text",
+       "text": "交互作用風險：低"
+      },
+      {
+       "type": "text",
+       "text": "剛剛吃完血壓藥一顆"
+      },
+      {
+       "type": "text",
+       "text": "已記下"
+      },
+      {
+       "type": "text",
+       "text": "今日已按時服藥"
+      },
+      {
+       "type": "section_title",
+       "text": "快速功能選單"
+      },
+      {
+       "type": "button",
+       "label": "和 AI 藥物衝突分析",
+       "to": "/conflict",
+       "variant": "primary"
+      },
+      {
+       "type": "button",
+       "label": "用藥提醒設定",
+       "to": "/reminder",
+       "variant": "secondary"
+      },
+      {
+       "type": "button",
+       "label": "家屬遠端查看",
+       "to": "/remote",
+       "variant": "secondary"
+      },
+      {
+       "type": "button",
+       "label": "健保就診紀錄",
+       "to": "/nhic",
+       "variant": "secondary"
+      },
+      {
+       "type": "form",
+       "collection": "journals",
+       "submit_label": "確認記下",
+       "success_message": "已成功新增用藥紀錄",
+       "success_to": "/journal",
+       "default_status": "已吃藥",
+       "fields": [
+        {
+         "name": "title",
+         "label": "藥名",
+         "type": "text",
+         "required": true,
+         "placeholder": "例：阿斯匹靈",
+         "default": "阿斯匹靈"
+        },
+        {
+         "name": "amount",
+         "label": "數量",
+         "type": "number",
+         "required": true,
+         "placeholder": "1",
+         "default": "1"
+        },
+        {
+         "name": "time",
+         "label": "時間",
+         "type": "time",
+         "required": true,
+         "placeholder": "",
+         "default": "08:00"
+        }
+       ],
+       "placement": "drawer",
+       "drawer_label": "手動填寫"
+      },
+      {
+       "type": "custom",
+       "name": "驗收條件 AC-10 的缺口",
+       "acceptance_ids": [
+        "AC-10"
+       ],
+       "description": "示範版還做不到：「分析衝突按鈕」（按鈕）"
+      },
+      {
+       "type": "custom",
+       "name": "驗收條件 AC-12 的缺口",
+       "acceptance_ids": [
+        "AC-12"
+       ],
+       "description": "示範版還做不到：「查看遠端狀態」（按鈕）"
+      }
+     ],
+     "states": [
+      "空白：尚無快速紀錄",
+      "載入中：正在讀取用藥資訊...",
+      "錯誤：讀取失敗，請重新整理"
+     ],
+     "copy": {
+      "subtitle": "守護長輩健康，輕鬆管理每一顆藥",
+      "empty": "尚無用藥紀錄",
+      "loading": "載入中...",
+      "error": "發生錯誤，請稍後再試"
+     }
+    },
+    {
+     "name": "拍照辨識藥袋",
+     "route": "/photo",
+     "purpose": "透過拍照或上傳藥袋照片自動辨識藥名與服藥頻率",
+     "maps_to_feature": "用拍照辨識藥袋",
+     "components": [
+      {
+       "type": "navbar",
+       "back": {
+        "label": "返回",
+        "to": "/"
+       },
+       "title": "藥袋拍照自動建檔"
+      },
+      {
+       "type": "section_title",
+       "text": "藥袋上傳區"
+      },
+      {
+       "type": "photo_capture",
+       "label": "開始辨識",
+       "fills": {
+        "title": "降血壓藥"
+       },
+       "success_to": "/journal",
+       "success_text": "辨識完成"
+      },
+      {
+       "type": "form",
+       "collection": "journals",
+       "submit_label": "確認建檔",
+       "success_message": "藥袋建檔成功",
+       "success_to": "/journal",
+       "default_status": "待服用",
+       "fields": [
+        {
+         "name": "title",
+         "label": "藥名",
+         "type": "text",
+         "required": true,
+         "placeholder": "藥名",
+         "default": "阿斯匹靈"
+        },
+        {
+         "name": "amount",
+         "label": "數量",
+         "type": "number",
+         "required": true,
+         "placeholder": "1",
+         "default": "1"
+        },
+        {
+         "name": "time",
+         "label": "時間",
+         "type": "time",
+         "required": true,
+         "placeholder": "08:00",
+         "default": "08:00"
+        }
+       ]
+      }
+     ],
+     "states": [
+      "空白：未拍攝照片",
+      "載入中：正在進行 AI 辨識...",
+      "錯誤：辨識失敗，請重新拍攝"
+     ],
+     "copy": {
+      "subtitle": "拍照上傳藥袋，快速完成建檔",
+      "empty": "尚無上傳照片",
+      "loading": "辨識中...",
+      "error": "辨識失敗，請檢查相機權限"
+     }
+    },
+    {
+     "name": "和 AI 藥物衝突分析",
+     "route": "/conflict",
+     "purpose": "智慧分析多種藥物與保健食品間是否有交互作用風險",
+     "maps_to_feature": "和 AI 藥物衝突分析",
+     "components": [
+      {
+       "type": "navbar",
+       "back": {
+        "label": "返回",
+        "to": "/"
+       },
+       "title": "藥物衝突智慧分析"
+      },
+      {
+       "type": "section_title",
+       "text": "衝突分析結果"
+      },
+      {
+       "type": "ai_result",
+       "label": "輸入要查詢的藥品名稱",
+       "placeholder": "請輸入藥名...",
+       "button_label": "AI 重點分析",
+       "samples": [
+        "維他命C",
+        "阿斯匹靈"
+       ],
+       "replies": [
+        {
+         "keywords": [
+          "維他命C"
+         ],
+         "text": "交互作用風險：低，建議間隔兩小時服用",
+         "text_nan": "交互作用風險：低，建議間隔兩小時服用"
+        }
+       ],
+       "default_reply": "無重大衝突風險",
+       "speak": {
+        "auto": true
+       },
+       "nan_auto": true,
+       "default_reply_nan": "無重大衝突風險"
+      },
+      {
+       "type": "list",
+       "collection": "conflicts",
+       "title_field": "title",
+       "subtitle_field": "partner",
+       "meta": [
+        {
+         "field": "severity",
+         "label": "嚴重程度"
+        },
+        {
+         "field": "description",
+         "label": "說明"
+        }
+       ]
+      }
+     ],
+     "states": [
+      "空白：尚無衝突分析資料",
+      "載入中：正在分析藥物成分...",
+      "錯誤：分析服務暫時無法使用"
+     ],
+     "copy": {
+      "subtitle": "多重用藥安心檢查，避免交互作用",
+      "empty": "目前無衝突風險紀錄",
+      "loading": "分析中...",
+      "error": "分析失敗，請稍後再試"
+     }
+    },
+    {
+     "name": "用藥提醒設定",
+     "route": "/reminder",
+     "purpose": "設定每日服藥時間與提醒通知，防止漏吃或重複吃藥",
+     "maps_to_feature": "用藥提醒",
+     "components": [
+      {
+       "type": "navbar",
+       "back": {
+        "label": "返回",
+        "to": "/"
+       },
+       "title": "用藥提醒"
+      },
+      {
+       "type": "section_title",
+       "text": "新增提醒"
+      },
+      {
+       "type": "form",
+       "collection": "reminders",
+       "submit_label": "儲存",
+       "success_message": "已設定提醒",
+       "success_to": "/reminder",
+       "default_status": "啟用中",
+       "fields": [
+        {
+         "name": "title",
+         "label": "藥品名稱",
+         "type": "text",
+         "required": true,
+         "placeholder": "例：降血壓藥",
+         "default": "降血壓藥"
+        },
+        {
+         "name": "time",
+         "label": "提醒時間",
+         "type": "time",
+         "required": true,
+         "placeholder": "0800",
+         "default": "08:00"
+        }
+       ]
+      },
+      {
+       "type": "section_title",
+       "text": "現有提醒列表"
+      },
+      {
+       "type": "list",
+       "collection": "reminders",
+       "title_field": "title",
+       "meta": [
+        {
+         "field": "time",
+         "label": "時間"
+        }
+       ]
+      }
+     ],
+     "states": [
+      "空白：尚無用藥提醒",
+      "載入中：載入提醒中...",
+      "錯誤：無法載入提醒"
+     ],
+     "copy": {
+      "subtitle": "準時提醒長輩吃藥，守護健康",
+      "empty": "尚無用藥提醒",
+      "loading": "載入中...",
+      "error": "載入錯誤"
+     }
+    },
+    {
+     "name": "簡單用藥日誌",
+     "route": "/journal",
+     "purpose": "記錄每日服藥狀況與數量，確保紀錄完整不遺失",
+     "maps_to_feature": "簡單用藥日誌",
+     "components": [
+      {
+       "type": "navbar",
+       "back": {
+        "label": "返回",
+        "to": "/"
+       },
+       "title": "簡單用藥日誌"
+      },
+      {
+       "type": "section_title",
+       "text": "用藥紀錄清單"
+      },
+      {
+       "type": "list",
+       "collection": "journals",
+       "title_field": "title",
+       "meta": [
+        {
+         "field": "amount",
+         "label": "數量"
+        },
+        {
+         "field": "time",
+         "label": "時間"
+        }
+       ],
+       "row_actions": [
+        {
+         "label": "已吃藥",
+         "kind": "set_field",
+         "field": "status",
+         "value": "已服用",
+         "message": "已更新為已吃藥"
+        }
+       ]
+      },
+      {
+       "type": "form",
+       "collection": "journals",
+       "submit_label": "新增",
+       "success_message": "已新增記錄",
+       "success_to": "/journal",
+       "default_status": "已吃藥",
+       "fields": [
+        {
+         "name": "title",
+         "label": "藥名",
+         "type": "text",
+         "required": true,
+         "placeholder": "例：阿斯匹靈",
+         "default": "阿斯匹靈"
+        },
+        {
+         "name": "amount",
+         "label": "數量",
+         "type": "number",
+         "required": true,
+         "placeholder": "1",
+         "default": "1"
+        },
+        {
+         "name": "time",
+         "label": "時間",
+         "type": "time",
+         "required": true,
+         "placeholder": "08:00",
+         "default": "08:00"
+        }
+       ]
+      }
+     ],
+     "states": [
+      "空白：尚無用藥紀錄",
+      "載入中：載入日誌中...",
+      "錯誤：無法取得用藥日誌"
+     ],
+     "copy": {
+      "subtitle": "每日服藥輕鬆記，健康看得見",
+      "empty": "尚無用藥紀錄",
+      "loading": "載入中...",
+      "error": "載入失敗"
+     }
+    },
+    {
+     "name": "家屬遠端查看",
+     "route": "/remote",
+     "purpose": "家屬遠端同步查看長輩服藥狀態，即時掌握是否按時吃藥",
+     "maps_to_feature": "家屬遠端查看",
+     "components": [
+      {
+       "type": "navbar",
+       "back": {
+        "label": "返回",
+        "to": "/"
+       },
+       "title": "家屬遠端查看"
+      },
+      {
+       "type": "section_title",
+       "text": "遠端同步狀態"
+      },
+      {
+       "type": "button",
+       "label": "前往日誌確認服藥",
+       "to": "/journal",
+       "variant": "primary"
+      },
+      {
+       "type": "list",
+       "collection": "remote_status",
+       "title_field": "title",
+       "meta": [
+        {
+         "field": "status",
+         "label": "狀態"
+        },
+        {
+         "field": "time",
+         "label": "時間"
+        },
+        {
+         "field": "synced",
+         "label": "同步狀況"
+        }
+       ]
+      }
+     ],
+     "states": [
+      "空白：尚無遠端同步資料",
+      "載入中：正在同步資料...",
+      "錯誤：同步連線失敗"
+     ],
+     "copy": {
+      "subtitle": "遠端守護長輩，隨時掌握服藥情形",
+      "empty": "尚無用藥紀錄",
+      "loading": "同步中...",
+      "error": "同步失敗"
+     }
+    },
+    {
+     "name": "健保API就診紀錄",
+     "route": "/nhic",
+     "purpose": "串接健保API查看就診紀錄與藥局開立之藥物清單",
+     "maps_to_feature": "「可以串健保的API這樣就可以去查看就診紀錄跟藥…」",
+     "components": [
+      {
+       "type": "navbar",
+       "back": {
+        "label": "返回",
+        "to": "/"
+       },
+       "title": "健保就診紀錄查詢"
+      },
+      {
+       "type": "section_title",
+       "text": "健保署與藥局紀錄"
+      },
+      {
+       "type": "list",
+       "collection": "nhic_records",
+       "title_field": "title",
+       "subtitle_field": "hospital",
+       "meta": [
+        {
+         "field": "doctor",
+         "label": "醫師"
+        },
+        {
+         "field": "date",
+         "label": "日期"
+        },
+        {
+         "field": "medicines",
+         "label": "處方藥物"
+        }
+       ]
+      }
+     ],
+     "states": [
+      "空白：尚無健保就診紀錄",
+      "載入中：正在查詢健保資料...",
+      "錯誤：無法連線健保資料庫"
+     ],
+     "copy": {
+      "subtitle": "一鍵查看健保就診與領藥紀錄",
+      "empty": "尚無健保就診紀錄",
+      "loading": "查詢中...",
+      "error": "連線失敗"
+     }
+    }
+   ],
+   "key_screens": [
+    {
+     "route": "/",
+     "name": "首頁",
+     "why": "首頁"
+    },
+    {
+     "route": "/photo",
+     "name": "拍照辨識藥袋",
+     "why": "主要任務「用拍照辨識藥袋」會經過"
+    },
+    {
+     "route": "/conflict",
+     "name": "和 AI 藥物衝突分析",
+     "why": "對應功能「和 AI 藥物衝突分析」"
+    }
+   ],
+   "layout": {
+    "archetype": "chat_first",
+    "nav": "top",
+    "variants": {},
+    "why": "版面用「對話優先」：首頁改成對話首頁，用說的或打字就能填好表單、點子「幫我設計一個用語音輸入的方式就可以把…」，使用者主要用說的或打字跟 AI 對話完成事情，一打開就是對話框。也考慮過「行事曆」（功能「用藥提醒」），但首頁就是跟 AI 對話，所以以對話優先為主。導覽用「上方導覽列」：對話框佔滿畫面，其他 6 頁收在上方導覽列。"
+   },
+   "lookup_plan": [],
+   "changed_pages": null,
+   "known_limitations": [],
+   "main_task": {
+    "name": "用拍照辨識藥袋",
+    "steps": 2,
+    "path": [
+     "/",
+     "/photo"
+    ]
+   }
+  },
+  "acs": {
+   "AC-3": "在設定頁把提醒時間改成「0800」並按儲存後，出現「已設定」提醒",
+   "AC-4": "在用藥日誌頁點擊新增按鈕後，清單出現項目「阿斯匹靈」、數量 1 的記錄"
+  }
+ },
+ "prj_1764fe81c2_v6": {
+  "source": "backend/data/test8.db prj_1764fe81c2 design_spec v6",
+  "spec": {
+   "app_name": "隨口記帳",
+   "nav": [
+    {
+     "label": "AI對話記帳",
+     "to": "/"
+    },
+    {
+     "label": "月度圖表",
+     "to": "/charts"
+    },
+    {
+     "label": "標籤篩選",
+     "to": "/tags"
+    }
+   ],
+   "data_model": {
+    "records": {
+     "rows": [
+      {
+       "id": 1,
+       "title": "午餐",
+       "amount": 120,
+       "date": "2027-05-20",
+       "tags": [
+        "伙食"
+       ],
+       "type": "支出"
+      },
+      {
+       "id": 2,
+       "title": "咖啡",
+       "amount": 80,
+       "date": "2027-05-21",
+       "tags": [
+        "休閒"
+       ],
+       "type": "支出"
+      },
+      {
+       "id": 3,
+       "title": "薪資",
+       "amount": 35000,
+       "date": "2027-05-01",
+       "tags": [
+        "收入"
+       ],
+       "type": "收入"
+      },
+      {
+       "id": 4,
+       "title": "晚餐",
+       "amount": 200,
+       "date": "2027-05-22",
+       "tags": [
+        "伙食"
+       ],
+       "type": "支出"
+      },
+      {
+       "id": 5,
+       "title": "交通費",
+       "amount": 50,
+       "date": "2027-05-23",
+       "tags": [
+        "交通"
+       ],
+       "type": "支出"
+      }
+     ]
+    }
+   },
+   "user_flow": "flowchart LR\n  A[首頁] --> B[圖表分析]\n  A --> C[標籤篩選]\n  A --> D[編輯紀錄]\n  A --> E[刪除功能]\n  A --> F[補全測試]",
+   "pages": [
+    {
+     "name": "首頁",
+     "route": "/",
+     "purpose": "AI語音對話與快速記帳核心介面。",
+     "maps_to_feature": "語音自動記帳與AI補全",
+     "components": [
+      {
+       "type": "navbar",
+       "lang_switch": true,
+       "title": "隨口記帳"
+      },
+      {
+       "type": "chat_home",
+       "greeting": "你好！想聊什麼都可以，直接用說的或打字告訴我。",
+       "greeting_nan": "你好！想欲開講啥物攏會使，直接講予我聽就好喔。",
+       "placeholder": "輸入想說的話，或按麥克風說話",
+       "voice": true,
+       "samples": [
+        "午餐吃排骨飯花費一百二十",
+        "晚餐花了兩百"
+       ],
+       "fields": [],
+       "full": true,
+       "lead": true
+      },
+      {
+       "type": "ai_result",
+       "mode": "chat",
+       "voice": {
+        "label": "按住說話",
+        "sample_text": "午餐吃排骨飯花費一百二十"
+       },
+       "speak": {
+        "auto": true
+       },
+       "samples": [
+        "午餐吃排骨飯花費一百二十",
+        "晚餐花了兩百"
+       ],
+       "replies": [
+        {
+         "keywords": [
+          "午餐",
+          "排骨飯"
+         ],
+         "text": "已記下午餐 120 元。",
+         "text_nan": "午餐食排骨飯120箍，已經記落去矣喔。",
+         "default_reply_nan": "午餐食排骨飯120箍，已經記落去矣喔。"
+        },
+        {
+         "keywords": [
+          "晚餐"
+         ],
+         "text": "已記下餐飲費 200 元，已補充日期：今日。",
+         "text_nan": "已記下餐飲費200箍，日期補充為今仔日喔。",
+         "default_reply_nan": "已記下餐飲費200箍，日期補充為今仔日喔。"
+        }
+       ],
+       "default_reply": "已記下。",
+       "default_reply_nan": "已經記落去矣喔。"
+      },
+      {
+       "type": "list",
+       "collection": "records",
+       "section": "最近紀錄",
+       "to": "/edit/:id",
+       "tone": {
+        "field": "type",
+        "map": {
+         "收入": "success",
+         "支出": "danger"
+        }
+       },
+       "title_field": "title",
+       "meta": [
+        {
+         "field": "date",
+         "label": "日期"
+        },
+        {
+         "field": "tags",
+         "label": "標籤"
+        },
+        {
+         "field": "amount",
+         "label": "金額",
+         "prefix": "$"
+        }
+       ],
+       "variant": "compact",
+       "limit": 3
+      },
+      {
+       "type": "button",
+       "label": "前往圖表分析",
+       "to": "/charts"
+      },
+      {
+       "type": "button",
+       "label": "前往標籤篩選",
+       "to": "/tags"
+      },
+      {
+       "type": "button",
+       "label": "前往補全測試",
+       "to": "/info_test"
+      }
+     ],
+     "states": [
+      "空白：說話即可開始記帳。",
+      "載入中：AI 思考中...",
+      "錯誤：連線異常。"
+     ],
+     "copy": {
+      "subtitle": "對我說一句話，快速記帳。",
+      "empty": "尚無紀錄，說話即可開始記帳。",
+      "loading": "AI 思考中...",
+      "error": "連線異常。"
+     }
+    },
+    {
+     "name": "編輯紀錄",
+     "route": "/edit/:id",
+     "purpose": "修改或刪除既有紀錄。",
+     "maps_to_feature": "收支手動編輯與刪除",
+     "components": [
+      {
+       "type": "navbar",
+       "back": {
+        "label": "返回",
+        "to": "/"
+       },
+       "title": "編輯紀錄"
+      },
+      {
+       "type": "form",
+       "collection": "records",
+       "submit_label": "儲存",
+       "success_message": "已更新金額為 150",
+       "success_to": "/",
+       "default_status": "已更新",
+       "fields": [
+        {
+         "name": "title",
+         "label": "項目",
+         "type": "text",
+         "required": false
+        },
+        {
+         "name": "amount",
+         "label": "金額",
+         "type": "number",
+         "required": true,
+         "default": 150
+        }
+       ]
+      }
+     ],
+     "states": [
+      "空白：無此紀錄。",
+      "載入中：讀取中...",
+      "錯誤：讀取失敗。"
+     ],
+     "copy": {
+      "empty": "無此紀錄。",
+      "loading": "讀取中。",
+      "error": "讀取失敗。"
+     }
+    },
+    {
+     "name": "圖表分析",
+     "route": "/charts",
+     "purpose": "月度收支分析與報告。",
+     "maps_to_feature": "月度收支圖表呈現",
+     "components": [
+      {
+       "type": "navbar",
+       "title": "月度圖表"
+      },
+      {
+       "type": "ai_result",
+       "label": "帳務洞察",
+       "button_label": "AI 重點分析",
+       "samples": [
+        "本月支出總覽"
+       ],
+       "replies": [
+        {
+         "keywords": [
+          "總覽"
+         ],
+         "text": "本月總支出 400 元，主要為伙食費用，建議節制。",
+         "text_nan": "今仔日總支出400箍，大多是食費，愛加減省喔。"
+        }
+       ]
+      },
+      {
+       "type": "list",
+       "collection": "records",
+       "title_field": "title",
+       "meta": [
+        {
+         "field": "amount",
+         "label": "金額",
+         "prefix": "$"
+        }
+       ],
+       "tone": {
+        "field": "type",
+        "map": {
+         "收入": "success",
+         "支出": "danger"
+        }
+       }
+      }
+     ],
+     "states": [
+      "空白：無數據。",
+      "載入中：分析中...",
+      "錯誤：無法分析。"
+     ],
+     "copy": {
+      "empty": "無數據。",
+      "loading": "分析中...",
+      "error": "無法分析。"
+     }
+    },
+    {
+     "name": "標籤篩選（示範）",
+     "route": "/tags",
+     "purpose": "分類篩選紀錄。",
+     "maps_to_feature": "簡單分類標籤系統",
+     "components": [
+      {
+       "type": "navbar",
+       "title": "標籤篩選"
+      },
+      {
+       "type": "tag_editor",
+       "collection": "records",
+       "title_field": "title",
+       "tags_field": "tags",
+       "filter": true
+      }
+     ],
+     "states": [
+      "空白：尚無標籤。",
+      "載入中：讀取中...",
+      "錯誤：讀取失敗。"
+     ],
+     "copy": {
+      "empty": "尚無標籤。",
+      "loading": "讀取中...",
+      "error": "讀取失敗。"
+     }
+    },
+    {
+     "name": "補充說明",
+     "route": "/info",
+     "purpose": "補充資訊。",
+     "maps_to_feature": "語音自動記帳與AI補全",
+     "components": [
+      {
+       "type": "navbar",
+       "back": {
+        "label": "返回",
+        "to": "/"
+       },
+       "title": "補充說明"
+      },
+      {
+       "type": "text",
+       "text": "請確認餐飲費資訊與今日日期紀錄。"
+      }
+     ],
+     "states": [
+      "空白：無紀錄。",
+      "載入中：讀取中...",
+      "錯誤：錯誤。"
+     ],
+     "copy": {
+      "empty": "無紀錄。",
+      "loading": "讀取中。",
+      "error": "錯誤。"
+     }
+    },
+    {
+     "name": "刪除測試",
+     "route": "/delete_action",
+     "purpose": "刪除功能演示",
+     "maps_to_feature": "收支手動編輯與刪除",
+     "components": [
+      {
+       "type": "navbar",
+       "back": true,
+       "title": "刪除功能"
+      },
+      {
+       "type": "list",
+       "collection": "records",
+       "title_field": "title",
+       "row_actions": [
+        {
+         "label": "刪除",
+         "kind": "delete",
+         "confirm": "確定刪除？"
+        }
+       ],
+       "tone": {
+        "field": "type",
+        "map": {
+         "收入": "success",
+         "支出": "danger"
+        }
+       }
+      }
+     ],
+     "states": [
+      "空白：無紀錄。",
+      "載入中：讀取中...",
+      "錯誤：失敗。"
+     ],
+     "copy": {
+      "empty": "無紀錄。",
+      "loading": "讀取中。",
+      "error": "失敗。"
+     }
+    },
+    {
+     "name": "圖表顯示",
+     "route": "/chart_view",
+     "purpose": "圖表呈現。",
+     "maps_to_feature": "月度收支圖表呈現",
+     "components": [
+      {
+       "type": "navbar"
+      },
+      {
+       "type": "custom",
+       "name": "月度統計",
+       "description": "顯示長條圖",
+       "acceptance_ids": [
+        "AC-4"
+       ]
+      }
+     ],
+     "states": [
+      "空白：無紀錄。",
+      "載入中：處理中...",
+      "錯誤：失敗。"
+     ],
+     "copy": {
+      "empty": "無紀錄。",
+      "loading": "處理中。",
+      "error": "失敗。"
+     }
+    },
+    {
+     "name": "補全測試",
+     "route": "/info_test",
+     "purpose": "自動補全確認。",
+     "maps_to_feature": "語音自動記帳與AI補全",
+     "components": [
+      {
+       "type": "navbar"
+      },
+      {
+       "type": "custom",
+       "name": "自動補全測試",
+       "description": "確認顯示餐飲費",
+       "acceptance_ids": [
+        "AC-10"
+       ]
+      }
+     ],
+     "states": [
+      "空白：無紀錄。",
+      "載入中：處理中...",
+      "錯誤：失敗。"
+     ],
+     "copy": {
+      "empty": "無紀錄。",
+      "loading": "處理中。",
+      "error": "失敗。"
+     }
+    },
+    {
+     "name": "編輯紀錄",
+     "route": "/edit/:id",
+     "purpose": "刪除確認操作",
+     "maps_to_feature": "收支手動編輯與刪除",
+     "components": [
+      {
+       "type": "navbar"
+      },
+      {
+       "type": "text",
+       "text": "請執行刪除或編輯以通過 AC-2/AC-3"
+      }
+     ],
+     "states": [],
+     "copy": {}
+    }
+   ],
+   "key_screens": [
+    {
+     "route": "/",
+     "name": "首頁",
+     "why": "首頁"
+    },
+    {
+     "route": "/charts",
+     "name": "圖表分析",
+     "why": "對應功能「月度收支圖表呈現」"
+    },
+    {
+     "route": "/tags",
+     "name": "標籤篩選（示範）",
+     "why": "對應功能「簡單分類標籤系統」"
+    }
+   ],
+   "layout": {
+    "archetype": "chat_first",
+    "nav": "top",
+    "variants": {},
+    "why": "版面用「對話優先」：點子的核心是跟 AI 對話、功能「語音自動記帳與AI補全」，使用者主要用說的或打字跟 AI 對話完成事情，一打開就是對話框。也考慮過「儀表板」（功能「語音自動記帳與AI補全」），但首頁就是跟 AI 對話，所以以對話優先為主。導覽用「上方導覽列」：對話框佔滿畫面，其他 2 頁收在上方導覽列。"
+   },
+   "lookup_plan": [],
+   "changed_pages": [
+    "/",
+    "/edit/:id"
+   ],
+   "known_limitations": [],
+   "main_task": {
+    "name": "語音自動記帳與AI補全",
+    "steps": 1,
+    "path": [
+     "/"
+    ]
+   }
+  },
+  "acs": {
+   "AC-2": "在首頁點擊手動修改按鈕後，變更金額為「150」並按儲存後，列表該筆金額更新為「150」"
+  }
+ },
+ "prj_39a62a0314_v3": {
+  "source": "backend/data/test8.db prj_39a62a0314 design_spec v3",
+  "spec": {
+   "app_name": "服藥好幫手",
+   "nav": [
+    {
+     "label": "首頁",
+     "to": "/"
+    },
+    {
+     "label": "用藥列表",
+     "to": "/medicines"
+    },
+    {
+     "label": "提醒設定",
+     "to": "/reminders"
+    },
+    {
+     "label": "衝突警示",
+     "to": "/warnings"
+    }
+   ],
+   "data_model": {
+    "medicines": {
+     "rows": [
+      {
+       "id": 1,
+       "title": "降血壓藥",
+       "time": "早上 8:00",
+       "status": "已服用",
+       "warning": "無衝突",
+       "emoji": "💊",
+       "tags": [
+        "處方藥"
+       ]
+      },
+      {
+       "id": 2,
+       "title": "抗凝血藥物",
+       "time": "中午 12:00",
+       "status": "待服用",
+       "warning": "注意與葡萄糖胺可能衝突",
+       "emoji": "💊",
+       "tags": [
+        "處方藥"
+       ]
+      },
+      {
+       "id": 3,
+       "title": "維他命C",
+       "time": "下午 3:00",
+       "status": "待服用",
+       "warning": "無",
+       "emoji": "🍊",
+       "tags": [
+        "保健食品"
+       ]
+      }
+     ]
+    },
+    "reminders": {
+     "rows": [
+      {
+       "id": 1,
+       "title": "早上 8:00 提醒長輩吃藥",
+       "time": "早上 8:00",
+       "status": "已通知照顧者",
+       "emoji": "⏰"
+      },
+      {
+       "id": 2,
+       "title": "中午 12:00 提醒長輩吃藥",
+       "time": "中午 12:00",
+       "status": "未發送",
+       "emoji": "⏰"
+      }
+     ]
+    },
+    "warnings": {
+     "rows": [
+      {
+       "id": 1,
+       "title": "葡萄糖胺與抗凝血藥物衝突警示",
+       "description": "注意與抗凝血藥物可能衝突",
+       "status": "注意",
+       "emoji": "⚠️"
+      },
+      {
+       "id": 2,
+       "title": "銀杏葉與阿斯匹靈衝突警示",
+       "description": "注意與抗血小板藥物併用可能增加出血風險",
+       "status": "注意",
+       "emoji": "⚠️"
+      }
+     ]
+    }
+   },
+   "user_flow": "flowchart LR\n  A[首頁] --> B[用藥列表與時間管理]\n  A --> C[提醒設定與通知]\n  A --> D[衝突警示]\n  B --> C\n  C --> D",
+   "pages": [
+    {
+     "name": "首頁",
+     "route": "/",
+     "purpose": "提供快速語音輸入與拍照辨識藥單，解決長輩手動輸入複雜藥名與服藥時間的痛點。",
+     "maps_to_feature": "拍照辨識與語音輸入",
+     "components": [
+      {
+       "type": "navbar",
+       "lang_switch": true,
+       "title": "服藥好幫手"
+      },
+      {
+       "type": "hero",
+       "title": "輕鬆管理長輩用藥",
+       "subtitle": "用講的、用拍的，快速完成藥品登記與提醒",
+       "cta": {
+        "label": "查看用藥列表",
+        "to": "/medicines"
+       },
+       "secondary_cta": {
+        "label": "查看衝突警示",
+        "to": "/warnings"
+       }
+      },
+      {
+       "type": "button",
+       "label": "前往衝突警示",
+       "to": "/warnings",
+       "variant": "secondary"
+      },
+      {
+       "type": "button",
+       "label": "前往提醒設定",
+       "to": "/reminders",
+       "variant": "primary"
+      },
+      {
+       "type": "section_title",
+       "text": "語音輸入藥名"
+      },
+      {
+       "type": "form",
+       "collection": "medicines",
+       "submit_label": "確認新增",
+       "success_message": "已成功新增用藥",
+       "success_to": "/medicines",
+       "default_status": "待服用",
+       "fields": [
+        {
+         "name": "title",
+         "label": "藥品名稱",
+         "type": "text",
+         "required": true,
+         "placeholder": "請說出或輸入藥名"
+        }
+       ]
+      },
+      {
+       "type": "voice_input",
+       "target": "title",
+       "sample_text": "阿斯匹靈",
+       "label": "按住說話",
+       "lang": "zh-TW",
+       "retry_label": "重新講一次",
+       "retry_status": "請重新唸出藥名",
+       "success_text": "模擬語音辨識成功"
+      },
+      {
+       "type": "section_title",
+       "text": "拍照辨識藥單"
+      },
+      {
+       "type": "photo_capture",
+       "label": "拍照上傳",
+       "fills": {
+        "title": "降血壓藥"
+       },
+       "success_to": "/medicines",
+       "success_text": "辨識完成"
+      }
+     ],
+     "states": [
+      "空白：目前尚無用藥紀錄，請點擊下方新增",
+      "載入中：正在辨識藥單與語音內容...",
+      "錯誤：無法辨識語音或相機未開啟，請再試一次"
+     ],
+     "copy": {
+      "empty": "目前尚無用藥紀錄，請點擊下方新增",
+      "loading": "正在辨識藥單與語音內容...",
+      "error": "無法辨識語音或相機未開啟，請再試一次"
+     }
+    },
+    {
+     "name": "用藥列表",
+     "route": "/medicines",
+     "purpose": "顯示長輩基本用藥列表與時間管理，支援新增藥品與查看狀態。",
+     "maps_to_feature": "長輩基本用藥列表與時間管理",
+     "components": [
+      {
+       "type": "navbar",
+       "back": true,
+       "title": "用藥列表"
+      },
+      {
+       "type": "search",
+       "placeholder": "搜尋藥品名稱..."
+      },
+      {
+       "type": "filter",
+       "field": "status",
+       "label": "狀態篩選"
+      },
+      {
+       "type": "card_grid",
+       "collection": "medicines",
+       "section": "目前用藥清單",
+       "title_field": "title",
+       "subtitle_field": "time",
+       "badge_field": "status",
+       "meta": [
+        {
+         "field": "warning",
+         "label": "衝突狀態"
+        }
+       ]
+      },
+      {
+       "type": "section_title",
+       "text": "新增用藥項目"
+      },
+      {
+       "type": "form",
+       "collection": "medicines",
+       "submit_label": "新增藥品",
+       "success_message": "新用藥項目已建立",
+       "success_to": "/medicines",
+       "default_status": "待服用",
+       "fields": [
+        {
+         "name": "title",
+         "label": "藥品名稱",
+         "type": "text",
+         "required": true,
+         "placeholder": "例如：維他命C"
+        },
+        {
+         "name": "time",
+         "label": "服藥時間",
+         "type": "text",
+         "required": true,
+         "placeholder": "例如：下午三點"
+        },
+        {
+         "name": "warning",
+         "label": "衝突備註",
+         "type": "text",
+         "required": false,
+         "placeholder": "無衝突"
+        }
+       ]
+      }
+     ],
+     "states": [
+      "空白：目前尚無用藥紀錄，請點擊下方新增",
+      "載入中：正在載入用藥清單...",
+      "錯誤：無法取得用藥資料，請重新整理"
+     ],
+     "copy": {
+      "empty": "目前尚無用藥紀錄，請點擊下方新增",
+      "loading": "正在載入用藥清單...",
+      "error": "無法取得用藥資料，請重新整理"
+     }
+    },
+    {
+     "name": "提醒設定",
+     "route": "/reminders",
+     "purpose": "設定服藥提醒並通知照顧者，確保長輩按時吃藥。",
+     "maps_to_feature": "服藥提醒與照顧者通知",
+     "components": [
+      {
+       "type": "navbar",
+       "back": true,
+       "title": "提醒與照顧者通知"
+      },
+      {
+       "type": "section_title",
+       "text": "新增提醒時段"
+      },
+      {
+       "type": "form",
+       "collection": "reminders",
+       "submit_label": "儲存提醒",
+       "success_message": "提醒設定已儲存",
+       "success_to": "/reminders",
+       "default_status": "未發送",
+       "fields": [
+        {
+         "name": "title",
+         "label": "提醒內容",
+         "type": "text",
+         "required": false,
+         "placeholder": "例如：早上 8:00 提醒長輩吃藥"
+        },
+        {
+         "name": "time",
+         "label": "提醒時間",
+         "type": "text",
+         "required": false,
+         "placeholder": "早上八點"
+        }
+       ]
+      },
+      {
+       "type": "list",
+       "collection": "reminders",
+       "section": "提醒與通知紀錄",
+       "title_field": "title",
+       "subtitle_field": "time",
+       "row_actions": [
+        {
+         "label": "發送通知給照顧者",
+         "kind": "set_field",
+         "field": "status",
+         "value": "已通知照顧者",
+         "message": "通知已送達照顧者手機"
+        }
+       ]
+      }
+     ],
+     "states": [
+      "空白：目前尚無提醒設定",
+      "載入中：正在載入提醒設定...",
+      "錯誤：無法儲存提醒，請檢查欄位"
+     ],
+     "copy": {
+      "empty": "目前尚無提醒設定",
+      "loading": "正在載入提醒設定...",
+      "error": "無法儲存提醒，請檢查欄位"
+     }
+    },
+    {
+     "name": "衝突警示",
+     "route": "/warnings",
+     "purpose": "提供藥物衝突基礎警示，避免長輩同時服用具交互作用的藥品與保健食品。",
+     "maps_to_feature": "藥物衝突基礎警示",
+     "components": [
+      {
+       "type": "navbar",
+       "back": true,
+       "title": "藥物衝突警示"
+      },
+      {
+       "type": "section_title",
+       "text": "藥品衝突檢測"
+      },
+      {
+       "type": "form",
+       "collection": "warnings",
+       "submit_label": "比對衝突",
+       "success_message": "已完成藥物比對",
+       "success_to": "/warnings",
+       "default_status": "注意",
+       "fields": [
+        {
+         "name": "title",
+         "label": "輸入新藥或保健食品",
+         "type": "text",
+         "required": true,
+         "placeholder": "例如：葡萄糖胺"
+        },
+        {
+         "name": "description",
+         "label": "比對結果",
+         "type": "text",
+         "required": true,
+         "placeholder": "注意與抗凝血藥物可能衝突"
+        }
+       ]
+      },
+      {
+       "type": "list",
+       "collection": "warnings",
+       "section": "目前衝突警示列表",
+       "title_field": "title",
+       "subtitle_field": "description"
+      }
+     ],
+     "states": [
+      "空白：目前沒有任何藥物衝突警示",
+      "載入中：正在進行藥物比對...",
+      "錯誤：無法進行衝突檢測，請稍後再試"
+     ],
+     "copy": {
+      "empty": "目前沒有任何藥物衝突警示",
+      "loading": "正在進行藥物比對...",
+      "error": "無法進行衝突檢測，請稍後再試"
+     }
+    }
+   ],
+   "key_screens": [
+    {
+     "route": "/",
+     "name": "首頁",
+     "why": "首頁"
+    },
+    {
+     "route": "/medicines",
+     "name": "用藥列表",
+     "why": "對應功能「長輩基本用藥列表與時間管理」"
+    },
+    {
+     "route": "/reminders",
+     "name": "提醒設定",
+     "why": "對應功能「服藥提醒與照顧者通知」"
+    }
+   ],
+   "main_task": {
+    "name": "拍照辨識與語音輸入",
+    "steps": 1,
+    "path": [
+     "/"
+    ]
+   }
+  },
+  "acs": {
+   "AC-3": "在提醒設定頁勾選「早上八點」並按「儲存提醒」後，列表出現「早上 8:00 提醒長輩吃藥」且畫面顯示成功提示"
+  }
+ },
+ "prj_e99542537a_v2": {
+  "source": "backend/data/test8.db prj_e99542537a design_spec v2",
+  "spec": {
+   "app_name": "聲控記帳",
+   "nav": [
+    {
+     "label": "首頁",
+     "to": "/"
+    },
+    {
+     "label": "預算提醒",
+     "to": "/budget"
+    },
+    {
+     "label": "歷史紀錄",
+     "to": "/history"
+    },
+    {
+     "label": "收支圖表",
+     "to": "/charts"
+    }
+   ],
+   "data_model": {
+    "records": {
+     "rows": [
+      {
+       "id": 1,
+       "emoji": "🍔",
+       "title": "早餐",
+       "amount": 100,
+       "type": "支出",
+       "category": "餐飲",
+       "date": "2027-05-01"
+      },
+      {
+       "id": 2,
+       "emoji": "💰",
+       "title": "薪水",
+       "amount": 30000,
+       "type": "收入",
+       "category": "其他",
+       "date": "2027-05-02"
+      },
+      {
+       "id": 3,
+       "emoji": "🚆",
+       "title": "捷運",
+       "amount": 35,
+       "type": "支出",
+       "category": "交通",
+       "date": "2027-05-03"
+      }
+     ]
+    },
+    "budgets": {
+     "rows": [
+      {
+       "id": 1,
+       "amount": 100
+      },
+      {
+       "id": 2,
+       "amount": 5000
+      }
+     ]
+    }
+   },
+   "user_flow": "flowchart LR\n  A[首頁] --> B[預算提醒頁]\n  A --> C[歷史紀錄頁]\n  A --> D[收支圖表頁]\n  B --> C",
+   "pages": [
+    {
+     "name": "首頁",
+     "route": "/",
+     "purpose": "語音快速記帳",
+     "maps_to_feature": "用說的快速記錄並自動分辨收支與分類",
+     "components": [
+      {
+       "type": "navbar",
+       "lang_switch": true
+      },
+      {
+       "type": "chat_home",
+       "greeting": "你好！要手動新增紀錄的話，直接用說的或打字告訴我就好。",
+       "greeting_nan": "你好！欲手動新增紀錄的話，直接講予我聽就好喔。",
+       "placeholder": "輸入想說的話，或按麥克風說話",
+       "confirm": {
+        "zh": "已幫你填好：圖示符號「{emoji}」、項目名稱「{title}」、金額「{amount}」、收支類型「{type}」，請確認後按「手動新增紀錄」。",
+        "nan": "已經共你填好矣：圖示符號「{emoji}」、項目名稱「{title}」、金額「{amount}」、收支類型「{type}」，請你確認了後揤「手動新增紀錄」喔。"
+       },
+       "missing": {
+        "zh": "還需要知道{label}，請再說一次。",
+        "nan": "閣愛知影{label}，請你閣講一擺喔。"
+       },
+       "voice": true,
+       "samples": [
+        "我要手動新增紀錄，圖示符號是🍔，項目名稱是早餐，金額100元，收支類型是支出，分類是餐飲，2027-05-01",
+        "我要手動新增紀錄，圖示符號是💰，項目名稱是薪水，金額30000元，收支類型是收入，分類是其他，2027-05-02"
+       ],
+       "fields": [
+        {
+         "id": "emoji",
+         "type": "text",
+         "label": "圖示符號",
+         "required": true,
+         "synonyms": [
+          "圖示符號"
+         ],
+         "examples": [
+          "🍔"
+         ],
+         "values": [
+          "🍔"
+         ]
+        },
+        {
+         "id": "title",
+         "type": "text",
+         "label": "項目名稱",
+         "required": true,
+         "synonyms": [
+          "項目名稱"
+         ],
+         "examples": [
+          "早餐",
+          "薪水",
+          "捷運"
+         ],
+         "values": [
+          "早餐",
+          "薪水",
+          "捷運"
+         ]
+        },
+        {
+         "id": "amount",
+         "type": "number",
+         "label": "金額",
+         "required": true,
+         "synonyms": [
+          "金額",
+          "多少錢",
+          "價格",
+          "元",
+          "塊"
+         ],
+         "examples": [
+          "100",
+          "30000",
+          "35"
+         ],
+         "unit": "元/塊"
+        },
+        {
+         "id": "type",
+         "type": "select",
+         "label": "收支類型",
+         "required": true,
+         "synonyms": [
+          "收支類型"
+         ],
+         "options": [
+          "收入",
+          "支出"
+         ],
+         "examples": [
+          "收入",
+          "支出"
+         ],
+         "keywords": {
+          "收入": [
+           "入帳",
+           "進帳",
+           "領了",
+           "領到",
+           "領",
+           "賺了",
+           "賺",
+           "收到"
+          ],
+          "支出": [
+           "花了",
+           "花",
+           "買了",
+           "買",
+           "付了",
+           "付",
+           "繳了",
+           "繳",
+           "刷卡"
+          ]
+         },
+         "item_keywords": {
+          "收入": [
+           "薪水",
+           "獎金",
+           "紅包",
+           "利息",
+           "股息"
+          ]
+         }
+        },
+        {
+         "id": "category",
+         "type": "text",
+         "label": "分類",
+         "required": true,
+         "synonyms": [
+          "分類",
+          "類別",
+          "種類"
+         ],
+         "examples": [
+          "餐飲",
+          "其他",
+          "交通"
+         ],
+         "values": [
+          "餐飲",
+          "其他",
+          "交通"
+         ]
+        },
+        {
+         "id": "date",
+         "type": "date",
+         "label": "日期",
+         "required": true,
+         "synonyms": [
+          "日期",
+          "哪天",
+          "今天",
+          "明天",
+          "後天",
+          "星期",
+          "禮拜",
+          "號"
+         ],
+         "examples": [
+          "2027-05-01",
+          "2027-05-02",
+          "2027-05-03"
+         ]
+        }
+       ],
+       "collection": "records",
+       "full": true,
+       "lead": true
+      },
+      {
+       "type": "list",
+       "collection": "records",
+       "title_field": "title",
+       "subtitle_field": "category",
+       "meta": [
+        {
+         "field": "amount",
+         "label": "金額（元）",
+         "prefix": "$"
+        }
+       ],
+       "tone": {
+        "field": "type",
+        "map": {
+         "收入": "success",
+         "支出": "danger"
+        }
+       },
+       "icon": {
+        "field": "emoji"
+       },
+       "variant": "compact",
+       "limit": 3,
+       "section": "最近紀錄"
+      },
+      {
+       "type": "section_title",
+       "text": "語音快速記帳"
+      },
+      {
+       "type": "voice_input",
+       "target": "title",
+       "sample_text": "早餐花了一百元",
+       "label": "按住說話記帳",
+       "lang": "zh-TW",
+       "retry_label": "重講",
+       "retry_status": "請重新說出花費",
+       "success_text": "早餐 100 支出"
+      },
+      {
+       "type": "form",
+       "collection": "records",
+       "submit_label": "手動新增紀錄",
+       "success_message": "已成功新增記帳紀錄",
+       "success_to": "/history",
+       "default_status": "待確認",
+       "fields": [
+        {
+         "name": "emoji",
+         "label": "圖示符號",
+         "type": "text",
+         "required": true,
+         "placeholder": "例：🍔",
+         "options": []
+        },
+        {
+         "name": "title",
+         "label": "項目名稱",
+         "type": "text",
+         "required": true,
+         "placeholder": "例如 早餐",
+         "options": []
+        },
+        {
+         "name": "amount",
+         "label": "金額",
+         "type": "number",
+         "required": true,
+         "placeholder": "例如 100",
+         "options": []
+        },
+        {
+         "name": "type",
+         "label": "收支類型",
+         "type": "select",
+         "required": true,
+         "placeholder": "",
+         "options": [
+          "收入",
+          "支出"
+         ]
+        },
+        {
+         "name": "category",
+         "label": "分類",
+         "type": "text",
+         "required": true,
+         "placeholder": "例如 餐飲",
+         "options": []
+        },
+        {
+         "name": "date",
+         "label": "日期",
+         "type": "date",
+         "required": true,
+         "placeholder": "例：2027-05-01",
+         "options": []
+        }
+       ],
+       "placement": "drawer",
+       "drawer_label": "手動填寫"
+      },
+      {
+       "type": "section_title",
+       "text": "快捷導航"
+      },
+      {
+       "type": "button",
+       "label": "前往預算提醒",
+       "to": "/budget",
+       "variant": "primary"
+      },
+      {
+       "type": "button",
+       "label": "前往收支圖表",
+       "to": "/charts",
+       "variant": "secondary"
+      },
+      {
+       "type": "section_title",
+       "text": "最近記帳紀錄"
+      },
+      {
+       "type": "filter",
+       "field": "type",
+       "label": "篩選收支類型"
+      },
+      {
+       "type": "custom",
+       "name": "驗收條件 AC-5 的缺口",
+       "acceptance_ids": [
+        "AC-5"
+       ],
+       "description": "示範版還做不到：「切換」（按鈕）"
+      }
+     ],
+     "states": [
+      "空白：尚無任何記帳資料，請點擊上方按鈕開始記錄。",
+      "載入中：正在讀取記帳資料中...",
+      "錯誤：讀取資料失敗，請重新整理頁面。"
+     ],
+     "copy": {
+      "subtitle": "用說的輕鬆記帳，自動幫你分類收支",
+      "empty": "尚無任何記帳資料，請點擊上方按鈕開始記錄。",
+      "loading": "正在讀取記帳資料中...",
+      "error": "讀取資料失敗，請重新整理頁面。"
+     }
+    },
+    {
+     "name": "預算提醒頁",
+     "route": "/budget",
+     "purpose": "設定預算上限與超支提醒",
+     "maps_to_feature": "超額時彈窗與列表即時預算提醒",
+     "components": [
+      {
+       "type": "navbar"
+      },
+      {
+       "type": "section_title",
+       "text": "本月預算控制"
+      },
+      {
+       "type": "text",
+       "text": "已超過上限"
+      },
+      {
+       "type": "threshold_alert",
+       "label": "本月支出合計",
+       "collection": "records",
+       "sum": "amount",
+       "where": {
+        "type": "支出"
+       },
+       "limit": {
+        "collection": "budgets",
+        "field": "amount"
+       },
+       "over_text": "已超過上限",
+       "under_text": "預算額度尚可"
+      },
+      {
+       "type": "form",
+       "collection": "budgets",
+       "submit_label": "儲存預算上限",
+       "success_message": "已成功更新預算上限",
+       "success_to": "/history",
+       "default_status": "設定中",
+       "fields": [
+        {
+         "name": "amount",
+         "label": "預算上限金額",
+         "type": "number",
+         "required": true,
+         "placeholder": "100",
+         "options": []
+        }
+       ]
+      }
+     ],
+     "states": [
+      "空白：尚無預算上限設定。",
+      "載入中：正在載入預算設定...",
+      "錯誤：無法載入預算設定。"
+     ],
+     "copy": {
+      "subtitle": "隨時掌握預算額度，避免超支",
+      "empty": "尚無預算上限設定。",
+      "loading": "正在載入預算設定...",
+      "error": "無法載入預算設定。"
+     }
+    },
+    {
+     "name": "歷史紀錄頁",
+     "route": "/history",
+     "purpose": "檢視與搜尋歷史記帳紀錄",
+     "maps_to_feature": "一目了然的歷史紀錄清單",
+     "components": [
+      {
+       "type": "navbar"
+      },
+      {
+       "type": "section_title",
+       "text": "歷史記帳清單"
+      },
+      {
+       "type": "search",
+       "placeholder": "輸入關鍵字搜尋紀錄（例：早餐）"
+      },
+      {
+       "type": "filter",
+       "field": "type",
+       "label": "篩選收支類型"
+      },
+      {
+       "type": "list",
+       "collection": "records",
+       "title_field": "title",
+       "subtitle_field": "category",
+       "meta": [
+        {
+         "field": "amount",
+         "label": "金額（元）",
+         "prefix": "$"
+        },
+        {
+         "field": "date",
+         "label": "日期"
+        }
+       ],
+       "tone": {
+        "field": "type",
+        "map": {
+         "收入": "success",
+         "支出": "danger"
+        }
+       },
+       "icon": {
+        "field": "emoji"
+       }
+      }
+     ],
+     "states": [
+      "空白：尚無記錄",
+      "載入中：正在載入歷史紀錄...",
+      "錯誤：無法載入歷史紀錄。"
+     ],
+     "copy": {
+      "subtitle": "所有收支明細，輕鬆查詢一目了然",
+      "empty": "尚無記錄",
+      "loading": "正在載入歷史紀錄...",
+      "error": "無法載入歷史紀錄。"
+     }
+    },
+    {
+     "name": "收支圖表頁",
+     "route": "/charts",
+     "purpose": "以圖表檢視每月收支狀況",
+     "maps_to_feature": "直覺易讀的每月收支圖表",
+     "components": [
+      {
+       "type": "navbar"
+      },
+      {
+       "type": "section_title",
+       "text": "收支分佈圖"
+      },
+      {
+       "type": "text",
+       "text": "收入總計：30000 元 | 支出總計：135 元"
+      },
+      {
+       "type": "list",
+       "collection": "records",
+       "title_field": "title",
+       "subtitle_field": "type",
+       "meta": [
+        {
+         "field": "amount",
+         "label": "金額（元）",
+         "prefix": "$"
+        }
+       ],
+       "tone": {
+        "field": "type",
+        "map": {
+         "收入": "success",
+         "支出": "danger"
+        }
+       },
+       "icon": {
+        "field": "emoji"
+       }
+      }
+     ],
+     "states": [
+      "空白：尚無圖表數據可供顯示。",
+      "載入中：正在計算收支數據...",
+      "錯誤：無法載入圖表。"
+     ],
+     "copy": {
+      "subtitle": "直覺掌握每月財務收支分佈",
+      "empty": "尚無圖表數據可供顯示。",
+      "loading": "正在計算收支數據...",
+      "error": "無法載入圖表。"
+     }
+    }
+   ],
+   "key_screens": [
+    {
+     "route": "/",
+     "name": "首頁",
+     "why": "首頁"
+    },
+    {
+     "route": "/budget",
+     "name": "預算提醒頁",
+     "why": "對應功能「超額時彈窗與列表即時預算提醒」"
+    },
+    {
+     "route": "/history",
+     "name": "歷史紀錄頁",
+     "why": "對應功能「一目了然的歷史紀錄清單」"
+    }
+   ],
+   "layout": {
+    "archetype": "chat_first",
+    "nav": "top",
+    "variants": {},
+    "why": "版面用「對話優先」：首頁改成對話首頁，用說的或打字就能填好表單、功能「用說的快速記錄並自動分辨收支與分類」，使用者主要用說的或打字跟 AI 對話完成事情，一打開就是對話框。也考慮過「儀表板」（功能「超額時彈窗與列表即時預算提醒」），但首頁就是跟 AI 對話，所以以對話優先為主。導覽用「上方導覽列」：對話框佔滿畫面，其他 3 頁收在上方導覽列。"
+   },
+   "lookup_plan": [],
+   "changed_pages": null,
+   "known_limitations": [],
+   "main_task": {
+    "name": "用說的快速記錄並自動分辨收支與分類",
+    "steps": 1,
+    "path": [
+     "/"
+    ]
+   }
+  },
+  "acs": {
+   "AC-3": "在設定頁把預算上限改成「100」並按「儲存」後，出現「已超過上限」提醒"
+  }
+ }
+}

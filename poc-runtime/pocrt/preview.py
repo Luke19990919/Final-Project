@@ -42,7 +42,11 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
                     n = int(self.headers.get("Content-Length") or 0)
                 except ValueError:
                     n = 0
-                status, headers, data = fill.handle(self.rfile.read(n) if 0 < n <= MAX_BODY else b"", self.headers.get("Referer") or "")
+                if n > MAX_BODY:
+                    self.close_connection = True                       # the oversized body is not read
+                    status, headers, data = fill.too_big()
+                else:
+                    status, headers, data = fill.handle(self.rfile.read(n) if n > 0 else b"", self.headers.get("Referer") or "")
                 self.send_response(status)
                 for k, v in headers.items():
                     self.send_header(k, v)

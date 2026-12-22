@@ -4,7 +4,7 @@
 export type StageId = 'clarify' | 'research' | 'design' | 'develop' | 'verify'
 export interface Failure {
   step: string; stage?: string; stage_label?: string; agent?: string | null; task?: string | null
-  kind: 'rate_limit' | 'unavailable' | 'timeout' | 'validation' | 'quota' | 'budget' | 'exception' | 'interrupted' | string
+  kind: 'rate_limit' | 'unavailable' | 'timeout' | 'validation' | 'quota' | 'billing' | 'budget' | 'exception' | 'interrupted' | string
   message?: string; detail?: string | null; traceback?: string | null; retryable?: boolean; failed_at?: string | null
 }
 export type StageStatus = 'pending' | 'running' | 'waiting' | 'done' | 'failed'
@@ -52,6 +52,11 @@ export interface Message {
   options?: string[]
   /** PM 的提問（後端 meta.questions）；多題時前端顯示批次作答 */
   questions?: Question[]
+  /** 使用者附的截圖（url 已是可直接顯示的網址；omitted＝匯入的包沒帶圖） */
+  images?: { name: string; url?: string; omitted?: boolean }[]
+  /** 首頁「＋」附的文件與網址（網址 ok:false＝讀不到，reason 是白話原因） */
+  files?: { name: string; bytes?: number; url?: string; omitted?: boolean }[]
+  urls?: { url: string; ok: boolean; title?: string; reason?: string; truncated?: boolean }[]
   /** PM 這一輪整理的需求草稿 */
   draft?: Draft
   created_at: string
@@ -136,6 +141,8 @@ export interface AcceptanceReport extends ArtifactBase {
     status: 'pass' | 'fail' | 'unknown'
     evidence_screenshot?: string | null
     owner?: 'uiux' | 'dev'
+    /** 沒通過的原因類別；舊報告沒有 */
+    cause?: 'poc' | 'tool' | 'ai_unavailable' | 'template_limit' | null
     note: string
   }[]
   verdict: 'pass' | 'fail' | 'unknown'
@@ -164,7 +171,7 @@ export interface LastFeedback {
 export interface NoProgress { rounds: number; criteria: { id: string; description: string; owner?: 'uiux' | 'dev' | null }[] }
 
 /** 驗收結束還沒通過的需求條件（fail＝未通過，unknown＝無法判定） */
-export interface UnmetCriterion { id: string; description: string; status: 'fail' | 'unknown'; owner?: 'uiux' | 'dev' | null; reason: string; evidence_screenshot?: string | null }
+export interface UnmetCriterion { id: string; description: string; status: 'fail' | 'unknown'; owner?: 'uiux' | 'dev' | null; cause?: 'poc' | 'tool' | 'ai_unavailable' | 'template_limit' | null; reason: string; evidence_screenshot?: string | null }
 
 export interface TrialNotes {
   version: number

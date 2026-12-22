@@ -165,6 +165,30 @@ for (let i = 0; i < all.length; i++) {
         await locate(root, sel).setInputFiles(s.value, { timeout: TIMEOUT })
         break
       }
+      case 'paste_image': case 'drop_image': {
+        // Test helper: build a picture (value "WxH", default 800x600; "text" = a non-image file) and deliver it the way a person would — Ctrl+V into the
+        // element (selector), or drag it onto the element. The picture is noisy on purpose so a big one stays big as a JPEG.
+        if (!sel) throw new Error(`${s.action} needs a selector`)
+        const el = locate(root, sel)
+        await el.waitFor({ timeout: TIMEOUT })
+        await el.evaluate(async (node, { kind, spec }) => {
+          const dt = new DataTransfer()
+          if (spec === 'text') dt.items.add(new File(['hello'], 'note.txt', { type: 'text/plain' }))
+          else {
+            const [w, h] = String(spec || '800x600').split('x').map(Number)
+            const c = document.createElement('canvas'); c.width = w; c.height = h
+            const g = c.getContext('2d')
+            const im = g.createImageData(w, h)
+            for (let i = 0; i < im.data.length; i += 4) { im.data[i] = (i * 7) & 255; im.data[i + 1] = (i * 13) & 255; im.data[i + 2] = (i * 29) & 255; im.data[i + 3] = 255 }
+            g.putImageData(im, 0, 0)
+            const blob = await new Promise((res) => c.toBlob(res, 'image/png'))
+            dt.items.add(new File([blob], 'shot.png', { type: 'image/png' }))
+          }
+          if (kind === 'paste_image') node.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+          else { node.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); node.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })) }
+        }, { kind: s.action, spec: s.value })
+        break
+      }
       case 'hold': {   // press and hold the element for value ms (default 600), then release — e.g. a push-to-talk button
         if (!sel) throw new Error('hold needs a selector')
         const el = locate(root, sel)

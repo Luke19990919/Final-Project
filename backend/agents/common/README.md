@@ -59,6 +59,25 @@ History: smoke on 2026-12-13 used the `-latest` aliases (actual versions 3.8-fla
 - Override: `LLM_FALLBACK_<TIER>=a,b` (or `none` = old long retries), `LLM_FALLBACK_STRONG=0`. `quota_status()["fallbacks"]` shows the chains
 - Usage records: `model` = the model really called, `fallback_from` = the tier's model, `fallback_tried` = what happened to each model given up on (JSONL log and `state["llm_usage"]`; the DB `llm_usage` table has no column for them yet)
 
+**Claude path (user 12/22: Haiku 5.5 everyday, Sonnet 5.6 for analysis / design)**
+- Settings when switching: `LLM_PROVIDER=anthropic`, `LLM_MODEL_CHEAP` / `LLM_MODEL_DEFAULT=anthropic/claude-haiku-5-5`,
+  `LLM_MODEL_STRONG=anthropic/claude-sonnet-5-6`, `IDEA2POC_ANALYSIS_TIER=strong`, `IDEA2POC_DESIGN_TIER=strong`. Vision follows
+  default (Haiku). Without `LLM_MODEL_*`, the anthropic defaults are Haiku 5.5 for cheap and default. A leftover global
+  `LLM_RPM` (8 in the current `.env`) also caps Claude at 8 calls a minute; set `LLM_RPM_CLAUDE_HAIKU_5_5` /
+  `LLM_RPM_CLAUDE_SONNET_5_6` to the account's real limits (Console → Limits) instead.
+- Backups: Haiku (cheap / default / vision) overloaded → Sonnet 5.6. Sonnet has none: after the short retries (≤ 15 s) it raises
+  `ModelUnavailable` and `analysis_tier` / `design_tier` go back to Haiku with a warning.
+- Errors: a 529 `overloaded_error` is an overload (short retries, then the backup). A 429 is a per-minute limit (`RateLimited`);
+  Claude has no daily quota. Credit used up (400 "credit balance is too low") → `CreditExhausted` (a `QuotaExceeded`,
+  `error_kind="billing"`): no backup and no retry, because every model is on the same account. The message is plain
+  (`CREDIT_MSG`: add credit in the Console's Plans & Billing).
+- Images: LiteLLM turns our `image_url` data URLs into Claude base64 image blocks. Every upload format (jpeg / png / webp,
+  ≤ 1.5 MB) is one Claude reads. `scrub_images` works the same.
+- `complete(effort=...)` sets the reasoning effort for one call. `poc_fill` asks Claude for `"low"`: Haiku 5.5 thinks by default,
+  and that hidden thinking was most of its 4–5 s. Never `"none"`: Sonnet 5.6 answers 400 to thinking "disabled".
+- Real check (12/22, 9 calls, US$0.0032 in all): `poc_fill` on Haiku took 1.4–5.3 s at default effort, 3.6–4.3 s at low (the
+  7 s limit holds). Image fill and image reading worked; Sonnet 5.6 answered and cost was recorded at its registered price.
+
 Usage: every call writes one record (tokens, latency_ms, cost_usd, retries, rate_limited_ms, error_kind, cost_basis) → `common/logs/llm_usage.jsonl` + `state["llm_usage"]` + the orchestrator's DB `llm_usage` table (via `set_usage_sink`).
 **Cost: records "equivalent cost"** (`LLM_COST_MODE=equivalent`, computed from the LiteLLM price list). The Gemini free tier really costs $0, but recording the equivalent cost keeps the budget meaningful as a "runaway loop" guard; the front end should label it "equivalent cost (free tier actually $0)". `LLM_COST_MODE=zero` records 0 (the budget then never triggers).
 Budget: inside the backend the architect's budget is the only standard (project `options.budget_usd` > `IDEA2POC_BUDGET_USD` > 5 USD, spend = DB llm_usage total), checked before every LLM call; `LLM_BUDGET_USD` is only for standalone CLI runs (in-memory count).
@@ -317,18 +336,21 @@ real spec.
 ## One sentence → field values: `poc_fill.fill_fields` (12/21, prj_2445a4c8ad)
 
 The POC's voice and chat entries send what the user said to the architect's `POST /api/poc/fill`, which calls
-`fill_fields(text, fields, today, lang, page=None) -> {values, records, heard}`. The route owns the mock switch, the daily cap,
-the "lite left < 100" check, the 8 s limit and `missing`.
+`fill_fields(text, fields, today, lang, page=None, image=None) -> {values, records, heard}`. The route owns the mock switch,
+the daily cap, the "lite left < 100" check (lite plus its first backup), the 8 s limit and `missing`.
 
 - **One call:** one lite call (tier `default`) through `complete(once=True, overload_retry_s=3)`. The whole call is limited
   to 7 s. It never waits for the per-minute limit and never makes a second try with more tokens. Usage is tagged `poc_fill`
   (agent and tag), so the batch's per-idea lite count includes it and shows it separately.
-  - **One more try only after a quick overload (12/22):** if the first attempt gets a 503 within 3 s, it tries once more on
-    the backup lite model (the first of `fallback_chain`, or the same model when no backup is set). That try gets only what
-    is left of the 7 s. The usage record shows the backup model, `fallback_from` and `retries=1`; the quota ledger records
-    both attempts.
-  - **Never tried again:** a timeout, the day's quota, the per-minute limit, a 500, a reply cut short or not JSON, a second
-    overload, or an overload that took longer than 3 s. A `once` call without `overload_retry_s` is still one attempt.
+  - **One more try, on the backup lite model (12/22):** only when the first attempt
+    - gets a 503 within 3 s, or
+    - finds the main model's day quota used up (a 429 from the provider, or the ledger says so; the backup has its own quota,
+      PM 478790f). A model the provider called used up is skipped for the rest of the quota day.
+
+    The backup is the first of `fallback_chain`, or the same model when no backup is set (overload only). That try gets only
+    what is left of the 7 s. The usage record shows the backup model, `fallback_from`; the quota ledger records both attempts.
+  - **Never tried again:** a timeout, the per-minute limit, a 500, a reply cut short or not JSON, a second failure, or an
+    overload that took longer than 3 s. A `once` call without `overload_retry_s` is still one attempt.
 - **Honesty, checked in code:** a value that fails its check is dropped, never repaired.
   - Text must be words the user said.
   - Numbers must come from the sentence, with the right unit: a money field does not take the 11 of 「11月」, and a field with
@@ -341,9 +363,21 @@ the "lite left < 100" check, the 8 s limit and `missing`.
 - **Several values:** a field that holds one value but got several (four times, three days) becomes one record per value,
   with the other values copied into each. Different things said in one sentence are separate records. At most 6; one record
   means `records: []`.
+- **A pasted image (12/22):** the architect's route passes `image=(mime, bytes)` only when the user pasted one (a data URL
+  works too); `text` may be empty. Without an image the call is exactly as before.
+  - Same call on tier `vision` (lite, same quota, same 7 s and retry rules); usage agent `poc_fill_img`, tag `poc_fill`.
+  - The model also copies out `seen`: the text it can really read on the image, word for word. Every value must be in the
+    user's words or in `seen`, with the same checks as above, so a value on neither is dropped. Names, doses, amounts and
+    dates are never guessed from a blurry image.
+  - Nothing readable → nothing filled, `heard` 「圖上看不清楚，沒有填任何欄位」; readable but unrelated → 「圖上沒有找到可以填的資料」.
+  - The image goes to the model only: `llm.scrub_images` masks data URLs and long base64 in errors, usage records and llm_raw.
+  - Q&A screenshots (#0 PM, #1 research) are a different path: `common/image_notes.py` reads each pasted image once
+    (vision tier), keeps only the text in `state["image_notes"]`, and gives it to the prompts as extra material, never as a
+    cited source (unless the user says it is evidence). An unreadable image gets an honest 「讀不出來」 reply.
 - **Acceptance:** in live mode, a plan that speaks runs with `window.__I2P_FILL__ = true`, so the POC asks the AI.
   - A spoken check that fails while the POC's rules understood the line (mock/CI, or the AI was off) becomes `unknown`
     ("judge it live"), not `fail`.
   - Dead controls and missing pages still fail.
 
-Tests: `common/tests/test_poc_fill.py` uses a fake model, including a TestClient run through the architect's route.
+Tests: `common/tests/test_poc_fill.py` (images included) and `test_image_notes.py` use a fake model, including a TestClient run
+through the architect's route.

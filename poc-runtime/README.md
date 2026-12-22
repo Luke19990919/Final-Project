@@ -383,3 +383,19 @@ dev build 時，會把規格裡 `ai_result`（有 `speak`）的所有回覆（`r
 - **守門**：AI 回的值只收欄位表裡有的 id；選項要在 options 內、日期 `YYYY-MM-DD`、時間 `HH:MM`、數字要是數字，不合的整格丟掉；`missing` 由前端自己重算，不信任伺服器。`derive`、`default` 照規則路徑同一順序。
 - **畫面誠實**：輸入框下方的說明會依「最近一句是誰理解的」顯示（AI／固定規則），不再寫死「不是 AI 模型」。
 - **測試不花額度**：自動化瀏覽器（`navigator.webdriver`）預設不呼叫 `/_fill`，只有頁面設 `window.__I2P_FILL__ = true`（測試的 `init_script`）才會；預覽伺服器可用 `PreviewServer(fill_backend=假後端網址)`。`tests/fake_fill_api.py` 是假的 fill API。功能矩陣多一項「AI 填欄位（假 API）」。
+
+## 12/22 模板整類修正：底列不蓋內容、同頁一個輸入框、貼圖、朗讀原因
+
+- **底部固定列**（對話列、分頁列）不得蓋住內容：壓力矩陣的偵測器新增「頁面捲到底，最後一個內容在固定列上方」，並多掃一輪「真人瀏覽器」（`navigator.webdriver=false`，不走自動化的捷徑）；視窗 390×844／1280×800／1900×720。
+- **同頁只有一個輸入框**：頁面有 `chat_home` 時，`ai_result`（chat 模式）不畫輸入卡和麥克風；抓不到欄位的句子交給它，回覆（含朗讀、「存起來」）顯示在對話裡。
+- **送出後的回饋**：使用者的話是主色底氣泡；範例句 chip 點了是選取狀態（`aria-pressed`）。
+- **朗讀**：長回覆依句尾分段（每段 ≤110 字）各自送 `/_tts`，依序播放；退回瀏覽器語音時狀態列寫「這次沒用聯發科語音：原因」。`html[data-tts-pieces]` 是自動化用的痕跡。
+- **貼圖給 AI 看**（`lib/imgattach.js`、`lib/chat.jsx`）：Ctrl/Cmd+V、拖曳、＋裡選圖三條路；縮圖可按 ✕ 拿掉；瀏覽器先縮到長邊 ≤1280、轉 JPEG、≤1 MB；圖只在記憶體裡，不存 localStorage、不進 POC 資料。送出時隨 `/_fill` 的 `image`（data URL）一起走，`fillproxy.py` 原樣轉給後端，413/422 的白話 `detail` 直接顯示。AI 不能用時明講「這次沒辦法看圖（原因）」並保留圖和文字；看了但沒內容說「看不出可以填的內容」。測試用 `paste_image`／`drop_image` 動作（`screenshot/shot.mjs`）。
+
+## 12/23 匯出：單檔 HTML 與 Figma SVG（`pocrt/export.py`）
+
+- `build_html(store, project_id, version) -> bytes`：把 dist 的 JS／CSS／圖片／字型全部內嵌成一個 HTML（不裝新套件，自己的內嵌步驟）。雙擊 `file://` 開就能跑（HashRouter、種子資料、store 正常）。原本的 CSP 是 `script-src 'self'`，內嵌後改成只允許那一段 script 的 sha256，其他政策不放寬。程式被拆成多個 chunk 時 raise RuntimeError。
+- 離線版沒有後端：AI 填欄位、語音合成都不能用，畫面會明講「離線版不能用 AI 理解這句話」「這個頁面是離線版，沒有語音服務」，不假裝成功。
+- `build_figma_svg(...) -> bytes`：用 Playwright 從上面那份單檔 HTML 把每一頁截成 PNG（手機寬度 390px、2 倍解析度，長頁最高 6000px），並排放進一個 SVG（`<image>` base64），每張下面是頁名，頂端寫明「每頁是一張圖，不是可以編輯的圖層」。真正的 .fig 做不到，檔案裡也不會假裝。頁面清單來自該版本的 `App.jsx`（含參數路由，用 mock.json 的第一筆 id 當範例）。
+- 找不到專案／版本／建置結果 → `FileNotFoundError`。結果快取在 `<version>/export/`（dist 或 App.jsx 變了就重做；`VersionStore.create` 複製版本時不帶 export）。
+- 測試：`backend/agents/dev/tests/test_export.py`（9 條；file:// 切頁、console 無錯誤、SVG 能解析／頁數對／三頁圖不同）。
