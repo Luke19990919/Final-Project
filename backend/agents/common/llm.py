@@ -14,7 +14,8 @@ Environment variables (see .env.example):
                            LLM_USE_RESERVE, LLM_QUOTA_DB, LLM_QUOTA_RESET_TZ). quota_status() returns today's usage.
   LLM_MAX_CONCURRENCY      global concurrent calls; default 4
   LLM_MAX_RETRIES          max retries on 429 / transient errors; default 5 (exponential backoff, honours Retry-After / retryDelay)
-  Overload fallback (503 / UNAVAILABLE; see FALLBACK_DEFAULTS):
+  Overload / quota fallback (503 / UNAVAILABLE, or the day's quota used up; see FALLBACK_DEFAULTS; PM 12/22: the backups have
+                           their own daily quota, so a model out of quota moves on to them instead of ending the step):
   LLM_FALLBACK_<TIER>      comma list of backup models for that tier (e.g. LLM_FALLBACK_DEFAULT); "none" = no fallback (old long retries)
   LLM_FALLBACK_STRONG=0    do not add the strong model (Flash, 20/day) as the last backup; it is only used when can_use("strong") passes
   LLM_UNAVAILABLE_RETRIES  short retries on the same model before switching; default 2 (waits capped by LLM_UNAVAILABLE_MAX_WAIT, default 15 s)
@@ -212,6 +213,22 @@ def _mark_overloaded(model: str) -> None:
     if secs > 0:
         with _overloaded_lock:
             _overloaded[model] = time.time() + secs
+
+
+_spent: dict[str, str] = {}             # model -> quota day on which the provider said its daily quota is used up (this process only)
+_spent_lock = threading.Lock()
+
+
+def _mark_spent(model: str) -> None:
+    with _spent_lock:
+        _spent[model] = quota.day_key()
+
+
+def spent_today(model: str) -> bool:
+    """True when the provider already answered "daily quota used up" for this model today (the local ledger may not know:
+    other keys' / tools' use is not in it). Cleared by the quota day rolling over."""
+    with _spent_lock:
+        return _spent.get(model) == quota.day_key()
 
 
 def _order(chain: list[str]) -> list[str]:
@@ -620,18 +637,24 @@ def complete(
     chain = [model] + ([] if once else fallback_chain(tier, model))
     strong = None if once else _strong_backup(tier, chain)
     order = _order(chain) + ([strong] if strong else [])      # Flash: very last, and only after can_use("strong")
-    if once and overload_retry_s > 0:                         # the one more try after a quick overload: first backup, else itself
+    if once and overload_retry_s > 0:                         # the one more try after a quick overload / used-up quota: first backup, else itself
         order = [model] + (_order(fallback_chain(tier, model))[:1] or [model])
     short_n = 0 if once else int(os.getenv("LLM_UNAVAILABLE_RETRIES") or 2)
     short_cap = float(os.getenv("LLM_UNAVAILABLE_MAX_WAIT") or 15)
     tried: list[str] = rec["fallback_tried"]                  # what happened to each model given up on (for the error and the log)
+    out_of_quota = 0                                          # how many of those were given up for the day's quota
     grew = False
     try:
         for i, cur in enumerate(order):
             backup = cur != model
+            if spent_today(cur) and i + 1 < len(order):          # the provider already said "used up today": go straight on
+                tried.append(f"{_short(cur)}：今日額度已用完（略過）")
+                out_of_quota += 1
+                continue
             if backup:
                 if cur == strong and not can_use("strong"):
                     tried.append(f"{_short(cur)}：今日一般額度不足，未使用（保留額度不動）")
+                    out_of_quota += 1
                     continue
                 if not time_for("strong" if cur == strong else tier, state):
                     tried.append(f"{_short(cur)}：步驟時限快到，未使用")
@@ -651,9 +674,10 @@ def complete(
                 try:
                     rec["rate_limited_ms"] += int(_acquire(cur, project_id, agent, wait=not once) * 1000)   # every attempt (retries included) is counted
                 except QuotaExceeded:
-                    if not backup or once:
+                    if i + 1 >= len(order):
                         raise
                     tried.append(f"{_short(cur)}：額度帳本顯示今日已用完")
+                    out_of_quota += 1
                     break
                 if remaining(state) is not None:            # the RPM wait above may have used part of the step's time
                     kwargs["timeout"] = _call_timeout(want, state, "呼叫模型（等待限速後時間不夠）", heavy)
@@ -672,6 +696,11 @@ def complete(
                             tried.append(f"{_short(cur)}：過載 503（{spent:.1f} 秒就回來，再試 1 次）")
                             break
                         if kind == "quota":
+                            _mark_spent(cur)
+                            if i + 1 < len(order) and timeout - (time.perf_counter() - t0) > 1:   # its backup has its own quota
+                                tried.append(f"{_short(cur)}：今日額度用完（429），改用備援")
+                                out_of_quota += 1
+                                break
                             raise QuotaExceeded(f"daily quota exhausted (per day / PerDay)｜{_short(cur)} 每日額度用完：{str(e)[:300]}") from e
                         if kind == "rate":
                             raise RateLimited(f"{_short(cur)} 被限速，這次不重試：{str(e)[:300]}") from e
@@ -679,11 +708,13 @@ def complete(
                             raise ModelUnavailable("；".join(tried + [f"{_short(cur)}：過載 503，這次不再試：{str(e)[:300]}"])) from e
                         raise
                     if kind == "quota":
-                        if backup:                      # a backup that is out of quota: just try the next one
+                        _mark_spent(cur)
+                        if i + 1 < len(order):          # out of quota: the next model has its own daily quota
                             tried.append(f"{_short(cur)}：今日額度用完（429）")
+                            out_of_quota += 1
                             break
-                        _notify(project_id, agent, "模型今日免費額度已用完，請明天再試或改用其他金鑰")
-                        raise QuotaExceeded(f"daily quota exhausted (per day / PerDay)｜每日額度用完：{str(e)[:300]}") from e
+                        _notify(project_id, agent, "模型今日免費額度已用完（備援模型也是），請 16:00 額度重置後再按重試")
+                        raise QuotaExceeded(f"daily quota exhausted (per day / PerDay)｜每日額度用完：{'；'.join(tried + [str(e)[:300]])}") from e
                     if kind == "unavailable" and len(order) > 1:      # overloaded and there is somewhere else to go: short retries only
                         wait = (_retry_after(e) or 2.0 * 2 ** attempt) + random.uniform(0, 0.5)
                         if attempt < short_n and waited + wait <= short_cap and _can_wait(wait, state):   # a wait past the cap: switch now
@@ -737,6 +768,9 @@ def complete(
                     kwargs["max_tokens"] = min(int(kwargs["max_tokens"]) * 2, 32000)
                     continue
                 return _unwrap_gemma(text) if json_mode and "gemma" in cur else text
+        if out_of_quota and out_of_quota >= len(tried):      # every model was given up for the day's quota, none for overload
+            _notify(project_id, agent, "模型今日免費額度已用完（備援模型也是），請 16:00 額度重置後再按重試")
+            raise QuotaExceeded("daily quota exhausted (per day / PerDay)｜每日額度用完（含備援）：" + "；".join(tried))
         _notify(project_id, agent, "雲端模型全部過載，請稍後重試或改看預錄")
         raise ModelUnavailable(f"{_short(model)} 和所有備援模型都過載或不能用（503 UNAVAILABLE）：" + "；".join(tried))
     except LLMError as e:

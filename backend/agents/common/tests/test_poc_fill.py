@@ -314,7 +314,10 @@ def test_one_attempt_no_retry_no_backup(model, kind, exc):
     calls = model({"早餐80": _err(kind)})
     with pytest.raises(exc):
         P.fill_fields("早餐80", LEDGER, TODAY, "zh-TW")
-    assert len(calls) == 1 and calls[0]["model"] == LITE and model.sleeps == []    # the backup model was never tried
+    if kind == "day":                       # PM 12/22: the day's quota used up → one try on the backup (its own quota), then give up
+        assert [c["model"] for c in calls] == [LITE, "gemini/backup-a"] and model.sleeps == []
+    else:
+        assert len(calls) == 1 and calls[0]["model"] == LITE and model.sleeps == []    # the backup model was never tried
     rec = [json.loads(x) for x in model.log.read_text().splitlines()][-1]
     assert rec["agent"] == rec["tag"] == "poc_fill" and rec["ok"] is False and rec["retries"] == 0
 
@@ -382,6 +385,9 @@ def test_route_goes_off_on_timeout_quota_and_mock(model, client, monkeypatch):
     body = {"text": "早餐80", "fields": LEDGER, "today": TODAY}
     model({"早餐80": _err("day")})
     assert c.post("/api/poc/fill", json=body).json()["source"] == "off"                       # quota used up → rules
+    assert llm.spent_today(LITE) and llm.spent_today("gemini/backup-a")
+    assert c.post("/api/poc/fill", json=body).json()["source"] == "off"                       # both used up: no more calls today
+    llm._spent.clear()                                                                         # (a new quota day)
     slow = {"早餐80": {"records": [{"title": "早餐", "amount": 80}], "heard": "聽到：早餐 80"}}
     calls = model(slow)
     n0 = len(calls)                                                                            # the quota call above

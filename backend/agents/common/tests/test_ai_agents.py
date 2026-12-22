@@ -324,6 +324,7 @@ def test_rate_limit_backoff_then_success_with_progress(monkeypatch):
 def test_daily_quota_is_its_own_error_kind(monkeypatch):
     import pytest as _pytest
     from backend.agents.common import llm
+    monkeypatch.setenv("LLM_FALLBACK_DEFAULT", "none")      # no backup to move on to (moving on: test_fallback.py)
     _real_mode(monkeypatch, llm, [_rate_error("Quota exceeded for metric: GenerateRequestsPerDayPerProjectPerModel-FreeTier")])
     st = {"project_id": "q"}
     with _pytest.raises(llm.QuotaExceeded) as ei:

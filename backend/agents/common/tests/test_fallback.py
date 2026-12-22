@@ -149,11 +149,46 @@ def test_all_overloaded_gives_one_clear_error(real, monkeypatch):
     assert any("全部過載" in m for m in seen)
 
 
-def test_daily_quota_on_primary_is_unchanged_no_fallback(real):
-    calls, _ = real({P: [_e429_day()]})
-    with pytest.raises(llm.QuotaExceeded):
-        llm.complete([{"role": "user", "content": "hi"}], state={"project_id": "f7"})
-    assert _models(calls) == [P]
+def test_daily_quota_on_primary_moves_on_to_the_backup(real):
+    """PM 12/22（使用者要求）：主 lite 今天額度用完 → 改用備援（備援是另一份額度），不再讓專案直接失敗。"""
+    calls, _ = real({P: [_e429_day()], A: [_resp("from a"), _resp("again a")]})
+    st, seen = {"project_id": "f7"}, []
+    with llm.progress_handler("f7", seen.append):
+        assert llm.complete([{"role": "user", "content": "hi"}], state=st) == "from a"
+    rec = st["llm_usage"][-1]
+    assert _models(calls) == [P, A] and rec["model"] == A and rec["fallback_from"] == P and rec["ok"]
+    assert rec["fallback_tried"] == ["test-lite：今日額度用完（429）"]
+    assert any("改用備援模型 fb-a" in m for m in seen)
+    assert llm.spent_today(P)
+    # the next call does not ask the used-up model again
+    assert llm.complete([{"role": "user", "content": "hi"}], state={"project_id": "f7"}) == "again a"
+    assert _models(calls) == [P, A, A]
+
+
+def test_daily_quota_in_the_ledger_also_moves_on(real, monkeypatch):
+    monkeypatch.setenv("LLM_RPD_TEST_LITE", "1")
+    llm.quota.record(P)                                              # the ledger already counts the day's only call
+    calls, _ = real({A: [_resp("from a")]})
+    assert llm.complete([{"role": "user", "content": "hi"}], state={"project_id": "f7b"}) == "from a"
+    assert _models(calls) == [A]
+
+
+def test_every_model_out_of_quota_is_one_quota_error(real, monkeypatch):
+    monkeypatch.setenv("LLM_FALLBACK_STRONG", "0")
+    calls, _ = real({P: [_e429_day()], A: [_e429_day()], B: [_e429_day()]})
+    st, seen = {"project_id": "f7c"}, []
+    with llm.progress_handler("f7c", seen.append), pytest.raises(llm.QuotaExceeded) as ei:
+        llm.complete([{"role": "user", "content": "hi"}], state=st)
+    assert _models(calls) == [P, A, B]
+    assert ei.value.error_kind == "quota" and st["llm_usage"][-1]["error_kind"] == "quota"
+    assert "test-lite" in str(ei.value) and "fb-a" in str(ei.value)
+    assert any("備援模型也是" in m for m in seen)
+
+
+def test_poc_fill_once_moves_on_after_quota(real, monkeypatch):
+    calls, _ = real({P: [_e429_day()], A: [_resp("{}")]})
+    out = llm.complete([{"role": "user", "content": "hi"}], state={"project_id": "f7d"}, once=True, overload_retry_s=3.0, timeout=7)
+    assert out == "{}" and _models(calls) == [P, A]
 
 
 def test_backup_out_of_quota_or_broken_is_skipped(real):

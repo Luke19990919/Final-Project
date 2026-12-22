@@ -23,6 +23,15 @@ def _never_call_real_models(request, monkeypatch):
     monkeypatch.delenv("LLM_USE_RESERVE", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def _fresh_quota_memory():
+    """llm 在這個行程裡記得「哪個模型今天已被供應商說額度用完」；每個測試重新開始，免得前一個測試的 429 影響下一個。"""
+    from backend.agents.common import llm
+    llm._spent.clear()
+    yield
+    llm._spent.clear()
+
+
 def pytest_collection_modifyitems(config, items):
     """backend/agents/dev/tests 底下的測試全部標 browser（POC build／截圖／audit／語音元件）；其餘不標。
     CI 的 backend-unit 跑 -m "not browser and not slow"、backend-browser 跑 -m "browser and not slow"：兩個加起來＝全部，新增的測試資料夾自動落在 unit。"""

@@ -96,9 +96,16 @@ def _take_slot(cap: int) -> bool:
 
 
 def _lite_left() -> Optional[int]:
+    """lite 和它的第一個備援今天合計還剩幾次（備援是另一份額度；PM 12/22 主 lite 用完會自動改用備援）。"""
     try:
-        from backend.agents.common import quota
-        return quota.remaining(LITE_MODEL, include_reserve=False)
+        from backend.agents.common import llm, quota
+        left = []
+        for m in [LITE_MODEL] + llm.fallback_chain("default", LITE_MODEL)[:1]:
+            n = 0 if llm.spent_today(m) else quota.remaining(m, include_reserve=False)
+            if n is None:
+                return None
+            left.append(n)
+        return sum(left)
     except Exception:  # noqa: BLE001
         return None
 
