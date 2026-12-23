@@ -63,7 +63,19 @@ _COMP_TESTIDS = {
     "photo-btn": ("photo_capture", ("label",), "拍照辨識"), "photo-pick": ("photo_capture", ("file_label",), "從相簿或檔案選擇照片"),
     "nav-back": ("navbar", (), "返回"), "action-btn": ("action_button", ("label",), ""),
     "ai-voice-btn": ("ai_result", (), "按住說話"), "ai-replay": ("ai_result", (), "重新播放"), "ai-stop": ("ai_result", (), "停止"),
+    "reminder-test-btn": ("reminder", ("test_label",), "測試提醒"), "reminder-confirm": ("reminder", ("confirm.label",), ""),
+    "reminder-snooze": ("reminder", ("snooze.label",), "等一下再提醒"),
 }
+# reminder (UIUX / Dev B 12/23): its buttons as (spec key, default text, testid) for page_controls
+_REMINDER_BUTTONS = (("test_label", "測試提醒", "reminder-test-btn"), ("confirm.label", "", "reminder-confirm"),
+                     ("snooze.label", "等一下再提醒", "reminder-snooze"))
+
+
+def _key(c: dict, path: str):
+    """c["a"]["b"] for "a.b" (None when missing)."""
+    for k in path.split("."):
+        c = c.get(k) if isinstance(c, dict) else None
+    return c
 
 
 def ac_actions(description: str) -> list[dict]:
@@ -130,7 +142,7 @@ def _click_matches(target: str, st: dict, spec: Optional[dict], route: str) -> b
         ctype, keys, default = _COMP_TESTIDS[ct.group(1)]
         for c in comps_all:
             if c.get("type") == ctype:
-                labels = [_n(c.get(k)) for k in keys if c.get(k)] or [_n(default)]
+                labels = [_n(_key(c, k)) for k in keys if isinstance(_key(c, k), str) and _key(c, k).strip()] or [_n(default)]
                 if ct.group(1) == "ai-voice-btn" and isinstance(c.get("voice"), dict) and c["voice"].get("label"):
                     labels = [_n(c["voice"]["label"])]
                 if t and any(x and (t in x or x in t) for x in labels):
@@ -226,6 +238,12 @@ def page_controls(spec: Optional[dict], route: str) -> list[tuple[str, str]]:
                     out.append((a["label"].strip(), f"text={a['label'].strip()}"))
         if c.get("type") == "navbar" and isinstance(c.get("back"), dict):
             out.append((str(c["back"].get("label") or "返回"), "testid=nav-back"))
+        if c.get("type") == "reminder":
+            for k, default, tid in _REMINDER_BUTTONS:
+                lab = _key(c, k)
+                lab = lab.strip() if isinstance(lab, str) and lab.strip() else default
+                if lab:
+                    out.append((lab, f"testid={tid}"))
     for n in (spec or {}).get("nav") or []:
         if isinstance(n, dict) and isinstance(n.get("label"), str) and n["label"].strip():
             out.append((n["label"].strip(), f"role=link[name={n['label'].strip()}]"))

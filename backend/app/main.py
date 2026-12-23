@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from shared.schemas import ARTIFACT_TYPES, SCHEMA_VERSION, Stage
 
-from . import budget, bundle, concept, db, docs, failure, faults, files, images, poc_fill, trial_notes, usage, validation
+from . import budget, bundle, concept, db, docs, failure, faults, files, images, poc_ask, poc_fill, trial_notes, usage, validation
 from . import deliverable as deliverable_pkg
 from .orchestrator import Orchestrator
 
@@ -46,6 +46,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Idea→POC Backend", version=SCHEMA_VERSION, lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
                    expose_headers=["Content-Disposition"])    # 前端跨來源下載要讀得到檔名
+app.include_router(poc_ask.router)                            # POST /api/poc/ask：POC 的「問 AI」真回答（上限、逾時在 poc_ask.py）
 app.include_router(poc_fill.router)                           # POST /api/poc/fill：POC 用 AI 理解一句話再填欄位（上限與額度檢查在 poc_fill.py）
 
 
@@ -254,6 +255,20 @@ class EvidenceUpload(BaseModel):
     respondent_label: str = ""
 
 
+class InterviewAnswer(BaseModel):
+    question_id: str
+    answer: str = ""
+    input: Optional[str] = None                 # "text"｜"voice"（語音轉文字會在逐字稿標「可能有錯字」）
+
+
+class InterviewSession(BaseModel):
+    respondent_label: str
+    consent_scope: str = ""
+    reviewer: Optional[str] = None
+    answers: list[InterviewAnswer] = []
+    notes: Optional[str] = None
+
+
 class EvidenceReview(BaseModel):
     review_status: Literal["verified", "rejected"]
 
@@ -290,6 +305,28 @@ def upload_real_evidence(pid: str, body: EvidenceUpload):
     _need(pid)
     try:
         return validation.add_file(pid, body.name, body.text, body.consent_scope, body.reviewer, body.respondent_label)
+    except ValueError as e:
+        code, _, msg = str(e).partition(":")
+        raise HTTPException(int(code), msg)
+
+
+@app.get("/api/projects/{pid}/interview")
+def get_interview(pid: str):
+    """第 6 步「進行訪談」頁的資料：大綱題目（q1…）、要驗證的假設、已完成的訪談。還沒有缺口分析 → 404。"""
+    _need(pid)
+    page = validation.interview_page(pid)
+    if page is None:
+        raise HTTPException(404, "還沒有訪談大綱")
+    return page
+
+
+@app.post("/api/projects/{pid}/interview/sessions")
+def post_interview_session(pid: str, body: InterviewSession):
+    """訪談頁送出一位受訪者：組成逐字稿存成真人資料檔（之後擷取、審核同上傳的檔）。先驗證再寫檔。"""
+    _require_live()
+    _need(pid)
+    try:
+        return validation.add_interview(pid, body.respondent_label, body.consent_scope, body.reviewer, [a.model_dump() for a in body.answers], body.notes)
     except ValueError as e:
         code, _, msg = str(e).partition(":")
         raise HTTPException(int(code), msg)
@@ -520,6 +557,8 @@ async def post_decision(pid: str, cid: str, body: PostDecision, request: Request
         raise HTTPException(422, "this checkpoint is single-select")
     if cp["kind"] == "evidence" and body.option_ids == ["adopt"] and not validation.load(pid)["counts"]["verified"]:
         raise HTTPException(409, "還沒有審核通過的真人資料，請先上傳並逐則審核，或選略過")
+    if cp["kind"] == "evidence" and "interview" in body.option_ids:      # 「進行訪談」是開頁面，不是決定；送出會吃掉這張卡，所以擋下
+        raise HTTPException(422, "進行訪談要先到訪談頁完成，之後再選採納或略過")
     if cp["kind"] == "debate_decide" and "skip" in body.option_ids and len(body.option_ids) > 1:
         raise HTTPException(422, "略過不能和其他選項一起選")
     if cp["kind"] in ("confirm_brief", "trial") and body.option_ids == ["revise"] and not body.text.strip():

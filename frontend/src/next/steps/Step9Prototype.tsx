@@ -131,7 +131,7 @@ export default function Step9Prototype({ p, replay }: { p: Project; replay: bool
                 <b>{idx + 1} / {ordered.length}　{ordered[idx]?.name}</b>
                 <button aria-label="下一個畫面" disabled={idx >= ordered.length - 1} onClick={() => go(ordered[idx + 1].route)}><ChevronRight size={20} /></button></div>
             )}
-            <p className="s9-cap">在畫面裡點按鈕換頁時，左邊清單不會跟著動。{replay ? '（回放模式）' : ''}</p>
+            <p className="s9-cap">在畫面裡點按鈕換頁時，頁面清單不會跟著動。{replay ? '（回放模式）' : ''}</p>
           </div>
           <aside className="s9-side">
             <section className="s9-card s9-box" data-testid="s9-controls">

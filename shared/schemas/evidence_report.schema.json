@@ -51,6 +51,22 @@
           "default": 0,
           "title": "Lines",
           "type": "integer"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "enum": [
+                "upload",
+                "interview_form"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
         }
       },
       "required": [

@@ -3,6 +3,7 @@ import { useDecisionImages } from '../components/ImageAttach'
 import { Check, ChevronDown, ChevronRight, FileSpreadsheet, FileText, Plus, StickyNote, X } from 'lucide-react'
 import { api } from '../api'
 import type { Checkpoint, EvidenceFile, EvidenceFinding, EvidenceReport, Project, Testimony } from '../types'
+import { hasInterviewDraft } from './InterviewStep'
 import { EntryCard, Ico, OpenBtn, ReportModal, ShareBtn } from './Report'
 
 /** 取真人證據報告；沒有或後端不支援就 null。mutate 後呼叫 reload */
@@ -65,7 +66,7 @@ function Files({ p, ev, reload, form, setForm }: { p: Project; ev: EvidenceRepor
       <div className="nx-files-h"><b>已上傳檔案</b><small>{ev.files.length} 個・這份逐字稿會送到雲端模型整理（約每 1 萬字 1 次）</small></div>
       <div className="nx-fchips">
         {ev.files.map((f) => (
-          <span key={f.id} className="nx-fchip"><span aria-hidden>{f.kind === 'survey_csv' ? <FileSpreadsheet size={14} /> : f.kind === 'note' ? <StickyNote size={14} /> : <FileText size={14} />}</span>{f.name}
+          <span key={f.id} className="nx-fchip"><span aria-hidden>{f.kind === 'survey_csv' ? <FileSpreadsheet size={14} /> : f.kind === 'note' ? <StickyNote size={14} /> : <FileText size={14} />}</span>{f.name}{f.source === 'interview_form' && <small className="nx-fsrc">訪談頁</small>}
             <button type="button" className={confirm === f.id ? 'sure' : ''} aria-label={`刪除 ${f.name}`} title="這個檔案的證言也會一起刪掉" onClick={() => del(f)}>{confirm === f.id ? '確定刪除？' : <X size={13} aria-hidden />}</button></span>
         ))}
         <button type="button" className="nx-fchip add" aria-expanded={form} onClick={() => setForm(!form)}><Plus size={14} aria-hidden /> 上傳檔案</button>
@@ -87,7 +88,7 @@ function Files({ p, ev, reload, form, setForm }: { p: Project; ev: EvidenceRepor
 }
 
 /** 第一層（SPEC 7.1）。沒有資料時是誠實空狀態 */
-export function EvidenceEntry({ p, ev, reload, onOpen, cp }: { p: Project; ev: EvidenceReport; reload: () => void; onOpen: () => void; cp?: Checkpoint }) {
+export function EvidenceEntry({ p, ev, reload, onOpen, cp, onInterview }: { p: Project; ev: EvidenceReport; reload: () => void; onOpen: () => void; cp?: Checkpoint; onInterview?: () => void }) {
   const [form, setForm] = useState(false)
   const c = ev.counts
   const first = ev.findings.find((f) => f.status === 'verified') ?? ev.findings[0]
@@ -101,8 +102,8 @@ export function EvidenceEntry({ p, ev, reload, onOpen, cp }: { p: Project; ev: E
         <div className="nx-card nx-rentry">
           <div className="nx-rentry-top"><span className="nx-bookic big">{Ico.file}</span><div><h3>還沒有真人資料</h3></div></div>
           <p className="nx-empty-text lg">你可以上傳訪談逐字稿，或略過這一步（概念書會標明「尚未用真人驗證」）。</p>
-          {cp && <p className="nx-empty-text">要略過的話，用右邊的「略過這一步」。</p>}
-          <div className="nx-rentry-foot"><span className="nx-grow" /><button type="button" className="nx-open" onClick={() => setForm(true)}>上傳逐字稿</button></div>
+          {cp && <p className="nx-empty-text">要略過的話，按「略過這一步」。</p>}
+          <div className="nx-rentry-foot"><span className="nx-grow" />{onInterview && <button type="button" className="nx-ghost" data-testid="start-interview" onClick={onInterview}>{hasInterviewDraft(p.id) ? '繼續訪談（有未送出的草稿）' : '進行訪談'}</button>}<button type="button" className="nx-open" onClick={() => setForm(true)}>上傳逐字稿</button></div>
         </div>
       ) : (
         <EntryCard icon={Ico.file} title="需求驗證結果" line={`v${ev.version ?? 1}・${c.files} 份資料・${ev.testimonies.length} 則證言`} onOpen={onOpen}
@@ -111,15 +112,16 @@ export function EvidenceEntry({ p, ev, reload, onOpen, cp }: { p: Project; ev: E
           foot={<>{c.pending > 0 ? <span className="nx-warn lg">{c.pending} 則待複核</span> : <span className="nx-okt">全部已複核</span>}<span className="nx-grow" /><OpenBtn onClick={onOpen} /></>} />
       )}
       <EvNotes ev={ev} />
+      {!ev.empty && onInterview && <div><button type="button" className="nx-ghost" data-testid="start-interview" onClick={onInterview}>{hasInterviewDraft(p.id) ? '繼續訪談（有未送出的草稿）' : '進行訪談'}</button></div>}
       <Files p={p} ev={ev} reload={reload} form={form} setForm={setForm} />
     </div>
   )
 }
 
 /** 右欄決定卡（SPEC 7.1 (e)） */
-export function EvidenceCard({ cp, ev, onOpen, onAnswer, replay, modal }: { cp: Checkpoint; ev: EvidenceReport | null; onOpen: () => void; onAnswer: (ids: string[], text: string) => void; replay: boolean; modal?: boolean }) {
+export function EvidenceCard({ cp, ev, onOpen, onAnswer, replay, modal, onInterview }: { onInterview?: () => void; cp: Checkpoint; ev: EvidenceReport | null; onOpen: () => void; onAnswer: (ids: string[], text: string) => void; replay: boolean; modal?: boolean }) {
   const [busy, setBusy] = useState(false)
-  const empty = !ev || ev.empty
+  const empty = !ev || ev.testimonies.length === 0 // 沒有任何證言（含：有檔案但還沒整理）
   const send = (ids: string[]) => { setBusy(true); onAnswer(ids, '') }
   const canAdopt = cp.options.some((o) => o.id === 'adopt') && (ev?.counts.verified ?? 0) > 0
   const imgProps = useDecisionImages(busy || replay)
@@ -127,10 +129,11 @@ export function EvidenceCard({ cp, ev, onOpen, onAnswer, replay, modal }: { cp: 
     <div className="nx-qcard nx-paincard" id="checkpoint-card" data-testid="evidence-card" {...imgProps}>
       <div className="nx-qhead"><i className="nx-dot wait" /><b>等你決定</b></div>
       <h4>{empty ? '要略過真人驗證嗎？' : '要用此研究結論開始設計產品嗎？'}</h4>
-      {!empty && <p className="nx-empty-text">{ev!.counts.pending > 0 ? `還有 ${ev!.counts.pending} 則證言待複核。要先採納這個結論往下走嗎？` : '證言都複核過了，可以往下走。'}</p>}
-      {!empty && !canAdopt && <p className="nx-hint">要採納，至少要先核可 1 則證言（到「開啟報告」逐則核可）。</p>}
+      <p className="nx-empty-text">{empty ? '還沒有真人證言。可以進行訪談、上傳逐字稿，或略過這一步。' : ev!.counts.pending > 0 ? `還有 ${ev!.counts.pending} 則等你複核。` : ev!.counts.verified === 0 ? '證言都被退回了，沒有可以採納的。可以再訪談，或略過這一步。' : '證言都複核過了，可以往下走。'}</p>
+      {!empty && !canAdopt && ev!.counts.pending > 0 && <p className="nx-hint">要採納，至少要先核可 1 則證言（到「開啟報告」逐則核可）。</p>}
       <div className="nx-qactions wrap">
         {!empty && <button type="button" className="nx-link" disabled={busy || replay} onClick={() => send(['skip'])}>略過這一步</button>}
+        {onInterview && <button type="button" className="nx-ghost" disabled={busy || replay} data-testid="card-interview" onClick={onInterview}>進行訪談</button>}
         <span className="nx-grow" />
         {empty ? <button type="button" className="nx-dark" disabled={busy || replay} onClick={() => send(['skip'])}>略過這一步</button> : (
           <>
@@ -147,10 +150,18 @@ function TestimonyView({ p, t, ev, reload, dim }: { p: Project; t: Testimony; ev
   const f = ev.files.find((x) => x.id === t.file_id)
   const [raw, setRaw] = useState<string | null>(null); const [err, setErr] = useState('')
   const review = async (s: 'verified' | 'rejected') => { try { await api.ext?.reviewTestimony(p.id, t.id, s); reload() } catch (e) { setErr((e as Error).message) } }
+  // 訪談頁的語音轉文字：證言指到的那一行開頭是「受訪者答（語音轉文字」就標出來（後端不加欄位，看原檔那一行）
+  const [voice, setVoice] = useState(false)
+  useEffect(() => {
+    if (f?.source !== 'interview_form' || !api.ext) return
+    let off = false
+    api.ext.evidenceRaw(p.id, t.file_id, t.locator.line_start).then((r) => { if (!off) setVoice(r.split('\n').some((l) => l.startsWith(`第 ${t.locator.line_start} 行：受訪者答（語音轉文字`))) }).catch(() => {})
+    return () => { off = true }
+  }, [p.id, t.file_id, t.locator.line_start, f?.source]) // eslint-disable-line react-hooks/exhaustive-deps
   const peek = async () => { try { setRaw(await api.ext!.evidenceRaw(p.id, t.file_id, t.locator.line_start)) } catch (e) { setErr((e as Error).message) } }
   return (
     <div className={`nx-testi ${dim ? 'dim' : ''}`}>
-      <p className="nx-quote-b">「{t.quote}」</p>
+      <p className="nx-quote-b">「{t.quote}」{voice && <span className="nx-st vtt" data-testid="voice-tag">語音轉文字，可能有錯字</span>}</p>
       <div className="nx-hint">{t.respondent_label}・{f?.name ?? '（檔案已刪除）'} 第 {t.locator.line_start}–{t.locator.line_end} 行</div>
       <div className="nx-consent">
         <div><small>同意範圍</small><b>{f?.consent.scope ?? '—'}</b></div>

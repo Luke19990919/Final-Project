@@ -163,6 +163,8 @@ const ext: ExtApi = {
     }
   },
   async deleteEvidence(id, fid) { await req(`/projects/${id}/real-evidence/files/${fid}`, { method: 'DELETE' }) },
+  interview: (id) => req(`/projects/${id}/interview`),
+  async addInterviewSession(id, body) { await req(`/projects/${id}/interview/sessions`, { method: 'POST', body: JSON.stringify(body) }) },
   async extractEvidence(id) { await req(`/projects/${id}/real-evidence/extract`, { method: 'POST' }) },
   async reviewTestimony(id, tid, status) { await req(`/projects/${id}/real-evidence/testimonies/${tid}/review`, { method: 'POST', body: JSON.stringify({ review_status: status }) }) },
   async evidenceRaw(id, fid, line) {

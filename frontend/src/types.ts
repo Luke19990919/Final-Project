@@ -346,7 +346,21 @@ export interface GapQuestionnaire {
 }
 
 /** 第 6 步：evidence_report（GET /evidence） */
-export interface EvidenceFile { id: string; name: string; kind: 'transcript' | 'survey_csv' | 'note'; size: number; lines?: number; uploaded_at: string; consent: { scope: string; reviewer: string | null } }
+export interface EvidenceFile { id: string; name: string; kind: 'transcript' | 'survey_csv' | 'note'; size: number; lines?: number; uploaded_at: string; source?: 'upload' | 'interview_form' | string; consent: { scope: string; reviewer: string | null } }
 export interface Testimony { id: string; quote: string; file_id: string; locator: { line_start: number; line_end: number }; respondent_label: string; extracted_by: 'ai' | 'user'; review_status: 'pending' | 'verified' | 'rejected'; hypothesis_ids: string[] }
 export interface EvidenceFinding { id: string; statement: string; stance: 'support' | 'refute' | 'mixed'; testimony_ids: string[]; respondent_count: number; status: 'verified' | 'pending_review' | 'unverified' }
 export interface EvidenceReport { version?: number; files: EvidenceFile[]; testimonies: Testimony[]; findings: EvidenceFinding[]; counts: { files: number; respondents: number; verified: number; pending: number }; empty: boolean; dropped?: { text: string; reason: string }[]; one_sided?: boolean; one_sided_note?: string | null; recall_note?: string | null; extract_status?: 'idle' | 'running' | 'error'; extract_error?: string }
+
+export interface InterviewInfo {
+  title: string
+  hypotheses: { text: string; needs?: string }[]
+  questions: { id: string; text: string; helps_with?: string }[]
+  consent_suggestions: string[]
+  sessions: { file_id: string; respondent_label: string; at?: string; answered: number; total: number }[]
+  evidence_url?: string
+  counts?: Record<string, number>
+}
+export interface InterviewSessionBody {
+  respondent_label: string; consent_scope: string; reviewer?: string; notes?: string
+  answers: { question_id: string; answer: string; input: 'text' | 'voice' }[]
+}

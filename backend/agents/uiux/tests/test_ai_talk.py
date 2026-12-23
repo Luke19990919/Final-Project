@@ -128,12 +128,16 @@ def test_one_click_ac_cannot_hit_required_fields():
     assert not _hits(design_problems(_design(_spec(btn)), None, ["AC-4"], [ac["acceptance_criteria"][0]["description"]]), "AC-4")
 
 
-def test_one_click_ai_result_uses_first_sample():
+def test_one_click_ai_result_puts_the_hitting_sample_in_initial():
+    """PM 12/23（C13）：框空白按送出只提示、不偷用範例；條件只按鈕就要看到回覆 → 會命中的範例句放進 initial（看得到、可改），不請模型重寫。"""
+    from backend.agents.uiux import invariants as inv
     ac = "在 AI 頁點擊「生成摘要」按鈕後，顯示「聽到您好一點真開心」"
-    ok = _spec(_page("AI", "/ai", dict(AI, button_label="生成摘要")))
-    assert not _hits(design_problems(_design(ok), None, ["AC-3"], [ac]), "AC-3")
     bad = _spec(_page("AI", "/ai", dict(AI, button_label="生成摘要", samples=["隨便聊聊", "今天身體好一點"])))
-    assert _hits(design_problems(_design(bad), None, ["AC-3"], [ac]), "第一段 samples")
+    assert not _hits(design_problems(_design(bad), None, ["AC-3"], [ac]), "AC-3")
+    c = bad["pages"][1]["components"][-1]
+    assert inv.ai_empty_reply(c) == ""                           # 沒有 initial：空白按鈕沒有回覆
+    inv.run(bad, [ac], fix=True, strict=True)
+    assert c["initial"] == "今天身體好一點" and inv.ai_empty_reply(c) == "聽到您好一點真開心"
 
 
 def test_unchanged_revise_rules():
@@ -216,16 +220,14 @@ def test_typed_test_value_must_not_be_printed_in_fixed_text():
 
 
 
-def test_mic_then_reply_ac_needs_auto_send():
-    """Dev B 12/19：chat 模式麥克風預設只填入；AC-1「點擊麥克風按鈕後…並顯示…AI 回覆結果」要 voice.auto_send:true。"""
+def test_ai_result_voice_never_auto_sends():
+    """PM 12/23（C13）：講完先留在框裡、看得到能改再按送出；就算條件寫「點麥克風後顯示回覆」也不要求 auto_send，已經有的拿掉。"""
+    from backend.agents.uiux import invariants as inv
     sp = _fixture("t5_fixed")
     assert not _hits(_check(sp), "auto_send")
-    off = json.loads(json.dumps(sp))
-    for p in off["pages"]:
-        for c in p["components"]:
-            if c.get("type") == "ai_result" and isinstance(c.get("voice"), dict):
-                c["voice"].pop("auto_send")
-    assert _hits(_check(off), "驗收條件 AC-1 點麥克風後就要顯示 AI 回覆")
-    ac = "在 AI 頁點擊麥克風填入「今天身體好一點」後按「送出」，顯示 AI 回覆"           # 有按送出 → 不需要 auto_send
+    inv.run(sp, [], fix=True, strict=True)
+    voices = [c["voice"] for p in sp["pages"] for c in p["components"] if c.get("type") == "ai_result" and isinstance(c.get("voice"), dict)]
+    assert voices and all("auto_send" not in v for v in voices)
+    ac = "在 AI 頁點擊麥克風填入「今天身體好一點」後按「送出」，顯示 AI 回覆"
     sp2 = _spec(_page("AI", "/ai", dict(AI, button_label="送出", voice={"sample_text": "今天身體好一點"})))
     assert not _hits(design_problems(_design(sp2), None, ["AC-1"], [ac]), "auto_send")

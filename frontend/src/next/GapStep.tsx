@@ -63,7 +63,7 @@ export default function GapStep({ p, g, onPain, onEdit }: { p: Project; g: GapQu
                 <div key={x.id} className={`nx-gaprow ${x.kind}`} title={x.kind === 'evidence_sufficient' ? x.reason : undefined}>
                   <div className="nx-gap-l"><b>{x.question}</b><em>{x.kind === 'info_gap' ? '資訊缺口，建議詢問' : x.kind === 'ai_only' ? '只有 AI 模擬' : '證據充足'}</em></div>
                   <span className="nx-arr"><ArrowRight size={14} aria-hidden /></span>
-                  {q ? <><i className="nx-qn">Q{qn}</i><span className="nx-gap-q">{q.text}</span>{onEdit && <button type="button" className="nx-pen" aria-label={`改 Q${qn} 的題目`} title="改這題：在右邊對話框說要怎麼改" onClick={() => onEdit(`專家問卷 Q${qn}`)}><Pencil size={15} aria-hidden /></button>}</> : <span className="nx-gap-q mut">{x.kind === 'evidence_sufficient' ? '不問專家，公開資料已經答得出來' : ''}</span>}
+                  {q ? <><i className="nx-qn">Q{qn}</i><span className="nx-gap-q">{q.text}</span>{onEdit && <button type="button" className="nx-pen" aria-label={`改 Q${qn} 的題目`} title="改這題：在對話框說要怎麼改" onClick={() => onEdit(`專家問卷 Q${qn}`)}><Pencil size={15} aria-hidden /></button>}</> : <span className="nx-gap-q mut">{x.kind === 'evidence_sufficient' ? '不問專家，公開資料已經答得出來' : ''}</span>}
                 </div>
               )
             })}

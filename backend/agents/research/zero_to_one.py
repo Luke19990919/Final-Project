@@ -393,6 +393,8 @@ EVIDENCE_SYSTEM = """你是「#1 研究 Agent」。下面是使用者上傳的�
 2. support：支持假設的話。每則 {"quote": "…", "respondent_label": "…", "hypothesis_ids": ["H1"]}
    - quote 從逐字稿「逐字」複製，≤120 字，不可改寫；每則只能取自「同一行」，不要把兩行合成一則（要用就分成兩則）。
    - respondent_label 是說話的人在逐字稿裡的稱呼（沒有就 null）。只擷取受訪者說的話，不要擷取訪談者的問題。
+   - 逐字稿是「訪談者問（Q1）：…」「受訪者答：…」這種格式時，只能從「受訪者答」開頭的行複製（quote 不要包含「受訪者答：」這幾個字）；
+     「訪談者問」是題目、第一行是表頭，都不是證言。
    - 同一句話不要同時放進兩個清單；有條件的支持放 refute_or_reserved（kind=reserved）。
 3. findings：2～5 個結論 {"statement": "≤40 字", "stance": "support" 或 "refute" 或 "mixed", "refs": ["R1", "S2"]}
    refs：R1＝refute_or_reserved 第 1 則，S1＝support 第 1 則。
@@ -424,6 +426,59 @@ def _locate(text: str, quote: str) -> Optional[tuple[int, int, str]]:
         return None
     a, b = pos[j], pos[j + len(qq) - 1]
     return text.count("\n", 0, a) + 1, text.count("\n", 0, b) + 1, text[a:b + 1]
+
+
+# The interview page's transcript (architect 12/23) has a fixed format:
+#   訪談逐字稿｜受訪者：A01｜同意範圍：…
+#   訪談者問（Q1）：題目
+#   受訪者答：回答            （或「受訪者答（語音轉文字，可能有錯字）：回答」）
+# Only the 受訪者答 turns are what the person said. The header and the 訪談者問 lines are the interviewer's words: a quote found only
+# there is dropped, and a quote that is also in an answer points at the answer line. Other transcripts are read as before.
+_TURN = re.compile(r"^[ \t\u3000]*(訪談者問|受訪者答)[^：:\n]{0,30}[：:][ \t\u3000]*")
+_HEADER = re.compile(r"^[ \t\u3000]*訪談逐字稿[｜|]")
+_HEAD_WHO = re.compile(r"受訪者[：:][ \t\u3000]*([^｜|\n]{1,20}?)[ \t\u3000]*(?:[｜|]|$)", re.M)
+QUESTION_REASON = "這段是訪談者的問題或逐字稿的表頭，不是受訪者說的話"
+
+
+def interview_format(text: str) -> bool:
+    """True for the interview page's transcript: it has 受訪者答 turns and either the header or 訪談者問 turns."""
+    lines = (text or "").splitlines()
+    turns = [m.group(1) for m in (_TURN.match(x) for x in lines) if m]
+    return "受訪者答" in turns and (bool(lines and _HEADER.match(lines[0])) or "訪談者問" in turns)
+
+
+def answer_spans(text: str) -> list[tuple[int, int]]:
+    """[(start, end)] character ranges of the 受訪者答 turns (after the 「受訪者答：」 prefix, up to the next turn or header line;
+    a line without a prefix continues the turn above it)."""
+    spans, cur, off = [], None, 0
+    for line in text.splitlines(keepends=True):
+        m = _TURN.match(line)
+        if m or _HEADER.match(line):
+            if cur is not None:
+                spans.append((cur, off))
+            cur = off + m.end() if m and m.group(1) == "受訪者答" else None
+        off += len(line)
+    if cur is not None:
+        spans.append((cur, off))
+    return spans
+
+
+def header_respondent(text: str) -> str:
+    """「受訪者：A01」 from the header line, else ""."""
+    first = (text or "").split("\n", 1)[0]
+    m = _HEAD_WHO.search(first) if _HEADER.match(first) else None
+    return m.group(1).strip() if m else ""
+
+
+def _locate_answer(text: str, quote: str, spans: list[tuple[int, int]]) -> Optional[tuple[int, int, str]]:
+    """Like _locate, but only inside the 受訪者答 turns; a leading 「受訪者答：」／「訪談者問：」 in the quote is not part of it."""
+    q = _TURN.sub("", str(quote or "").strip(), count=1)
+    for a, b in spans:
+        lo = _locate(text[a:b], q)
+        if lo:
+            base = text.count("\n", 0, a)
+            return lo[0] + base, lo[1] + base, lo[2]
+    return None
 
 
 def chunks(text: str, size: int = CHUNK_CHARS) -> list[tuple[int, str]]:
@@ -464,23 +519,33 @@ def build_testimonies(raw: dict, text: str, file: dict, hyp_ids: set[str], start
     refs: dict[str, list[tuple[int, int, str]]] = {}
     dropped = []
     label_fixed = str(file.get("respondent_label") or "").strip()
+    spans = answer_spans(text) if interview_format(text) else None       # interview page format: only 受訪者答 turns count
+    head_label = header_respondent(text) if spans is not None else ""
+
+    def where(s: str) -> Optional[tuple[int, int, str]]:
+        return _locate(text, s) if spans is None else _locate_answer(text, s, spans)
 
     def drop(t: str) -> None:
-        dropped.append({"kind": "testimony", "file_id": file.get("id"), "text": _clip(t, 120), "reason": "逐字稿裡找不到這段話"})
+        asked = spans is not None and _locate(text, _TURN.sub("", t.strip(), count=1)) is not None   # in the file, but not in an answer
+        dropped.append({"kind": "testimony", "file_id": file.get("id"), "text": _clip(t, 120),
+                        "reason": QUESTION_REASON if asked else "逐字稿裡找不到這段話"})
 
     for ref, t, stance in _items(raw):
         q = str(t.get("quote") or "")
-        loc = _locate(text, q)
+        loc = where(q)
         found = [loc] if loc else []
         if loc is None:                    # the model joined separate lines: keep each sentence that is in the file on its own
             parts = [x.strip() for x in re.split(r"(?<=[。！？!?])", q) if len(x.strip()) >= 4]
             for part in parts if len(parts) > 1 else []:
-                pl = _locate(text, part) or _locate(text, part.rstrip("。！？!?"))   # the stored quote is always the file's own text
+                pl = where(part) or where(part.rstrip("。！？!?"))   # the stored quote is always the file's own text
                 found.append(pl) if pl else drop(part)
             if not found and len(parts) <= 1:
                 drop(q)
         model_label = str(t.get("respondent_label") or "").strip()
-        label = label_fixed or (model_label if model_label and model_label in text else "受訪者")
+        if spans is not None:              # one respondent per interview transcript: the header names them, the model's label is not used
+            label = label_fixed or head_label or "受訪者"
+        else:
+            label = label_fixed or (model_label if model_label and model_label in text else "受訪者")
         hyps = [h for h in t.get("hypothesis_ids") or [] if h in hyp_ids]
         for lo in found:
             key = (lo[0], lo[1], lo[2])

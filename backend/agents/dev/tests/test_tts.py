@@ -53,9 +53,10 @@ class Text(unittest.TestCase):
             self.assertEqual(normalize(src), want, src)
         self.assertEqual(cn_int(10000), "一萬"); self.assertEqual(cn_int(100000000), "一億")
 
-    def test_latin_means_the_whole_reply_goes_to_the_browser_voice(self):
+    def test_latin_is_turned_into_chinese_so_the_model_can_read_it(self):
         self.assertEqual(prepare("明天3點開會")[1], True)
-        self.assertEqual(prepare("記得帶 MacBook。")[1], False)
+        self.assertEqual(prepare("記得帶 MacBook。"), ("記得帶艾姆欸西比歐歐開。", True))
+        self.assertEqual(prepare("｜✓")[1], False)                                  # nothing readable left: only then the caller falls back
 
 
 class Synth(unittest.TestCase):
@@ -95,8 +96,8 @@ class Synth(unittest.TestCase):
         self.assertEqual((len(e1.said), len(e2.said)), (1, 0)); self.assertIn("好的。", r.files)
 
     def test_latin_failure_and_timeout_are_skipped_not_fatal(self):
-        e = Fake(fail=["壞掉。"]); r = self.run_it(["記得帶 MacBook。", "壞掉。", "好的。"], e)
-        self.assertEqual(list(r.files), ["好的。"]); self.assertIn("英文", r.skipped["記得帶 MacBook。"]); self.assertEqual(r.skipped["壞掉。"], "boom")
+        e = Fake(fail=["壞掉。"]); r = self.run_it(["｜✓", "壞掉。", "好的。"], e)
+        self.assertEqual(list(r.files), ["好的。"]); self.assertIn("沒有可以念", r.skipped["｜✓"]); self.assertEqual(r.skipped["壞掉。"], "boom")
         slow = Fake(delay=0.4); r2 = self.run_it([f"第{n}句。" for n in range(8)], slow, time_limit=1.0)
         self.assertTrue(0 < len(r2.files) < 8)                                                 # only what finished in time is used
         self.assertTrue(any("時間上限" in v for v in r2.skipped.values()))

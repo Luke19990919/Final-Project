@@ -52,7 +52,7 @@ def normalize_component(c, spec: dict, warnings: list[str], gaps: list | None = 
             gap("自訂元件", name, desc, c.get("acceptance_ids"))
             return {"type": "custom", "name": name, "description": desc}
         if t in {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart", "voice_input", "photo_capture",
-                 "export_download", "copy_button", "ai_result", "tag_editor", "action_button", "chat_home", "threshold_alert", "kpi", "chart", "ai_lookup"}:
+                 "export_download", "copy_button", "ai_result", "tag_editor", "action_button", "reminder", "chat_home", "threshold_alert", "kpi", "chart", "ai_lookup"}:
             if t in ("card_grid", "list") and isinstance(c.get("tone"), dict):
                 good = {k: v for k, v in (c["tone"].get("map") or {}).items() if v in TONES}
                 bad = sorted({str(v) for v in (c["tone"].get("map") or {}).values() if v not in TONES})
@@ -268,6 +268,12 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
         cr = c.get("create") if isinstance(c.get("create"), dict) else {}
         return (f'<ActionButton label={js(c.get("label") or "送出")} collection={at(cr.get("collection"))} values={{{js(cr.get("values") or {})}}} '
                 f'successText={js(c.get("success_text") or "已完成")} successTo={at(c.get("success_to"))} variant={js(c.get("variant") or "primary")} />')
+    if t == "reminder":
+        def obj(k, empty):
+            return js(c.get(k) if isinstance(c.get(k), dict) else empty)
+        return (f'<Reminder collection={js(c.get("collection") or "")} titleField={js(c.get("title_field") or "title")} timeField={js(c.get("time_field") or "time")} '
+                f'when={{{obj("when", None)}}} testLabel={js(c.get("test_label") or "測試提醒")} question={at(c.get("question"))} questionNan={at(c.get("question_nan"))} '
+                f'confirm={{{obj("confirm", {})}}} snooze={{{obj("snooze", {})}}} log={{{obj("log", None)}}} />')
     if t == "copy_button":
         return (f'<CopyButton label={js(c.get("label") or "複製")} text={at(c.get("text"))} collection={at(c.get("collection"))} field={at(c.get("field"))} '
                 f'target={at(c.get("target"))} successText={js(c.get("success_text") or "已複製")} failText={js(c.get("fail_text") or "無法自動複製，請手動選取下方內容")} />')
@@ -275,7 +281,8 @@ def render_component(c: dict, spec: dict, copy: dict, key: str, ctx: dict) -> st
         return (f'<AiResult label={js(c.get("label") or "輸入內容")} placeholder={js(c.get("placeholder") or "")} buttonLabel={js(c.get("button_label") or "產生 AI 回覆")} '
                 f'samples={{{js(c.get("samples") or [])}}} replies={{{js(c.get("replies") or [])}}} defaultReply={js(c.get("default_reply") or "（示範回覆）")} defaultReplyNan={at(c.get("default_reply_nan"))} '
                 f'saveTo={at(c.get("save_to"))} saveLabel={js(c.get("save_label") or "存起來")} saveFields={{{js(c.get("save_fields") or {"input": "input", "output": "result"})}}} initial={js(c.get("initial") or "")} '
-                f'voice={{{js(c.get("voice") or None)}}} speak={{{js(c.get("speak") or None)}}} chat={{{js(bool(c.get("chat")))}}} mode={at(c.get("mode"))} />')
+                f'voice={{{js(c.get("voice") or None)}}} speak={{{js(c.get("speak") or None)}}} chat={{{js(bool(c.get("chat")))}}} mode={at(c.get("mode"))} '
+                f'initialNote={at(c.get("initial_note"))} initialNoteNan={at(c.get("initial_note_nan"))} searchNotice={{{js(c.get("search_notice") is True)}}} />')
     if t == "tag_editor":
         return (f'<TagEditor collection={js(col)} titleField={js(c.get("title_field", "title"))} tagsField={js(c.get("tags_field", "tags"))} '
                 f'subtitleField={at(c.get("subtitle_field"))} filter={{{js(c.get("filter", True) is not False)}}} addLabel={js(c.get("add_label") or "新增標籤")} emptyText={{{empty}}} />')
@@ -376,6 +383,39 @@ def _stat_cards(comps: list[dict], spec: dict, i: int) -> dict | None:
     return {"type": "stat_cards", "collection": col, "labels": labels, "category_fields": cats}
 
 
+_SHOWS = {"list", "card_grid", "chart", "kpi", "threshold_alert", "tag_editor"}
+
+
+def records_pages(pages: list[dict]) -> list[dict]:
+    """Pages that SHOW a collection (list / card_grid / chart / kpi ...), for 「看我的紀錄」 after an own-data answer: [{route, name, collection, words}].
+    words = the collection name and the field labels shown there; the question is matched against them (first hit wins, else the first page)."""
+    out, seen = [], set()
+    for i, p in enumerate(pages):
+        route = p.get("route") or ("/" if i == 0 else "")
+        if not route or ":" in route:
+            continue
+        for c in p.get("components") or []:
+            if not isinstance(c, dict) or c.get("type") not in _SHOWS or not c.get("collection") or (route, c["collection"]) in seen:
+                continue
+            seen.add((route, c["collection"]))
+            words = [str(c["collection"])]
+            for k in ("meta", "fields", "columns"):
+                words += [str(x.get("label")) for x in (c.get(k) or []) if isinstance(x, dict) and x.get("label")]
+            for k in ("label", "title"):
+                if c.get(k):
+                    words.append(str(c[k]))
+            out.append({"route": route, "name": str(p.get("name") or "")[:20], "collection": str(c["collection"]), "words": [w for w in dict.fromkeys(words) if len(w) >= 2]})
+    return out
+
+
+def search_page(pages: list[dict]) -> str:
+    """Name of the first page that has an ai_result with search_notice true (the box allowed to search the web); '' when none."""
+    for p in pages:
+        if any(isinstance(c, dict) and c.get("type") == "ai_result" and c.get("search_notice") is True for c in p.get("components") or []):
+            return str(p.get("name") or "")[:20]
+    return ""
+
+
 def gen_page(i: int, page: dict, spec: dict, warnings: list[str], gaps: list | None = None) -> tuple[str, str, str]:
     """Return (component_name, filename, source)."""
     name = f"Page{i}"
@@ -428,7 +468,7 @@ def gen_page(i: int, page: dict, spec: dict, warnings: list[str], gaps: list | N
     src = f'''import React from 'react'
 import ChatHome from '../../lib/chat.jsx'
 {LOOKUP_IMPORT}import {{ StatCards }} from '../../lib/views.jsx'
-import {{ Page, Hero, LinkButton, Cart, CustomPlaceholder, VoiceInput, PhotoCapture, ExportDownload, ActionButton, CopyButton, AiResult, TagEditor, Text, SearchBar, FilterBar, CardGrid, ListView, Detail, FormView, Section, ThresholdAlert, Composer, Drawer, Kpi, Chart, AiLookup }} from '../../lib/ui.jsx'
+import {{ Page, Hero, LinkButton, Cart, CustomPlaceholder, VoiceInput, PhotoCapture, ExportDownload, ActionButton, Reminder, CopyButton, AiResult, TagEditor, Text, SearchBar, FilterBar, CardGrid, ListView, Detail, FormView, Section, ThresholdAlert, Composer, Drawer, Kpi, Chart, AiLookup }} from '../../lib/ui.jsx'
 
 export default function {name}() {{
   return (
@@ -707,11 +747,13 @@ export const BRAND = {js(spec.get("app_name", "POC"))}
 export const NAV = {js(nav)}
 export const BARS = {js(bars)}
 export const LAYOUT = {js(layout)}   // design_spec.layout: archetype / nav / variants (see README 版面客製化)
+export const RECORDS = {js(records_pages(pages))}   // pages that show a collection: where 「看我的紀錄」 goes
+export const SEARCH_PAGE = {js(search_page(pages))}   // where the question box that may search the web is
 export const LANG = {js(lang_on)}   // navbar lang_switch:true -> 國語／台語 gate + switch
 
 export default function App() {{
   return (
-    <LayoutProvider layout={{LAYOUT}} links={{NAV}}>
+    <LayoutProvider layout={{LAYOUT}} links={{NAV}} records={{RECORDS}} searchPage={{SEARCH_PAGE}}>
     <LangProvider enabled={{LANG}} brand={{BRAND}}>
       <Navbar brand={{BRAND}} links={{NAV}} bars={{BARS}} />
       <Shell>

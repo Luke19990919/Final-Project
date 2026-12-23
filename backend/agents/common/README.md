@@ -381,3 +381,39 @@ the daily cap, the "lite left < 100" check (lite plus its first backup), the 8 s
 
 Tests: `common/tests/test_poc_fill.py` (images included) and `test_image_notes.py` use a fake model, including a TestClient run
 through the architect's route.
+
+## POC 「問 AI」 real answers: `poc_ask.answer` (user + PM 12/23)
+
+The architect's `POST /api/poc/ask` (backend/app/poc_ask.py, docs/API.md) calls this; Dev B's `/_ask` proxy and `AiResult` show it. It works for any idea, and no prompt names one.
+
+- **Kind by code (`kind_of`, no call):**
+  - `own_data`: the user asks about their own records (「這個月花多少」). No AI and no search; the reply points at `records_page`.
+  - `lookup`: a *question* whose words are in research `lookup.DOMAINS`. That covers health/food, price, place/hours, law, subsidy and transport, plus an intake pattern such as 「可以喝…嗎」.
+  - `advice`: everything else, including every *statement*. PM 12/23: a user's own sentence is never sent to a search engine. UIUX uses the same `kind_of` to set `search_notice`.
+- **Only a box whose spec has `search_notice` searches:** the page sends this as `search_ok`. Without it, a real-data question gets the fixed sentence `NO_SEARCH_HERE` and no model call.
+- **Lookup:**
+  - 1 web search; official / hospital sites come first (`lookup.source_of`).
+  - Page 1, cut to a 2000-character window around the question's words (`focus`), goes to 1 Haiku call (effort low) that copies at most 3 sentences.
+  - Page 2 is read only when page 1 answers nothing. It downloads alongside page 1, which costs no tokens.
+  - `_kept` checks every quote verbatim, widens it to its sentence inside its own lines, skips copied menu lines and leading markup, and drops instruction-like sentences.
+  - The reply is composed by code, so a name or dose can only come from a cited page.
+  - Fixed disclaimer by group: health; official (law, price, place, subsidy, transport); other. Medicine questions get the extra line 「網路資料不能代替藥師比對你所有的藥。」
+  - Nothing found → said plainly. It never says 「查了 0 個網頁」: there are separate sentences for no results, search down, and pages that won't open.
+- **Advice:**
+  - 1 Haiku call; at most 150 characters, or 80 when the box reads aloud (`speak`).
+  - `needs_lookup`, or a price / dose in the answer to a question, sends it to lookup.
+  - For a statement, either one gives a fixed hint instead (`STATEMENT_HINT` / `NUMBER_HINT`).
+- **Texts:**
+  - Fixed texts are UIUX-reviewed and each has a 台語 version (`*_nan`).
+  - `say` has no Latin letters (「AI」 → 人工智慧), no badge and no source list, but does include the disclaimer.
+  - `text` / `text_nan` have no disclaimer, because the page shows the `disclaimer` field on its own line (PM 12/23, end-to-end). `plain` is the full text including source URLs and the disclaimer; `say` includes the disclaimer too.
+- **Cost guards:**
+  - Same normalized question + project + speak + search_ok within 24 h → cached, with no slot taken (`needs_slot`).
+  - An outage or an `off` is never cached.
+  - The route caps each project at 30 a day and the site at 150 a day.
+- **Never raises:** errors become `source: "off"` with a plain reason (billing, quota, rate, overload, slow).
+- **Article date (PM 12/23):** each source has `published` (YYYY-MM-DD or null). It comes from the page's meta / JSON-LD date, which websearch saves as `pubdate:<url>` when it downloads the page; otherwise from a 「發布日期」-style date written on the page (民國 years converted). Dates before 1995 or after today are dropped. `plain` shows 「文章日期 …，查詢日期 …」, or only the lookup date when there is no article date.
+- **Real check 12/23:** 9 calls, US$0.0027.
+  - Each lookup call used about 1.5–2.5k input and 40–960 output tokens: about US$0.0002–0.0006, 2.3–10.7 s.
+  - Each advice call used about 0.43k in and 20–100 out: about US$0.0001, 1.0–1.6 s.
+  - Scripts: scratchpad `ask_live/`.

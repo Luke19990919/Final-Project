@@ -400,7 +400,7 @@ def route_after_debate(gs: GraphState) -> str:
 def _build_expert(s: dict) -> dict:
     pid = s["project_id"]
     opts = [_opt("export", "複製或下載問卷題目", "本機沒有寄信功能，請自己寄出；回收後在下一步貼回或上傳", False, None, {"group": "export"}),
-            _opt("interview", "下載訪談大綱", "自己找人訪談，逐字稿在下一步上傳", False, None, {"group": "interview"}),
+            _opt("interview", "用訪談補資料（下一步直接進行訪談）", "下一步會開訪談頁，一題一題記下受訪者的回答；也可以先下載訪談大綱", False, None, {"group": "interview"}),
             _opt("skip", "略過，不問專家", "", False, None, {"group": "skip"})]
     g = s["gap_questionnaire"]
     return {"question": "資料還有缺口：要怎麼補？", "multi_select": False, "allow_text": False, "options": opts,
@@ -423,9 +423,10 @@ def _build_evidence(s: dict) -> dict:
     r = validation.load(s["project_id"])
     pid = s["project_id"]
     opts = [_opt("adopt", "採納目前的真人資料結論，往下走", "要先有審核通過的證言；沒有的話請先上傳並審核，或選略過", False, None, {"group": "adopt"}),
+            _opt("interview", "進行訪談", "開訪談頁，一題一題記下受訪者的回答；做完回到這裡再選採納或略過", False, None, {"group": "interview", "action": "open_page"}),
             _opt("skip", "略過，概念書標「尚未用真人驗證」", "", False, None, {"group": "skip"})]
-    return {"question": "有真人資料嗎？可以上傳訪談逐字稿，或略過這一步。", "multi_select": False, "allow_text": False, "options": opts,
-            "context": {"artifact": "evidence_report", "empty": r["empty"], "counts": r["counts"], "evidence_url": f"/api/projects/{pid}/real-evidence",
+    return {"question": "有真人資料嗎？可以直接進行訪談、上傳訪談逐字稿，或略過這一步。", "multi_select": False, "allow_text": False, "options": opts,
+            "context": {"artifact": "evidence_report", "empty": r["empty"], "counts": r["counts"], "evidence_url": f"/api/projects/{pid}/real-evidence", "interview_page_url": f"/api/projects/{pid}/interview",
                         "max_bytes": validation.MAX_BYTES, "allowed_types": list(validation.TEXT_EXT),
                         "empty_text": "還沒有真人資料。你可以上傳訪談逐字稿，或略過這一步（概念書會標明「尚未用真人驗證」）。"}}
 

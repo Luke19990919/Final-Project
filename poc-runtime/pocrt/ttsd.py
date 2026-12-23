@@ -237,8 +237,8 @@ class DynamicTts:
         say = text
         if lang == "zh":                                          # same text front-end as pre-recording: 08:00 -> 八點整, numbers, dates, money
             say, readable = T.prepare(text)
-            if not readable:                                      # Latin letters cannot be read by the model: the browser voice does it
-                return j(200, {"ok": False, "fallback": fb, "why": "句子含英文字母，語音模型念不出來"})
+            if not readable:                                      # prepare() already turned English / letters / symbols into Chinese: only an empty sentence gets here
+                return j(200, {"ok": False, "fallback": fb, "why": "這句話沒有可以念的中文內容"})
         if lang == "nan":
             if self._taigi is None:
                 self._taigi = _taigi_module() or False

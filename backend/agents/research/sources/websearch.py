@@ -6,6 +6,7 @@ If the page can be fetched (not blocked by Cloudflare etc.), it is upgraded to f
 from __future__ import annotations
 
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
@@ -84,15 +85,41 @@ def search(query: str, max_results: int = 6) -> list[dict]:
 _DROPPED: list[str] = []   # non-local URLs filtered out in this process (for stats)
 
 
-def _fetch_full(url: str) -> str:
+_META_DATE = ("article:published_time", "og:published_time", "datePublished", "pubdate", "publishdate", "publish-date",
+              "date", "DC.date.issued", "dcterms.created")
+_ISO = re.compile(r"((?:19|20)\d{2})[-/.](\d{1,2})[-/.](\d{1,2})")
+
+
+def published_of(soup) -> str:
+    """The article's publication date (YYYY-MM-DD) from the page's meta tags or JSON-LD datePublished, else ""."""
+    try:
+        for name in _META_DATE:
+            tag = soup.find("meta", attrs={"property": name}) or soup.find("meta", attrs={"name": name}) \
+                or soup.find("meta", attrs={"itemprop": name})
+            m = _ISO.search(str(tag.get("content") or "")) if tag else None
+            if m:
+                return f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
+        for sc in soup.find_all("script", attrs={"type": "application/ld+json"})[:5]:
+            m = re.search(r'"datePublished"\s*:\s*"([^"]{8,40})"', sc.string or "")
+            d = _ISO.search(m.group(1)) if m else None
+            if d:
+                return f"{d.group(1)}-{int(d.group(2)):02d}-{int(d.group(3)):02d}"
+    except Exception:  # noqa: BLE001
+        return ""
+    return ""
+
+
+def _fetch_full(url: str, timeout: float = 12) -> str:
     key = f"page:{url}"
     if (hit := cache_get(key)) is not None:
         return hit
     text = ""
     try:
-        r = http_get(url, timeout=12)
+        r = http_get(url, timeout=timeout)
         if r.status_code == 200 and "text/html" in r.headers.get("content-type", ""):
             soup = BeautifulSoup(r.text, "html.parser")
+            if (pub := published_of(soup)):                     # the article's own date (PM 12/23), before scripts go
+                cache_put(f"pubdate:{url}", pub)
             for t in soup(["script", "style", "nav", "footer", "header", "noscript", "aside"]):
                 t.decompose()
             text = soup.get_text("\n", strip=True)[:6000]

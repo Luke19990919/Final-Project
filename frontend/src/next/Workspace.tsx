@@ -19,6 +19,7 @@ import { cpOf, kindOf, ResearchWarnings, useArtifact } from './Report'
 import { DebateDecision, DebatePrompt, PersonaEntry, PersonaModal, type DebateSel } from './PersonaStep'
 import GapStep, { ExpertCard } from './GapStep'
 import { EvidenceCard, EvidenceEntry, EvidenceModal, useEvidence } from './EvidenceStep'
+import { InterviewStep } from './InterviewStep'
 import PainStep from './PainStep'
 import { painClusters } from './pain'
 import Requirements, { QualityWarnings, qualityWarnings } from './Requirements'
@@ -82,6 +83,7 @@ export default function Workspace({ id, section }: { id: string; section?: strin
   const [debateOpen, setDebateOpen] = useState(false)
   const [evidenceOpen, setEvidenceOpen] = useState(false)
   const [pick, setPick] = useState<{ step: string; base: string } | null>(null)
+  const [interviewOpen, setInterviewOpen] = useState(false)
   const [dsel, setDsel] = useState<DebateSel>({ focus: [], hyps: [] })
   const debate = useArtifact<PersonaDebate>(p ?? null, 'persona_debate')
   const gap = useArtifact<GapQuestionnaire>(p ?? null, 'gap_questionnaire')
@@ -125,6 +127,8 @@ export default function Workspace({ id, section }: { id: string; section?: strin
 
   // 研究中心＝流程中的一頁一頁（3 痛點→4 Persona→5 缺口與問卷→6 真人證據→7 概念書）；預設跟著等你決定的那一步走
   const evPending = cpOf(p, 'evidence')
+  // 決定卡的「進行訪談」是開頁面，不是決定（preview.action==='open_page'）；沒有這個選項就沒有入口
+  const canInterview = !!evPending && evPending.options.some((o) => o.id === 'interview' || (o.preview as { action?: string } | null)?.action === 'open_page') && !!api.ext?.interview
   const avail: Record<string, boolean> = {
     pain: painClusters(p).clusters.length > 0,
     persona: !!debate,
@@ -157,7 +161,7 @@ export default function Workspace({ id, section }: { id: string; section?: strin
       {curStep === 'pain' ? <PainStep p={p} />
         : curStep === 'persona' && debate ? <PersonaEntry d={debate} onOpen={() => setDebateOpen(true)} />
         : curStep === 'gap' && gap ? <><GapStep p={p} g={gap} onEdit={edit} /><Competitors p={p} /></>
-        : curStep === 'evidence' && ev ? <EvidenceEntry p={p} ev={ev} reload={reloadEv} cp={evPending} onOpen={() => setEvidenceOpen(true)} />
+        : curStep === 'evidence' && ev ? (interviewOpen && canInterview ? <InterviewStep p={p} reload={reloadEv} onBack={() => setInterviewOpen(false)} onExtracted={() => setInterviewOpen(false)} /> : <EvidenceEntry p={p} ev={ev} reload={reloadEv} cp={evPending} onOpen={() => setEvidenceOpen(true)} onInterview={canInterview ? () => setInterviewOpen(true) : undefined} />)
         : curStep === 'concept' && concept ? <ConceptEntry p={p} c={concept} onOpen={() => setConceptOpen(true)} />
         : <><Competitors p={p} /><ArtifactEntry p={p} section="research" kind="research_report" name="研究報告" onOpen={open} /></>}
     </>
@@ -165,7 +169,7 @@ export default function Workspace({ id, section }: { id: string; section?: strin
 
   const renderChat = (modal: boolean) => (
     <section className="nx-chat" aria-label="對話">
-      <Flow p={p} replay={replay} artifactBadge={(k) => { const n = k === 'research_report' ? (p.artifacts.research_report?.warnings ?? []).filter((x) => x && x.trim()).length : 0; return n > 0 ? <a className="nx-warnbadge" href={`#/next/projects/${id}/research`} title="到研究中心看哪裡不完整">⚠ 有 {n} 處不完整</a> : null }} imageInput agentLine={<AgentStatus p={p} idle={idleText} />} onDecidedClick={decidedClick} onSend={sendMsg} onAnswer={(cp, ids, t) => answerCp(cp, ids, t)} onOpen={open} QuestionsView={AnswerCard} whoLabel={who} seed={seed} CardView={(cp) => cp.kind === 'select_mvp' && concept ? (modal ? <MvpDecision key={cp.id} cp={cp} replay={replay} fromBrief={briefMvp} onJumpDiff={jumpDiff} onAnswer={(ids, t) => { setConceptOpen(false); answerCp(cp.id, ids, t) }} /> : <MvpPrompt key={cp.id} cp={cp} onOpen={() => setConceptOpen(true)} />) : cp.kind === 'confirm_brief' ? <div key={cp.id} className="nx-qcard nx-paincard" id="checkpoint-card" data-testid="confirm-prompt"><div className="nx-qhead"><i className="nx-dot wait" /><b>等你確認需求</b></div><h4>需求整理好了</h4><p className="nx-empty-text">看過左邊的需求草稿沒問題，就按「就照這樣開始」；要改的地方按該列的「改」告訴我。</p><QualityWarnings items={qualityWarnings(p)} /><div className="nx-qactions"><button type="button" className="nx-dark" disabled={replay} onClick={() => answerCp(cp.id, [(cp.options.find((o) => o.id === 'approve') ?? cp.options.find((o) => o.recommended) ?? cp.options[0]).id], '')}>就照這樣開始</button></div></div> : kindOf(cp) === 'debate_decide' ? (modal ? <DebateDecision key={cp.id} cp={cp} d={debate} sel={dsel} setSel={setDsel} replay={replay} onAnswer={(ids, t) => { setDebateOpen(false); answerCp(cp.id, ids, t) }} /> : <DebatePrompt key={cp.id} cp={cp} d={debate} sel={dsel} onOpen={() => setDebateOpen(true)} />) : kindOf(cp) === 'expert_decide' ? <ExpertCard key={cp.id} p={p} cp={cp} count={gap?.questions.length ?? 0} replay={replay} onAnswer={(ids, t) => answerCp(cp.id, ids, t)} /> : kindOf(cp) === 'evidence' ? <EvidenceCard key={cp.id} cp={cp} ev={ev} modal={modal} replay={replay} onOpen={() => setEvidenceOpen(true)} onAnswer={(ids, t) => { setEvidenceOpen(false); answerCp(cp.id, ids, t) }} /> : cp.kind === 'select_style' ? <StyleCard key={cp.id} p={p} cp={cp} sel={cp.options.some((o) => o.id === styleSel) ? styleSel : defaultStyle(cp)} setSel={setStyleSel} disabled={replay} onAnswer={(ids, t) => answerCp(cp.id, ids, t)} /> : cp.kind === 'trial' ? <TrialCard key={cp.id} cp={cp} projectId={id} disabled={replay} onAnswer={(ids, t) => answerCp(cp.id, ids, t)} /> : (cp.kind as string) === 'select_pain' ? <PainCard key={cp.id} cp={cp} disabled={replay} onAnswer={(ids, t) => answerCp(cp.id, ids, t)} /> : null} />
+      <Flow p={p} replay={replay} artifactBadge={(k) => { const n = k === 'research_report' ? (p.artifacts.research_report?.warnings ?? []).filter((x) => x && x.trim()).length : 0; return n > 0 ? <a className="nx-warnbadge" href={`#/next/projects/${id}/research`} title="到研究中心看哪裡不完整">⚠ 有 {n} 處不完整</a> : null }} imageInput agentLine={<AgentStatus p={p} idle={idleText} />} onDecidedClick={decidedClick} onSend={sendMsg} onAnswer={(cp, ids, t) => answerCp(cp, ids, t)} onOpen={open} QuestionsView={AnswerCard} whoLabel={who} seed={seed} CardView={(cp) => cp.kind === 'select_mvp' && concept ? (modal ? <MvpDecision key={cp.id} cp={cp} replay={replay} fromBrief={briefMvp} onJumpDiff={jumpDiff} onAnswer={(ids, t) => { setConceptOpen(false); answerCp(cp.id, ids, t) }} /> : <MvpPrompt key={cp.id} cp={cp} onOpen={() => setConceptOpen(true)} />) : cp.kind === 'confirm_brief' ? <div key={cp.id} className="nx-qcard nx-paincard" id="checkpoint-card" data-testid="confirm-prompt"><div className="nx-qhead"><i className="nx-dot wait" /><b>等你確認需求</b></div><h4>需求整理好了</h4><p className="nx-empty-text">看過需求草稿沒問題，就按「就照這樣開始」；要改的地方按該列的「改」告訴我。</p><QualityWarnings items={qualityWarnings(p)} /><div className="nx-qactions"><button type="button" className="nx-dark" disabled={replay} onClick={() => answerCp(cp.id, [(cp.options.find((o) => o.id === 'approve') ?? cp.options.find((o) => o.recommended) ?? cp.options[0]).id], '')}>就照這樣開始</button></div></div> : kindOf(cp) === 'debate_decide' ? (modal ? <DebateDecision key={cp.id} cp={cp} d={debate} sel={dsel} setSel={setDsel} replay={replay} onAnswer={(ids, t) => { setDebateOpen(false); answerCp(cp.id, ids, t) }} /> : <DebatePrompt key={cp.id} cp={cp} d={debate} sel={dsel} onOpen={() => setDebateOpen(true)} />) : kindOf(cp) === 'expert_decide' ? <ExpertCard key={cp.id} p={p} cp={cp} count={gap?.questions.length ?? 0} replay={replay} onAnswer={(ids, t) => answerCp(cp.id, ids, t)} /> : kindOf(cp) === 'evidence' ? <EvidenceCard key={cp.id} cp={cp} ev={ev} modal={modal} onInterview={canInterview ? () => { setEvidenceOpen(false); setInterviewOpen(true) } : undefined} replay={replay} onOpen={() => setEvidenceOpen(true)} onAnswer={(ids, t) => { setEvidenceOpen(false); answerCp(cp.id, ids, t) }} /> : cp.kind === 'select_style' ? <StyleCard key={cp.id} p={p} cp={cp} sel={cp.options.some((o) => o.id === styleSel) ? styleSel : defaultStyle(cp)} setSel={setStyleSel} disabled={replay} onAnswer={(ids, t) => answerCp(cp.id, ids, t)} /> : cp.kind === 'trial' ? <TrialCard key={cp.id} cp={cp} projectId={id} disabled={replay} onAnswer={(ids, t) => answerCp(cp.id, ids, t)} /> : (cp.kind as string) === 'select_pain' ? <PainCard key={cp.id} cp={cp} disabled={replay} onAnswer={(ids, t) => answerCp(cp.id, ids, t)} /> : null} />
       
     </section>
   )
@@ -189,7 +193,7 @@ export default function Workspace({ id, section }: { id: string; section?: strin
             {Step ? <Step p={p} replay={replay} sel={styleCp ? effStyle : undefined} setSel={styleCp ? setStyleSel : undefined} />
               : sec === 'requirements' ? <Requirements p={p} onEdit={edit} replay={replay} activeField={field} />
               : sec === 'overview' ? <Overview p={p} />
-              : sec === 'research' ? <ResearchFlow />
+              : sec === 'research' ? ResearchFlow()
               : sec === 'verify' ? <ArtifactEntry p={p} section="verify" kind="acceptance_report" name="驗收報告" onOpen={open} />
               : sec === 'decisions' ? <Decisions p={p} />
               : sec === 'deliver' ? <Deliver p={p} />

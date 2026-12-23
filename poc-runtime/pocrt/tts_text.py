@@ -1,6 +1,6 @@
 """Text front-end for the Chinese TTS: numbers, dates, times, percentages and money -> how a person reads them.
-The VITS lexicon only knows Chinese characters, so anything else would be silently dropped; Latin letters can't be read at all
-(prepare() reports that, so the caller can leave that reply to the browser voice instead of producing a broken sentence)."""
+The VITS lexicon only knows Chinese characters, so anything else would be silently dropped: clean() turns English words, letters, symbols
+and 「標籤｜」 prefixes into Chinese (or removes them) before synthesis; prepare() reports readable=False only when nothing readable is left."""
 from __future__ import annotations
 
 import re
@@ -96,8 +96,43 @@ def normalize(text: str) -> str:
     return re.sub(r"\d[\d,]*(?:\.\d+)?", lambda m: _num(m, t), t)
 
 
+# ── Latin letters and symbols: the model only knows Chinese characters, so they are turned into Chinese BEFORE synthesis ─────────────────
+# Common words get their usual Chinese reading; any other run of letters is spelled out letter by letter (at most SPELL_MAX letters, longer
+# ones are dropped: a long foreign word spelled out is noise). Symbols and 「標籤｜」 prefixes are not read. The screen text is untouched.
+WORDS = {"ai": "人工智慧", "ok": "好", "okay": "好", "app": "應用程式", "apps": "應用程式", "line": "賴", "wifi": "無線網路", "wi-fi": "無線網路",
+         "sms": "簡訊", "gps": "定位", "atm": "提款機", "id": "編號", "qr": "二維條碼", "bmi": "身體質量指數", "icu": "加護病房",
+         "mg": "毫克", "ml": "毫升", "kg": "公斤", "g": "公克", "cm": "公分", "mm": "毫米", "km": "公里", "kcal": "大卡", "cc": "毫升",
+         "email": "電子郵件", "e-mail": "電子郵件", "pdf": "文件檔", "usb": "隨身碟", "vs": "對", "etc": "等等", "faq": "常見問題"}
+LETTERS = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", ["欸", "比", "西", "迪", "伊", "艾福", "吉", "艾去", "愛", "傑", "開", "艾爾", "艾姆", "恩", "歐", "屁",
+                                                  "丘", "阿", "艾斯", "提", "優", "威", "達布留", "艾克斯", "歪", "賊"]))
+SPELL_MAX = 8
+_SYMBOLS = "•·▪■□◆◇▶►◀◄→←↑↓✓✔✗✘✕★☆※〜~＊*#＃^_=＝+＋<>＜＞{}[]「」『』《》〈〉【】"
+
+
+def _word(m: re.Match) -> str:
+    w = m.group(0)
+    k = w.lower()
+    if k in WORDS:
+        return WORDS[k]
+    if len(w) > SPELL_MAX:
+        return ""
+    return "".join(LETTERS.get(c.upper(), "") for c in w if c.isalpha())
+
+
+def clean(text: str) -> str:
+    """Turn everything the model cannot read into something it can: label prefix, symbols, emoji, English words and letters."""
+    t = re.sub(r"^\s*[^。！？!?，,、\n｜|]{1,12}[｜|]\s*", "", text)                 # 「AI 模擬｜」「提醒：」-style label before the first bar: not read
+    t = re.sub(r"[｜|]", "，", t)
+    t = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200d]", "", t)        # emoji and dingbats
+    t = re.sub("[" + re.escape(_SYMBOLS) + "]", " ", t)
+    t = re.sub(r"[A-Za-z]+(?:-[A-Za-z]+)*", _word, t)
+    return re.sub(r"[，、]\s*(?=[，、。！？])", "", t)                             # a bar next to a comma must not make 「，，」
+
+
 def prepare(text: str) -> tuple[str, bool]:
-    """(spoken text, readable). readable=False when Latin letters remain: speak the whole reply with the browser voice instead."""
-    n = re.sub(r"\s+", " ", normalize(text)).strip()
+    """(spoken text, readable). Latin letters, symbols and label prefixes are converted first (clean()), so the Chinese voice (聯發科) can always
+    read the sentence; readable=False only when nothing readable is left (the caller then says why and uses the browser voice as a last resort)."""
+    n = re.sub(r"\s+", " ", normalize(clean(text))).strip()
     n = re.sub(r"(?<=[\u3000-\u9fff，。！？、：；])\s+|\s+(?=[\u3000-\u9fff，。！？、：；])", "", n)      # no stray spaces between Chinese characters
-    return n, re.search(r"[A-Za-z]", n) is None
+    n = re.sub(r"^[，、：；\s]+", "", n)
+    return n, re.search(r"[\u4e00-\u9fff]", n) is not None and re.search(r"[A-Za-z]", n) is None

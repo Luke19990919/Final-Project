@@ -446,6 +446,22 @@ revise 的結果交出前（`_publish` 跑完不變條件之後）會鎖住：
 
 真資料（106 份）：C11 會修的 36 份（固定字 31＋固定回覆 5）、C12 修的 4 份；C10 要重寫的 38 份（36 → 38：只靠固定回覆說「已超過上限」、沒有 threshold_alert 的）；覆蓋檢查新的「要由功能產生」12 份（原本只靠貼字過）。第二次跑沒有新的修補。壓力 84 份只差 budgets 種子 3 筆 → 1 筆。
 
+### 問 AI 框講完留在框裡：C13；提醒＝跳窗＋確認：C14（`invariants.c13`／`c14`，規則式本地修；PM 12/23 用藥小幫手實測）
+
+**C13 問題類別**：問 AI 的輸入一送就不見、空白偷用示範。真例（test9 prj_49c4103531）：問藥頁 ai_result `voice.auto_send`＋chat，講完馬上送出、框被清空，使用者只看到空框，以為「填不進去」；框空白按「查衝突」會偷用第一段 samples 送一句示範問題。
+Dev B 12/23 模板：空白按送出只顯示「請先打字或按麥克風說出你的問題」、不回覆（拿掉「已使用示範內容」）；`initial` 一開始就在框裡；就算 auto_send 也先留在框裡、回覆出來才清。
+規格：ai_result 的 voice 一律不寫 `auto_send`（有就拿掉；系統補的對話、補開麥克風也不再加；`_auto_send_problems` 刪除）。條件只點送出鈕就要看到某則回覆（條件沒有輸入／說）→ 把會得到那則回覆的範例句寫進 `initial`（先找 samples，再找 keywords；要的是預設回覆就挑不命中關鍵字的範例），找不到就留在 warnings 請補範例。`agent._one_click_problems` 不再要求「第一段 samples 命中」。驗收端照樣「click ai-voice-btn → click ai-btn」。
+預先放的 initial 框下會標「這是範例問題，可以改成你要問的」（模板 ai-initial-note；規格選填 `initial_note`／`initial_note_nan` 換說法，C7 補台語）。
+**search_notice（PM 12/23 問 AI 改真的回答）**：部署後 ai_result 會真的回答（AI 工程師 `backend.agents.common.poc_ask`：查資料逐字摘錄附出處、一般建議由 AI 回答、問自己的紀錄指路），replies 留著當連不到時的示範回覆。C13 用執行期同一個判斷 `poc_ask.kind_of`（純程式）看標題、提示字、範例：沒有 save_to、而且任一句是查資料（"lookup"）就寫 `search_notice: true`（執行期只有這種框才上網：頁面送 search_ok，會存成紀錄的框不拿使用者自己的句子去搜），框下提示「你的問題會送到搜尋引擎查資料，請不要輸入姓名、電話、身分證字號」；不是就拿掉（模型不用寫，寫錯也會被改）。
+
+**C14 問題類別**：提醒只出一行字、沒有確認。真例：提醒頁 action_button「測試提醒」只出「吃藥提醒：降血壓藥該吃了」綠字。新元件 `reminder`（Dev B 12/23 定案欄位）：
+`{"type":"reminder","collection","title_field","time_field","when":{field,equals},"test_label","question","question_nan","confirm":{label,field,value,message},"snooze":{label,seconds,message},"log":{collection,values}}`。
+按 test_label（或 time_field 是 HH:MM 到點）跳 alertdialog 問 question（{欄位} 代入 when 成立、依時間排第一筆）並朗讀；confirm 才把那一筆改成 value；snooze 關窗、seconds 秒後再跳；log 每次跳窗記一筆。
+本地修：一鍵鈕的 label／success_text 有「提醒」（「新增／設定／關閉／取消／編輯提醒」是設定，不動），而且有「已○」這類 set_field 列動作（同頁優先，其次全站）→ 換成 reminder：問句「{title}該○了，已經○了嗎？」（不是「已○」的動作 →「{title}的時間到了，要標成「X」嗎？」）、台語「時間到矣，{title}○矣未？」、time_field 取列表 meta 裡的時間欄、log 沿用原本 create（寫死的那筆名稱換成 {title}）。條件要看到的字只在舊的一行字裡、reminder 顯示不出來 → 不換，留 warnings。沒有確認動作 → 不猜，留 warnings。
+A2 檢查 confirm 有 label／field／value；C7 補 question_nan；C10 認得 test_label；`agent._visible_texts` 把每一筆代進問句、`_clickable_labels` 加三顆鈕。prompts 加元件說明和規則 32（提醒類一律 reminder）。
+
+真資料（110 份）：C13 修 20 份（拿掉 auto_send 9 份、放 initial 6 份、search_notice 17 個框）、C14 換 2 份（用藥 v1／v2）；沒有補不了的；第二次跑沒有新的修補；C10 要重寫的仍是 38 份／75 條。壓力 84 份不變。
+
 ### 國語／台語：會唸的都有兩版（使用者回饋 12/20 第 4 點；PM 拍板範圍）
 
 **範圍**：點子只要有會唸出來的文字，就寫國語、台語兩版，並在首頁 navbar 開 `lang_switch`（以前只有長輩、台語情境）。規則 25 的道地用字檢查照樣適用。

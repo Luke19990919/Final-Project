@@ -6,6 +6,7 @@ from pathlib import Path
 from .paths import PREVIEW_HOST, PREVIEW_PORT, VERSIONS_DIR
 from .ttsd import DynamicTts
 from .fillproxy import FillProxy, MAX_BODY
+from .askproxy import AskProxy, MAX_BODY as ASK_MAX
 
 _ROUTE = re.compile(r"^/preview/([A-Za-z0-9_.-]+)/(v\d+)(/.*)?$")
 
@@ -14,7 +15,7 @@ def preview_url(project_id: str, version: str, host=PREVIEW_HOST, port=PREVIEW_P
     return f"http://{host}:{port}/preview/{project_id}/{version}/"
 
 
-def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | None = None):
+def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | None = None, ask: AskProxy | None = None):
     class H(SimpleHTTPRequestHandler):
         def translate_path(self, path):
             path = path.split("?", 1)[0].split("#", 1)[0]
@@ -47,6 +48,23 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
                     status, headers, data = fill.too_big()
                 else:
                     status, headers, data = fill.handle(self.rfile.read(n) if n > 0 else b"", self.headers.get("Referer") or "")
+                self.send_response(status)
+                for k, v in headers.items():
+                    self.send_header(k, v)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            if route == "/_ask" and ask is not None:                  # POST /_ask -> backend POST /api/poc/ask (see pocrt/askproxy.py); always 200, source "off" when it cannot be answered
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    n = 0
+                if n > ASK_MAX:
+                    self.close_connection = True
+                    status, headers, data = ask.too_big()
+                else:
+                    status, headers, data = ask.handle(self.rfile.read(n) if n > 0 else b"", self.headers.get("Referer") or "")
                 self.send_response(status)
                 for k, v in headers.items():
                     self.send_header(k, v)
@@ -89,6 +107,7 @@ def make_handler(root: Path, tts: DynamicTts | None = None, fill: FillProxy | No
 class PreviewServer:
     def __init__(self, root: Path | None = None, host=PREVIEW_HOST, port=PREVIEW_PORT, tts_cache: Path | None = None, fill_backend: str | None = None):
         self.fill = FillProxy(fill_backend)
+        self.ask = AskProxy(fill_backend)
         self.root, self.host, self.port = Path(root or VERSIONS_DIR), host, port
         self.httpd = None
         # sentence-speech cache: <root>/.tts-cache/ — inside the (git-ignored) versions root but outside every <project>/<version> directory
@@ -97,7 +116,7 @@ class PreviewServer:
 
     def start(self, background=True):
         self.root.mkdir(parents=True, exist_ok=True)
-        self.httpd = ThreadingHTTPServer((self.host, self.port), make_handler(self.root, self.tts, self.fill))
+        self.httpd = ThreadingHTTPServer((self.host, self.port), make_handler(self.root, self.tts, self.fill, self.ask))
         self.port = self.httpd.server_address[1]          # real port when started with port=0
         if background:
             threading.Thread(target=self.httpd.serve_forever, daemon=True).start()

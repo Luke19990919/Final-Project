@@ -206,7 +206,7 @@ def _save(pid: str, r: dict) -> dict:
     return db.save_artifact(pid, "evidence_report", recompute(r), "research")
 
 
-def add_file(pid: str, name: str, text: str, consent_scope: str, reviewer: Optional[str], respondent_label: str) -> dict:
+def add_file(pid: str, name: str, text: str, consent_scope: str, reviewer: Optional[str], respondent_label: str, source: str = "upload") -> dict:
     """回傳 EvidenceFile；格式不收時丟 ValueError(訊息)（415 或 413 由呼叫端決定）。"""
     low = name.lower()
     if low.endswith(BINARY_EXT) or not low.endswith(TEXT_EXT):
@@ -222,12 +222,92 @@ def add_file(pid: str, name: str, text: str, consent_scope: str, reviewer: Optio
     (d / fid).write_bytes(raw)
     f = {"id": fid, "name": name[:120], "kind": "survey_csv" if low.endswith(".csv") else "transcript", "size": len(raw),
          "sha256": hashlib.sha256(raw).hexdigest(), "lines": len(text.splitlines()), "uploaded_at": db.now(),
-         "consent": {"scope": consent_scope.strip(), "reviewer": (reviewer or None)}, "respondent_label": (respondent_label or "").strip() or name[:40]}
+         "consent": {"scope": consent_scope.strip(), "reviewer": (reviewer or None)}, "respondent_label": (respondent_label or "").strip() or name[:40], "source": source}
     with LOCK:
         r = load(pid)
         r["files"].append(f)
         _save(pid, r)
     return f
+
+
+# ---------------------------------------------------------------- 訪談頁
+ANSWER_PREFIX = "受訪者答"
+CONSENT_SUGGESTIONS = ["只用於這個專案的需求驗證，不公開", "可匿名引用在這個專案的報告裡"]
+
+
+def interview_questions(pid: str) -> Optional[list[dict]]:
+    g = db.get_artifact(pid, "gap_questionnaire")
+    if not g:
+        return None
+    return [{"id": f"q{i}", "text": q.get("text", ""), "helps_with": q.get("helps_with") or ""} for i, q in enumerate(g.get("questions") or [], 1)]
+
+
+def interview_page(pid: str) -> Optional[dict]:
+    qs = interview_questions(pid)
+    if qs is None:
+        return None
+    d = db.get_artifact(pid, "persona_debate") or {}
+    r = load(pid)
+    sessions = []
+    for f in r["files"]:
+        if f.get("source") == "interview_form":
+            sessions.append({"file_id": f["id"], "respondent_label": f["respondent_label"], "at": f["uploaded_at"],
+                             "answered": sum(1 for l in (read_text(pid, f["id"]) or "").splitlines() if l.startswith(ANSWER_PREFIX)), "total": len(qs)})
+    return {"title": (db.get_artifact(pid, "idea_brief") or {}).get("title", ""),
+            "hypotheses": [{"text": h.get("text", ""), "needs": h.get("needs")} for h in d.get("hypotheses") or [] if h.get("needs") in ("interview", "questionnaire")],
+            "questions": qs, "consent_suggestions": CONSENT_SUGGESTIONS, "sessions": sessions,
+            "evidence_url": f"/api/projects/{pid}/real-evidence", "counts": r["counts"]}
+
+
+def _one_line(t: str) -> str:
+    return re.sub(r"\s+", " ", t or "").strip()
+
+
+def build_transcript(label: str, consent_scope: str, qs: list[dict], answers: list[dict], notes: Optional[str]) -> str:
+    """逐字稿：每個回答固定一行（換行轉空白，原文行號穩定）；語音轉出的字明講「可能有錯字」。回答用使用者原話，不改寫。"""
+    by_id = {q["id"]: q for q in qs}
+    lines = [f"訪談逐字稿｜受訪者：{_one_line(label)}｜同意範圍：{_one_line(consent_scope)}", ""]
+    for a in answers:
+        q = by_id[a["question_id"]]
+        voice = a.get("input") == "voice"
+        lines += [f"訪談者問（{q['id'].upper()}）：{_one_line(q['text'])}",
+                  f"{ANSWER_PREFIX}{'（語音轉文字，可能有錯字）' if voice else ''}：{_one_line(a['answer'])}"]
+    if _one_line(notes or ""):
+        lines += ["", f"訪談者備註：{_one_line(notes)}"]
+    return "\n".join(lines) + "\n"
+
+
+def add_interview(pid: str, label: str, consent_scope: str, reviewer: Optional[str], answers: list[dict], notes: Optional[str]) -> dict:
+    """訪談頁送出 → 組逐字稿 → 走和上傳一樣的 add_file（之後擷取／審核流程完全相同）。不合格丟 ValueError('碼:白話')。"""
+    qs = interview_questions(pid)
+    if qs is None:
+        raise ValueError("404:還沒有訪談大綱")
+    label = _one_line(label)
+    if not label:
+        raise ValueError("422:請填受訪者代號（例如 A01）")
+    if len(label) > 40:
+        raise ValueError("422:受訪者代號太長（最多 40 字）")
+    if not consent_scope.strip():
+        raise ValueError("422:請填同意範圍（受訪者同意這份資料用在哪裡）")
+    ids = {q["id"] for q in qs}
+    kept, seen = [], set()
+    for a in answers:
+        qid = a.get("question_id")
+        if qid not in ids:
+            raise ValueError(f"422:找不到題目 {qid}")
+        if qid in seen:
+            raise ValueError(f"422:題目 {qid} 重複了")
+        seen.add(qid)
+        if a.get("input") not in (None, "text", "voice"):
+            raise ValueError("422:input 只能是 text 或 voice")
+        if _one_line(a.get("answer", "")):
+            kept.append(a)
+    if not kept:
+        raise ValueError("422:至少要回答一題才能送出")
+    kept.sort(key=lambda a: int(a["question_id"][1:]))
+    text = build_transcript(label, consent_scope, qs, kept, notes)
+    safe = re.sub(r"[^\w\-]+", "_", label)[:30] or "interview"
+    return add_file(pid, f"interview-{safe}.txt", text, consent_scope, reviewer, label, source="interview_form")
 
 
 def delete_file(pid: str, fid: str) -> bool:
@@ -265,7 +345,11 @@ def locate(text: str, quote: str) -> Optional[dict]:
 def fake_extractor(pid: str, file: dict, text: str, start_no: int, hyps: list[dict]) -> dict:
     """假擷取：原檔每個有內容的行當一則證言（原樣、不改寫）。"""
     tests = []
-    for l in [l.strip() for l in text.splitlines() if len(l.strip()) >= 6][:6]:
+    rows = [l.strip() for l in text.splitlines() if len(l.strip()) >= 6]
+    ans = [l.split("：", 1)[1].strip() for l in rows if l.startswith(ANSWER_PREFIX) and "：" in l]
+    if ans:                                                  # 訪談頁的逐字稿：只取「受訪者答」，題目和備註不是證言
+        rows = [a for a in ans if len(a) >= 6]
+    for l in rows[:6]:
         loc = locate(text, l)
         tests.append({"id": f"T{start_no + len(tests)}", "quote": l, "file_id": file["id"], "locator": loc, "respondent_label": file["respondent_label"],
                       "extracted_by": "ai", "review_status": "pending", "hypothesis_ids": []})

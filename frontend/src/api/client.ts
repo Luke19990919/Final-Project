@@ -1,4 +1,4 @@
-import type { EvidenceReport, Concept, ArtifactKind, Project, ReopenPreview } from '../types'
+import type { InterviewInfo, InterviewSessionBody, EvidenceReport, Concept, ArtifactKind, Project, ReopenPreview } from '../types'
 
 /** 前端只依賴這個介面；mock 與真後端（REST＋SSE）各實作一份。 */
 /** 第 4～6 步用的額外端點；mock 沒有，所以整組是可選的 */
@@ -9,6 +9,9 @@ export interface ExtApi {
   uploadEvidence(id: string, f: { file: File; consent_scope: string; reviewer?: string; respondent_label?: string }): Promise<void>
   deleteEvidence(id: string, fileId: string): Promise<void>
   extractEvidence(id: string): Promise<void>
+  /** 第 6 步訪談頁：題目與已訪的人；沒有缺口分析（沒題目）時丟錯，訊息是後端的白話 detail */
+  interview(id: string): Promise<InterviewInfo>
+  addInterviewSession(id: string, body: InterviewSessionBody): Promise<void>
   reviewTestimony(id: string, tid: string, status: 'verified' | 'rejected'): Promise<void>
   evidenceRaw(id: string, fileId: string, line: number): Promise<string>
   /** 下載後端產的檔（問卷題目、訪談大綱） */

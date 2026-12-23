@@ -668,3 +668,44 @@
 .nx-chips2 { display: flex; flex-wrap: wrap; gap: 6px; } .nx-chip2 { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line, #e6e0d8); border-radius: 999px; padding: 4px 6px 4px 10px; font-size: 12px; background: #fff; max-width: 260px; } .nx-chip2 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nx-chip2 button { border: 0; background: none; cursor: pointer; color: #8a7f74; padding: 0 2px; }
 .nx-urlrow { display: flex; gap: 6px; padding: 6px 8px; } .nx-urlrow input { flex: 1; min-width: 0; border: 1px solid var(--line, #e6e0d8); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; } .nx-urlrow button { border-radius: 8px !important; padding: 6px 10px !important; }
 .nx-cfoot .nx-plus-wrap{display:inline-flex}.nx-cfoot .nx-plus-menu{bottom:38px;min-width:320px}.nx-cbar .nx-chips2{padding:0 4px 6px}
+/* 首頁圓形麥克風：圖示（麥克風、停止方塊）在圓形水平垂直正中央；錄音中停止方塊用白色實心 */
+.nx-composer .mic { display: inline-flex; align-items: center; justify-content: center; gap: 0; line-height: 0; }
+.nx-composer .mic svg { display: block; flex: none; margin: 0; }
+.nx-composer .mic.on { color: #fff; text-shadow: none; }
+.nx-composer .mic.on svg { width: 22px; height: 22px; color: #fff; fill: #fff; stroke: #fff; }
+.nx-composer .mic:disabled { opacity: .55; cursor: default; }
+.nx-composer .mic.on { animation: nxmicring 1.4s ease-out infinite; }
+@keyframes nxmicring { 0% { box-shadow: 0 10px 24px #B3261E66, 0 0 0 0 #B3261E66; } 100% { box-shadow: 0 10px 24px #B3261E66, 0 0 0 14px #B3261E00; } }
+@media (prefers-reduced-motion: reduce) { .nx-composer .mic.on { animation: none; } }
+.nx-composer .mic:disabled { background: var(--pv-grad-mic); border: 0; color: #fff; opacity: .5; }
+.nx-composer .btn.mic.on, .nx-composer .btn.mic.on:hover:not(:disabled) { background: var(--pv-error); animation: nxmicring 1.4s ease-out infinite; opacity: 1; border: 0; }
+@media (prefers-reduced-motion: reduce) { .nx-composer .btn.mic.on { animation: none; } }
+/* 訪談頁 */
+.nx-ivback { border: 0; background: none; font: 600 13px var(--pv-font-sans); color: var(--pv-text-secondary); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 0; margin-bottom: 8px; }
+.nx-iv .nx-chip2.pick { cursor: pointer; } .nx-iv .nx-chip2.pick.on { border-color: var(--pv-brand, #e8710a); background: #fbf3ea; }
+.nx-ivq, .nx-ivrev, .nx-ivdone { display: flex; flex-direction: column; gap: 12px; padding: 20px; }
+.nx-ivprog { height: 6px; border-radius: 3px; background: #efe8df; overflow: hidden; } .nx-ivprog i { display: block; height: 100%; background: var(--pv-brand, #e8710a); transition: width .2s; }
+.nx-ivtext { margin: 0; font: 700 20px/1.5 var(--pv-font-sans); }
+.nx-ivbox { position: relative; } .nx-ivbox textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--pv-border-card); border-radius: 12px; padding: 12px 52px 12px 14px; font: 500 15px/1.6 var(--pv-font-sans); resize: vertical; min-height: 120px; }
+.nx-ivbox .mic-wrap { position: absolute; right: 8px; bottom: 10px; }
+.nx-ivrow { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding-bottom: 10px; border-bottom: 1px solid var(--pv-border-card); } .nx-ivrow p { grid-column: 1; margin: 0; white-space: pre-wrap; } .nx-ivrow button { grid-row: 1; grid-column: 2; }
+.nx-ivnotes { display: flex; flex-direction: column; gap: 4px; } .nx-ivnotes textarea { border: 1px solid var(--pv-border-card); border-radius: 10px; padding: 8px 10px; font: inherit; }
+.nx-link.left { align-self: flex-start; }
+.nx-st.vtt{margin-left:8px;background:#fff4e0;color:#8a5200;font-size:12px;vertical-align:middle}.nx-fsrc{font-size:11px;background:#f1ece5;border-radius:6px;padding:1px 6px;color:#6b6157}
+.nx-ivmic{margin:0}.nx-ivmic.err{color:var(--pv-error,#b3261e)}
+.btn.mic.on svg { fill: currentColor; }
+.nx .btn.mic.on { animation: none; }
+/* 手機：進度列只有目前這一步顯示文字，其他步驟只留圓點（文字一律不逐字斷行） */
+.nx-stn, .nx-stn span { white-space: nowrap; word-break: keep-all; }
+@media (max-width: 600px) {
+  .nx-rail li:not(.cur) .nx-stn span:not(.nx-station) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .nx-rail .nx-conn { width: 14px; }
+}
+/* 文字不要落單一個字：短標籤不換行，說明用 pretty、標題與已決定摘要用 balance */
+.nx-files-h b, .nx-fchip, .nx-st, .nx-aitag, .nx-open, .nx-bigbtn, .nx-ghost, .nx-dark, .nx-link { white-space: nowrap; }
+.nx p, .nx .bubble, .nx .nx-hint, .nx .nx-sub, .nx .nx-empty-text { text-wrap: pretty; }
+.nx h2, .nx h3, .nx h4, .nx .sum, .nx .sysline { text-wrap: balance; }
+.nx-files-h { flex-wrap: wrap; row-gap: 2px; }
+@media (max-width: 700px) { .nx-pcards-row { flex-direction: column; } }
+.nx-pcard-h b { white-space: nowrap; }
+.nx-cs-head { flex-wrap: wrap; row-gap: 4px; } .nx-cs-head b { white-space: nowrap; }

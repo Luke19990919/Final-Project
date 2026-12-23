@@ -73,9 +73,12 @@ class Endpoint(Base):
         self.post({"text": "已幫你填好：藥名是降血壓藥、時間是08:00", "lang": "zh"})
         self.post({"text": "8:05 要吃藥，共 3 顆", "lang": "zh"})
         self.assertEqual(self.said(), ["已幫你填好：藥名是降血壓藥、時間是八點整", "八點零五分要吃藥，共三顆"])
-        s, h, b = self.post({"text": "請打開 WiFi 設定", "lang": "zh"})                                       # Latin letters: the model cannot read them
-        self.assertEqual((s, json.loads(b)["fallback"]), (200, "browser"))
-        self.assertEqual(len(self.said()), 2)
+        s, h, b = self.post({"text": "AI 模擬｜請打開 WiFi 設定 ✓", "lang": "zh"})                           # English / symbols / 標籤｜ are converted first: the model still speaks
+        self.assertEqual((s, h.get("Content-Type")), (200, "audio/wav"))
+        self.assertEqual(self.said()[-1], "請打開無線網路設定")
+        s, h, b = self.post({"text": "｜✓", "lang": "zh"})                                                    # nothing readable at all: the honest last-resort fallback
+        self.assertEqual((s, json.loads(b)["fallback"], "沒有可以念" in json.loads(b)["why"]), (200, "browser", True))
+        self.assertEqual(len(self.said()), 3)
 
     def test_bad_requests(self):
         for raw in (b"not json", json.dumps({"text": "", "lang": "zh"}).encode(), json.dumps({"text": "x", "lang": "en"}).encode(), json.dumps({"text": "字" * 301, "lang": "zh"}).encode()):

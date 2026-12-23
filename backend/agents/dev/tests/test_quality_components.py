@@ -78,7 +78,10 @@ class Components(unittest.TestCase):
     def test_ai_result_keyword_reply_label_error_and_save(self):
         r = self.shoot([{"action": "goto", "value": "#/ai"},
                         {"action": "click", "selector": "role=button[name=產生摘要]"},
-                        {"action": "assert_text", "value": "輸入是空的，已使用示範內容"},
+                        {"action": "assert_text", "value": "請先打字或按麥克風說出你的問題"},                      # empty box: asked, not answered with a hidden sample
+                        {"action": "assert_count", "selector": "testid=ai-reply", "value": "0"},
+                        {"action": "click", "selector": "[data-testid=ai-samples] button"},
+                        {"action": "click", "selector": "role=button[name=產生摘要]"},
                         {"action": "assert_text", "value": "重點：斷食要搭配均衡營養。"},
                         {"action": "fill", "selector": "textarea[name=ai_input]", "value": ""},
                         {"action": "fill", "selector": "textarea[name=ai_input]", "value": "今天學到 React 的 useMemo"},
@@ -105,7 +108,7 @@ class Components(unittest.TestCase):
                         {"action": "click", "selector": "role=button[name=發送給 AI]"},
                         {"action": "assert_text", "value": "聽到您身體好一點了，真好！記得按時吃藥。"},
                         {"action": "assert_visible", "selector": "html[data-spoke-count=\"1\"]"},          # lasting trace of "it was read aloud" (the 「正在朗讀」 status is transient and differs without audio output, e.g. CI)
-                        {"action": "assert_value", "selector": "textarea[name=ai_input]", "value": ""},
+                        {"action": "assert_value", "selector": "textarea[name=ai_input]", "value": "今天身體感覺好一點了"},      # what was asked stays visible in the box
                         {"action": "click", "selector": "role=button[name=重新播放]"},
                         {"action": "click", "selector": "role=button[name=停止]"},
                         {"action": "assert_text", "value": "已停止朗讀"},
@@ -127,16 +130,20 @@ class Components(unittest.TestCase):
                         {"action": "assert_visible", "selector": "html[data-spoke-count=\"1\"]"}, {"action": "assert_text", "value": "模擬模式"}], "autosend")
         self.assertEqual(len(r["steps"][-1]["spoken"]), 1)
 
-    def test_ai_empty_send_uses_demo_content_and_is_labelled(self):
+    def test_ai_empty_send_asks_for_a_question_and_never_uses_hidden_demo_content(self):
         r = self.shoot([{"action": "goto", "value": "#/companion"}, {"action": "click", "selector": "role=button[name=發送給 AI]"},
-                        {"action": "assert_text", "value": "輸入是空的，已使用示範內容"},
-                        {"action": "assert_value", "selector": "textarea[name=ai_input]", "value": "今天身體感覺好一點了"},
-                        {"action": "assert_text", "value": "聽到您身體好一點了"}], "demo")
+                        {"action": "assert_text", "value": "請先打字或按麥克風說出你的問題"},
+                        {"action": "assert_value", "selector": "textarea[name=ai_input]", "value": ""},
+                        {"action": "assert_count", "selector": "testid=ai-reply", "value": "0"},
+                        {"action": "assert_count", "selector": "testid=ai-demo-note", "value": "0"},
+                        {"action": "fill", "selector": "textarea[name=ai_input]", "value": "今天身體感覺好一點了"},          # control: typing clears the hint and the send answers
+                        {"action": "click", "selector": "role=button[name=發送給 AI]"},
+                        {"action": "assert_text", "value": "聽到您身體好一點了"}, {"action": "assert_count", "selector": "testid=ai-empty-note", "value": "0"}], "demo")
         self.assertTrue(r["ok"])
 
     def test_ai_speak_in_unsupported_browser_explains(self):
         r = run_steps(self.url, [{"action": "goto", "value": "#/companion"},
-                                 {"action": "click", "selector": "role=button[name=發送給 AI]"},
+                                 {"action": "fill", "selector": "textarea[name=ai_input]", "value": "今天身體感覺好一點了"}, {"action": "click", "selector": "role=button[name=發送給 AI]"},
                                  {"action": "assert_text", "value": "這個瀏覽器不支援語音朗讀"}, {"action": "assert_text", "value": "這次沒用聯發科語音"}, {"action": "assert_text", "value": "請直接閱讀文字回覆"},
                                  {"action": "assert_text", "value": "聽到您身體好一點了"}],
                       Path(self.tmp.name) / "nosp", step_timeout_ms=4000, init_script="Object.defineProperty(window, 'speechSynthesis', {value: undefined})")

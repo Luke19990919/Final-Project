@@ -18,6 +18,11 @@
              固定回覆（ai_result）、固定成功訊息不宣稱依資料才算得出來的狀態（超支、剩幾顆、記了幾筆）→ 拿掉那句
           C12 設定值存得進去、全站讀得到（PM 12/23）：threshold_alert 上限指到的集合種子只留一筆；存它的表單有那個欄位、必填、有存好提示；
              條件要自己輸入再按、卻只有寫死數值的一鍵鈕 → 改成表單
+          C13 問 AI 框（PM 12/23）：講完先留在框裡、看得到能改再按送出（ai_result 的 voice 不 auto_send）；框空白按送出只會提示、
+             不偷用示範：條件只點送出鈕就要看到回覆的，把會得到那則回覆的範例句寫進 initial（框一打開就看得到）；
+             會上網查資料的框（poc_ask.kind_of）標 search_notice，框下提示問題會送到搜尋引擎
+          C14 提醒＝跳窗＋確認（PM 12/23）：「測試提醒」一鍵鈕只出一行字、另有「已完成」類的列動作 → 換成 reminder（跳窗問句，
+             按確認才改狀態，「等一下再提醒」稍後再跳）
   D 文案  D1 副標  D2 測試值不上畫面  D3 不誇大能力  D4 查資料的欄位不寫死  D5 kpi／chart 標「示範資料」  D6 風格名稱來自 style_options
           D7 AI 產生的數值（估價、推薦分數、預測…）標「AI 模擬」  D8 畫面上的數字要有名稱（卡片副標／標籤只有數字 → 放 meta 加名稱）
   E 風格  E1 chosen_style／tokens  E2 對比與字級  E3 三提案個性不同
@@ -38,13 +43,13 @@ from . import styles
 # Dev B 模板實際支援的元件（backend/agents/dev/codegen.py render_component）
 SUPPORTED = {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart",
              "custom", "voice_input", "photo_capture", "export_download", "copy_button", "ai_result", "tag_editor", "action_button",
-             "chat_home", "threshold_alert", "kpi", "chart", "ai_lookup", "stat_cards"}
+             "chat_home", "threshold_alert", "kpi", "chart", "ai_lookup", "stat_cards", "reminder"}
 # Dev B layout.jsx 的 VARIANTS（比 #2 自己會用的多：map、calendar 也收）
 DEV_VARIANTS = {"card_grid": {"grid", "list", "compact", "feed", "map", "calendar"}, "list": {"plain", "timeline", "compact", "calendar", "map"},
                 "hero": {"banner", "split", "minimal"}, "form": {"card", "stepped"}}
 NAV_RANGE = {"bottom_tabs": (2, 5), "sidebar": (3, 99), "top": (1, 7), "none": (0, 99)}
 REQUIRED_TOKENS = ("primary", "primary_fg", "accent", "bg", "surface", "ink", "muted", "line", "danger", "success", "radius", "font")
-_NEEDS_COLLECTION = {"card_grid", "list", "detail", "form", "tag_editor", "export_download", "threshold_alert"}
+_NEEDS_COLLECTION = {"card_grid", "list", "detail", "form", "tag_editor", "export_download", "threshold_alert", "reminder"}
 _COMPUTED = re.compile(r"已?超支|已達標|未達標|剩(?:下)?\s*\d+\s*(?:天|元|次|筆)|還剩\s*\d+|超過\s*\d+\s*元")
 _JOINED = re.compile(r"^[\u4e00-\u9fffA-Za-z]{1,6}(?:與|和|及|跟|、|／|/)[\u4e00-\u9fffA-Za-z]{1,6}$")
 _OVERCLAIM = re.compile(r"自動聯網|聯網爬取|即時爬取|自動爬取|已串接|真的\s*AI|真實\s*AI\s*分析|從[^，。]{0,12}資料庫(?:爬取|即時)")
@@ -183,6 +188,10 @@ def a2(spec, ctx, fix):
             names = {_fname(f) for x in pg.get("components") or [] if x.get("type") == "form" for f in x.get("fields") or []}
             if c["target"] not in names:
                 out.append(f"{where}：target「{c['target']}」不是同頁表單的欄位")
+        if t == "reminder":
+            cf = c.get("confirm") if isinstance(c.get("confirm"), dict) else {}
+            if not (cf.get("label") and cf.get("field") and "value" in cf):
+                out.append(f"{where}：confirm 要有 label、field、value（按了才把那一筆改成 value）")
         if t == "ai_lookup" and c.get("plan_id") not in plans:
             out.append(f"{where}：plan_id「{c.get('plan_id')}」不在 lookup_plan")
     return out
@@ -477,12 +486,24 @@ def c7(spec, ctx, fix):
                         ctx["fixed"].append(("C7", pg.get("route"), "回覆補台語版"))
                     else:
                         out.append(f"頁面「{pg.get('name')}」AI 回覆沒有台語版")
+            if c.get("initial_note") and not c.get("initial_note_nan"):
+                if fix:
+                    c["initial_note_nan"] = to_nan(c["initial_note"])
+                    ctx["fixed"].append(("C7", pg.get("route"), "範例提示補台語版"))
+                else:
+                    out.append(f"頁面「{pg.get('name')}」範例提示沒有台語版")
             if c.get("default_reply") and not c.get("default_reply_nan"):
                 if fix:
                     c["default_reply_nan"] = to_nan(c["default_reply"])
                     ctx["fixed"].append(("C7", pg.get("route"), "預設回覆補台語版"))
                 else:
                     out.append(f"頁面「{pg.get('name')}」預設回覆沒有台語版")
+        if t == "reminder" and c.get("question") and not c.get("question_nan"):
+            if fix:
+                c["question_nan"] = to_nan(c["question"])
+                ctx["fixed"].append(("C7", pg.get("route"), "提醒問句補台語版"))
+            else:
+                out.append(f"頁面「{pg.get('name')}」提醒問句沒有台語版")
         if t == "chat_home":
             if c.get("greeting") and not c.get("greeting_nan"):
                 if fix:
@@ -631,7 +652,7 @@ _OVER = re.compile(r"超支|超過|超出|上限|下限|不足|低於|高於|未
 _DONE = re.compile(r"^已[\u4e00-\u9fff]{1,8}$|成功|完成")                          # 按下去之後的完成訊息
 _ELEMENTS = (("搜尋框", re.compile(r"搜尋框|搜尋欄"), lambda c: c.get("type") == "search"),
              ("拍照按鈕", re.compile(r"拍照按鈕|拍攝按鈕|相機按鈕"), lambda c: c.get("type") == "photo_capture"))
-_PRESS_KEY = {"form": ("submit_label", "送出"), "action_button": ("label", ""), "button": ("label", "")}
+_PRESS_KEY = {"form": ("submit_label", "送出"), "action_button": ("label", ""), "button": ("label", ""), "reminder": ("test_label", "測試提醒")}
 
 
 def _norm(t):
@@ -1084,6 +1105,196 @@ def c12(spec, ctx, fix):
                 out.append(f"頁面「{pg.get('name')}」的「{c.get('label')}」只會存固定的 {cr['values'][field]}，使用者改不了「{label}」：改成表單")
     return out
 
+# ---------------------------------------------------------------- C13 問 AI 框：講完先留在框裡、空白不偷用示範（PM 12/23 用藥：講完框馬上被清空，
+# 使用者以為沒填進去；框空白按「查衝突」偷送一句示範問題）。Dev B 模板：空白按送出只提示「請先打字或按麥克風說出你的問題」、不回覆；
+# initial 一開始就在框裡。規格：voice 不 auto_send；條件只點送出鈕就要看到某則回覆 → 把會得到那則回覆的句子寫進 initial。
+_ASKS_INPUT = re.compile(r"輸入|填|打字|說|講|唸|念|語音|麥克風|問")
+_QUOTE = re.compile(r"「([^「」]{1,40})」")
+
+
+def ai_pick(c, text) -> str:
+    """模板的選回覆：第一則 keywords 有出現在輸入裡的 replies，沒有就 default_reply。"""
+    text = str(text or "")
+    for r in c.get("replies") or []:
+        if isinstance(r, dict) and any(str(k) and str(k) in text for k in r.get("keywords") or []):
+            return str(r.get("text") or "")
+    return str(c.get("default_reply") or "")
+
+
+def search_notice(c) -> bool:
+    """這個框問的問題會不會被送去上網查（PM 12/23 問 AI 改真的回答）：標題、提示字、範例任一句被 poc_ask.kind_of 判成查資料就是；
+    會存成紀錄的框（save_to）一律不上網（PM 定案：不拿使用者自己的句子去搜）。執行期只有 search_notice 為 true 的框才上網
+    （頁面送 search_ok），所以提示和實際行為一致。用跟執行期同一個判斷（純程式，不呼叫模型）。"""
+    from backend.agents.common.poc_ask import kind_of
+    if c.get("save_to"):
+        return False
+    texts = [c.get("label"), c.get("placeholder"), *(c.get("samples") or [])]
+    return any(kind_of(str(t)) == "lookup" for t in texts if isinstance(t, str) and t.strip())
+
+
+def ai_empty_reply(c) -> str:
+    """框沒動就按送出得到的回覆：只有 initial 會送出（Dev B 12/23），沒有 initial 就沒有回覆。"""
+    return ai_pick(c, c["initial"]) if str(c.get("initial") or "").strip() else ""
+
+
+def _ai_texts(c):
+    return [str(r.get("text") or "") for r in c.get("replies") or [] if isinstance(r, dict)] + [str(c.get("default_reply") or "")]
+
+
+def c13(spec, ctx, fix):
+    from backend.agents.research import coverage as cov
+    out = []
+    for pg, c in _comps(spec):
+        if c.get("type") != "ai_result":
+            continue
+        btn = str(c.get("button_label") or "產生 AI 回覆")
+        v = c.get("voice")
+        if isinstance(v, dict) and "auto_send" in v:
+            if fix:
+                v.pop("auto_send")
+                ctx["fixed"].append(("C13", pg.get("route"), f"「{c.get('label') or '問 AI'}」講完先留在框裡，看得到、能改，按「{btn}」才送出"))
+            else:
+                out.append(f"頁面「{pg.get('name')}」的 ai_result 講完就自動送出、清空輸入框：拿掉 voice.auto_send")
+        want_notice = search_notice(c)
+        if bool(c.get("search_notice")) != want_notice:
+            if fix:
+                if want_notice:
+                    c["search_notice"] = True
+                else:
+                    c.pop("search_notice", None)
+                ctx["fixed"].append(("C13", pg.get("route"), f"「{c.get('label') or '問 AI'}」" + ("會上網查資料：框下標示問題會送到搜尋引擎、不要輸入個資"
+                                                                                                if want_notice else "不會上網查：拿掉搜尋提示")))
+            else:
+                out.append(f"頁面「{pg.get('name')}」的 ai_result search_notice 應該是 {want_notice}")
+        for ac in ctx["acs"]:
+            if not any(_same(t, btn) for t in _presses(ac, cov.ac_actions(ac))):
+                continue
+            inputs, results = ac_operation(ac)
+            if inputs or _ASKS_INPUT.search(_QUOTE.sub("", ac)):
+                continue                                     # 條件自己打字／說：不靠 initial（引號裡的回覆字不算）
+            want = [q for q in results or _QUOTE.findall(ac) if not _same(q, btn) and any(_norm(q) in _norm(t) for t in _ai_texts(c))]
+            if not want or all(_norm(q) in _norm(ai_empty_reply(c)) for q in want):
+                continue
+            keys = [str(k) for r in c.get("replies") or [] if isinstance(r, dict) for k in r.get("keywords") or [] if str(k).strip()]
+            pool = [str(x) for x in c.get("samples") or [] if str(x).strip()] + keys
+            pick = next((x for x in pool if all(_norm(q) in _norm(ai_pick(c, x)) for q in want)), None)
+            if pick and fix:
+                c["initial"] = pick
+                ctx["fixed"].append(("C13", pg.get("route"), f"框空白按「{btn}」不會再偷用示範句：把「{pick}」先放在框裡（看得到、可以改）"))
+            elif not pick:
+                out.append(f"頁面「{pg.get('name')}」只按「{btn}」要看到「{want[0]}」，但沒有一句範例會得到那則回覆：samples 加一句含那則回覆關鍵字的問題")
+    return out
+
+
+# ---------------------------------------------------------------- C14 提醒＝跳窗＋確認（PM 12/23 用藥：按「測試提醒」只出一行綠字；要先跳出視窗問
+# 「降血壓藥該吃了，已經吃了嗎？」，按「已吃」才記成已服用，「等一下再提醒」稍後再跳）。所有提醒類點子：一鍵鈕寫一筆提醒紀錄、
+# 另有「已○」列動作改狀態的舊寫法 → 換成 reminder（Dev B 12/23 欄位定案）。
+_REMIND = re.compile(r"提醒")
+_SET_REMIND = re.compile(r"設定|新增|建立|加入|開啟|打開|關閉|取消|設為|排程|刪除|編輯")   # 「新增提醒」「關閉提醒」是設定，不是提醒本身
+_SNOOZE = {"label": "等一下再提醒", "seconds": 10, "message": "好，等一下再提醒你"}
+_TIME_FIELD = re.compile(r"時間|時刻|幾點")
+
+
+def _done_action(spec, col=None):
+    """改狀態的列動作（「已吃」「已完成」：kind set_field）：→ (列表元件, 動作)。"""
+    for pg, c in _comps(spec):
+        if c.get("type") not in ("list", "card_grid") or (col and c.get("collection") != col):
+            continue
+        for a in c.get("row_actions") or []:
+            if isinstance(a, dict) and a.get("kind") == "set_field" and a.get("field") and a.get("label") and "value" in a:
+                yield pg, c, a
+
+
+def _when_ok(when, row):
+    if not isinstance(when, dict) or not when.get("field"):
+        return True
+    eq = when.get("equals")
+    return row.get(when["field"]) in eq if isinstance(eq, list) else row.get(when["field"]) == eq
+
+
+def reminder_question(label, title_field) -> str:
+    """「已吃」→「{name}該吃了，已經吃了嗎？」；不是「已○」的動作 →「{name}的時間到了，要標成「完成」嗎？」。"""
+    verb = str(label)[1:] if str(label).startswith("已") and len(str(label)) > 1 else ""
+    return f"{{{title_field}}}該{verb}了，已經{verb}了嗎？" if verb else f"{{{title_field}}}的時間到了，要標成「{label}」嗎？"
+
+
+def reminder_question_nan(label, title_field) -> str:
+    """台語版：「時間到矣，{name}食矣未？」（「已吃」的「吃」轉台語；不是「已○」→「{name}的時間到矣喔。」）。"""
+    from .chat_home import to_nan
+    verb = str(label)[1:] if str(label).startswith("已") and len(str(label)) > 1 else ""
+    return f"時間到矣，{{{title_field}}}{to_nan(verb)}矣未？" if verb else f"{{{title_field}}}的時間到矣喔。"
+
+
+def reminder_texts(c, rows) -> list[str]:
+    """reminder 會出現在畫面上的字：符合 when 的每一筆代進 question，加 confirm／snooze 的鈕和訊息（給 coverage／C10 用）。"""
+    q = str(c.get("question") or "")
+    out = []
+    for r in rows:
+        if isinstance(r, dict) and _when_ok(c.get("when"), r) and q:
+            out.append(re.sub(r"\{(\w+)\}", lambda m: str(r.get(m.group(1), "")), q))
+    for k in ("confirm", "snooze"):
+        x = c.get(k) if isinstance(c.get(k), dict) else {}
+        out += [str(x[n]) for n in ("label", "message") if x.get(n)]
+    return out + [str(c.get("test_label") or "測試提醒"), "目前沒有要提醒的"]
+
+
+def _templated(v, rows, field):
+    """一鍵鈕寫死的「該吃藥了：降血壓藥」→「該吃藥了：{name}」（跳窗那一筆的值）。"""
+    if not isinstance(v, str):
+        return v
+    for r in rows:
+        t = str(r.get(field) or "")
+        if len(t) >= 2 and t in v:
+            return v.replace(t, f"{{{field}}}")
+    return v
+
+
+def c14(spec, ctx, fix):
+    out = []
+    if any(c.get("type") == "reminder" for _, c in _comps(spec)):
+        return out
+    for pg, c in list(_comps(spec)):
+        if c.get("type") != "action_button" or not (_REMIND.search(str(c.get("label") or "")) or _REMIND.search(str(c.get("success_text") or ""))) \
+                or _SET_REMIND.search(str(c.get("label") or "")):
+            continue
+        same = [(p, l, a) for p, l, a in _done_action(spec) if p is pg] or list(_done_action(spec))
+        if not same:
+            out.append(f"頁面「{pg.get('name')}」的「{c.get('label')}」只會出一行字：提醒要用 reminder（跳窗問句＋確認鈕＋等一下再提醒）")
+            continue
+        _, lst, act = same[0]
+        col, tf = lst.get("collection"), str(lst.get("title_field") or "title")
+        rows = _rows(spec, col)
+        timef = next((m.get("field") for m in lst.get("meta") or [] if isinstance(m, dict) and m.get("field")
+                      and (_TIME_FIELD.search(str(m.get("label") or "")) or m.get("field") in ("time", "at", "when"))), None)
+        new = {"type": "reminder", "collection": col, "title_field": tf, **({"time_field": timef} if timef else {}),
+               **({"when": act["when"]} if isinstance(act.get("when"), dict) else {}),
+               "test_label": str(c.get("label") or "測試提醒"), "question": reminder_question(act["label"], tf),
+               "question_nan": reminder_question_nan(act["label"], tf),
+               "confirm": {"label": act["label"], "field": act["field"], "value": act["value"], "message": str(act.get("message") or "已記下")},
+               "snooze": dict(_SNOOZE)}
+        cr = c.get("create") if isinstance(c.get("create"), dict) else {}
+        if cr.get("collection"):
+            new["log"] = {"collection": cr["collection"], "values": {k: _templated(v, rows, tf) for k, v in (cr.get("values") or {}).items()}}
+        shown = reminder_texts(new, rows)
+        lost = [q for ac in ctx["acs"] if any(_same(t, c.get("label")) for t in _presses(ac, _acts(ac)))
+                for q in ac_operation(ac)[1] if _pasted(q, str(c.get("success_text") or "")) and not any(_pasted(q, t) for t in shown)]
+        if lost:
+            out.append(f"頁面「{pg.get('name')}」的「{c.get('label')}」只會出一行字，但條件要看到「{lost[0]}」：改用 reminder，question 寫出那句")
+            continue
+        if fix:
+            comps = pg.get("components") or []
+            comps[comps.index(c)] = new
+            ctx["fixed"].append(("C14", pg.get("route"), f"「{new['test_label']}」原本只出一行字：改成提醒視窗，問「{new['question']}」，"
+                                                          f"按「{act['label']}」才記下，「{_SNOOZE['label']}」稍後再跳"))
+        else:
+            out.append(f"頁面「{pg.get('name')}」的「{c.get('label')}」只會出一行字：提醒要跳窗問、按確認才改狀態")
+    return out
+
+
+def _acts(ac):
+    from backend.agents.research import coverage as cov
+    return cov.ac_actions(ac)
+
 
 def d1(spec, ctx, fix):
     out = []
@@ -1407,7 +1618,7 @@ def g1(spec, ctx, fix):
 REWRITE = ("A6", "C1", "C2", "C3", "C10", "D3")   # A6 只在列表只有 1 筆時請模型重寫（PM 12/21），2 筆只記 warnings；C10 只回補不了的
 
 RULES = [("A1", a1), ("A2", a2), ("A3", a3), ("A4", a4), ("A5", a5), ("A6", a6), ("B1", b1), ("B2", b2),
-         ("C1", c1), ("C2", c2), ("C3", c3), ("C4", c4), ("C5", c5), ("C6", c6), ("C8", c8), ("C9", c9), ("C10", c10), ("C11", c11), ("C12", c12), ("C7", c7),
+         ("C1", c1), ("C2", c2), ("C3", c3), ("C4", c4), ("C5", c5), ("C6", c6), ("C8", c8), ("C9", c9), ("C10", c10), ("C11", c11), ("C12", c12), ("C13", c13), ("C14", c14), ("C7", c7),
          ("D1", d1), ("D2", d2), ("D3", d3), ("D4", d4), ("D5", d5), ("D6", d6), ("D7", d7), ("D8", d8),
          ("E1", e1), ("E2", e2), ("E3", e3), ("F1", f1), ("F2", f2), ("G1", g1)]
 CODES = ["A0"] + [c for c, _ in RULES]     # A0＝結構型別（run 一開始整形，見 shape.py）

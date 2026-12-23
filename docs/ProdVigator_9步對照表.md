@@ -113,7 +113,7 @@ GapQuestionnaire(ArtifactBase):
   invites: []                          # 一定是空的：本機沒有對外服務，沒有真的寄出
   delivery: {mode:"copy", note:"本機 Demo 無法寄出連結；請複製或下載題目自行寄出，回收後在第 6 步貼回或上傳"}
 ```
-Gate **expert_decide**（單選）：`export`（複製／下載題目，`GET /projects/{id}/questionnaire.md`）｜`interview`（下載訪談大綱）｜`skip`。選 export／interview 後**不會**自動等回覆，流程停在 evidence gate 等使用者補資料。
+Gate **expert_decide**（單選）：`export`（複製／下載題目，`GET /projects/{id}/questionnaire.md`）｜`interview`（用訪談補資料；下一步 evidence 卡有「進行訪談」開訪談頁，大綱仍可下載）｜`skip`。選 export／interview 後**不會**自動等回覆，流程停在 evidence gate 等使用者補資料。
 
 ### 4.5 第 6 步：`evidence_report`（新交接物）＋上傳 API
 ```
@@ -137,7 +137,7 @@ API：
 | `POST /projects/{id}/evidence/extract` | 對已上傳檔案跑擷取（`evidence_extract` agent，1 次 lite／檔），回 202 |
 | `POST /projects/{id}/evidence/testimonies/{tid}/review` | `{review_status:"verified"|"rejected"}` |
 | `GET /projects/{id}/evidence/files/{fid}/raw?line=N` | 取原文（回查用：前端點「看證言」跳到那行） |
-Gate **evidence**（stage=research）：`adopt`（採納目前的結論往下走；沒有任何真人資料時這個選項不存在，只有 `skip`）｜`skip`。`context.empty` 是 true 時前端顯示空狀態：「還沒有真人資料。你可以上傳訪談逐字稿，或略過這一步（概念書會標明『尚未用真人驗證』）。」
+Gate **evidence**（stage=research）：`adopt`（採納目前的結論往下走；沒有任何真人資料時這個選項不存在，只有 `skip`）｜`interview`（進行訪談：**開訪談頁，不是決定**，不要送 decision；頁面資料 `context.interview_page_url`＝`GET /projects/{id}/interview`，送出用 `POST …/interview/sessions`，見 API.md）｜`skip`。`context.empty` 是 true 時前端顯示空狀態：「還沒有真人資料。你可以上傳訪談逐字稿，或略過這一步（概念書會標明『尚未用真人驗證』）。」
 
 ### 4.6 第 7 步：`GET /projects/{id}/concept`（唯讀，0 次 LLM）
 ```

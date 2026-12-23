@@ -53,7 +53,7 @@ def test_elder_voice_chat_passes_first_time_in_mock(mock_mode):
     root, ais = _root_ai(d)
     assert [c.get("type") for c in root.components][:3] == ["navbar", "chat_home", "ai_result"]    # 回饋 12/20 第 3 點
     c = ais[0]
-    assert c["mode"] == "chat" and c["voice"]["auto_send"] is True and c["speak"]
+    assert c["mode"] == "chat" and "auto_send" not in c["voice"] and c["speak"]
     assert c["replies"][0]["text_nan"] and c["default_reply_nan"]
     assert "added_by" not in c                                                       # mock 是罐頭範例，不是系統補救
     assert agent.system_notes(d) == []

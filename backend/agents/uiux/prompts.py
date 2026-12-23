@@ -31,11 +31,15 @@ COMPONENT_VOCAB = """\
    "save_fields":{"input":"<存輸入的欄位>","output":"<存回覆的欄位>"}(選填)}
    模擬 AI：使用者輸入或按範例→按 button_label→依輸入含哪個 keywords 顯示對應的 text（畫面標示「模擬 AI」，不是真的 AI）。
    AI 分析、摘要、解釋、翻譯、生成、推薦類需求一律用它；samples 至少一段要含某個 keywords；驗收條件寫的回覆文字放在 replies 的 text。
-   save_to 有設就能把「輸入／回覆」存進該集合，再用 list 顯示。輸入框空白就按按鈕時，會用 initial，沒有就用第一段 samples
-   （都沒有就回 default_reply）：驗收條件只寫「點「按鈕」後顯示「X」」時，第一段 samples（或 initial）要命中回覆 X 的關鍵字。
+   save_to 有設就能把「輸入／回覆」存進該集合，再用 list 顯示。輸入框空白就按按鈕只會提示「請先打字或按麥克風說出你的問題」，
+   不送出、不回覆（不會偷用範例）；"initial":"…" 是框一打開就放在裡面的句子（看得到、可以改）：驗收條件只寫「點「按鈕」後顯示「X」」時，
+   initial 寫一句會命中回覆 X 關鍵字的問題。框裡還是 initial 那句時，下方會自動標「這是範例問題，可以改成你要問的」
+   （要換說法用選填 "initial_note"，有 lang_switch 再加 "initial_note_nan"）。
+   部署後問 AI 會真的回答（查資料的題目上網找原文附出處，其他由 AI 回答）；replies／default_reply 是連不到時的示範回覆，照樣要寫。
+   "search_notice" 由系統依題目判斷自動加上，不用寫（只有它是 true 的框才會上網；有 save_to 的框只整理和記錄，不上網）。
    跟 AI 說話／聊天／陪伴：加 "mode":"chat"（保留一來一往的對話紀錄）、"voice":{"label":"按住說話","sample_text":"模擬時聽到的話"}
-   （輸入框旁有麥克風，講的話直接填進輸入框）、"speak":true（回覆出現就念出來，有「重新播放」「停止」）。
-   驗收條件寫「點麥克風後就顯示 AI 回覆」（不用再按送出）時，voice 加 "auto_send":true（講完直接送出）；寫「填入後按送出」就不用加。
+   （輸入框旁有麥克風，講的話填進輸入框、留在框裡讓使用者看得到能改，再按 button_label 送出；不要加 auto_send）、
+   "speak":true（回覆出現就念出來，有「重新播放」「停止」）。
    有 lang_switch 時，每則 replies 加 "text_nan"、再加 "default_reply_nan"（同一句話的台語版，選台語時顯示並用台語念出來），寫法見規則 25
    （藥寫「藥仔」、按時寫「準時」，提醒句句尾可加「喔」，例：「記得準時食藥仔喔」）。
    "speak":{"auto":true}：回覆一出現就自動念（長輩、視障、雙手不方便的情境，見規則 26）。
@@ -44,6 +48,13 @@ COMPONENT_VOCAB = """\
 - {"type":"action_button","label":"發送緊急求助","create":{"collection":"<集合>","values":{"title":"已發送求助","time":"{today} {now}"}},
    "success_text":"求助已發送","success_to":"/route(選填)"}
    一鍵動作：點一下就新增一筆（values 可用 {now}＝時:分、{today}＝年-月-日）並顯示 success_text，不需要任何欄位；再放 list 顯示該集合。
+- {"type":"reminder","collection":"<要提醒的集合>","title_field":"name","time_field":"time(選填)","when":{"field":"status","equals":"待辦"},
+   "test_label":"測試提醒","question":"{name}該做了，已經做了嗎？",
+   "confirm":{"label":"已完成","field":"status","value":"已完成","message":"記好了"},
+   "snooze":{"label":"等一下再提醒","seconds":10,"message":"好，等一下再提醒你"},
+   "log":{"collection":"<提醒紀錄集合(選填)>","values":{"title":"該做了：{name}","time":"{now}"}}}
+   提醒：按 test_label（或 time_field 是 HH:MM 且到點）→ 跳出視窗，問 question（{欄位} 代入 when 成立的那一筆）並念出來，
+   兩顆鈕：confirm 按了才把那一筆的 field 改成 value、顯示 message；snooze 關窗、seconds 秒後再跳。log 有寫就每次跳窗記一筆。
 - {"type":"tag_editor","collection":"<集合>","title_field":"title","tags_field":"tags","subtitle_field":"(選填)","filter":true,"add_label":"新增標籤"}
    標籤：每筆可輸入新標籤、按 × 移除，上方可依標籤篩選；tags_field 的值用陣列（例 ["健康","飲食"]）。新增／編輯標籤類需求一律用它
    （驗收要「新增標籤「X」」時，X 不要先放在資料裡）。同一頁的 search、filter 也會篩選它的列表（搜尋會比對標籤），所以「新增標籤後搜尋只顯示 X」只要同頁放 search＋tag_editor。
@@ -185,6 +196,8 @@ SYSTEM = f"""你是 #2 UIUX Agent，資深 UI/UX 設計師。你把需求（Idea
    不能寫成 text、section_title、hero 的固定文字：畫面一打開就有，驗收分不出是不是操作產生的，系統會整個拿掉。
    要由功能產生：新增的內容靠存進去的資料顯示（列表、卡片）、完成訊息寫 success_message／success_text、超支寫 threshold_alert 的 over_text；做不到就用 custom 標缺口。
    設定值（threshold_alert 的 limit 指到的集合，例：每月預算）示範資料只放一筆；改設定用 form（那個欄位必填），存了全站馬上用新的值。
+32. 提醒類需求（準時提醒、時間到了叫使用者做某件事、該吃藥／該喝水／該出門了）一律用 reminder：跳窗問「做了沒」、按確認才記成完成、
+   可以「等一下再提醒」。不要用 action_button 只出一行「提醒：…」的字，也不要讓提醒一跳出來就直接記成已完成。
 
 {COMPONENT_VOCAB}
 

@@ -48,11 +48,14 @@ export default function ChatHome({ greeting = '今天想做什麼？', greetingN
   const [drawerLabel, setDrawerLabel] = useState('')       // a drawer on this page (e.g. the manual form): its floating button is hidden here and offered as a chip next to the quick replies
   useEffect(() => { if (!thread) return undefined; const t = setInterval(() => setDrawerLabel(document.querySelector('[data-testid=drawer-fab]')?.textContent || ''), 500); return () => clearInterval(t) }, [thread])
   const callRef = useRef(false)
+  const [waiting, setWaiting] = useState('')
   useEffect(() => { end.current?.scrollIntoView?.({ block: 'nearest' }) }, [log])
 
   useEffect(() => {                                                                   // a docked ai_result on this page answers INSIDE this conversation (no second input box)
     const h = (e) => {
       const d = e.detail || {}
+      if (d.pending) { setWaiting(d.label || 'AI 思考中…'); return }                   // a docked ai_result is waiting for the real answer
+      setWaiting('')
       setLog((l) => [...l, { role: 'ai', text: d.text, sayNan: d.sayNan, ok: true, save: d.save, saveLabel: d.saveLabel }])
       if (speak) speaker.speak(aloud(d.say || d.text), nan && d.sayNan ? aloud(d.sayNan) : undefined)
     }
@@ -180,7 +183,7 @@ export default function ChatHome({ greeting = '今天想做什麼？', greetingN
           </div>
         </li>
       ))}
-      {busy && <li data-testid="chat-busy" role="status" className="text-sm text-muted">{AI_BUSY_TEXT}</li>}
+      {(busy || waiting) && <li data-testid="chat-busy" role="status" className="text-sm text-muted">{waiting || AI_BUSY_TEXT}</li>}
       <li ref={end} aria-hidden="true" />
     </ul>
   )

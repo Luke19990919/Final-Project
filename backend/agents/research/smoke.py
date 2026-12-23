@@ -68,8 +68,10 @@ _DOERS = [
     (re.compile(r"儲存|新增|送出|設定|建立|刊登|發送|求助"), {"form", "ai_result", "tag_editor", "photo_capture", "voice_input", "action_button"}),
     (re.compile(r"標籤"), {"tag_editor"}),
     (re.compile(r"刪除"), {"row_actions"}),
+    (re.compile(r"提醒"), {"reminder"}),
 ]
-_ACTION_TYPES = {"export_download", "copy_button", "ai_result", "photo_capture", "voice_input", "form", "tag_editor", "cart", "action_button"}
+_ACTION_TYPES = {"export_download", "copy_button", "ai_result", "photo_capture", "voice_input", "form", "tag_editor", "cart", "action_button",
+                 "reminder"}
 
 
 def _doers(label: str, detail: str) -> set[str]:
@@ -97,7 +99,7 @@ def spec_offers(label: str, route: str, to_route: str, spec: Optional[dict], det
 # testids/scopes proves that component is really on that page (fallback when the audit does not report pages[].comps)
 _INNER = [("ai-", "ai_result"), ("photo-", "photo_capture"), ("voice-", "voice_input"), ("export-", "export_download"),
           ("copy-", "copy_button"), ("tag-", "tag_editor"), ("action-", "action_button"), ("row-actions", "row_actions"),
-          ("confirm-dialog", "row_actions"), ("cart", "cart"), ("form-", "form")]
+          ("confirm-dialog", "row_actions"), ("cart", "cart"), ("form-", "form"), ("reminder", "reminder")]
 
 
 def dom_components(audit: dict, route: str) -> Optional[set[str]]:

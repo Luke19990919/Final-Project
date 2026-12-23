@@ -89,7 +89,7 @@ def test_flags_are_turned_on_only_on_the_last_attempt_without_marker(monkeypatch
     d, sent = _run(monkeypatch, copy.deepcopy(VOICE_SPEAK_CHAT), BARE_AI)
     assert len(sent) == 3 and all(TALK in m[-1]["content"] for m in sent[1:])       # 前 2 次照樣請模型重寫
     (pg, c), = _ais(d)                                                               # 沒有另外補一個
-    assert c["voice"] == {"label": "按住說話", "sample_text": "今天好累", "lang": "zh-TW", "auto_send": True}
+    assert c["voice"] == {"label": "按住說話", "sample_text": "今天好累", "lang": "zh-TW"}
     assert c["speak"] is True and "added_by" not in c                                # 真的能用的功能，不加標記
     note, = agent.system_notes(d)
     assert "麥克風、朗讀由系統打開" in note and f"「{pg.name}」" in note

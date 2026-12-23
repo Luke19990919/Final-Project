@@ -45,7 +45,7 @@ _HERE = Path(__file__).resolve().parent
 _MOCK_PATH = _HERE / "examples" / "demo_llm_output.json"
 
 COMPONENT_TYPES = {"navbar", "hero", "search", "filter", "card_grid", "list", "detail", "form", "text", "section_title", "button", "cart", "custom", "voice_input", "photo_capture",
-                   "export_download", "copy_button", "ai_result", "tag_editor", "action_button", "chat_home", "threshold_alert",
+                   "export_download", "copy_button", "ai_result", "tag_editor", "action_button", "chat_home", "threshold_alert", "reminder",
                    "ai_lookup"}
 _ROW_ACTION_KINDS = {"set_field", "navigate", "delete", "adjust"}
 _RUNTIME_COLLECTIONS = {"cart"}  # 執行時產生，不寫進 data_model
@@ -270,7 +270,7 @@ _DISPLAY_KEYS = {"label", "text", "title", "subtitle", "placeholder", "submit_la
                  "sample_text", "success_text", "retry_label", "retry_text", "status_text", "result_text", "hint", "caption",
                  "back_label", "capture_label", "retry_status", "shutter_label", "retake_label", "file_label",
                  "button_label", "save_label", "add_label", "default_reply", "fail_text",
-                 "over_text", "under_text"}                       # threshold_alert 依資料顯示的狀態字（PM 12/23：超支提醒由它產生）
+                 "over_text", "under_text", "initial_note"}                       # threshold_alert 依資料顯示的狀態字（PM 12/23：超支提醒由它產生）
 
 
 def _strings(x, keys=_DISPLAY_KEYS) -> list[str]:
@@ -319,14 +319,6 @@ def _mic_sample(c: dict) -> str:
     return str(v.get("sample_text") or next(iter(c.get("samples") or []), "") or "")
 
 
-def _ai_first_reply(c: dict) -> tuple[str, str]:
-    """只按按鈕、不輸入時 ai_result 會用的文字和回覆（Dev B 12/19：空白→initial，否則第一段 samples，沒有就 default_reply）。"""
-    text = str(c.get("initial") or next(iter(c.get("samples") or []), "") or "")
-    hit = next((str(r.get("text") or "") for r in c.get("replies") or [] if isinstance(r, dict)
-                and text and any(k in text for k in r.get("keywords") or [])), None)
-    return text, hit if hit is not None else str(c.get("default_reply") or "（示範回覆）")
-
-
 def _visible_texts(d: "LLMDesign") -> list[str]:
     out = [n.get("label", "") for n in d.nav] + [str(getattr(d, "app_name", "") or "")]
     for pg in d.pages:
@@ -335,6 +327,8 @@ def _visible_texts(d: "LLMDesign") -> list[str]:
         out += [str(ra.get("value")) for c in pg.components for ra in c.get("row_actions") or [] if ra.get("kind") == "set_field"]
         out += [str(v) for c in pg.components if c.get("type") == "action_button"
                 for v in ((c.get("create") or {}).get("values") or {}).values() if isinstance(v, (str, int, float))]
+        out += [t for c in pg.components if c.get("type") == "reminder"                  # 跳窗問句（代進每一筆）、確認／稍後的鈕和訊息
+                for t in invariants.reminder_texts(c, d.data_model[c["collection"]].rows if c.get("collection") in d.data_model else [])]
     for col in d.data_model.values():
         out += [str(v) for r in col.rows for v in r.values() if isinstance(v, (str, int, float))]
         out += [str(x) for r in col.rows for v in r.values() if isinstance(v, list) for x in v]     # tag_editor 的 tags 陣列
@@ -367,6 +361,8 @@ def _clickable_labels(d: "LLMDesign", pages: list | None = None) -> list[str]:
                 out.append(c.get("label") or "複製")
             elif t == "action_button":
                 out.append(c.get("label", ""))
+            elif t == "reminder":
+                out += [str(c.get("test_label") or "測試提醒")] + [str((c.get(k) or {}).get("label") or "") for k in ("confirm", "snooze") if isinstance(c.get(k), dict)]
             elif t == "ai_result":
                 out.append(c.get("button_label") or "產生 AI 回覆")
                 if _ai_on(c, "voice"):
@@ -1056,7 +1052,7 @@ def _system_chat(need: dict, home: dict, ctx: dict, mark: bool) -> dict:
                "samples": ["你好"], "replies": [{"keywords": ["你好"], "text": "你好！今天過得怎麼樣？"}],
                "default_reply": "我在這裡陪你，想聊什麼都可以。"}
     if voice:
-        c["voice"] = {"label": "按住說話", "sample_text": "你好", "lang": "zh-TW", "auto_send": True}
+        c["voice"] = {"label": "按住說話", "sample_text": "你好", "lang": "zh-TW"}     # 講完先留在框裡、按送出才送（PM 12/23，C13）
     if need.get("speak") or home.get("speak") or ctx.get("auto_speak"):
         c["speak"] = {"auto": True} if ctx.get("auto_speak") else True
     if ctx.get("lang"):
@@ -1089,7 +1085,7 @@ def _chat_salvage(d: "LLMDesign", need: dict, home: dict, ctx: dict) -> None:
         or next(((pg, c) for pg, c in ais if re.search(r"對話|聊天|陪伴|語音", pg.name)), ais[0])
     what = []
     if "voice" in want and not _ai_flag(c, "voice"):
-        c["voice"] = {"label": "按住說話", "sample_text": str((c.get("samples") or ["你好"])[0]), "lang": "zh-TW", "auto_send": True}
+        c["voice"] = {"label": "按住說話", "sample_text": str((c.get("samples") or ["你好"])[0]), "lang": "zh-TW"}
         what.append("麥克風")
     if "speak" in want and not _ai_flag(c, "speak"):
         c["speak"] = {"auto": True} if ctx.get("auto_speak") else True
@@ -1122,33 +1118,7 @@ def _one_click_problems(d: "LLMDesign", ac_ids: list[str], ac_texts: list[str]) 
                         out.append(f"驗收條件 {aid} 只要點「{c['submit_label']}」就要成功，但頁面「{pg.name}」的表單有必填欄位 {stuck}，沒填會卡住："
                                    f"改用 {{\"type\":\"action_button\",\"label\":\"{c['submit_label']}\",\"create\":{{\"collection\":\"{c.get('collection')}\","
                                    "\"values\":{…}},\"success_text\":\"…\"}（點一下就新增一筆），不要用表單")
-                if t == "ai_result" and (c.get("button_label") or "產生 AI 回覆") in buttons:
-                    _, reply = _ai_first_reply(c)
-                    want = [q for q in re.findall(_Q, ac) if q not in buttons and not _PLACEHOLDER_Q.search(q)
-                            and any(q in x for x in _strings(c.get("replies") or []) + [str(c.get("default_reply") or "")])]
-                    if want and not all(q in reply for q in want):
-                        out.append(f"驗收條件 {aid} 只點「{c.get('button_label') or '產生 AI 回覆'}」就要看到「{want[0]}」，但頁面「{pg.name}」的 ai_result 不輸入時用"
-                                   f"第一段 samples（或 initial），得到的回覆是「{reply[:20]}」：把會命中那則回覆關鍵字的範例放第一段，或設 initial")
-    return out
-
-
-_MIC_THEN_REPLY = re.compile(r"(?:回覆|回應|AI.{0,4}(?:結果|回答))")
-
-
-def _auto_send_problems(d: "LLMDesign", ac_ids: list[str], ac_texts: list[str]) -> list[str]:
-    """AC 寫「點麥克風後…就顯示 AI 回覆」（沒有再按送出）→ ai_result 的 voice 要 auto_send:true（Dev B 12/19；預設只填入、不送出）。"""
-    out = []
-    for i, ac in enumerate(ac_texts):
-        aid = ac_ids[i] if i < len(ac_ids) else f"第 {i + 1} 條"
-        if "麥克風" not in ac or not _MIC_THEN_REPLY.search(ac[ac.index("麥克風"):]) or "送出" in ac:
-            continue
-        buttons = {q for pat in _BUTTON_Q for q in pat.findall(ac)}
-        for pg in _ac_pages(d, ac) or d.pages:
-            for c in pg.components:
-                if _ai_on(c, "voice") and (c.get("button_label") or "產生 AI 回覆") not in buttons \
-                        and not (isinstance(c["voice"], dict) and c["voice"].get("auto_send") is True):
-                    out.append(f"驗收條件 {aid} 點麥克風後就要顯示 AI 回覆，但頁面「{pg.name}」的 ai_result 講完只會填入、要再按送出："
-                               "voice 加 \"auto_send\":true（例 \"voice\":{\"sample_text\":\"…\",\"auto_send\":true}）")
+                # ai_result 只按送出鈕：框空白不再用示範句（Dev B 12/23），由 invariants C13 把會得到那則回覆的句子放進 initial
     return out
 
 
@@ -2601,7 +2571,6 @@ def design_problems(d: LLMDesign, features: list[str] | None = None, ac_ids: lis
     p += guard.safe("_ac_action_problems", _ac_action_problems, d, ac_ids or [], ac_texts or [], default=[])
     p += guard.safe("_one_click_problems", _one_click_problems, d, ac_ids or [], ac_texts or [], default=[])
     p += guard.safe("_baked_input_problems", _baked_input_problems, d, ac_ids or [], ac_texts or [], default=[])
-    p += guard.safe("_auto_send_problems", _auto_send_problems, d, ac_ids or [], ac_texts or [], default=[])
     p += guard.safe("_ai_talk_problems", _ai_talk_problems, d, ai_talk or {}, default=[])
     p += guard.safe("_home_problems", _home_problems, d, home or {}, default=[])
     p += guard.safe("_menu_home_problems", _menu_home_problems, d, features, home or {}, default=[])

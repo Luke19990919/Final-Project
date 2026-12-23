@@ -510,6 +510,7 @@ class EvidenceFile(Base):
     consent: dict = {}                       # {scope, reviewer}
     respondent_label: str = ""
     lines: int = 0                           # 原文行數（splitlines；原文檢視器的行號同一套）；舊資料為 0＝不知道
+    source: Optional[Literal["upload", "interview_form"]] = None   # interview_form＝訪談頁填出來的逐字稿；None／upload＝使用者上傳的檔
 
 
 class Testimony(Base):

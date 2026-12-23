@@ -211,3 +211,46 @@ export function askMissing(res, { nan = false } = {}) {
   const head = res.heard ? (nan ? `我聽著「${res.heard}」。` : `我聽到：「${res.heard}」。`) : ''
   return `${head}還差：${lab}，請再補充。`
 }
+
+// ── 問 AI（ai_result）：真的回答 ─────────────────────────────────────────────────────────────────────────────
+export const ASK_TIMEOUT_MS = 22000
+export const SEARCH_NOTICE = '你的問題會送到搜尋引擎查資料，請不要輸入姓名、電話、身分證字號'
+export const SEARCH_NOTICE_NAN = '你的問題會送去搜尋引擎查資料，請莫輸入名字、電話、身分證字號'
+/** 同源的 /_ask（預覽伺服器轉給後端的 /api/poc/ask）。規則同 fillUrl：file: → null（離線版）；自動化瀏覽器預設 null，window.__I2P_ASK__ = true／網址才呼叫。 */
+export function askUrl() {
+  const g = typeof window !== 'undefined' ? window : undefined
+  if (g?.location?.protocol === 'file:') return null
+  const set = g?.__I2P_ASK__
+  if (typeof set === 'string' && set) return set
+  if (set === true) return '/_ask'
+  if (set === false || g?.navigator?.webdriver) return null
+  return '/_ask'
+}
+/** 送出問題。回傳後端整包回答（source "ai"），或 {source:'off', reason}（reason 是白話）。問題內容不寫進任何 log。 */
+export async function askAi({ question, lang = 'zh-TW', topic, speak = false, recordsPage, searchOk = false, searchPage }, fetchImpl) {
+  const url = askUrl()
+  if (!url) return { source: 'off', reason: 'no-url' }
+  const g = typeof window !== 'undefined' ? window : {}
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null
+  const timer = ctl ? setTimeout(() => ctl.abort(), ASK_TIMEOUT_MS) : null
+  try {
+    const body = { question, lang, page: pagePath(), today: new Date().toISOString().slice(0, 10), speak: !!speak, search_ok: !!searchOk }
+    if (topic) body.topic = String(topic).slice(0, 80)
+    if (recordsPage) body.records_page = String(recordsPage).slice(0, 20)
+    if (searchPage) body.search_page = String(searchPage).slice(0, 20)
+    const pid = projectId(); if (pid) body.project_id = pid
+    const r = await (fetchImpl || fetch)(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl?.signal })
+    if (!r.ok) return { source: 'off', reason: `http-${r.status}` }
+    const j = await r.json()
+    if (!j || typeof j !== 'object') return { source: 'off', reason: '後端回應格式不對' }
+    return j
+  } catch (e) {
+    return { source: 'off', reason: e && e.name === 'AbortError' ? 'timeout' : 'network' }
+  } finally { if (timer) clearTimeout(timer) }
+}
+/** 給使用者看的白話原因（含 askAi 自己的代碼）。 */
+export function askWhy(reason) {
+  const r = String(reason || '')
+  if (r === 'no-url') return isOfflineFile() ? '離線版沒有連網，只能給示範回覆' : '這個頁面沒有連到 AI（自動測試模式）'
+  return offWhy(r)
+}

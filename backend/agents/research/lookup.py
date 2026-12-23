@@ -49,7 +49,15 @@ DOMAINS: dict[str, dict] = {
                         ("tw.buy.yahoo.com", "Yahoo 購物", "market", 2), ("carousell.com.tw", "旋轉拍賣", "market", 2),
                         ("24h.pchome.com.tw", "PChome", "market", 2), ("momoshop.com.tw", "momo", "market", 2)]},
     "spec": {"words": r"規格|尺寸|重量|容量|電池|處理器|記憶體|解析度|材質|型號", "query": "規格", "sites": []},
-    "place": {"words": r"營業時間|地址|電話|地點|位置|公休|交通", "query": "營業時間 地址", "sites": []},
+    "place": {"words": r"營業時間|地址|電話|地點|位置|公休|交通|開放時間|開館|休館|幾點開|幾點關", "query": "營業時間 地址", "sites": []},
+    # PM 12/23 (POC ask-AI, common/poc_ask.py): more kinds of question that need real data. Listed after the older domains so a
+    # topic those already matched keeps its domain.
+    "law": {"words": r"法規|法律|法令|規定|合法|違法|罰款|罰則|罰鍰|條例|條文|報稅|申報", "query": "法規",
+            "sites": [("law.moj.gov.tw", "全國法規資料庫", "official", 0)]},
+    "subsidy": {"words": r"補助|津貼|補貼|獎助|減免|申請資格|給付", "query": "補助 申請", "sites": []},
+    "transport": {"words": r"公車|捷運|火車|高鐵|台鐵|臺鐵|客運|班次|時刻表|轉乘|路線|搭車|停車", "query": "交通",
+                  "sites": [("railway.gov.tw", "臺鐵", "official", 0), ("thsrc.com.tw", "台灣高鐵", "official", 0),
+                            ("metro.taipei", "台北捷運", "official", 0)]},
     "general": {"words": r"$^", "query": "", "sites": []},
 }
 _HOSPITAL_HOST = re.compile(r"hosp|cgmh|ntuh|vghtpe|vghtc|vghks|tzuchi|kmuh|cmuh|mmh|chimei|skh|tsgh|edah|kfsyscc|tmuh|wanfang|shh|cych|ccgh")

@@ -7,7 +7,7 @@ import { FRAME, useLayout, useVariant } from './layout.jsx'
 import { CalendarView, MapView, Timeline } from './views.jsx'
 export { Kpi, Chart } from './views.jsx'
 import { reply } from './extract.js'
-import { understand, askFirst, AI_BUSY_TEXT } from './aifill.js'
+import { understand, askFirst, AI_BUSY_TEXT, askUrl, askAi, askWhy, isOfflineFile, SEARCH_NOTICE, SEARCH_NOTICE_NAN } from './aifill.js'
 
 /* ---------- Page shell: supports ?state=empty|loading|error for state preview ---------- */
 const PageCtx = createContext({ query: '', setQuery() {}, filters: {}, setFilter() {}, forced: null })
@@ -1355,6 +1355,78 @@ export function ActionButton({ label = '送出', collection, values = {}, succes
   )
 }
 
+/** reminder: a notice window that asks 「{name}該吃了，已經吃了嗎？」 and only records the result after the user answers.
+ *  Test button (or a row whose time field is HH:MM and now is that minute) -> role=alertdialog with the confirm button and a 「等一下再提醒」 button.
+ *  confirm: update(collection, row.id, {field: value}) + message. snooze: close, ask again after `seconds`. Each ask can add a log row.
+ *  The row asked about = the first (by time field) whose `when` holds. The question is read aloud (聯發科 first) and, only if the browser already
+ *  granted permission, also sent as a system notification. */
+const fmtRow = (t, row) => fillTokens(String(t || '')).replace(/\{(\w+)\}/g, (m, k) => (row && row[k] != null ? String(row[k]) : m))
+export function Reminder({ collection, titleField = 'title', timeField = 'time', when, testLabel = '測試提醒', question, questionNan, confirm = {}, snooze = {}, log, speak = true }) {
+  const { list, update, add, notify } = useStore()
+  const L = useLang()
+  const speaker = useSpeaker('zh-TW')
+  const [open, setOpen] = useState(null)               // the row being asked about (a snapshot)
+  const [status, setStatus] = useState('')
+  const firedAt = useRef(new Set())
+  const timers = useRef([])
+  const okRow = (r) => !when || !when.field || String(r[when.field]) === String(when.equals)
+  const HM = /^\d{1,2}:\d{2}$/
+  const pick = () => {                                   // by clock time when every candidate has HH:MM; any other wording (「早上八點」) keeps the data order
+    const rows = list(collection).filter(okRow)
+    return rows.every((r) => HM.test(String(r[timeField] ?? ''))) ? [...rows].sort((a, b) => String(a[timeField]).padStart(5, '0').localeCompare(String(b[timeField]).padStart(5, '0')))[0] : rows[0]
+  }
+  const ask = (row) => {
+    setOpen(row); setStatus('')
+    if (log && log.collection) add(log.collection, Object.fromEntries(Object.entries(log.values || {}).map(([k, v]) => [k, fmtRow(v, row)])))
+    const q = fmtRow((L.lang === 'nan' && questionNan) || question || `{${titleField}}該處理了，已經完成了嗎？`, { ...row, name: row[titleField], title: row[titleField] })
+    if (speak) speaker.speak(q)
+    try { if (typeof Notification !== 'undefined' && Notification.permission === 'granted') new Notification(q) } catch (_) { /* the dialog is the real notice */ }
+  }
+  const test = () => { const r = pick(); if (!r) { setStatus('目前沒有要提醒的'); return } ask(r) }
+  const listRef = useRef(null); listRef.current = { ask, pick }
+  useEffect(() => {                                    // time is up: a row whose time field is HH:MM and now is that minute
+    const tick = () => {
+      const d = new Date(), hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+      const r = list(collection).filter(okRow).find((x) => /^\d{1,2}:\d{2}$/.test(String(x[timeField] ?? '')) && String(x[timeField]).padStart(5, '0') === hm && !firedAt.current.has(`${x.id}@${hm}`))
+      if (r) { firedAt.current.add(`${r.id}@${hm}`); if (!open) listRef.current.ask(r) }
+    }
+    const t = setInterval(tick, 20000)
+    return () => clearInterval(t)
+  })
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+  const yes = () => {
+    update(collection, open.id, { [confirm.field || 'status']: confirm.value ?? '已完成' })
+    const m = confirm.message || '記好了'; notify(m); setStatus(m); setOpen(null)
+  }
+  const later = () => {
+    const row = open, sec = Number(snooze.seconds) > 0 ? Number(snooze.seconds) : 600
+    const m = snooze.message || '等一下再提醒你'; notify(m); setStatus(m); setOpen(null)
+    timers.current.push(setTimeout(() => { const fresh = list(collection).find((x) => String(x.id) === String(row.id)); if (fresh && okRow(fresh)) listRef.current.ask(fresh) }, sec * 1000))
+  }
+  const yesRef = useRef(null)
+  useEffect(() => { if (open) yesRef.current?.focus() }, [open])
+  return (
+    <div className="space-y-2" data-testid="reminder" data-component="reminder">
+      <Button type="button" data-testid="reminder-test-btn" aria-label={testLabel} onClick={test}>{testLabel}</Button>
+      <p className="text-sm font-medium text-success" role="status" data-testid="reminder-status">{status}</p>
+      {open && (
+        <div role="alertdialog" aria-modal="true" aria-labelledby="reminder-q" data-testid="reminder-dialog" className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+          onKeyDown={(e) => { if (e.key === 'Escape') later() }}>
+          <div className="bg-surface rounded-card p-6 space-y-5 max-w-md w-full shadow-xl">
+            <p id="reminder-q" data-testid="reminder-question" className="text-xl font-semibold leading-snug">
+              {fmtRow((L.lang === 'nan' && questionNan) || question || `{${titleField}}該處理了，已經完成了嗎？`, { ...open, name: open[titleField], title: open[titleField] })}
+            </p>
+            <div className="flex flex-col gap-3">
+              <button ref={yesRef} type="button" data-testid="reminder-confirm" onClick={yes} className="rounded-card bg-primary text-primary-fg px-5 py-4 text-lg font-semibold">{confirm.label || '已完成'}</button>
+              <button type="button" data-testid="reminder-snooze" onClick={later} className="rounded-card border border-line bg-bg px-5 py-4 text-lg font-semibold">{snooze.label || '等一下再提醒'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** copy_button: copies a fixed text, or a collection field (one per line), or a form field's current value. */
 export function CopyButton({ label = '複製', text, collection, field, target, successText = '已複製', failText = '無法自動複製，請手動選取下方內容' }) {
   const { list } = useStore()
@@ -1512,7 +1584,37 @@ export function useSpeaker(lang = 'zh-TW') {
 /** ai_result: SIMULATED AI. The reply is written in the spec (picked by keyword), never generated.
  *  Optional: voice (mic fills the input), speak (read the reply aloud), chat (keep the conversation), save into a collection.
  *  An empty input never blocks: the first sample (or the default reply) is used and labelled as demo content. */
-export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel = '產生 AI 回覆', samples = [], replies = [], defaultReply = '（示範回覆）', saveTo, saveLabel = '存起來', saveFields = { input: 'input', output: 'result' }, initial = '', voice, speak, chat = false, mode, defaultReplyNan }) {
+/** the server's text may already end with its disclaimer (the same sentences also come in `disclaimer`): show it once, on its own line */
+const withoutTail = (text, tail) => { const t = String(text || ''), d = String(tail || '').trim(); if (!d) return t; const i = t.lastIndexOf(d); return i >= 0 && t.slice(i + d.length).trim() === '' ? t.slice(0, i).replace(/[\s\n]+$/, '') : t }
+/** one AI message of an ai_result: a real answer (badge from the server, sources as links, disclaimer on its own line, 「看我的紀錄」 link) or a demo reply (模擬 AI badge, and why it is a demo). */
+function AiMsgBody({ m, nan }) {
+  if (m.real) {
+    return (
+      <div className="space-y-2" data-testid="ai-real" data-kind={m.kind}>
+        {m.badge && <span className="inline-block text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full" data-testid="ai-real-badge">{m.badge}</span>}
+        <span className="block whitespace-pre-wrap" data-testid="ai-real-text">{m.text}</span>
+        {m.sources.length > 0 && (
+          <ol className="text-sm space-y-1 list-none p-0" data-testid="ai-sources">
+            {m.sources.map((x, k) => (
+              <li key={k}>[{x.n ?? k + 1}] <a href={x.url} target="_blank" rel="noopener noreferrer" className="text-primary underline break-all">{x.title || x.site || x.url}</a>{x.site && x.title ? <span className="text-muted">（{x.site}）</span> : null}{(x.published || x.retrieved_at) && <span className="block text-xs text-muted" data-testid="ai-source-dates">{[x.published ? `文章日期 ${x.published}` : '', x.retrieved_at ? `查詢日期 ${String(x.retrieved_at).slice(0, 10)}` : ''].filter(Boolean).join('，')}</span>}</li>
+            ))}
+          </ol>
+        )}
+        {m.disclaimer && <span className="block text-xs text-muted" data-testid="ai-disclaimer">{m.disclaimer}</span>}
+        {m.link && <Link to={m.link.to} data-testid="ai-records-link" className="inline-block text-sm text-primary underline">{m.link.label}</Link>}
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-1">
+      <span className="inline-block text-xs bg-accent/20 px-2 py-0.5 rounded-full" data-testid="ai-sim-badge">模擬 AI：示範回覆，不是真的 AI 產生</span>
+      {m.off && <span className="block text-xs text-muted" data-testid="ai-off-note">現在連不到，以下是示範回覆（{m.off}）</span>}
+      <span className="block whitespace-pre-wrap">{m.text}</span>
+    </div>
+  )
+}
+
+export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel = '產生 AI 回覆', samples = [], replies = [], defaultReply = '（示範回覆）', saveTo, saveLabel = '存起來', saveFields = { input: 'input', output: 'result' }, initial = '', voice, speak, chat = false, mode, defaultReplyNan, initialNote, initialNoteNan, searchNotice = false }) {
   const { add, notify } = useStore()
   const L = useLang()
   const isChat = chat || mode === 'chat'
@@ -1524,24 +1626,51 @@ export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel
   const sp = speak ? (speak === true ? {} : speak) : null
   const [text, setText] = useState(initial)
   const [log, setLog] = useState([])                  // [{role:'me'|'ai', text}] (chat) — single mode keeps only the latest pair
-  const [demoUsed, setDemoUsed] = useState(false)
+  const { records = [], searchPage = '' } = useLayout()
+  const [thinking, setThinking] = useState(false)       // a real answer is on its way
+  const [lookedUp, setLookedUp] = useState(false)       // an answer came from a web search: the search notice stays on from then on
+  const [typed, setTyped] = useState(false)           // the user changed the box or sent once: the preset question is no longer 「the example」
+  const [emptyAsk, setEmptyAsk] = useState(false)     // the button was pressed with an empty box: say what to do, never answer with made-up input
   const [saved, setSaved] = useState(false)
   const speaker = useSpeaker(sp?.lang || 'zh-TW')
-  const recog = useRecognizer({ lang: v?.lang || 'zh-TW', sampleText: v?.sample_text || samples[0] || '我今天覺得有點不舒服', onText: (s) => { setText(s); if (v?.auto_send) run(s) }, active: !!v, prio: 2 })
+  const recog = useRecognizer({ lang: v?.lang || 'zh-TW', sampleText: v?.sample_text || samples[0] || '我今天覺得有點不舒服', onText: (s) => { setText(s); setEmptyAsk(false); if (v?.auto_send) run(s) }, active: !!v, prio: 2 })
   const pick = (input) => { const r = replies.find((x) => (x.keywords || []).some((k) => input.includes(k))); return r ? { say: r.text, sayNan: r.text_nan, show: (L.lang === 'nan' && r.text_nan) || r.text } : { say: defaultReply, sayNan: defaultReplyNan, show: (L.lang === 'nan' && defaultReplyNan) || defaultReply } }
-  const run = (override) => {
-    let input = (typeof override === 'string' ? override : text).trim(), demo = false
-    if (!input) { input = samples[0] || ''; demo = true; if (input) setText(input) }
-    const picked = pick(input), reply = picked.show
+  /** the page that shows the user's own records: a collection whose name / field label appears in the question, else the first page that shows one */
+  const recordsFor = (q) => { const hit = records.find((r) => (r.words || []).some((w) => w && q.includes(w))); return hit || records[0] || null }
+  const run = async (override) => {
+    const input = (typeof override === 'string' ? override : text).trim()
+    if (!input) { setEmptyAsk(true); return }                                      // empty box: ask for a question (no hidden sample, no reply); a sample is used only when the user taps it
+    if (thinking) return
+    setEmptyAsk(false); setTyped(true); setSaved(false)
+    const nan = L.lang === 'nan'
+    const demo = () => { const p = pick(input); return { role: 'ai', demo: true, text: p.show, say: p.say, sayNan: p.sayNan } }
+    let ans = null, why = ''
+    const asked = !!askUrl() && !docked
+    if (askUrl()) {                                                                // ask the real AI first (backend /api/poc/ask via the preview server's /_ask)
+      if (docked) window.dispatchEvent(new CustomEvent('poc:chat-reply', { detail: { pending: true, label: searchNotice ? 'AI 正在上網查…' : 'AI 思考中…' } }))
+      else { setThinking(true); setLog((l) => (isChat ? [...l, { role: 'me', text: input }] : [{ role: 'me', text: input }])) }
+      const rec = recordsFor(input)
+      const res = await askAi({ question: input, lang: nan ? 'nan' : 'zh-TW', topic: `${label} ${placeholder}`.trim(), speak: !!sp, recordsPage: rec?.name, searchOk: !!searchNotice, searchPage: searchNotice ? '' : searchPage })
+      if (!docked) setThinking(false)
+      if (res.source === 'ai' && String(res.text || '').trim()) {
+        if (res.kind === 'lookup' || res.search_notice) setLookedUp(true)
+        const dz = (nan && res.disclaimer_nan) || res.disclaimer || ''
+        ans = { role: 'ai', real: true, kind: res.kind, badge: res.badge || '', text: withoutTail((nan && res.text_nan) || res.text, dz), plain: res.plain || res.text, say: res.say || res.text, sayNan: res.say_nan,
+          sources: (Array.isArray(res.sources) ? res.sources : []).filter((x) => /^https?:\/\//i.test(String(x?.url || ''))), disclaimer: dz,
+          link: res.kind === 'own_data' && rec ? { to: rec.route, label: nan ? '看我的紀錄' : '看我的紀錄' } : null }
+      } else why = askWhy(res.reason)
+    } else if (isOfflineFile()) why = askWhy('no-url')                              // the downloaded single file has no network: say so, answer with the demo reply
+    if (!ans) { ans = demo(); if (why) ans.off = why }
+    const reply = ans.real ? ans.plain : ans.text
     if (docked) {                                                                  // answer inside the conversation of the chat_home on this page
-      window.dispatchEvent(new CustomEvent('poc:chat-reply', { detail: { text: reply, say: picked.say, sayNan: picked.sayNan, input, save: saveTo ? () => { add(saveTo, { [saveFields.input]: input, [saveFields.output]: reply }); notify('已儲存') } : null, saveLabel } }))
+      const shown = ans.real ? `【${ans.badge}】\n${ans.plain}` : (ans.off ? `現在連不到，以下是示範回覆（${ans.off}）\n${ans.text}` : ans.text)
+      window.dispatchEvent(new CustomEvent('poc:chat-reply', { detail: { text: shown, say: ans.say, sayNan: ans.sayNan, input, save: saveTo ? () => { add(saveTo, { [saveFields.input]: input, [saveFields.output]: reply }); notify('已儲存') } : null, saveLabel } }))
       return
     }
-    setDemoUsed(demo); setSaved(false)
-    const pair = [...(input ? [{ role: 'me', text: input }] : []), { role: 'ai', text: reply, say: picked.say, sayNan: picked.sayNan }]
-    setLog((l) => (isChat ? [...l, ...pair] : pair))
-    if (isChat && !demo) setText('')
-    if (sp && sp.auto !== false) speaker.speak(picked.say, L.lang === 'nan' ? picked.sayNan : undefined)       // speak: the Mandarin sentence (pre-recorded file first); auto:false = only on 重新播放
+    if (asked) setLog((l) => [...l, ans])                                          // the question was added before the wait
+    else setLog((l) => (isChat ? [...l, { role: 'me', text: input }, ans] : [{ role: 'me', text: input }, ans]))
+    setText(input)                                                                  // what was asked stays in the box (voice: the sentence is visible and editable; ask again by pressing the button)
+    if (sp && sp.auto !== false) speaker.speak(ans.say, nan ? ans.sayNan : undefined)       // speak: the Mandarin sentence (pre-recorded file first, else the dynamic 聯發科 voice); auto:false = only on 重新播放
   }
   // chat_home hands sentences it could not turn into form fields to the chat on the same page (window event 'poc:chat-input')
   const runRef = useRef(run); runRef.current = run
@@ -1559,8 +1688,10 @@ export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel
     <div className="bg-surface border border-line rounded-card p-4 space-y-3" data-testid="ai-result" data-component="ai_result">
       <label className="block">
         <span className="text-sm font-medium">{label}</span>
-        <textarea name="ai_input" rows={isChat ? 2 : 4} value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} className="mt-1 w-full border border-line rounded-card px-3 py-2" />
+        <textarea name="ai_input" rows={isChat ? 2 : 4} value={text} placeholder={placeholder} onChange={(e) => { setText(e.target.value); setTyped(true); if (emptyAsk) setEmptyAsk(false) }} aria-describedby={initial && !typed && text === initial ? 'ai-initial-note' : undefined} className="mt-1 w-full border border-line rounded-card px-3 py-2" />
       </label>
+      {initial && !typed && text === initial && <p id="ai-initial-note" className="text-xs text-muted" data-testid="ai-initial-note">{(L.lang === 'nan' ? initialNoteNan : null) || initialNote || (L.lang === 'nan' ? '這是範例問題，會使改做你欲問的' : '這是範例問題，可以改成你要問的')}</p>}
+      {(searchNotice || lookedUp) && <p className="text-xs text-muted" data-testid="ai-search-notice">{L.lang === 'nan' ? SEARCH_NOTICE_NAN : SEARCH_NOTICE}</p>}
       {v && (
         <div className="flex flex-wrap items-center gap-3" data-testid="ai-voice">
           <button type="button" {...recog.buttonProps} data-testid="ai-voice-btn" aria-label={v.label || '按住說話'} data-listening={recog.listening ? 'true' : 'false'}
@@ -1575,21 +1706,22 @@ export function AiResult({ label = '輸入內容', placeholder = '', buttonLabel
           {samples.map((s) => <button key={s} type="button" onClick={() => { setText(s) }} className="text-sm border border-line rounded-full px-3 py-1 bg-bg" aria-label={`使用範例：${s}`}>{s.length > 14 ? s.slice(0, 14) + '…' : s}</button>)}
         </div>
       )}
-      <Button type="button" data-testid="ai-btn" aria-label={buttonLabel} onClick={() => run()}>{buttonLabel}</Button>
-      {demoUsed && <p className="text-sm text-muted" data-testid="ai-demo-note">輸入是空的，已使用示範內容{samples[0] ? '' : '（沒有範例文字，回覆為預設示範）'}</p>}
+      <Button type="button" data-testid="ai-btn" aria-label={buttonLabel} disabled={thinking} onClick={() => run()}>{buttonLabel}</Button>
+      {thinking && <p className="text-sm font-medium" role="status" data-testid="ai-thinking">{searchNotice ? 'AI 正在上網查…（約 5 到 15 秒）' : 'AI 思考中…'}</p>}
+      {emptyAsk && <p className="text-sm font-medium text-danger" role="status" data-testid="ai-empty-note">請先打字或按麥克風說出你的問題</p>}
       {log.length > 0 && (
         <div className="border border-line rounded-card p-3 bg-bg space-y-2" data-testid="ai-reply-box" data-spoken={sp && lastAi ? (lastAi.say || lastAi.text) : undefined}>
-          <span className="inline-block text-xs bg-accent/20 px-2 py-0.5 rounded-full" data-testid="ai-sim-badge">模擬 AI：示範回覆，不是真的 AI 產生</span>
           {isChat ? (
             <ul className="space-y-2" data-testid="ai-chat">
               {log.map((m, i) => (
                 <li key={i} data-testid={m.role === 'ai' ? 'ai-reply' : 'ai-me'} className={m.role === 'ai' ? '' : 'text-right'}>
-                  <span className="block text-xs text-muted">{m.role === 'ai' ? 'AI（模擬）' : '你'}</span>
-                  <span className={`inline-block whitespace-pre-wrap rounded-card px-3 py-2 border ${m.role === 'ai' ? 'border-line bg-surface' : 'border-primary bg-primary text-primary-fg'}`}>{m.text}</span>
+                  <span className="block text-xs text-muted">{m.role === 'ai' ? (m.real ? 'AI' : 'AI（模擬）') : '你'}</span>
+                  {m.role === 'ai' ? <div className="inline-block max-w-full text-left rounded-card px-3 py-2 border border-line bg-surface"><AiMsgBody m={m} nan={L.lang === 'nan'} /></div>
+                    : <span className="inline-block whitespace-pre-wrap rounded-card px-3 py-2 border border-primary bg-primary text-primary-fg">{m.text}</span>}
                 </li>
               ))}
             </ul>
-          ) : <p data-testid="ai-reply" className="whitespace-pre-wrap">{lastAi?.text}</p>}
+          ) : <div data-testid="ai-reply">{lastAi && <AiMsgBody m={lastAi} nan={L.lang === 'nan'} />}</div>}
           {sp && (
             <div className="flex flex-wrap items-center gap-2" data-testid="ai-speak">
               <Button type="button" variant="secondary" data-testid="ai-replay" aria-label={sp.replay_label || '重新播放'} onClick={() => speaker.speak(lastAi.say || lastAi.text, L.lang === 'nan' ? lastAi.sayNan : undefined)}>{sp.replay_label || '重新播放'}</Button>

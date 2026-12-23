@@ -106,7 +106,7 @@ export default function Requirements({ p, onEdit, replay, activeField }: { p: Pr
         })}
         {confirming && <QualityWarnings items={qualityWarnings(p)} />}
         <div className="nx-card-foot">
-          <span>{confirming ? '看過沒問題就開始研究；要改的地方按「改」告訴我。' : '回答右邊那一題，就能開始研究。跳過的話，我先假設並標成 AI 推測。'}</span>
+          <span>{confirming ? '看過沒問題就開始研究；要改的地方按「改」告訴我。' : '回答等你回答卡的那一題，就能開始研究。跳過的話，我先假設並標成 AI 推測。'}</span>
           <span className="nx-grow" />
           <button type="button" className="nx-bigbtn" disabled={replay || !(confirming || (answering && rows.some((x) => x.value != null)))} onClick={start}>就照這樣開始</button>
         </div>

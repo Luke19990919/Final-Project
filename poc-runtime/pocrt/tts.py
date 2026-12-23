@@ -409,7 +409,7 @@ def synthesize(texts, cache_dir: Path | None, out_dir: Path, engine: Engine | No
             for t in texts:
                 spoken, readable = prepare(t)
                 if not readable:
-                    res.skipped[t] = "含英文字母，模型念不出來，整則改用瀏覽器朗讀"
+                    res.skipped[t] = "沒有可以念的中文內容，改用瀏覽器朗讀"
                     continue
                 n = key(spoken); names[t] = n
                 if not (cache_dir / f"{n}.wav").exists():

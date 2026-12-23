@@ -36,7 +36,7 @@ export default function Sidebar({ projects, onToggle, onNew }: { projects: Proje
       <button type="button" className="nx-newproj" onClick={onNew}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>新增專案</button>
       <div className="nx-sb-label"><span>最近的專案</span><span className="nx-num">{projects.length}</span></div>
       <nav className="nx-recent">
-        {recent.length === 0 && <div className="nx-sb-empty">還沒有專案，從右邊說出第一個想法</div>}
+        {recent.length === 0 && <div className="nx-sb-empty">還沒有專案，說出你的第一個想法吧</div>}
         {recent.map((p) => {
           const w = needsYou(p)
           return (

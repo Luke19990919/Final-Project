@@ -4,6 +4,8 @@
 """
 from __future__ import annotations
 
+import re
+
 from .sources.base import Document
 
 EXPAND = {
@@ -208,9 +210,13 @@ def evidence_for(text: str) -> dict:
     """Mock extraction in the two-list shape that only quotes real respondent lines of the given text (so the code's substring
     check keeps them). Lines with a doubt word go to refute_or_reserved (除非／只要 = reserved), the rest to support."""
     refute, support = [], []
+    head = re.search(r"受訪者[：:]\s*([^｜|\n]{1,20}?)\s*(?:[｜|]|$)", text.split("\n", 1)[0]) if text.startswith("訪談逐字稿") else None
     for line in text.splitlines():
         who, sep, said = line.partition("：")
-        if not sep or not said.strip() or who.strip() in ("訪談者", "訪問者", "主持人") or len(who) > 8:
+        who = who.strip()
+        if who.startswith("受訪者答"):          # interview page format: 「受訪者答（…）：回答」 is the respondent named in the header
+            who = head.group(1).strip() if head else "受訪者"
+        if not sep or not said.strip() or who.startswith(("訪談者", "訪問者", "主持人", "訪談逐字稿")) or len(who) > 8:
             continue
         hid = "H4" if "畢業" in said or "丟掉" in said else "H2" if any(w in said for w in ("放鳥", "時間", "沒出現")) else "H1"
         item = {"quote": said.strip()[:60], "respondent_label": who.strip(), "hypothesis_ids": [hid]}

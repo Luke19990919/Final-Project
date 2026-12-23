@@ -1,0 +1,757 @@
+{
+ "source": "test9.db prj_49c4103531 design_spec v2（12/23 使用者實測：測試提醒只出綠字、問 AI 框講完被清空）",
+ "spec": {
+  "app_name": "用藥小幫手",
+  "nav": [
+   {
+    "label": "記藥",
+    "to": "/"
+   },
+   {
+    "label": "藥單",
+    "to": "/meds"
+   },
+   {
+    "label": "新增",
+    "to": "/add"
+   },
+   {
+    "label": "問藥",
+    "to": "/meds/1"
+   },
+   {
+    "label": "提醒",
+    "to": "/remind"
+   },
+   {
+    "label": "照顧者",
+    "to": "/care"
+   }
+  ],
+  "data_model": {
+   "meds": {
+    "rows": [
+     {
+      "id": 1,
+      "name": "降血壓藥",
+      "time": "早上八點",
+      "dose": "一顆",
+      "status": "待服用",
+      "use": "控制血壓",
+      "note": "飯後配溫開水"
+     },
+     {
+      "id": 2,
+      "name": "維他命D",
+      "time": "中午十二點",
+      "dose": "一顆",
+      "status": "已吃",
+      "use": "營養補充",
+      "note": "隨餐吃"
+     },
+     {
+      "id": 3,
+      "name": "胃藥",
+      "time": "下午六點",
+      "dose": "一包",
+      "status": "待服用",
+      "use": "舒緩胃部不適",
+      "note": "依藥袋指示"
+     },
+     {
+      "id": 4,
+      "name": "鈣片",
+      "time": "晚上八點",
+      "dose": "兩顆",
+      "status": "待服用",
+      "use": "補充鈣質",
+      "note": "飯後吃"
+     }
+    ]
+   },
+   "reminders": {
+    "rows": [
+     {
+      "id": 1,
+      "title": "該吃藥了：維他命D",
+      "time": "12:00",
+      "status": "已提醒"
+     },
+     {
+      "id": 2,
+      "title": "該吃藥了：鈣片",
+      "time": "20:00",
+      "status": "已提醒"
+     }
+    ]
+   },
+   "notices": {
+    "rows": [
+     {
+      "id": 1,
+      "title": "維他命D 已服用",
+      "time": "12:05",
+      "status": "已讀"
+     },
+     {
+      "id": 2,
+      "title": "鈣片 晚了一點服用",
+      "time": "20:40",
+      "status": "已讀"
+     }
+    ]
+   },
+   "schedules": {
+    "rows": [
+     {
+      "id": 1,
+      "title": "維他命D中午吃一顆",
+      "plan": "12:00，每次 1 顆",
+      "status": "示範"
+     },
+     {
+      "id": 2,
+      "title": "鈣片晚飯後吃兩顆",
+      "plan": "20:00，每次 2 顆",
+      "status": "示範"
+     }
+    ]
+   }
+  },
+  "pages": [
+   {
+    "name": "記藥首頁",
+    "route": "/",
+    "purpose": "語音記藥與藥品列表",
+    "maps_to_feature": "用語音記下藥品和服藥時間",
+    "components": [
+     {
+      "type": "navbar",
+      "lang_switch": true
+     },
+     {
+      "type": "chat_home",
+      "greeting": "你好！要儲存的話，直接講就會記下來。例如：「早上八點吃降血壓藥，每次次數是一顆」",
+      "greeting_nan": "你好！欲儲存的話，直接講就會記起來喔。",
+      "placeholder": "按麥克風，直接講就會記下來",
+      "confirm": {
+       "zh": "已幫你填好：藥名「{name}」、服藥時間「{time}」、每次次數「{dose}」。",
+       "nan": "已經共你填好矣：藥名「{name}」、服藥時間「{time}」、每次次數「{dose}」。"
+      },
+      "missing": {
+       "zh": "還差「{label}」，直接講就好。",
+       "nan": "猶欠「{label}」，直接講就好喔。"
+      },
+      "voice": true,
+      "samples": [
+       "早上八點吃降血壓藥，每次次數是一顆",
+       "中午十二點吃維他命D，每次次數是一顆"
+      ],
+      "fields": [
+       {
+        "id": "name",
+        "type": "text",
+        "label": "藥名",
+        "required": true,
+        "synonyms": [
+         "藥名",
+         "藥",
+         "藥品",
+         "吃什麼藥",
+         "藥仔"
+        ],
+        "examples": [
+         "降血壓藥",
+         "維他命D",
+         "胃藥"
+        ],
+        "values": [
+         "降血壓藥",
+         "維他命D",
+         "胃藥",
+         "鈣片"
+        ],
+        "hint": "這筆紀錄的藥名，例如「降血壓藥」「維他命D」"
+       },
+       {
+        "id": "time",
+        "type": "text",
+        "label": "服藥時間",
+        "required": true,
+        "synonyms": [
+         "服藥時間",
+         "藥",
+         "藥名",
+         "藥品",
+         "吃什麼藥",
+         "藥仔",
+         "時間",
+         "幾點",
+         "點鐘",
+         "早上",
+         "中午",
+         "下午",
+         "晚上",
+         "睡前",
+         "飯後"
+        ],
+        "examples": [
+         "早上八點",
+         "中午十二點",
+         "下午六點"
+        ],
+        "values": [
+         "早上八點",
+         "中午十二點",
+         "下午六點",
+         "晚上八點",
+         "降血壓藥",
+         "維他命D",
+         "胃藥",
+         "鈣片",
+         "12:00",
+         "20:00"
+        ],
+        "hint": "這筆紀錄的服藥時間，例如「早上八點」「中午十二點」"
+       },
+       {
+        "id": "dose",
+        "type": "text",
+        "label": "每次次數",
+        "required": true,
+        "synonyms": [
+         "每次次數"
+        ],
+        "examples": [
+         "一顆",
+         "一包",
+         "兩顆"
+        ],
+        "values": [
+         "一顆",
+         "一包",
+         "兩顆"
+        ],
+        "hint": "這筆紀錄的每次次數，例如「一顆」「一包」"
+       }
+      ],
+      "collection": "meds",
+      "auto_save": true,
+      "sample_text": "降血壓藥每天早上八點吃一顆",
+      "full": true,
+      "lead": true
+     },
+     {
+      "type": "list",
+      "collection": "meds",
+      "section": "我的藥品",
+      "title_field": "name",
+      "subtitle_field": "status",
+      "meta": [
+       {
+        "field": "time",
+        "label": "服藥時間"
+       },
+       {
+        "field": "dose",
+        "label": "每次次數"
+       }
+      ],
+      "to": "/meds/:id",
+      "variant": "compact",
+      "limit": 3
+     },
+     {
+      "type": "form",
+      "collection": "meds",
+      "submit_label": "儲存",
+      "success_message": "已記下",
+      "default_status": "待服用",
+      "fields": [
+       {
+        "name": "name",
+        "label": "藥名",
+        "type": "text",
+        "required": true
+       },
+       {
+        "name": "time",
+        "label": "服藥時間",
+        "type": "text",
+        "required": true,
+        "placeholder": "例：早上八點"
+       },
+       {
+        "name": "dose",
+        "label": "每次次數",
+        "type": "text",
+        "required": true,
+        "placeholder": "例：一顆"
+       }
+      ]
+     },
+     {
+      "type": "button",
+      "label": "前往藥單",
+      "to": "/meds",
+      "variant": "secondary"
+     },
+     {
+      "type": "button",
+      "label": "前往提醒",
+      "to": "/remind",
+      "variant": "primary"
+     }
+    ],
+    "states": [
+     "空白：引導說話記藥",
+     "載入中：讀取藥品",
+     "錯誤：缺必填欄位時指出欄位名稱"
+    ],
+    "copy": {
+     "subtitle": "直接講就會記下來",
+     "empty": "還沒有藥品，按住說話就能記下",
+     "loading": "藥品讀取中…",
+     "error": "沒記成功，請看缺哪一項再說一次"
+    }
+   },
+   {
+    "name": "我的藥單",
+    "route": "/meds",
+    "purpose": "辨認每種藥、手動新增",
+    "maps_to_feature": "看懂每種藥的詳細資料",
+    "components": [
+     {
+      "type": "navbar"
+     },
+     {
+      "type": "button",
+      "label": "新增",
+      "to": "/add",
+      "variant": "primary"
+     },
+     {
+      "type": "card_grid",
+      "collection": "meds",
+      "title_field": "name",
+      "meta": [
+       {
+        "field": "time",
+        "label": "服藥時間"
+       },
+       {
+        "field": "dose",
+        "label": "每次次數"
+       },
+       {
+        "field": "status",
+        "label": "提醒狀態"
+       }
+      ],
+      "to": "/meds/:id"
+     },
+     {
+      "type": "section_title",
+      "text": "手動記一種藥"
+     },
+     {
+      "type": "form",
+      "collection": "meds",
+      "submit_label": "儲存",
+      "success_message": "已記下",
+      "default_status": "待服用",
+      "fields": [
+       {
+        "name": "name",
+        "label": "藥名",
+        "type": "text",
+        "required": true
+       },
+       {
+        "name": "time",
+        "label": "服藥時間",
+        "type": "text",
+        "required": true,
+        "placeholder": "例：晚上九點"
+       },
+       {
+        "name": "dose",
+        "label": "每次次數",
+        "type": "text",
+        "required": false,
+        "default": "一顆"
+       }
+      ]
+     }
+    ],
+    "states": [
+     "空白：引導語音或手動新增",
+     "載入中：讀取藥單",
+     "錯誤：藥名或服藥時間未填時於欄位提示"
+    ],
+    "copy": {
+     "subtitle": "點藥名看吃法和禁忌",
+     "empty": "還沒有藥品，請用語音或手動新增（按「新增」）",
+     "loading": "藥單讀取中…",
+     "error": "請填藥名和服藥時間"
+    }
+   },
+   {
+    "name": "新增藥品",
+    "route": "/add",
+    "purpose": "手動新增與一句話排程",
+    "maps_to_feature": "用語音記下藥品和服藥時間",
+    "components": [
+     {
+      "type": "navbar",
+      "back": {
+       "label": "返回",
+       "to": "/meds"
+      }
+     },
+     {
+      "type": "form",
+      "collection": "meds",
+      "submit_label": "儲存",
+      "success_message": "已記下",
+      "success_to": "/meds",
+      "default_status": "待服用",
+      "fields": [
+       {
+        "name": "name",
+        "label": "藥名",
+        "type": "text",
+        "required": true
+       },
+       {
+        "name": "time",
+        "label": "服藥時間",
+        "type": "text",
+        "required": true,
+        "placeholder": "例：晚上九點"
+       },
+       {
+        "name": "dose",
+        "label": "每次次數",
+        "type": "text",
+        "required": false,
+        "default": "一顆"
+       }
+      ]
+     },
+     {
+      "type": "ai_result",
+      "label": "一句話排程（示範）",
+      "placeholder": "說出藥名和吃法",
+      "button_label": "排好時間",
+      "mode": "chat",
+      "voice": {
+       "label": "按住說話",
+       "sample_text": "血壓藥每天早晚飯後各吃一顆",
+       "auto_send": true
+      },
+      "speak": {
+       "auto": true
+      },
+      "samples": [
+       "血壓藥每天早晚飯後各吃一顆"
+      ],
+      "replies": [
+       {
+        "keywords": [
+         "早晚"
+        ],
+        "text": "排程示範：08:30、18:30，每次 1 顆。請核對藥袋。",
+        "text_nan": "排程示範：08:30 佮 18:30，每次 1 粒，愛對看藥仔袋喔。"
+       }
+      ],
+      "default_reply": "請說早晚或幾點吃。",
+      "default_reply_nan": "請講早起暗時抑是幾點食喔。",
+      "save_to": "schedules",
+      "save_label": "存成排程",
+      "save_fields": {
+       "input": "title",
+       "output": "plan"
+      }
+     },
+     {
+      "type": "list",
+      "collection": "schedules",
+      "section": "存過的排程",
+      "title_field": "title",
+      "subtitle_field": "plan"
+     }
+    ],
+    "states": [
+     "空白：欄位待填",
+     "載入中：儲存中",
+     "錯誤：藥名或服藥時間未填時於欄位提示"
+    ],
+    "copy": {
+     "empty": "還沒有存過排程",
+     "loading": "儲存中…",
+     "error": "請填藥名和服藥時間"
+    }
+   },
+   {
+    "name": "藥品詳情",
+    "route": "/meds/:id",
+    "purpose": "詳情、查衝突、開口問",
+    "maps_to_feature": "查詢藥品衝突與飲食禁忌",
+    "components": [
+     {
+      "type": "navbar",
+      "back": true
+     },
+     {
+      "type": "detail",
+      "collection": "meds",
+      "title_field": "name",
+      "fields": [
+       {
+        "field": "time",
+        "label": "服藥時間"
+       },
+       {
+        "field": "dose",
+        "label": "每次次數"
+       },
+       {
+        "field": "status",
+        "label": "提醒狀態"
+       },
+       {
+        "field": "use",
+        "label": "用途"
+       },
+       {
+        "field": "note",
+        "label": "吃法"
+       }
+      ]
+     },
+     {
+      "type": "ai_result",
+      "label": "能不能一起吃？",
+      "placeholder": "例：可以喝葡萄柚汁嗎",
+      "button_label": "查衝突",
+      "mode": "chat",
+      "voice": {
+       "label": "按住說話",
+       "sample_text": "我吃血壓藥可以喝葡萄柚汁嗎",
+       "auto_send": true
+      },
+      "speak": {
+       "auto": true
+      },
+      "samples": [
+       "查降血壓藥的衝突"
+      ],
+      "replies": [
+       {
+        "keywords": [
+         "葡萄柚"
+        ],
+        "text": "AI 模擬：血壓藥配葡萄柚汁，建議避免，請向藥師確認。",
+        "text_nan": "模擬結果：血壓藥仔配葡萄柚汁，建議避免，請向藥師確認喔。"
+       },
+       {
+        "keywords": [
+         "衝突"
+        ],
+        "text": "AI 模擬｜降血壓藥衝突清單：葡萄柚汁、高鉀代鹽、部分止痛藥。請向藥師確認。",
+        "text_nan": "模擬結果，降血壓藥仔愛注意：葡萄柚汁、代替鹽、一寡止疼藥仔。請向藥師確認喔。"
+       }
+      ],
+      "default_reply": "沒有這題的示範資料，請向藥師確認。",
+      "default_reply_nan": "這个問題無示範資料，請問藥師喔。"
+     },
+     {
+      "type": "text",
+      "text": "僅供示範，不是醫療建議。"
+     }
+    ],
+    "states": [
+     "空白：找不到藥品",
+     "載入中：查詢中",
+     "錯誤：提示回藥單重選"
+    ],
+    "copy": {
+     "empty": "找不到這個藥",
+     "loading": "查詢中…",
+     "error": "讀不到資料，請回藥單再選一次"
+    }
+   },
+   {
+    "name": "本人提醒",
+    "route": "/remind",
+    "purpose": "提醒、記已吃、通知家人",
+    "maps_to_feature": "準時提醒吃藥並記下已吃",
+    "components": [
+     {
+      "type": "navbar"
+     },
+     {
+      "type": "action_button",
+      "label": "測試提醒",
+      "create": {
+       "collection": "reminders",
+       "values": {
+        "title": "該吃藥了：降血壓藥",
+        "time": "{now}",
+        "status": "已提醒"
+       }
+      },
+      "success_text": "吃藥提醒：降血壓藥該吃了"
+     },
+     {
+      "type": "list",
+      "collection": "meds",
+      "section": "今天的藥",
+      "title_field": "name",
+      "subtitle_field": "status",
+      "meta": [
+       {
+        "field": "time",
+        "label": "服藥時間"
+       }
+      ],
+      "row_actions": [
+       {
+        "label": "已吃",
+        "kind": "set_field",
+        "field": "status",
+        "value": "已吃",
+        "when": {
+         "field": "status",
+         "equals": "待服用"
+        },
+        "message": "記好了"
+       }
+      ]
+     },
+     {
+      "type": "action_button",
+      "label": "還沒吃",
+      "create": {
+       "collection": "notices",
+       "values": {
+        "title": "降血壓藥 還沒吃",
+        "time": "{now}",
+        "status": "未讀"
+       }
+      },
+      "success_text": "已通知照顧者，建議打電話關心"
+     },
+     {
+      "type": "action_button",
+      "label": "通知照顧者",
+      "create": {
+       "collection": "notices",
+       "values": {
+        "title": "降血壓藥 吃藥通知：請提醒服用",
+        "time": "{now}",
+        "status": "未讀"
+       }
+      },
+      "success_text": "通知已送出",
+      "success_to": "/care"
+     },
+     {
+      "type": "list",
+      "collection": "reminders",
+      "section": "提醒紀錄",
+      "title_field": "title",
+      "subtitle_field": "status",
+      "meta": [
+       {
+        "field": "time",
+        "label": "時間"
+       }
+      ]
+     }
+    ],
+    "states": [
+     "空白：尚無提醒",
+     "載入中：讀取提醒",
+     "錯誤：提示再按一次"
+    ],
+    "copy": {
+     "subtitle": "吃了就按一下「已吃」",
+     "empty": "目前沒有提醒",
+     "loading": "提醒讀取中…",
+     "error": "操作沒成功，請再按一次"
+    }
+   },
+   {
+    "name": "照顧者",
+    "route": "/care",
+    "purpose": "模擬家人收到通知",
+    "maps_to_feature": "遠端通知照顧者提醒吃藥",
+    "components": [
+     {
+      "type": "navbar"
+     },
+     {
+      "type": "list",
+      "collection": "notices",
+      "section": "家人的服藥通知",
+      "title_field": "title",
+      "subtitle_field": "status",
+      "meta": [
+       {
+        "field": "time",
+        "label": "時間"
+       }
+      ]
+     },
+     {
+      "type": "button",
+      "label": "回本人提醒",
+      "to": "/remind",
+      "variant": "secondary"
+     }
+    ],
+    "states": [
+     "空白：尚無通知",
+     "載入中：讀取通知",
+     "錯誤：提示重新整理"
+    ],
+    "copy": {
+     "subtitle": "家人吃藥了沒，看這裡",
+     "empty": "目前沒有通知",
+     "loading": "通知讀取中…",
+     "error": "通知讀不到，請重新整理"
+    }
+   }
+  ],
+  "layout": {
+   "archetype": "chat_first",
+   "nav": "top",
+   "variants": {},
+   "why": "版面用「對話優先」：首頁改成對話首頁，用說的或打字就能填好表單、功能「用語音記下藥品和服藥時間」，使用者主要用說的或打字跟 AI 對話完成事情，一打開就是對話框。也考慮過「行事曆」（功能「用語音記下藥品和服藥時間」），但首頁就是跟 AI 對話，所以以對話優先為主。導覽用「上方導覽列」：對話框佔滿畫面，其他 5 頁收在上方導覽列。"
+  },
+  "main_task": {
+   "name": "用語音記下藥品和服藥時間",
+   "steps": 1,
+   "path": [
+    "/"
+   ]
+  }
+ },
+ "acs": {
+  "AC-1": "在首頁用語音說「降血壓藥每天早上八點吃一顆」後，出現「已記下」，且列表出現藥品「降血壓藥」的紀錄",
+  "AC-2": "在首頁用語音說「降血壓藥每天吃一顆」（缺服藥時間）後，出現「還差」和缺的欄位名稱「服藥時間」，列表不新增",
+  "AC-3": "在藥單頁點擊藥名「降血壓藥」後，詳情頁顯示服藥時間「早上八點」與每次次數「一顆」",
+  "AC-4": "在藥品詳情頁點擊「查衝突」後，顯示標示「AI 模擬」的衝突清單，且清單包含「葡萄柚汁」",
+  "AC-5": "在提醒頁點擊「測試提醒」後，出現「降血壓藥」的吃藥提醒",
+  "AC-6": "在本人頁點擊「通知照顧者」後，切到照顧者頁，出現「降血壓藥」的吃藥通知",
+  "AC-7": "在藥單頁點擊「新增」，填入藥名「血脂藥」、服藥時間「晚上九點」後按「儲存」，列表出現「血脂藥」",
+  "AC-8": "手機寬度與電腦寬度下，首頁的導覽列與藥品列表都可見且不被裁切",
+  "AC-9": "藥品卡片顯示藥名、服藥時間、每次次數、提醒狀態 4 個欄位",
+  "AC-10": "尚未有藥品時，藥單頁顯示空白狀態提示，並引導使用者用語音或手動新增",
+  "AC-11": "用語音說「血壓藥每天早晚飯後各吃一顆」後，畫面出現「08:30」、「18:30」、「每次 1 顆」",
+  "AC-12": "用語音說「我吃血壓藥可以喝葡萄柚汁嗎」後，畫面出現「建議避免」、「請向藥師確認」",
+  "AC-13": "點擊「還沒吃」後，畫面出現「已通知照顧者」、「建議打電話關心」"
+ }
+}

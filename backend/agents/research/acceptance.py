@@ -141,9 +141,20 @@ selector 寫法：text=刊登｜role=button[name=刊登]｜role=textbox[name=書
    - photo_capture：主鈕 testid=photo-btn（名稱＝規格 label）。點一下立刻用示範照片「辨識」，把 fills 填進同頁表單欄位（assert_value input[name=…]），
      顯示「辨識結果為模擬…」；有 success_to 時約 1.5 秒後導到該頁並預填表單：先 {"action":"wait","value":"2000"} 再 assert_url／assert_value。
    - ai_result（AI 對話）：輸入框 textarea[name=ai_input]；送出鈕 testid=ai-btn（名稱＝button_label）；回覆 testid=ai-reply。
-     有 voice 時麥克風鈕 testid=ai-voice-btn（名稱＝voice.label，預設「按住說話」），點了立刻把示範句填進 ai_input；
-     有 speak 時回覆會被念出（程式會檢查念過的文字，不必 assert）；輸入是空的就按送出會用示範內容回覆（顯示「輸入是空的，已使用示範內容」）。
+     有 voice 時麥克風鈕 testid=ai-voice-btn（名稱＝voice.label，預設「按住說話」），點了把示範句填進 ai_input、留在框裡，不會自己送出；
+     有 speak 時回覆會被念出（程式會檢查念過的文字，不必 assert）。
+     輸入框是空的時按送出「不會」回覆，只顯示 testid=ai-empty-note（role=status「請先打字或按麥克風說出你的問題」）；
+     規格的 initial 會讓框裡一開始就有一句範例，所以條件只寫「點送出後顯示 X」時，直接 click ai-btn 就會用那句回覆。
+     框下的小字 testid=ai-initial-note（「這是範例問題，可以改成你要問的」）只是提示，不是回覆；送出後框裡的句子不會清空，
+     不要斷言輸入框被清空。斷言回覆一律用 testid=ai-reply（例 {"action":"assert_text","selector":"testid=ai-reply","value":"…"}）。
      要測「用說的和 AI 聊天」：click ai-voice-btn → click ai-btn → assert_text 回覆裡的字。
+   - reminder（提醒＝跳窗＋確認）：外層 testid=reminder。按 testid=reminder-test-btn（名稱＝test_label，預設「測試提醒」）會「立刻」跳出
+     testid=reminder-dialog（role=alertdialog），問句在 testid=reminder-question（例「〈名稱〉該吃了，已經吃了嗎？」），不用等提醒時間；
+     沒有符合的那筆就不跳窗，只在 testid=reminder-status 顯示「目前沒有要提醒的」。
+     視窗裡的鈕：testid=reminder-confirm（名稱＝confirm.label）、testid=reminder-snooze（名稱＝snooze.label，預設「等一下再提醒」）。
+     要測確認：click reminder-test-btn → click reminder-confirm → assert_text reminder-status 裡的 confirm.message；
+     同頁有顯示那個集合的狀態欄時，也可以斷言那筆的狀態變成 confirm.value。
+     要測稍後提醒：click reminder-snooze（視窗關掉）→ {"action":"wait","value":"〈snooze.seconds＋1〉000"} → assert_visible testid=reminder-dialog。
    - action_button（一鍵動作）：testid=action-btn（名稱＝label），點了立刻新增一筆並顯示 success_text，不用填任何欄位。
    - 有 confirm 的 row_actions（例如刪除）：點了只會先跳出確認框（data-testid=confirm-dialog，按鈕「返回」「確定」），
      下一步一定要 click [data-testid=confirm-dialog] button:has-text("確定") 才會真的執行，再斷言結果。

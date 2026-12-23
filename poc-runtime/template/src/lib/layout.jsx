@@ -25,13 +25,13 @@ export const FRAME = { catalog: 'max-w-5xl', chat_first: 'max-w-2xl', dashboard:
 const Ctx = createContext({ archetype: 'catalog', nav: 'top', variants: {} })
 export const useLayout = () => useContext(Ctx)
 
-export function LayoutProvider({ layout, links = [], children }) {
+export function LayoutProvider({ layout, links = [], records = [], searchPage = '', children }) {
   const l = layout || {}
   const archetype = ARCHETYPES.includes(l.archetype) ? l.archetype : 'catalog'
   const nav = NAVS.includes(l.nav) ? l.nav : 'top'
   const variants = {}
   Object.entries(l.variants || {}).forEach(([t, v]) => { if ((VARIANTS[t] || []).includes(v)) variants[t] = v })
-  return <Ctx.Provider value={{ archetype, nav, variants, links }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ archetype, nav, variants, links, records, searchPage }}>{children}</Ctx.Provider>
 }
 
 /** The variant to draw: the component's own `variant` > layout.variants[type] > the archetype's default > the plain look. */
